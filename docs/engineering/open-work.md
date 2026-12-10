@@ -77,7 +77,7 @@ lists them: www's copy and its catalog (`web/www/lib/modules.ts` and what render
 (whose Modules group becomes an Add apps item), the workspace's overview, the public docs, AGENTS.md, README.md,
 CONTRIBUTING.md and the product docs. The brand's module (a square) and Go's modules stay.
 
-**Waits on:** nothing but the owner's yes to the [recommendation](marketplace.md#owner-decisions).
+**Waits on:** nothing: [decided](marketplace.md#decided).
 
 ### Which archetype goes first
 
@@ -141,7 +141,7 @@ Build [the marketplace](marketplace.md#phasing): its additions to phase 2's inst
 link, members' requests, declining an upgrade), then listings, review and publisher verification by command, the
 catalog's search and its pages, then first-party apps' registration from the binary, before the first of them.
 
-**Waits on:** [its owner decisions](marketplace.md#owner-decisions), and phase 2's installations for everything past
+**Waits on:** phase 2's installations for everything past
 listings.
 
 ### Seeding apps and installations

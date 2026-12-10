@@ -9,9 +9,8 @@ reviewed: 2026-12-09
 ---
 
 This is a design: nothing here is built yet. It grows out of [Apps, authorization and MCP](apps.md), whose registry,
-manifests and [installable apps](apps.md#installable-apps) it builds on, and it changes none of their rules. It's
-spitballed on purpose: each choice that could go another way is in [owner decisions](#owner-decisions), with a
-recommendation.
+manifests and [installable apps](apps.md#installable-apps) it builds on, and it changes none of their rules. The
+choices that could have gone another way are [decided](#decided), each with its alternative.
 
 The marketplace is where a workspace finds an app and installs it. Everything Harbinger does beyond its core arrives
 the same way: Harbinger's own apps (what the site calls modules today) are published by a workspace, described by a
@@ -500,11 +499,11 @@ Relative to [apps.md's phases](apps.md#what-ships-when):
 
 The rename of modules to apps is a follow-up of its own, before any of these: it's [open work](open-work.md#modules-become-apps).
 
-## Owner decisions
+## Decided
 
-Each with what's recommended.
+Each with the alternative it was chosen over.
 
-| Decision                                                | Recommended                                                                                                                                                                         | Otherwise                                                                                          |
+| Decision                                                | Decided                                                                                                                                                                             | Otherwise                                                                                          |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | Retire "modules" for "apps"?                            | **Yes**: one word, "app"; "Applications" only as Settings › Applications' title. A follow-up renames ([naming](#naming-apps-not-modules)).                                          | Modules stay a kind of app, and two words describe one thing.                                      |
 | Where the marketplace's pages live                      | **The app's host** (`app.useharbinger.com/marketplace`), readable signed out, since installing needs the session there. Add `marketplace` to the reserved slugs before it's served. | www, which then calls the API, and stops being a site that calls nothing.                          |
