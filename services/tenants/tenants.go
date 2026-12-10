@@ -71,6 +71,8 @@ type Service struct {
 	secrets     *secretbox.Keys
 	oidc        *oidc
 	redirectURI string
+	// publicURL is the API's own, under which each connection's JWKS address is (WithPublicURL).
+	publicURL string
 }
 
 // New returns the service, querying through pool as the app role.
@@ -163,6 +165,8 @@ func (s *Service) Register(api huma.API) {
 		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
 			"domains sign in through it, and its owners may require it of every member."})
 	s.registerSSO(api, []string{"Single sign-on"})
+	s.registerSSOKeys(api, []string{"Single sign-on"})
+	s.registerJoining(api, []string{"Domains"})
 	s.registerAccessTokens(api)
 }
 

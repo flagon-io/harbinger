@@ -15,16 +15,18 @@ import { startSSO } from "@/lib/sso-start";
 const connection = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/sso-connection`;
 
 /**
- * Saves the provider's settings (PUT): the issuer, the client ID, and the secret, which is sent only when one was
- * typed, so leaving it blank keeps the one saved. On a required connection they wait for a test (pending).
+ * Saves the provider's settings (PUT): the issuer, the client ID, how the client proves itself, and the secret, which
+ * is sent only when one was typed for a client secret, so leaving it blank keeps the one saved. On a required connection they wait for a test (pending).
  */
 export async function saveConnection(workspaceId: string, form: FormData): Promise<ActionResult> {
   const issuer = String(form.get("issuer") ?? "").trim();
   const clientId = String(form.get("client_id") ?? "").trim();
-  const secret = String(form.get("client_secret") ?? "");
+  const method = form.get("client_authentication") === "private_key_jwt" ? "private_key_jwt" : "client_secret";
+  const secret = method === "client_secret" ? String(form.get("client_secret") ?? "") : "";
   const res = await api<SSOConnection>("PUT", connection(workspaceId), {
     issuer,
     client_id: clientId,
+    client_authentication: method,
     ...(secret.trim() === "" ? {} : { client_secret: secret }),
   });
   if (!res.ok) {

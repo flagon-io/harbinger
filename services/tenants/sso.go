@@ -82,9 +82,13 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 		Method: http.MethodPut, Path: connection, Tags: tags,
 		Summary: "Save a workspace's single sign-on",
 		Description: "Saves the workspace's connection to its identity provider by OpenID Connect, for its owners: " +
-			"the issuer URL (https; its discovery document says the rest), and the client ID and secret the provider " +
-			"registered for Harbinger. The secret is required the first time, and kept as it is when left out after; " +
-			"it's encrypted at rest and never answered. The workspace needs a verified domain first (422). Saving " +
+			"the issuer URL (https; its discovery document says the rest), the client ID the provider registered for " +
+			"Harbinger, and how the client proves itself (`client_authentication`): by the client secret the provider " +
+			"gave (`client_secret`, the default), or by a key of the connection's own (`private_key_jwt`), for " +
+			"providers that take it, so no secret is kept at all. A secret is required the first time it's used, and " +
+			"kept as it is when left out after; it's encrypted at rest and never answered. A key is made the first " +
+			"time it's asked for, its private half encrypted at rest, its public half at `jwks_uri` to register at the " +
+			"provider. The workspace needs a verified domain first (422). Saving " +
 			"doesn't change who may sign in: test it next. On a connection that's required, new settings are kept " +
 			"aside (`pending`) until a test of them succeeds, so a mistake can't lock members out; on one that isn't, " +
 			"they replace the old, untested.",
@@ -128,10 +132,13 @@ type SSOConnection struct {
 	Issuer      string                 `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
 	ClientID    string                 `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
 	RedirectURI string                 `json:"redirect_uri" format:"uri" doc:"The redirect URI to register at the provider: one for every workspace." example:"https://app.useharbinger.com/sso/callback"`
-	TestedAt    *time.Time             `json:"tested_at" nullable:"true" doc:"When an owner last signed in through it successfully with these settings, in UTC; null until one has, and again once they change." example:"2026-12-08T09:30:00Z"`
-	TestedBy    *typeid.UserID         `json:"tested_by" nullable:"true" doc:"The owner who tested it, by user ID."`
-	Required    bool                   `json:"required" doc:"Whether every member must sign in through it." example:"false"`
-	Pending     *SSOSettings           `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
+	// ClientAuthentication is how the client proves itself at the provider's token endpoint.
+	ClientAuthentication string         `json:"client_authentication" enum:"client_secret,private_key_jwt" doc:"How the client proves itself at the provider's token endpoint: by its client secret, or by an assertion signed with the connection's own key (private_key_jwt), with no secret kept." example:"client_secret"`
+	JWKSURI              *string        `json:"jwks_uri" nullable:"true" format:"uri" doc:"Where the connection's public key is published, to register at the provider, while it proves itself by its key (or will, once pending settings are tested); null otherwise." example:"https://api.useharbinger.com/sso-connections/sso_01kc54x3swfmn9p7jcbnq7z2mv/keys"`
+	TestedAt             *time.Time     `json:"tested_at" nullable:"true" doc:"When an owner last signed in through it successfully with these settings, in UTC; null until one has, and again once they change." example:"2026-12-08T09:30:00Z"`
+	TestedBy             *typeid.UserID `json:"tested_by" nullable:"true" doc:"The owner who tested it, by user ID."`
+	Required             bool           `json:"required" doc:"Whether every member must sign in through it." example:"false"`
+	Pending              *SSOSettings   `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
 	// MembersNotSignedIn are the members with no sign-in through it yet: those who'd lose access were it required.
 	MembersNotSignedIn []typeid.UserID `json:"members_not_signed_in" nullable:"false" doc:"The members, by user ID, who haven't signed in through it with this issuer yet: required, they can't reach the workspace until they do." example:"[\"user_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
 	RecoveryCodesLeft  int             `json:"recovery_codes_left" doc:"How many unused recovery codes the caller has." example:"10"`
@@ -141,8 +148,9 @@ type SSOConnection struct {
 
 // SSOSettings are a connection's settings: never its secret.
 type SSOSettings struct {
-	Issuer   string `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
-	ClientID string `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
+	Issuer               string `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
+	ClientID             string `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
+	ClientAuthentication string `json:"client_authentication" enum:"client_secret,private_key_jwt" doc:"How the client proves itself at the provider's token endpoint." example:"private_key_jwt"`
 }
 
 type ssoInput struct {
@@ -158,7 +166,9 @@ type putSSOInput struct {
 	Body struct {
 		Issuer       string `json:"issuer" minLength:"9" maxLength:"2048" doc:"The provider's issuer URL, https, exactly as the provider gives it." example:"https://login.example.com"`
 		ClientID     string `json:"client_id" minLength:"1" maxLength:"512" doc:"The client ID the provider registered for Harbinger." example:"harbinger"`
-		ClientSecret string `json:"client_secret,omitempty" required:"false" maxLength:"4096" doc:"Its client secret: required the first time, kept as it is when left out. Write-only." example:"s3cr3t-from-the-provider"`
+		ClientSecret string `json:"client_secret,omitempty" required:"false" maxLength:"4096" doc:"Its client secret, with client_secret: required the first time, kept as it is when left out. Write-only. Never with private_key_jwt." example:"s3cr3t-from-the-provider"`
+		// ClientAuthentication is how the client proves itself: client_secret unless it says.
+		ClientAuthentication string `json:"client_authentication,omitempty" required:"false" enum:"client_secret,private_key_jwt" doc:"How the client proves itself at the provider's token endpoint: client_secret (the default), or private_key_jwt, by the connection's own key, for providers that take it, with no secret kept." example:"client_secret"`
 	}
 }
 
@@ -228,14 +238,22 @@ func issuerProblem(raw string) string {
 func (s *Service) toSSO(ctx context.Context, workspace uuid.UUID, row store.TenantsSsoConnection,
 	required bool, left int64) (SSOConnection, error) {
 	out := SSOConnection{ID: typeid.SSOConnectionID(row.ID), Issuer: row.Issuer, ClientID: row.ClientID, RedirectURI: s.redirectURI,
-		TestedAt: utc(row.TestedAt), Required: required, MembersNotSignedIn: []typeid.UserID{},
-		RecoveryCodesLeft: int(left), CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
+		ClientAuthentication: row.ClientAuth, TestedAt: utc(row.TestedAt), Required: required,
+		MembersNotSignedIn: []typeid.UserID{}, RecoveryCodesLeft: int(left), CreatedAt: row.CreatedAt.UTC(),
+		UpdatedAt: row.UpdatedAt.UTC()}
 	if row.TestedBy != nil {
 		by := typeid.UserID(*row.TestedBy)
 		out.TestedBy = &by
 	}
 	if row.PendingIssuer != nil && row.PendingClientID != nil {
-		out.Pending = &SSOSettings{Issuer: *row.PendingIssuer, ClientID: *row.PendingClientID}
+		_, _, method, _ := settings(row, true)
+		out.Pending = &SSOSettings{Issuer: *row.PendingIssuer, ClientID: *row.PendingClientID,
+			ClientAuthentication: method}
+	}
+	if row.SigningKey != nil && (row.ClientAuth == privateKeyJWT || (out.Pending != nil &&
+		out.Pending.ClientAuthentication == privateKeyJWT)) {
+		uri := s.jwksURI(row.ID)
+		out.JWKSURI = &uri
 	}
 	var members []uuid.UUID
 	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
@@ -313,6 +331,14 @@ func (s *Service) putSSO(ctx context.Context, in *putSSOInput) (*ssoOutput, erro
 	if clientID == "" {
 		return nil, invalid("body.client_id", "is required")
 	}
+	method := in.Body.ClientAuthentication
+	if method == "" {
+		method = clientSecret
+	}
+	if method == privateKeyJWT && secret != "" {
+		return nil, invalid("body.client_secret", "isn't kept with private_key_jwt: the connection proves itself "+
+			"by its own key, so leave the secret out")
+	}
 	if s.secrets == nil {
 		return nil, errNoSecretBox
 	}
@@ -330,25 +356,52 @@ func (s *Service) putSSO(ctx context.Context, in *putSSOInput) (*ssoOutput, erro
 		current, err := q.SSOConnection(ctx)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
-			if secret == "" {
-				return invalid("body.client_secret", "is required the first time")
-			}
 			id := uuid.NewV7()
-			sealed, err := s.seal(m.Workspace, id, secret)
-			if err != nil {
-				return err
+			params := store.CreateSSOConnectionParams{ID: id, Issuer: issuer, ClientID: clientID, ClientAuth: method}
+			if method == privateKeyJWT {
+				key, err := s.newSigningKey(m.Workspace, id)
+				if err != nil {
+					return err
+				}
+				params.SigningKey, params.SigningPublicKey, params.SigningKeyID = key.sealed, key.public, &key.id
+			} else {
+				if secret == "" {
+					return invalid("body.client_secret", "is required the first time")
+				}
+				if params.ClientSecret, err = s.seal(m.Workspace, id, secret); err != nil {
+					return err
+				}
 			}
-			if row, err = q.CreateSSOConnection(ctx, store.CreateSSOConnectionParams{ID: id, Issuer: issuer,
-				ClientID: clientID, ClientSecret: sealed}); err != nil {
+			if row, err = q.CreateSSOConnection(ctx, params); err != nil {
 				return err
 			}
 		case err != nil:
 			return err
 		default:
-			sealed := current.ClientSecret
-			if secret != "" {
-				if sealed, err = s.seal(m.Workspace, current.ID, secret); err != nil {
+			var sealed []byte // none with a key
+			if method == privateKeyJWT && current.SigningKey == nil {
+				key, err := s.newSigningKey(m.Workspace, current.ID)
+				if err != nil {
 					return err
+				}
+				if err := q.SetSSOSigningKey(ctx, store.SetSSOSigningKeyParams{SigningKey: key.sealed,
+					SigningPublicKey: key.public, SigningKeyID: &key.id}); err != nil {
+					return err
+				}
+			}
+			if method == clientSecret {
+				// The secret given, or the one kept: the connection's, or the pending settings' where it has none.
+				sealed = current.ClientSecret
+				if sealed == nil {
+					sealed = current.PendingClientSecret
+				}
+				if secret != "" {
+					if sealed, err = s.seal(m.Workspace, current.ID, secret); err != nil {
+						return err
+					}
+				}
+				if sealed == nil {
+					return invalid("body.client_secret", "is required: the connection has none kept")
 				}
 			}
 			req, err := q.SSORequired(ctx)
@@ -356,14 +409,15 @@ func (s *Service) putSSO(ctx context.Context, in *putSSOInput) (*ssoOutput, erro
 				return err
 			}
 			switch {
-			case secret == "" && issuer == current.Issuer && clientID == current.ClientID && current.PendingIssuer == nil:
+			case secret == "" && issuer == current.Issuer && clientID == current.ClientID &&
+				method == current.ClientAuth && current.PendingIssuer == nil:
 				row = current // nothing changed: tested, if it was, still
 			case req.SsoRequired:
 				row, err = q.SetPendingSSOSettings(ctx, store.SetPendingSSOSettingsParams{Issuer: &issuer,
-					ClientID: &clientID, ClientSecret: sealed})
+					ClientID: &clientID, ClientAuth: &method, ClientSecret: sealed})
 			default:
 				row, err = q.UpdateSSOConnection(ctx, store.UpdateSSOConnectionParams{Issuer: issuer,
-					ClientID: clientID, ClientSecret: sealed})
+					ClientID: clientID, ClientAuth: method, ClientSecret: sealed})
 			}
 			if err != nil {
 				return err
@@ -612,12 +666,30 @@ func (s *Service) ssoWorkspace(ctx context.Context, in tenantsclient.SSOAuthoriz
 	return uuid.Nil(), pgx.ErrNoRows
 }
 
-// settings are the connection's settings a sign-in uses: an owner's test uses pending ones where there are.
-func settings(row store.TenantsSsoConnection, test bool) (issuer, clientID string, sealed []byte) {
+// settings are the connection's settings a sign-in uses: an owner's test uses pending ones where there are. sealed
+// is the client secret, nil for a connection proving itself by its key (method private_key_jwt).
+func settings(row store.TenantsSsoConnection, test bool) (issuer, clientID, method string, sealed []byte) {
 	if test && row.PendingIssuer != nil && row.PendingClientID != nil {
-		return *row.PendingIssuer, *row.PendingClientID, row.PendingClientSecret
+		method = clientSecret
+		if row.PendingClientAuth != nil {
+			method = *row.PendingClientAuth
+		}
+		return *row.PendingIssuer, *row.PendingClientID, method, row.PendingClientSecret
 	}
-	return row.Issuer, row.ClientID, row.ClientSecret
+	return row.Issuer, row.ClientID, row.ClientAuth, row.ClientSecret
+}
+
+// credentials are how the connection proves itself with these settings: its secret or its key, opened.
+func (s *Service) credentials(workspace uuid.UUID, row store.TenantsSsoConnection, method string,
+	sealed []byte) (credentials, error) {
+	cred := credentials{method: method}
+	var err error
+	if method == privateKeyJWT {
+		cred.key, cred.keyID, err = s.openSigningKey(workspace, row)
+	} else {
+		cred.secret, err = s.open(workspace, row.ID, sealed)
+	}
+	return cred, err
 }
 
 func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -651,9 +723,13 @@ func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Reques
 		internalError(w, r, "finding a workspace's single sign-on", err)
 		return
 	}
-	issuer, clientID, _ := settings(row, test)
+	issuer, clientID, _, _ := settings(row, test)
 	out := tenantsclient.SSOAuthorization{Workspace: typeid.WorkspaceID(workspace), Slug: ws.Slug, Connection: typeid.SSOConnectionID(row.ID),
 		Version: row.UpdatedAt.UnixMicro(), ClientID: clientID}
+	if in.Probe {
+		answer(w, out) // there's one to use: its provider isn't asked until someone starts signing in
+		return
+	}
 	doc, err := s.oidc.discover(ctx, issuer)
 	if f, ok := errors.AsType[*ssoError](err); ok {
 		out.Failure = f.wire()
@@ -702,8 +778,8 @@ func (s *Service) ssoExchangeEndpoint(w http.ResponseWriter, r *http.Request) {
 // exchange does the provider's side of a callback: the code for the ID token, and its checks.
 func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequest, row store.TenantsSsoConnection) (
 	tenantsclient.SSOExchange, error) {
-	issuer, clientID, sealed := settings(row, in.Test)
-	secret, err := s.open(in.Workspace.UUID(), row.ID, sealed)
+	issuer, clientID, method, sealed := settings(row, in.Test)
+	cred, err := s.credentials(in.Workspace.UUID(), row, method, sealed)
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
@@ -711,7 +787,7 @@ func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequ
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
-	raw, err := s.oidc.exchange(ctx, doc, clientID, secret, in.Code, in.CodeVerifier, in.RedirectURI)
+	raw, err := s.oidc.exchange(ctx, doc, clientID, cred, in.Code, in.CodeVerifier, in.RedirectURI)
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
@@ -723,8 +799,14 @@ func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequ
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
+	joining := false
+	if at {
+		if _, joining, err = s.joiningAt(ctx, in.Workspace.UUID(), []string{c.Email}); err != nil {
+			return tenantsclient.SSOExchange{}, err
+		}
+	}
 	return tenantsclient.SSOExchange{Issuer: c.Issuer, Subject: c.Subject, Email: c.Email,
-		EmailVerified: c.verified(), AtVerifiedDomain: at}, nil
+		EmailVerified: c.verified(), AtVerifiedDomain: at, JoiningEnabled: joining}, nil
 }
 
 func (s *Service) ssoTestsEndpoint(w http.ResponseWriter, r *http.Request) {

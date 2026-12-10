@@ -734,7 +734,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 	}
-	p.tenants.WithRedirectURI(redirect)
+	// Each connection proving itself by its own key publishes its public half under the API's own URL.
+	p.tenants.WithRedirectURI(redirect).WithPublicURL(cfg.PublicURL)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)

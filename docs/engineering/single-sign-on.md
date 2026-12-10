@@ -5,13 +5,13 @@ description: >-
   built on it: the flow, requiring it, testing before requiring, and recovery; and what identity decides now for later.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
 A workspace that proves it owns a domain can do more for the people at it: invite them freely, and, with single
 sign-on, have them sign in through the business's own identity provider. Both are free on every plan
-([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; single sign-on by OpenID
-Connect is built, as this page describes, and what's left of it, SAML and directory sync included, is
+([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; so are joining at one
+and single sign-on by OpenID Connect, as this page describes. What's left of it, SAML and directory sync included, is
 [open work](open-work.md#single-sign-on).
 
 Both are the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)), beside the workspace they
@@ -70,19 +70,20 @@ alone: no app changes who may sign in to a workspace, whatever it was granted.
 | What                                                                             | Built                                                                                                                                                                                           |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inviting addresses at it without the 5-a-day limit on an address                 | Yes. An address at a verified domain, or a name under it, gets every invitation the workspace sends; the workspace's own 50 a day still counts them ([invitations](workspaces.md#invitations)). |
-| Someone with a verified address at it joining without an invitation, as a member | No: [open work](open-work.md#joining-at-a-verified-domain).                                                                                                                                     |
-| Single sign-on, and requiring it                                                 | No: [designed below](#single-sign-on).                                                                                                                                                          |
+| Someone with a verified address at it joining without an invitation, as a member | Yes, once an owner turns it on for the domain: [below](#joining-at-a-verified-domain).                                                                                                          |
+| Single sign-on, and requiring it                                                 | Yes: [below](#single-sign-on).                                                                                                                                                                  |
 | Claiming the accounts at it, as managed accounts                                 | No: [decided below](#managed-accounts).                                                                                                                                                         |
 | Signing its portal's external accounts in on it                                  | No: [decided below](#a-workspaces-own-issuer).                                                                                                                                                  |
 
 **The security log.** `workspace.domain.added`, `workspace.domain.verified`, `workspace.domain.removed`,
-`workspace.domain.check_failed` (a check didn't find its record) and `workspace.domain.unverified` (it stopped being
-verified, by checks or a takeover), in the workspace's log, each naming the domain's ID, never the domain.
+`workspace.domain.check_failed` (a check didn't find its record), `workspace.domain.unverified` (it stopped being
+verified, by checks or a takeover), and `workspace.domain.joining_enabled` and `.joining_disabled`, in the workspace's
+log, each naming the domain's ID, never the domain.
 
 **The page** is the workspace's Verified domains (`/<slug>/settings/domains`), in its settings' Security group: each
 domain in Unicode (its `xn--` form beside it when they differ) with its Verified badge, or the record to publish, its
 name both as most DNS providers ask for it (`_harbinger-challenge`) and in full, each with a copy button; Add a domain,
-Verify and Remove for owners. A verified domain whose record the checks can't find says since when, and when it stops
+Verify and Remove for owners, and a switch on each verified one to let people at it join. A verified domain whose record the checks can't find says since when, and when it stops
 being verified, with the record again. Single sign-on, on the workspace's Authentication security
 (`/<slug>/settings/security`), says what it needs, and whether the workspace has a verified domain yet.
 
@@ -109,6 +110,27 @@ verified domain decides who joins the workspace and signs in to it. Tenants send
 (`POST /messages`, category `security`, naming the workspace), so they always go, to each owner's primary address,
 whatever they've turned off or routed elsewhere, as word of the workspace's access tokens and recovery codes does.
 
+### Joining at a verified domain
+
+Someone with a verified address at a workspace's verified domain, or a name under it, may join the workspace as a
+member without an invitation, once an owner lets them. It's off until an owner turns it on, per verified domain
+(`PATCH .../domains/{domainId}` with `joining_enabled`; a domain that isn't verified is 422), and off again as soon as
+the domain stops being verified. Each change is in the workspace's security log, and every owner is emailed, as for
+the domain's other events. Turning it off removes nobody who joined.
+
+- **Finding them.** `GET /joinable-workspaces` answers the workspaces the caller may join, by name, each with the
+  domain that lets them, never one they're in already. It looks only through the caller's own verified addresses: the
+  transaction names their domains (`app.join_domains`, a transaction-local setting), and read-only policies on
+  `tenants.domains` and `tenants.workspaces` show it the verified domains open to joining at them, and those domains'
+  workspaces, and nothing else. An address someone hasn't verified finds nothing, so nobody learns which workspaces
+  hold a domain by typing one.
+- **Joining** (`POST /workspace-joins`, with `workspace_id`, and an idempotency key) checks the same, then again in the
+  workspace's own tenant as it adds the membership, under its members' lock and its headcount, so a domain closed a
+  moment before isn't joined. A workspace the caller can't join is 404, as one that doesn't exist. Someone in it already
+  gets their membership as it is. It's `workspace.member.joined` (and `.added`) in the workspace's log and the person's.
+- **Where it's offered.** Your workspaces (`/settings/workspaces`) lists the workspaces you may join, each with Join;
+  making a workspace after signing up (`/new`) points to them when there are any, beside the invitations.
+
 ## Single sign-on
 
 A workspace connects its identity provider by OpenID Connect; people at its verified domains sign in through it; and
@@ -125,7 +147,9 @@ verified domain.
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `issuer`                 | The provider's issuer URL, `https` only. Its discovery document (`/.well-known/openid-configuration`) says the rest. |
 | `client_id`              | The client the provider registered for Harbinger.                                                                    |
-| `client_secret`          | Its secret, encrypted at rest ([below](#the-client-secret)); write-only in the API, never answered.                  |
+| `client_authentication`  | How the client proves itself at the token endpoint: `client_secret` (the default) or `private_key_jwt`.              |
+| `client_secret`          | Its secret, for `client_secret`, encrypted at rest ([below](#the-client-secret)); write-only, never answered.        |
+| `jwks_uri`               | For `private_key_jwt`, where its public key is published, to register at the provider ([below](#the-clients-key)).   |
 | `tested_at`, `tested_by` | When an owner last signed in through it successfully, with these settings. Changing any of them clears it.           |
 | `required`               | Whether members must sign in through it, kept on the workspace (`sso_required`), so every membership answer has it.  |
 
@@ -143,8 +167,24 @@ required outside `APP_ENV=local`, checked at boot, never printed), the row's wor
 associated data so a sealed value can't be moved to another row, and a key ID beside each value so a new key can
 seal while the old ones still open. The plaintext lives only in the request that exchanges a code.
 
-Where a provider supports it, `private_key_jwt` (the client proves itself with a key Harbinger signs with, its public
-half at a JWKS URL) needs no stored secret at all: [open work](open-work.md#single-sign-on).
+### The client's key
+
+Where a provider takes it, `private_key_jwt` (OpenID Connect Core §9, RFC 7523) keeps no secret of the provider's at
+all: the client proves itself with a key of its own. Choosing it makes the connection an RSA 2048 key, once, kept as
+the secret is (sealed by `internal/secretbox`, the workspace and connection IDs and the method as associated data),
+and kept while the connection is, so switching back and forth never asks the provider to learn a new one.
+
+- **Its public half** is published at `GET /sso-connections/{ssoConnectionId}/keys`, on the API, as a JWK set (`RS256`,
+  `use` `sig`, `kid` the key's RFC 7638 thumbprint), cacheable for five minutes, and 404 for a connection that doesn't
+  prove itself by its key. The connection answers that address (`jwks_uri`), and the page shows it with a copy button,
+  to register at the provider. The address names the connection's ID alone, and the set says nothing else.
+- **At the token endpoint**, the code is sent with `client_id`, `client_assertion_type`
+  (`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`) and `client_assertion`: a JWT signed `RS256`, `iss` and
+  `sub` the client ID, `aud` the token endpoint, a random `jti`, and a minute to live. A provider whose discovery
+  document doesn't list `private_key_jwt`, or lists signing algorithms without `RS256`, fails before anything is sent.
+- **Changing methods** on a required connection waits for a test, as any change does ([below](#test-before-requiring)).
+  A secret sent with `private_key_jwt` is 422; switching to `client_secret` keeps the secret saved, if any, and
+  otherwise needs one.
 
 ### Signing in
 
@@ -154,11 +194,22 @@ Identity proves the person; tenants keeps the workspace's setting, and holds the
    under, is verified by exactly one workspace with a tested connection (tenants answers identity, through its client,
    by the domain alone), the sign-in goes there. A workspace's own sign-in link (`/sso/<slug>`) starts it directly. A
    connection no owner has tested isn't offered to anyone else.
+
+   **Offered by the address.** As an address is typed on the sign-in page, the page asks
+   (`POST /sso-discoveries`, a moment after typing stops, once per domain) whether it signs in through single sign-on,
+   and offers it at once when it does, beside the password. The answer (`single_sign_on`, true or false) is the
+   domain's alone: whatever comes before the @, whether anyone has an account with it or not, it's the same, so it
+   says nothing about a person. It names no workspace, and says only what starting a sign-in with the address
+   (`/sso`) already does: that some workspace has verified the domain and tested a connection there. Owning a domain is
+   public in DNS anyway; who owns it isn't said. One network may ask 120 times in 15 minutes (429), so the answer can't
+   be swept across many domains quickly.
+
 2. **The request.** Identity starts the authorization code flow at the provider's authorization endpoint with PKCE
    (`S256`), a `state` and a `nonce`, each 256 random bits, kept for 10 minutes and once only, `state` bound to the
    browser by a cookie, so a callback can't be replayed or completed in another browser. Scope `openid email`.
 3. **The callback** (`/sso/callback`): identity checks `state`, then asks tenants, through its client, to exchange the
-   code (with the PKCE verifier) at the token endpoint, so the secret never leaves tenants. Tenants validates the ID
+   code (with the PKCE verifier) at the token endpoint, by the client secret or [the client's key](#the-clients-key),
+   so neither leaves tenants. Tenants validates the ID
    token and answers only what it proves: the issuer, the subject, the address and whether the provider verified it.
    - its signature, by the provider's keys, with the algorithm its key says (never `none`, never a symmetric one);
    - `iss` exactly the connection's issuer; `aud` holding the client ID, and `azp` it when present;
@@ -168,8 +219,12 @@ Identity proves the person; tenants keeps the workspace's setting, and holds the
      else is refused, so a provider can't speak for an address it doesn't own.
    - A person already linked to this issuer and subject is that person, whatever their address now says.
    - Otherwise the address must be one of an account's verified addresses: that account is linked
-     (`identity.external_identities`: user, connection, issuer, subject; one account per subject). An address with no
-     account is refused, for now: making accounts on the provider's word is [open work](open-work.md#joining-at-a-verified-domain).
+     (`identity.external_identities`: user, connection, issuer, subject; one account per subject).
+   - **Accounts on the provider's word.** An address with no account gets one, its address verified by the provider's
+     word, only when the workspace lets people at that domain [join](#joining-at-a-verified-domain): tenants says so
+     with the exchange (`joining_enabled`, for the address's domain). The account is linked, `account.sso.created` is
+     in its log, and it joins the workspace as a member, as joining does. With joining off it's refused, as before:
+     a workspace that hasn't opened its domain decides who comes in by invitation. A test never makes one.
 5. **The session.** Identity starts a session as any sign-in does, recording how: `method` `sso`, and the workspace
    whose connection it came through (`identity.sessions`' `sign_in_workspace_id`). Its `auth.Principal` carries both, so
    the edge can ask.
@@ -193,7 +248,7 @@ same browser and the session that started it, against the settings saved, and re
 exchange, a check on the ID token, the address's domain). Success records `tested_at` and links the owner, and starts
 no session. Only then can **Require single sign-on for all members** be checked, its consequence spelled out beside it:
 members who haven't signed in through it can't reach the workspace until they do. Leaving it unchecked lets members
-try it first. A new issuer, client ID or secret on a required connection is kept aside (`pending`) while sign-ins go
+try it first. A new issuer, client ID, method or secret on a required connection is kept aside (`pending`) while sign-ins go
 on with the settings tested, and replaces them only when a test of it succeeds, so a typo can't lock everyone out. A
 sign-in started before the settings changed doesn't finish: it starts again with them as they are.
 
@@ -208,8 +263,8 @@ New codes take a recent sign-in, and replace the old ones. Admins and members ha
 ### The security log
 
 `workspace.sso.connection_saved`, `.connection_tested`, `.connection_removed`, `.required`, `.unrequired`,
-`.recovery_codes_generated` and `.recovery_code_used`, in the workspace's log; a person's single sign-on sign-in, and
-its refusals, in theirs.
+`.recovery_codes_generated` and `.recovery_code_used`, in the workspace's log; a person's single sign-on sign-in
+(`account.sso.signed_in`), its refusals (`.refused`) and an account it made (`.created`), in theirs.
 
 ### Decided
 
@@ -218,6 +273,10 @@ its refusals, in theirs.
 - **Verifying ID tokens:** a maintained JOSE library parses the token and the provider's keys; the checks above are
   ours. Tests run the whole flow against a fake provider in Go, with two workspaces.
 - **POST through `internal/fetch`:** the code exchange, and the provider's keys, fetched guarded as documents are.
+- **The client's key, per connection:** published on the API by the connection's ID, so a provider fetches it without
+  a session and it moves with nothing else.
+- **Joining, off by default:** owners open each verified domain to it themselves; accounts on the provider's word
+  follow the same switch.
 - **Tokens under a requirement:** a token reaches the workspace only while its person has a recent single sign-on
   session there, as [above](#requiring-it), for every member.
 

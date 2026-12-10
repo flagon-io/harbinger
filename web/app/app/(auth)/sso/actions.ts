@@ -1,7 +1,9 @@
 "use server";
 
+import { api } from "@/lib/api";
 import { formValues } from "@/lib/forms";
 import { fieldErrors } from "@/lib/session";
+import { looksLikeAddress } from "@/lib/sso";
 import { startSSO } from "@/lib/sso-start";
 
 /** The /sso form's answer: where the browser goes next (the provider), or what went wrong, with what was typed. */
@@ -24,4 +26,16 @@ export async function startForEmail(_: SSOFormState, form: FormData): Promise<SS
     return { values, message: res.error.message, errors: fieldErrors(res.error) };
   }
   return { redirectTo: res.data };
+}
+
+/**
+ * Whether the address being typed on the sign-in page signs in through single sign-on (POST /sso-discoveries): the
+ * domain's answer, naming no workspace. No on any failure: the page then offers what it always does.
+ */
+export async function ssoOffered(email: string): Promise<boolean> {
+  if (!looksLikeAddress(email)) {
+    return false;
+  }
+  const res = await api<{ single_sign_on: boolean }>("POST", "/sso-discoveries", { email: email.trim() });
+  return res.ok && res.data.single_sign_on;
 }

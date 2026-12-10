@@ -1,0 +1,13 @@
+An owner of Acme Supply let anyone with a verified address at acme.example, or a name under it, join it as a member without an invitation.
+
+Workspace: Acme Supply
+Domain: acme.example
+By: Alex Rivera (alex@example.com)
+When: Saturday 14 March 2026 at 09:30 UTC
+
+If you expected this, there's nothing more to do. If not, turn it off on your domains, and review the workspace's members and its security log.
+
+See your domains: https://app.useharbinger.com/acme-supply/settings/domains
+
+-- 
+You got this email because you're an owner of the workspace Acme Supply on Harbinger.

@@ -17,7 +17,15 @@ import {
 } from "@harbinger/ui/components/ui/empty";
 
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
-import { api, type MyInvitation, myInvitations, toSignIn, type Workspace } from "@/lib/api";
+import {
+  api,
+  type JoinableWorkspace,
+  joinableWorkspaces,
+  type MyInvitation,
+  myInvitations,
+  toSignIn,
+  type Workspace,
+} from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { singleWorkspace } from "@/lib/workspace-mode";
@@ -25,6 +33,7 @@ import { roleLabel } from "@/lib/workspaces";
 
 import { ListRow, Pager, SettingsList } from "../_settings/list-row";
 import { LoadError } from "../_settings/load-error";
+import { JoinButton } from "./join-button";
 import { WorkspaceMore } from "./workspace-more";
 import { WorkspacesHeader, workspacesSection } from "./workspaces-header";
 
@@ -33,16 +42,19 @@ export const metadata: Metadata = { title: "Your workspaces" };
 // Every workspace you're in (GET /workspaces), a page at a time: its name, your role in it and when it was made, the
 // way into it, and what's still to come (leaving it, making it the one you land in). Making one is /new. Over them,
 // the invitations waiting for you (GET /invitations), each to answer on its own page: what someone removed from their
-// only workspace, or invited before they had one, most likely came here for. Where the install runs a single workspace
-// there's no such page: there's one workspace to be in, which / opens, and an invitation is answered on its own page.
+// only workspace, or invited before they had one, most likely came here for; and the workspaces you may join at your
+// verified addresses' domains (GET /joinable-workspaces), each joined from its row. Where the install runs a single
+// workspace there's no such page: there's one workspace to be in, which / opens, and an invitation is answered on its
+// own page.
 export default async function WorkspacesPage({ searchParams }: PageProps<"/settings/workspaces">) {
   if (singleWorkspace()) {
     notFound();
   }
   const { cursor } = await searchParams;
-  const [res, invitations] = await Promise.all([
+  const [res, invitations, joinable] = await Promise.all([
     api<Workspace[]>("GET", listPath("/workspaces", cursor)),
     myInvitations(),
+    joinableWorkspaces(),
   ]);
   if (signedOut(res)) {
     return toSignIn();
@@ -52,10 +64,11 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/setti
       <WorkspacesHeader />
       <div className="flex flex-col gap-10">
         {invitations.length > 0 && <Invitations invitations={invitations} />}
+        {joinable.length > 0 && <Joinable workspaces={joinable} />}
         {res.ok ? (
           <Workspaces
             workspaces={res.data}
-            invited={invitations.length > 0}
+            invited={invitations.length > 0 || joinable.length > 0}
             cursor={typeof cursor === "string" ? cursor : undefined}
             next={cursorOf(res.next)}
           />
@@ -115,6 +128,37 @@ function Invitations({ invitations }: { invitations: MyInvitation[] }) {
   );
 }
 
+// The workspaces you may join without an invitation: one of your verified addresses is at a domain each has verified
+// and opened to joining. Joining makes you a member, and goes there.
+function Joinable({ workspaces }: { workspaces: JoinableWorkspace[] }) {
+  return (
+    <SettingsSection
+      id="joinable"
+      title="Workspaces you can join"
+      description="Anyone with a verified address at these workspaces' domains may join them as a member."
+    >
+      <SettingsList label="Workspaces you can join">
+        {workspaces.map((w) => {
+          const titleId = `joinable-${w.id}`;
+          return (
+            <ListRow
+              key={w.id}
+              icon={<WorkspaceMark name={w.name} small />}
+              title={
+                <span id={titleId} className="min-w-0 wrap-break-word">
+                  {w.name}
+                </span>
+              }
+              description={<>For people at {w.unicode}</>}
+              actions={<JoinButton workspaceId={w.id} titleId={titleId} />}
+            />
+          );
+        })}
+      </SettingsList>
+    </SettingsSection>
+  );
+}
+
 function Workspaces({
   workspaces,
   invited,
@@ -148,7 +192,7 @@ function Workspaces({
             <EmptyTitle>You&apos;re not in a workspace yet</EmptyTitle>
             <EmptyDescription>
               {invited
-                ? "Accept an invitation above, or make one for your business."
+                ? "Join one above, or make one for your business."
                 : "Make one for your business, or, if someone invited you, open the link in their email."}
             </EmptyDescription>
           </EmptyHeader>

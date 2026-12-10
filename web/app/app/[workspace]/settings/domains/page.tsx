@@ -19,12 +19,14 @@ import { MembersOnly } from "../../members-only";
 import { AddDomainDialog } from "./add-domain-dialog";
 import { DomainActions } from "./domain-actions";
 import { DomainsHeader, domainsSection } from "./domains-header";
+import { JoiningSwitch } from "./joining-switch";
 
 export const metadata: Metadata = { title: "Verified domains" };
 
 // The workspace's domains (GET /workspaces/{id}/domains), by name, for its owners and admins: each verified, or the
-// TXT record to publish before it can be. Owners add, verify and remove them; admins see them, since they invite
-// people at them. Anyone else is told who handles them. For its members only (MembersOnly, inside the page, so its
+// TXT record to publish before it can be. Owners add, verify and remove them, and open a verified one to joining
+// (anyone with a verified address at it joins without an invitation); admins see them, since they invite people at
+// them. Anyone else is told who handles them. For its members only (MembersOnly, inside the page, so its
 // loading.tsx stands in while that's asked).
 export default function DomainsPage({ params, searchParams }: PageProps<"/[workspace]/settings/domains">) {
   const slug = params.then((p) => p.workspace);
@@ -140,15 +142,28 @@ function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; do
         !verified ? (
           <RecordFacts domain={d} />
         ) : (
-          d.failing_since && (
-            <>
-              <p className="mt-1 text-sm text-destructive">
-                Its record hasn&apos;t been found since <LocalTime value={d.failing_since} />. Publish it again, or{" "}
-                {d.unicode} stops being verified <LocalTime value={unverifiedFrom(d.failing_since)} />:
-              </p>
-              <RecordFacts domain={d} />
-            </>
-          )
+          <>
+            {d.failing_since && (
+              <>
+                <p className="mt-1 text-sm text-destructive">
+                  Its record hasn&apos;t been found since <LocalTime value={d.failing_since} />. Publish it again, or{" "}
+                  {d.unicode} stops being verified <LocalTime value={unverifiedFrom(d.failing_since)} />:
+                </p>
+                <RecordFacts domain={d} />
+              </>
+            )}
+            <div className="mt-2">
+              {manage ? (
+                <JoiningSwitch workspaceId={workspaceId} domain={d} />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {d.joining_enabled
+                    ? `Anyone with a verified address at ${d.unicode} can join as a member.`
+                    : `People at ${d.unicode} join by invitation.`}
+                </p>
+              )}
+            </div>
+          </>
         )
       }
       actions={manage && <DomainActions workspaceId={workspaceId} domain={d} titleId={titleId} />}

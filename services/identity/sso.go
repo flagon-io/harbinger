@@ -71,6 +71,16 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 			"start at most 30 sign-ins in 15 minutes, as at POST /sessions (429, with Retry-After).",
 	}, s.createSSOSignIn)
 	huma.Register(api, huma.Operation{
+		OperationID: "create-sso-discovery", Method: http.MethodPost, Path: "/sso-discoveries", Tags: tags,
+		Middlewares: noStore,
+		Summary:     "Ask whether an address signs in through single sign-on",
+		Description: "Whether the address being typed on the sign-in page is at a verified domain, or under one, of " +
+			"a workspace with a tested single sign-on (`single_sign_on`): where it is, the page offers it at once. " +
+			"The answer is the domain's alone, whatever comes before the @, whether or not anyone has an account " +
+			"with it, and names no workspace: what starting a sign-in with the address (POST /sso-sign-ins) says " +
+			"anyway. One network may ask 120 times in 15 minutes (429, with Retry-After).",
+	}, s.createSSODiscovery)
+	huma.Register(api, huma.Operation{
 		OperationID: "create-sso-callback", Method: http.MethodPost, Path: "/sso-callbacks", Tags: tags,
 		Middlewares:   noStore,
 		DefaultStatus: http.StatusCreated,
@@ -79,7 +89,9 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 			"`binding`. The provider's ID token must be signed by its keys, issued by the connection's issuer for its " +
 			"client, current, and carry this sign-in's nonce; the address in it proven by the provider, and at one " +
 			"of the workspace's verified domains. The person is the account already linked to the provider's " +
-			"identity, or the account the address is one of, which it links; an address with no account is refused. " +
+			"identity, or the account the address is one of, which it links. An address with no account has one " +
+			"made, on the provider's word, and joins the workspace as a member, where its domain is open to joining " +
+			"there; anywhere else it's refused. " +
 			"Answers a session's token, shown once, signed in through the workspace's single sign-on. For an owner's " +
 			"test, from the session that started it, it records the test, links them, and starts no session " +
 			"(`test` true, no `token`). Anything that fails is 422, saying which step and why.",
@@ -103,6 +115,18 @@ type createSSOSignInInput struct {
 		Email           string              `json:"email,omitempty" required:"false" format:"email" maxLength:"254" doc:"The address being signed in: its workspace is the one whose verified domain it's at. Give this, workspace_slug or test_workspace_id." example:"ada@example.com"`
 		WorkspaceSlug   string              `json:"workspace_slug,omitempty" required:"false" maxLength:"40" doc:"The workspace's slug, from its own sign-in link." example:"acme"`
 		TestWorkspaceID *typeid.WorkspaceID `json:"test_workspace_id,omitempty" required:"false" doc:"The workspace whose connection the signed-in owner is testing."`
+	}
+}
+
+type createSSODiscoveryInput struct {
+	Body struct {
+		Email string `json:"email" minLength:"3" maxLength:"254" doc:"The address being typed: only its domain is looked at." example:"ada@example.com"`
+	}
+}
+
+type ssoDiscoveryOutput struct {
+	Body struct {
+		SingleSignOn bool `json:"single_sign_on" doc:"Whether the address's domain signs in through a workspace's single sign-on: start it with POST /sso-sign-ins." example:"true"`
 	}
 }
 
@@ -157,6 +181,31 @@ func random() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b) // crypto/rand never fails: it crashes the program instead
 	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// createSSODiscovery says whether an address's domain has single sign-on a sign-in may use: the domain's answer, the
+// same for every address at it, naming no workspace (docs/engineering/single-sign-on.md#offered-by-the-address).
+func (s *Service) createSSODiscovery(ctx context.Context, in *createSSODiscoveryInput) (*ssoDiscoveryOutput, error) {
+	if s.workspaces == nil {
+		return nil, errNoTenants
+	}
+	if err := s.admit(ctx, discoveriesByClient); err != nil {
+		return nil, err
+	}
+	out := &ssoDiscoveryOutput{}
+	_, domain, found := strings.Cut(strings.TrimSpace(in.Body.Email), "@")
+	if !found || domain == "" {
+		return out, nil
+	}
+	_, err := s.workspaces.SSOAuthorization(ctx, tenantsclient.SSOAuthorizationRequest{Domain: domain, Probe: true})
+	switch {
+	case errors.Is(err, tenantsclient.ErrNoSSO):
+		return out, nil
+	case err != nil:
+		return nil, err
+	}
+	out.Body.SingleSignOn = true
+	return out, nil
 }
 
 func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput) (*ssoSignInOutput, error) {
@@ -268,7 +317,7 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 	if proved.Failure != nil {
 		return nil, errSSO(proved.Failure)
 	}
-	user, refusal, err := s.ssoPerson(ctx, req, proved)
+	user, created, refusal, err := s.ssoPerson(ctx, req, proved)
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +346,15 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 	}
 	if err := s.link(ctx, user, req, proved); err != nil {
 		return nil, err
+	}
+	if created {
+		// Made on the provider's word, for this workspace: they join it, as anyone at the domain may.
+		s.logSSO(ctx, user, securitylog.SSOAccountCreated, req.WorkspaceID)
+		err := s.workspaces.JoinAtDomain(ctx, tenantsclient.DomainJoin{Workspace: typeid.WorkspaceID(req.WorkspaceID),
+			User: typeid.UserID(user)})
+		if err != nil && !errors.Is(err, tenantsclient.ErrNotJoinable) {
+			return nil, err
+		}
 	}
 	m, err := s.workspaces.Membership(ctx, user, req.WorkspaceID)
 	switch {
@@ -327,9 +385,11 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 // ssoPerson is who the provider proved, and why they're refused, if they are: the address must be proven by the
 // provider and at one of the workspace's verified domains, so a provider can't speak for an address it doesn't own.
 // The person is the account linked to the issuer and subject already, whatever the address says now, or else the
-// account the address is one of. user is set, where it's known, even when refused, for their security log.
+// account the address is one of. An address with no account has one made, on the provider's word (created), where
+// the address's domain is open to joining the workspace and it isn't an owner's test; anywhere else it's refused. user
+// is set, where it's known, even when refused, for their security log.
 func (s *Service) ssoPerson(ctx context.Context, req store.TakeSSORequestRow, proved tenantsclient.SSOExchange) (
-	user uuid.UUID, refusal string, err error) {
+	user uuid.UUID, created bool, refusal string, err error) {
 	q := store.New(s.pool)
 	user, err = q.ExternalIdentity(ctx, store.ExternalIdentityParams{ConnectionID: req.ConnectionID,
 		WorkspaceID: req.WorkspaceID, Issuer: proved.Issuer, Subject: proved.Subject})
@@ -340,20 +400,40 @@ func (s *Service) ssoPerson(ctx context.Context, req store.TakeSSORequestRow, pr
 		user, err = uuid.Nil(), nil
 	}
 	if err != nil {
-		return uuid.Nil(), "", err
+		return uuid.Nil(), false, "", err
 	}
 	switch {
 	case !proved.EmailVerified:
-		return user, "Single sign-on didn't work (email): the provider didn't say it verified the address, so " +
-			"it can't vouch for it.", nil
+		return user, false, "Single sign-on didn't work (email): the provider didn't say it verified the address, " +
+			"so it can't vouch for it.", nil
 	case !proved.AtVerifiedDomain:
-		return user, "Single sign-on didn't work (domain): the address the provider signed in isn't at one of the " +
-			"workspace's verified domains.", nil
+		return user, false, "Single sign-on didn't work (domain): the address the provider signed in isn't at one " +
+			"of the workspace's verified domains.", nil
+	case user == uuid.Nil() && (!proved.JoiningEnabled || req.TesterID != nil):
+		return user, false, "Single sign-on didn't work (account): there's no Harbinger account with the address " +
+			"the provider signed in. Sign up, or ask to be invited, first.", nil
 	case user == uuid.Nil():
-		return user, "Single sign-on didn't work (account): there's no Harbinger account with the address the " +
-			"provider signed in. Sign up, or ask to be invited, first.", nil
+		user, created, err = s.signUpOnProvidersWord(ctx, proved.Email)
+		return user, created, "", err
 	}
-	return user, "", nil
+	return user, false, "", nil
+}
+
+// signUpOnProvidersWord makes an account with the address the workspace's provider proved, as its primary: the
+// provider vouched for it, at a domain the workspace owns and has opened to joining. Made meanwhile, by another
+// sign-in or a sign-up, it's that account, and made is false.
+func (s *Service) signUpOnProvidersWord(ctx context.Context, email string) (user uuid.UUID, made bool, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		user, err = signUp(ctx, store.New(tx), email)
+		return err
+	})
+	if err != nil {
+		if found, findErr := store.New(s.pool).UserIDByEmail(ctx, email); findErr == nil {
+			return found, false, nil
+		}
+		return uuid.Nil(), false, err
+	}
+	return user, true, nil
 }
 
 // link records that the provider's identity is user's, through this workspace's single sign-on.

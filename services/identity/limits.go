@@ -37,6 +37,11 @@ var (
 	// asking for codes to many addresses, each under its own limit.
 	codesByClient = limit{name: "code", limit: CodesPerClient, window: ClientWindow,
 		refusal: "Too many codes asked for from your network. Try again in %s."}
+	// discoveriesByClient counts every POST /sso-discoveries: one client asking domain after domain which have single
+	// sign-on. What it learns is a domain's, never an account's or a workspace's, but it's asked no faster than people
+	// type.
+	discoveriesByClient = limit{name: "sso-discovery", limit: SSODiscoveriesPerClient, window: ClientWindow,
+		refusal: "Too many lookups from your network. Try again in %s."}
 	// passwordsByAddress counts every password tried for one address, right or wrong, from anywhere, whether or not
 	// the address has an account, so the answer never says whether it has: many clients guessing one account's
 	// password. A code still signs in past it, so nobody can lock anyone out of their account by trying.

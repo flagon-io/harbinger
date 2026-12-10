@@ -343,10 +343,54 @@ WHERE tenant_id <> tenants.current_tenant() AND verified_at IS NOT NULL
 ORDER BY domain;
 
 -- name: UnverifyDomain :one
--- No longer verified: its claim is free (by claimed_domains' trigger). No row if it wasn't verified.
-UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now()
+-- No longer verified: its claim is free (by claimed_domains' trigger), and nobody joins at it. No row if it wasn't
+-- verified.
+UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now(),
+  joining_enabled = false
 WHERE tenant_id = tenants.current_tenant() AND id = @id AND verified_at IS NOT NULL
 RETURNING *;
+
+-- name: SetDomainJoining :one
+-- Whether people with a verified address at the transaction's workspace's verified domain may join it. No row if it
+-- isn't verified.
+UPDATE tenants.domains SET joining_enabled = @joining_enabled
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND verified_at IS NOT NULL
+RETURNING *;
+
+-- name: JoiningDomain :one
+-- The transaction's workspace's verified domain open to joining that one of these domains is, or is under: the
+-- longest, should several be.
+SELECT id, domain FROM tenants.domains d
+WHERE d.tenant_id = tenants.current_tenant() AND d.verified_at IS NOT NULL AND d.joining_enabled
+  AND EXISTS (SELECT 1 FROM unnest(@domains::text[]) AS a(at)
+              WHERE a.at = d.domain OR right(a.at, char_length(d.domain) + 1) = '.' || d.domain)
+ORDER BY char_length(d.domain) DESC
+LIMIT 1;
+
+-- name: SetJoinDomains :exec
+-- The domains of the caller's verified addresses, for this transaction alone: beside app.user_id (database.AsUser),
+-- what shows them the verified domains open to joining at them, and those domains' workspaces (the join_ policies).
+SELECT set_config('app.join_domains', CAST(sqlc.arg(domains)::text[] AS text), true);
+
+-- name: JoinableWorkspaces :many
+-- The workspaces the person the transaction acts as may join at one of their verified addresses' domains
+-- (SetJoinDomains), and isn't in already, by name, a page at a time (keyset, by the (lower(name), id) it returns as
+-- sort_name): each with the verified domain they'd join at, the longest should several be. Given an ID, that one alone.
+SELECT j.id, j.slug, j.name, j.domain_id, j.domain, j.sort_name
+FROM (SELECT DISTINCT ON (lower(w.name), w.id) w.id, w.slug, w.name, d.id AS domain_id, d.domain,
+             lower(w.name)::text AS sort_name
+      FROM tenants.workspaces w
+      JOIN tenants.domains d ON d.tenant_id = w.id AND d.joining_enabled AND d.verified_at IS NOT NULL
+        AND tenants.joinable(d.domain)
+      WHERE NOT EXISTS (SELECT 1 FROM tenants.memberships m
+                        WHERE m.tenant_id = w.id
+                          AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
+        AND (sqlc.narg(id)::uuid IS NULL OR w.id = sqlc.narg(id)::uuid)
+      ORDER BY lower(w.name), w.id, char_length(d.domain) DESC) j
+WHERE sqlc.narg(after_name)::text IS NULL
+   OR (j.sort_name, j.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid)
+ORDER BY j.sort_name, j.id
+LIMIT @row_limit;
 
 -- name: DomainFound :one
 -- A check found its record: any failing is over.
@@ -522,24 +566,34 @@ SELECT * FROM tenants.sso_connections WHERE tenant_id = current_setting('app.ten
 FOR UPDATE;
 
 -- name: CreateSSOConnection :one
--- The transaction's workspace's connection, its ID given: its secret is sealed with the ID as associated data.
-INSERT INTO tenants.sso_connections (id, issuer, client_id, client_secret)
-VALUES (@id, @issuer, @client_id, @client_secret)
+-- The transaction's workspace's connection, its ID given: its secret, or its key, is sealed with the ID as associated
+-- data.
+INSERT INTO tenants.sso_connections (id, issuer, client_id, client_auth, client_secret, signing_key,
+                                     signing_public_key, signing_key_id)
+VALUES (@id, @issuer, @client_id, @client_auth, sqlc.narg(client_secret), sqlc.narg(signing_key),
+        sqlc.narg(signing_public_key), sqlc.narg(signing_key_id))
 RETURNING *;
+
+-- name: SetSSOSigningKey :exec
+-- The connection's key, made the first time it proves itself by one: kept from then on.
+UPDATE tenants.sso_connections
+SET signing_key = @signing_key, signing_public_key = @signing_public_key, signing_key_id = @signing_key_id
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND signing_key IS NULL;
 
 -- name: UpdateSSOConnection :one
 -- New settings, untested: a test of them records it again.
 UPDATE tenants.sso_connections
-SET issuer = @issuer, client_id = @client_id, client_secret = @client_secret, pending_issuer = NULL,
-    pending_client_id = NULL, pending_client_secret = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
+SET issuer = @issuer, client_id = @client_id, client_auth = @client_auth, client_secret = sqlc.narg(client_secret),
+    pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL,
+    tested_at = NULL, tested_by = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
 -- name: SetPendingSSOSettings :one
 -- A required connection's new settings, kept beside its own until a test of them succeeds.
 UPDATE tenants.sso_connections
-SET pending_issuer = @issuer, pending_client_id = @client_id, pending_client_secret = @client_secret,
-    updated_at = now()
+SET pending_issuer = @issuer, pending_client_id = @client_id, pending_client_auth = @client_auth,
+    pending_client_secret = sqlc.narg(client_secret), updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
@@ -547,9 +601,11 @@ RETURNING *;
 -- A test succeeded: its settings, the pending ones put in place if it tested those, are tested, by this owner.
 UPDATE tenants.sso_connections
 SET issuer = coalesce(pending_issuer, issuer), client_id = coalesce(pending_client_id, client_id),
-    client_secret = coalesce(pending_client_secret, client_secret), pending_issuer = NULL,
-    pending_client_id = NULL, pending_client_secret = NULL, tested_at = now(), tested_by = @tested_by,
-    updated_at = now()
+    client_auth = CASE WHEN pending_issuer IS NULL THEN client_auth
+                       ELSE coalesce(pending_client_auth, 'client_secret') END,
+    client_secret = CASE WHEN pending_issuer IS NULL THEN client_secret ELSE pending_client_secret END,
+    pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL,
+    tested_at = now(), tested_by = @tested_by, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND updated_at = @version
 RETURNING *;
 
@@ -633,3 +689,16 @@ SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
 SELECT EXISTS (
   SELECT 1 FROM tenants.invitations WHERE lower(email) = lower(sqlc.arg(email)::text) AND expires_at > now()
 ) AS invited;
+
+-- name: LookUpSSOKeys :exec
+-- Acting as no one, for this transaction alone, naming a connection: what shows its row (the sso_keys policy), to
+-- publish its public key, and nothing else.
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
+       set_config('app.sso_connection', sqlc.arg(id)::uuid::text, true);
+
+-- name: SSOPublicKey :one
+-- The named connection's public key (LookUpSSOKeys), while it proves itself by its key, or will once a test of pending
+-- settings that do succeeds.
+SELECT signing_public_key, signing_key_id FROM tenants.sso_connections
+WHERE id = @id AND signing_key IS NOT NULL
+  AND (client_auth = 'private_key_jwt' OR pending_client_auth = 'private_key_jwt');

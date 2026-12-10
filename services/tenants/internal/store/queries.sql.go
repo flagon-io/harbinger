@@ -347,7 +347,7 @@ func (q *Queries) CreateAccessToken(ctx context.Context, arg CreateAccessTokenPa
 const createDomain = `-- name: CreateDomain :one
 
 INSERT INTO tenants.domains (domain, token) VALUES ($1, $2)
-RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
 `
 
 type CreateDomainParams struct {
@@ -370,6 +370,7 @@ func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (Ten
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+		&i.JoiningEnabled,
 	)
 	return i, err
 }
@@ -411,25 +412,36 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 }
 
 const createSSOConnection = `-- name: CreateSSOConnection :one
-INSERT INTO tenants.sso_connections (id, issuer, client_id, client_secret)
-VALUES ($1, $2, $3, $4)
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+INSERT INTO tenants.sso_connections (id, issuer, client_id, client_auth, client_secret, signing_key,
+                                     signing_public_key, signing_key_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8)
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id
 `
 
 type CreateSSOConnectionParams struct {
-	ID           uuid.UUID
-	Issuer       string
-	ClientID     string
-	ClientSecret []byte
+	ID               uuid.UUID
+	Issuer           string
+	ClientID         string
+	ClientAuth       string
+	ClientSecret     []byte
+	SigningKey       []byte
+	SigningPublicKey []byte
+	SigningKeyID     *string
 }
 
-// The transaction's workspace's connection, its ID given: its secret is sealed with the ID as associated data.
+// The transaction's workspace's connection, its ID given: its secret, or its key, is sealed with the ID as associated
+// data.
 func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnectionParams) (TenantsSsoConnection, error) {
 	row := q.db.QueryRow(ctx, createSSOConnection,
 		arg.ID,
 		arg.Issuer,
 		arg.ClientID,
+		arg.ClientAuth,
 		arg.ClientSecret,
+		arg.SigningKey,
+		arg.SigningPublicKey,
+		arg.SigningKeyID,
 	)
 	var i TenantsSsoConnection
 	err := row.Scan(
@@ -445,6 +457,11 @@ func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnecti
 		&i.TestedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientAuth,
+		&i.PendingClientAuth,
+		&i.SigningKey,
+		&i.SigningPublicKey,
+		&i.SigningKeyID,
 	)
 	return i, err
 }
@@ -649,7 +666,7 @@ func (q *Queries) DeleteWorkspace(ctx context.Context) (int64, error) {
 }
 
 const domain = `-- name: Domain :one
-SELECT id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = $1
+SELECT id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = $1
 FOR UPDATE
 `
 
@@ -667,6 +684,7 @@ func (q *Queries) Domain(ctx context.Context, id uuid.UUID) (TenantsDomain, erro
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+		&i.JoiningEnabled,
 	)
 	return i, err
 }
@@ -686,7 +704,7 @@ func (q *Queries) DomainCount(ctx context.Context) (int64, error) {
 const domainFound = `-- name: DomainFound :one
 UPDATE tenants.domains SET checked_at = now(), failed_checks = 0, failing_since = NULL
 WHERE tenant_id = tenants.current_tenant() AND id = $1
-RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
 `
 
 // A check found its record: any failing is over.
@@ -703,6 +721,7 @@ func (q *Queries) DomainFound(ctx context.Context, id uuid.UUID) (TenantsDomain,
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+		&i.JoiningEnabled,
 	)
 	return i, err
 }
@@ -711,7 +730,7 @@ const domainMissing = `-- name: DomainMissing :one
 UPDATE tenants.domains SET checked_at = now(), failed_checks = failed_checks + 1,
   failing_since = coalesce(failing_since, now())
 WHERE tenant_id = tenants.current_tenant() AND id = $1
-RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
 `
 
 // A check didn't find its record: one more failure in a row, failing since the first.
@@ -728,6 +747,7 @@ func (q *Queries) DomainMissing(ctx context.Context, id uuid.UUID) (TenantsDomai
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+		&i.JoiningEnabled,
 	)
 	return i, err
 }
@@ -747,7 +767,7 @@ func (q *Queries) DomainVerified(ctx context.Context, domain string) (bool, erro
 }
 
 const domains = `-- name: Domains :many
-SELECT id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since FROM tenants.domains
+SELECT id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled FROM tenants.domains
 WHERE tenant_id = tenants.current_tenant() AND ($1::text IS NULL OR domain > $1::text)
 ORDER BY domain
 LIMIT $2
@@ -778,6 +798,7 @@ func (q *Queries) Domains(ctx context.Context, arg DomainsParams) ([]TenantsDoma
 			&i.CheckedAt,
 			&i.FailedChecks,
 			&i.FailingSince,
+			&i.JoiningEnabled,
 		); err != nil {
 			return nil, err
 		}
@@ -1017,6 +1038,98 @@ func (q *Queries) InviteeInvitations(ctx context.Context, arg InviteeInvitations
 	return items, nil
 }
 
+const joinableWorkspaces = `-- name: JoinableWorkspaces :many
+SELECT j.id, j.slug, j.name, j.domain_id, j.domain, j.sort_name
+FROM (SELECT DISTINCT ON (lower(w.name), w.id) w.id, w.slug, w.name, d.id AS domain_id, d.domain,
+             lower(w.name)::text AS sort_name
+      FROM tenants.workspaces w
+      JOIN tenants.domains d ON d.tenant_id = w.id AND d.joining_enabled AND d.verified_at IS NOT NULL
+        AND tenants.joinable(d.domain)
+      WHERE NOT EXISTS (SELECT 1 FROM tenants.memberships m
+                        WHERE m.tenant_id = w.id
+                          AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
+        AND ($1::uuid IS NULL OR w.id = $1::uuid)
+      ORDER BY lower(w.name), w.id, char_length(d.domain) DESC) j
+WHERE $2::text IS NULL
+   OR (j.sort_name, j.id) > ($2::text, $3::uuid)
+ORDER BY j.sort_name, j.id
+LIMIT $4
+`
+
+type JoinableWorkspacesParams struct {
+	ID        *uuid.UUID
+	AfterName *string
+	AfterID   *uuid.UUID
+	RowLimit  int32
+}
+
+type JoinableWorkspacesRow struct {
+	ID       uuid.UUID
+	Slug     string
+	Name     string
+	DomainID uuid.UUID
+	Domain   string
+	SortName string
+}
+
+// The workspaces the person the transaction acts as may join at one of their verified addresses' domains
+// (SetJoinDomains), and isn't in already, by name, a page at a time (keyset, by the (lower(name), id) it returns as
+// sort_name): each with the verified domain they'd join at, the longest should several be. Given an ID, that one alone.
+func (q *Queries) JoinableWorkspaces(ctx context.Context, arg JoinableWorkspacesParams) ([]JoinableWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, joinableWorkspaces,
+		arg.ID,
+		arg.AfterName,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []JoinableWorkspacesRow
+	for rows.Next() {
+		var i JoinableWorkspacesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.DomainID,
+			&i.Domain,
+			&i.SortName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const joiningDomain = `-- name: JoiningDomain :one
+SELECT id, domain FROM tenants.domains d
+WHERE d.tenant_id = tenants.current_tenant() AND d.verified_at IS NOT NULL AND d.joining_enabled
+  AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS a(at)
+              WHERE a.at = d.domain OR right(a.at, char_length(d.domain) + 1) = '.' || d.domain)
+ORDER BY char_length(d.domain) DESC
+LIMIT 1
+`
+
+type JoiningDomainRow struct {
+	ID     uuid.UUID
+	Domain string
+}
+
+// The transaction's workspace's verified domain open to joining that one of these domains is, or is under: the
+// longest, should several be.
+func (q *Queries) JoiningDomain(ctx context.Context, domains []string) (JoiningDomainRow, error) {
+	row := q.db.QueryRow(ctx, joiningDomain, domains)
+	var i JoiningDomainRow
+	err := row.Scan(&i.ID, &i.Domain)
+	return i, err
+}
+
 const keepSlug = `-- name: KeepSlug :exec
 WITH forgotten AS (
   DELETE FROM tenants.slug_redirects r
@@ -1165,6 +1278,18 @@ type LookUpSSOParams struct {
 // workspace with that slug (sso_slug), and nothing else.
 func (q *Queries) LookUpSSO(ctx context.Context, arg LookUpSSOParams) error {
 	_, err := q.db.Exec(ctx, lookUpSSO, arg.Domain, arg.Slug)
+	return err
+}
+
+const lookUpSSOKeys = `-- name: LookUpSSOKeys :exec
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
+       set_config('app.sso_connection', $1::uuid::text, true)
+`
+
+// Acting as no one, for this transaction alone, naming a connection: what shows its row (the sso_keys policy), to
+// publish its public key, and nothing else.
+func (q *Queries) LookUpSSOKeys(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lookUpSSOKeys, id)
 	return err
 }
 
@@ -1718,7 +1843,7 @@ func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (TenantsW
 
 const sSOConnection = `-- name: SSOConnection :one
 
-SELECT tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
+SELECT tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
 FOR UPDATE
 `
 
@@ -1740,6 +1865,11 @@ func (q *Queries) SSOConnection(ctx context.Context) (TenantsSsoConnection, erro
 		&i.TestedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientAuth,
+		&i.PendingClientAuth,
+		&i.SigningKey,
+		&i.SigningPublicKey,
+		&i.SigningKeyID,
 	)
 	return i, err
 }
@@ -1769,6 +1899,26 @@ func (q *Queries) SSODomainWorkspaces(ctx context.Context, domain string) ([]uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const sSOPublicKey = `-- name: SSOPublicKey :one
+SELECT signing_public_key, signing_key_id FROM tenants.sso_connections
+WHERE id = $1 AND signing_key IS NOT NULL
+  AND (client_auth = 'private_key_jwt' OR pending_client_auth = 'private_key_jwt')
+`
+
+type SSOPublicKeyRow struct {
+	SigningPublicKey []byte
+	SigningKeyID     *string
+}
+
+// The named connection's public key (LookUpSSOKeys), while it proves itself by its key, or will once a test of pending
+// settings that do succeeds.
+func (q *Queries) SSOPublicKey(ctx context.Context, id uuid.UUID) (SSOPublicKeyRow, error) {
+	row := q.db.QueryRow(ctx, sSOPublicKey, id)
+	var i SSOPublicKeyRow
+	err := row.Scan(&i.SigningPublicKey, &i.SigningKeyID)
+	return i, err
 }
 
 const sSORequired = `-- name: SSORequired :one
@@ -1823,23 +1973,71 @@ func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (
 	return i, err
 }
 
+const setDomainJoining = `-- name: SetDomainJoining :one
+UPDATE tenants.domains SET joining_enabled = $1
+WHERE tenant_id = tenants.current_tenant() AND id = $2 AND verified_at IS NOT NULL
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
+`
+
+type SetDomainJoiningParams struct {
+	JoiningEnabled bool
+	ID             uuid.UUID
+}
+
+// Whether people with a verified address at the transaction's workspace's verified domain may join it. No row if it
+// isn't verified.
+func (q *Queries) SetDomainJoining(ctx context.Context, arg SetDomainJoiningParams) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, setDomainJoining, arg.JoiningEnabled, arg.ID)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
+		&i.JoiningEnabled,
+	)
+	return i, err
+}
+
+const setJoinDomains = `-- name: SetJoinDomains :exec
+SELECT set_config('app.join_domains', CAST($1::text[] AS text), true)
+`
+
+// The domains of the caller's verified addresses, for this transaction alone: beside app.user_id (database.AsUser),
+// what shows them the verified domains open to joining at them, and those domains' workspaces (the join_ policies).
+func (q *Queries) SetJoinDomains(ctx context.Context, domains []string) error {
+	_, err := q.db.Exec(ctx, setJoinDomains, domains)
+	return err
+}
+
 const setPendingSSOSettings = `-- name: SetPendingSSOSettings :one
 UPDATE tenants.sso_connections
-SET pending_issuer = $1, pending_client_id = $2, pending_client_secret = $3,
-    updated_at = now()
+SET pending_issuer = $1, pending_client_id = $2, pending_client_auth = $3,
+    pending_client_secret = $4, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id
 `
 
 type SetPendingSSOSettingsParams struct {
 	Issuer       *string
 	ClientID     *string
+	ClientAuth   *string
 	ClientSecret []byte
 }
 
 // A required connection's new settings, kept beside its own until a test of them succeeds.
 func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSettingsParams) (TenantsSsoConnection, error) {
-	row := q.db.QueryRow(ctx, setPendingSSOSettings, arg.Issuer, arg.ClientID, arg.ClientSecret)
+	row := q.db.QueryRow(ctx, setPendingSSOSettings,
+		arg.Issuer,
+		arg.ClientID,
+		arg.ClientAuth,
+		arg.ClientSecret,
+	)
 	var i TenantsSsoConnection
 	err := row.Scan(
 		&i.TenantID,
@@ -1854,6 +2052,11 @@ func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSe
 		&i.TestedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientAuth,
+		&i.PendingClientAuth,
+		&i.SigningKey,
+		&i.SigningPublicKey,
+		&i.SigningKeyID,
 	)
 	return i, err
 }
@@ -1920,6 +2123,24 @@ func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) (SetRoleRow, e
 	var i SetRoleRow
 	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
 	return i, err
+}
+
+const setSSOSigningKey = `-- name: SetSSOSigningKey :exec
+UPDATE tenants.sso_connections
+SET signing_key = $1, signing_public_key = $2, signing_key_id = $3
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND signing_key IS NULL
+`
+
+type SetSSOSigningKeyParams struct {
+	SigningKey       []byte
+	SigningPublicKey []byte
+	SigningKeyID     *string
+}
+
+// The connection's key, made the first time it proves itself by one: kept from then on.
+func (q *Queries) SetSSOSigningKey(ctx context.Context, arg SetSSOSigningKeyParams) error {
+	_, err := q.db.Exec(ctx, setSSOSigningKey, arg.SigningKey, arg.SigningPublicKey, arg.SigningKeyID)
+	return err
 }
 
 const setTeamRole = `-- name: SetTeamRole :one
@@ -2151,11 +2372,13 @@ func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error
 const testedSSOConnection = `-- name: TestedSSOConnection :one
 UPDATE tenants.sso_connections
 SET issuer = coalesce(pending_issuer, issuer), client_id = coalesce(pending_client_id, client_id),
-    client_secret = coalesce(pending_client_secret, client_secret), pending_issuer = NULL,
-    pending_client_id = NULL, pending_client_secret = NULL, tested_at = now(), tested_by = $1,
-    updated_at = now()
+    client_auth = CASE WHEN pending_issuer IS NULL THEN client_auth
+                       ELSE coalesce(pending_client_auth, 'client_secret') END,
+    client_secret = CASE WHEN pending_issuer IS NULL THEN client_secret ELSE pending_client_secret END,
+    pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL,
+    tested_at = now(), tested_by = $1, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $2 AND updated_at = $3
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id
 `
 
 type TestedSSOConnectionParams struct {
@@ -2181,6 +2404,11 @@ func (q *Queries) TestedSSOConnection(ctx context.Context, arg TestedSSOConnecti
 		&i.TestedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientAuth,
+		&i.PendingClientAuth,
+		&i.SigningKey,
+		&i.SigningPublicKey,
+		&i.SigningKeyID,
 	)
 	return i, err
 }
@@ -2198,12 +2426,14 @@ func (q *Queries) TouchAccessToken(ctx context.Context, tokenHash []byte) error 
 }
 
 const unverifyDomain = `-- name: UnverifyDomain :one
-UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now()
+UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now(),
+  joining_enabled = false
 WHERE tenant_id = tenants.current_tenant() AND id = $1 AND verified_at IS NOT NULL
-RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
 `
 
-// No longer verified: its claim is free (by claimed_domains' trigger). No row if it wasn't verified.
+// No longer verified: its claim is free (by claimed_domains' trigger), and nobody joins at it. No row if it wasn't
+// verified.
 func (q *Queries) UnverifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
 	row := q.db.QueryRow(ctx, unverifyDomain, id)
 	var i TenantsDomain
@@ -2217,27 +2447,35 @@ func (q *Queries) UnverifyDomain(ctx context.Context, id uuid.UUID) (TenantsDoma
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+		&i.JoiningEnabled,
 	)
 	return i, err
 }
 
 const updateSSOConnection = `-- name: UpdateSSOConnection :one
 UPDATE tenants.sso_connections
-SET issuer = $1, client_id = $2, client_secret = $3, pending_issuer = NULL,
-    pending_client_id = NULL, pending_client_secret = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
+SET issuer = $1, client_id = $2, client_auth = $3, client_secret = $4,
+    pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL,
+    tested_at = NULL, tested_by = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id
 `
 
 type UpdateSSOConnectionParams struct {
 	Issuer       string
 	ClientID     string
+	ClientAuth   string
 	ClientSecret []byte
 }
 
 // New settings, untested: a test of them records it again.
 func (q *Queries) UpdateSSOConnection(ctx context.Context, arg UpdateSSOConnectionParams) (TenantsSsoConnection, error) {
-	row := q.db.QueryRow(ctx, updateSSOConnection, arg.Issuer, arg.ClientID, arg.ClientSecret)
+	row := q.db.QueryRow(ctx, updateSSOConnection,
+		arg.Issuer,
+		arg.ClientID,
+		arg.ClientAuth,
+		arg.ClientSecret,
+	)
 	var i TenantsSsoConnection
 	err := row.Scan(
 		&i.TenantID,
@@ -2252,6 +2490,11 @@ func (q *Queries) UpdateSSOConnection(ctx context.Context, arg UpdateSSOConnecti
 		&i.TestedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientAuth,
+		&i.PendingClientAuth,
+		&i.SigningKey,
+		&i.SigningPublicKey,
+		&i.SigningKeyID,
 	)
 	return i, err
 }
@@ -2345,7 +2588,7 @@ func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams
 const verifyDomain = `-- name: VerifyDomain :one
 UPDATE tenants.domains SET verified_at = now(), checked_at = now(), failed_checks = 0, failing_since = NULL
 WHERE tenant_id = tenants.current_tenant() AND id = $1
-RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
 `
 
 // Its record was found: verified, and so claimed from every other workspace (claimed_domains, by its trigger).
@@ -2362,6 +2605,7 @@ func (q *Queries) VerifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+		&i.JoiningEnabled,
 	)
 	return i, err
 }

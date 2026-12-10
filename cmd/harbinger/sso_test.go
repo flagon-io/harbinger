@@ -44,6 +44,11 @@ type fakeIDP struct {
 	grants map[string]grant
 	// tamper, when set, changes the next ID token's claims, or signs it otherwise, before it's answered.
 	tamper func(claims map[string]any) (alg jose.SignatureAlgorithm, key any)
+	// clientKeys, when set, are the client's public keys as the provider fetches them from its JWKS URL: the token
+	// endpoint then takes only a client assertion signed by one of them (private_key_jwt), and never a secret.
+	clientKeys func() jose.JSONWebKeySet
+	// assertions are the client assertions' IDs it has taken, each once.
+	assertions map[string]bool
 }
 
 type grant struct {
@@ -58,7 +63,47 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 	}
 	host := "idp-" + strings.ReplaceAll(uuid.NewV7().String()[24:], "-", "") + ".example"
 	return &fakeIDP{t: t, issuer: "https://" + host, clientID: "harbinger-test",
-		secret: "the-client-secret-" + uuid.NewV7().String(), key: key, grants: map[string]grant{}}
+		secret: "the-client-secret-" + uuid.NewV7().String(), key: key, grants: map[string]grant{},
+		assertions: map[string]bool{}}
+}
+
+// clientAuthenticated reports whether the token endpoint's request proves the client: by its secret, in HTTP Basic,
+// or, where the provider takes only private_key_jwt, by an assertion its key signed, for this endpoint, current, and
+// never seen before.
+func (f *fakeIDP) clientAuthenticated(header http.Header, form url.Values) bool {
+	if f.clientKeys == nil {
+		want := base64.StdEncoding.EncodeToString([]byte(url.QueryEscape(f.clientID) + ":" + url.QueryEscape(f.secret)))
+		return header.Get("Authorization") == "Basic "+want
+	}
+	if header.Get("Authorization") != "" || form.Get("client_secret") != "" || form.Get("client_id") != f.clientID ||
+		form.Get("client_assertion_type") != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" {
+		return false
+	}
+	tok, err := jwt.ParseSigned(form.Get("client_assertion"), []jose.SignatureAlgorithm{jose.RS256})
+	if err != nil || len(tok.Headers) != 1 {
+		return false
+	}
+	set := f.clientKeys()
+	keys := set.Key(tok.Headers[0].KeyID)
+	if len(keys) != 1 {
+		return false
+	}
+	var c jwt.Claims
+	if err := tok.Claims(keys[0].Key, &c); err != nil {
+		return false
+	}
+	if err := c.ValidateWithLeeway(jwt.Expected{Issuer: f.clientID, Subject: f.clientID,
+		AnyAudience: jwt.Audience{f.issuer + "/token"}, Time: time.Now()}, 0); err != nil || c.ID == "" ||
+		c.Expiry == nil || c.Expiry.Time().After(time.Now().Add(5*time.Minute)) {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.assertions[c.ID] {
+		return false
+	}
+	f.assertions[c.ID] = true
+	return true
 }
 
 func (f *fakeIDP) answer(status int, v any) *fetch.Response {
@@ -72,10 +117,15 @@ func (f *fakeIDP) answer(status int, v any) *fetch.Response {
 func (f *fakeIDP) Get(_ context.Context, rawURL string) (*fetch.Response, error) {
 	switch rawURL {
 	case f.issuer + "/.well-known/openid-configuration":
+		methods := []string{"client_secret_basic"}
+		if f.clientKeys != nil {
+			methods = []string{"private_key_jwt"}
+		}
 		return f.answer(http.StatusOK, map[string]any{"issuer": f.issuer,
 			"authorization_endpoint": f.issuer + "/authorize", "token_endpoint": f.issuer + "/token",
 			"jwks_uri": f.issuer + "/keys", "code_challenge_methods_supported": []string{"S256"},
-			"token_endpoint_auth_methods_supported": []string{"client_secret_basic"}}), nil
+			"token_endpoint_auth_methods_supported":            methods,
+			"token_endpoint_auth_signing_alg_values_supported": []string{"RS256", "ES256"}}), nil
 	case f.issuer + "/keys":
 		return f.answer(http.StatusOK, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &f.key.PublicKey,
 			KeyID: "k1", Algorithm: string(jose.ES256), Use: "sig"}}}), nil
@@ -87,11 +137,10 @@ func (f *fakeIDP) Post(_ context.Context, rawURL string, header http.Header, bod
 	if rawURL != f.issuer+"/token" {
 		return &fetch.Response{Status: http.StatusNotFound}, nil
 	}
-	want := base64.StdEncoding.EncodeToString([]byte(url.QueryEscape(f.clientID) + ":" + url.QueryEscape(f.secret)))
-	if header.Get("Authorization") != "Basic "+want {
+	form, _ := url.ParseQuery(string(body)) // a form that doesn't parse has no code, so no grant: invalid_grant
+	if !f.clientAuthenticated(header, form) {
 		return f.answer(http.StatusUnauthorized, map[string]string{"error": "invalid_client"}), nil
 	}
-	form, _ := url.ParseQuery(string(body)) // a form that doesn't parse has no code, so no grant: invalid_grant
 	f.mu.Lock()
 	g, ok := f.grants[form.Get("code")]
 	delete(f.grants, form.Get("code"))
@@ -285,10 +334,30 @@ func TestSingleSignOn(t *testing.T) {
 		}
 	}
 
+	// offered is whether the sign-in page offers single sign-on as email is typed: the domain's answer alone.
+	offered := func(email string) bool {
+		t.Helper()
+		rec := do("", http.MethodPost, "/sso-discoveries", `{"email":"`+email+`"}`)
+		var d struct {
+			SingleSignOn bool `json:"single_sign_on"`
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("asking about %s: %d %s", email, rec.Code, rec.Body)
+		}
+		decodeJSON(t, rec, &d)
+		if strings.Contains(rec.Body.String(), acme.ID.String()) || strings.Contains(rec.Body.String(), acme.Slug) {
+			t.Fatalf("asking about %s named the workspace: %s", email, rec.Body)
+		}
+		return d.SingleSignOn
+	}
+
 	// Untested, it isn't offered to members, and can't be required.
 	if rec := do("", http.MethodPost, "/sso-sign-ins", `{"email":"`+mia.Email+`"}`); rec.Code !=
 		http.StatusNotFound {
 		t.Fatalf("signing in through an untested connection: %d %s, want 404", rec.Code, rec.Body)
+	}
+	if offered(mia.Email) {
+		t.Error("an untested connection was offered as Mia's address was typed")
 	}
 	if rec := do(alice.Token, http.MethodPatch, acmeSSO, `{"required":true}`); rec.Code !=
 		http.StatusUnprocessableEntity {
@@ -348,6 +417,16 @@ func TestSingleSignOn(t *testing.T) {
 	}
 	if len(conn.MembersNotSignedIn) != 1 || conn.MembersNotSignedIn[0] != mia.ID {
 		t.Errorf("members not signed in through it: %v, want Mia's alone", conn.MembersNotSignedIn)
+	}
+
+	// Tested, it's offered as an address at the domain is typed, an account's or not, under it too; nowhere else.
+	for email, want := range map[string]bool{
+		mia.Email: true, "nobody-yet@" + domain: true, "ada@mail." + strings.ToUpper(domain): true,
+		bob.Email: false, "mia@elsewhere.example": false, "not-an-address": false,
+	} {
+		if got := offered(email); got != want {
+			t.Errorf("offered as %s is typed: %v, want %v", email, got, want)
+		}
 	}
 
 	// The ID token's checks: each refused, saying which step.

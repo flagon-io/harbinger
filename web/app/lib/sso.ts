@@ -144,3 +144,18 @@ export function recoveryCodesText(workspace: { name: string; slug: string }, cod
 export function recoveryCodesFileName(slug: string): string {
   return `harbinger-recovery-codes-${slug}.txt`;
 }
+
+/**
+ * Whether what's typed in the sign-in page's address field is worth asking about single sign-on: something before an
+ * @, and a domain of two labels or more after it. The API decides; this only keeps the page from asking at every key.
+ */
+export function looksLikeAddress(email: string): boolean {
+  return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email.trim());
+}
+
+/** The domain of an address, lowercase, as the sign-in page remembers what it asked: "" for none. */
+export function addressDomain(email: string): string {
+  const trimmed = email.trim();
+  const at = trimmed.lastIndexOf("@");
+  return at < 0 ? "" : trimmed.slice(at + 1).toLowerCase();
+}

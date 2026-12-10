@@ -42,6 +42,21 @@ export async function verifyDomain(workspaceId: string, domainId: string, key: s
   return { ok: true };
 }
 
+/**
+ * Lets anyone with a verified address at a verified domain join the workspace as a member without an invitation, or
+ * stops it. Every owner is emailed either way.
+ */
+export async function setJoining(workspaceId: string, domainId: string, on: boolean): Promise<ActionResult> {
+  const res = await api<Domain>("PATCH", `${domains(workspaceId)}/${encodeURIComponent(domainId)}`, {
+    joining_enabled: on,
+  });
+  if (!res.ok) {
+    return failure(res);
+  }
+  refresh();
+  return { ok: true };
+}
+
 /** Removes a domain: verified, it's no longer, and another workspace may verify it. */
 export async function removeDomain(workspaceId: string, domainId: string): Promise<ActionResult> {
   const res = await api("DELETE", `${domains(workspaceId)}/${encodeURIComponent(domainId)}`);

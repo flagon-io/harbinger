@@ -30,12 +30,14 @@ const (
 )
 
 // SSOAuthorizationRequest names the workspace by one of: an address's domain (a person's, as they sign in), its slug
-// (its own sign-in link), or its ID with the owner testing it (Tester).
+// (its own sign-in link), or its ID with the owner testing it (Tester). Probe asks only whether there's one a sign-in
+// may use, without reaching its provider: the sign-in page offering it as an address is typed.
 type SSOAuthorizationRequest struct {
 	Domain    string             `json:"domain,omitempty"`
 	Slug      string             `json:"slug,omitempty"`
 	Workspace typeid.WorkspaceID `json:"workspace_id"`
 	Tester    typeid.UserID      `json:"tester_id"`
+	Probe     bool               `json:"probe,omitempty"`
 }
 
 // SSOAuthorization is where to send the person: the provider's authorization endpoint, for the client the workspace
@@ -64,14 +66,16 @@ type SSOExchangeRequest struct {
 }
 
 // SSOExchange is what the provider's ID token proves, once every check has passed: the issuer, the subject, the
-// address and whether the provider verified it, and whether the address is at one of the workspace's verified domains.
-// Or the Failure.
+// address and whether the provider verified it, whether the address is at one of the workspace's verified domains,
+// and whether that domain is open to joining, so an address with no account may have one made on the provider's
+// word. Or the Failure.
 type SSOExchange struct {
 	Issuer           string      `json:"issuer"`
 	Subject          string      `json:"subject"`
 	Email            string      `json:"email"`
 	EmailVerified    bool        `json:"email_verified"`
 	AtVerifiedDomain bool        `json:"at_verified_domain"`
+	JoiningEnabled   bool        `json:"joining_enabled"`
 	Failure          *SSOFailure `json:"failure,omitempty"`
 }
 
