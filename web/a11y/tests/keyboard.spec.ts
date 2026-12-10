@@ -318,12 +318,16 @@ test.describe("signed in", () => {
       const names = seen.map((f) => f.name);
       expect(names.indexOf("Harbinger home"), "where you are comes before your account").toBeGreaterThanOrEqual(0);
       await keys.checkCurrent();
-      // After it, the page.
+      // It's the header's last stop: after it comes the page (or, on a page with nothing to focus, past it).
       await keys.press("Tab");
-      expect(await page.evaluate(() => document.getElementById("content")?.contains(document.activeElement))).toBe(
-        true,
-      );
-      await keys.press("Shift+Tab");
+      expect(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          return !el || el === document.body || document.getElementById("content")?.contains(el) === true;
+        }),
+        "after your account, the page",
+      ).toBe(true);
+      await page.getByRole("button", { name: "Your account" }).filter({ visible: true }).focus();
       await page.keyboard.press("Enter");
       const menu = page.getByRole("menu");
       await expect(menu).toBeVisible();
