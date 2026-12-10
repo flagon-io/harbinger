@@ -108,6 +108,10 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/objects"
+	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
+	"github.com/flagon-io/harbinger/services/records"
+	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/routing"
 	"github.com/flagon-io/harbinger/services/sales"
 	"github.com/flagon-io/harbinger/services/scheduling"
@@ -144,6 +148,9 @@ type platform struct {
 	exports *exports.Service
 	// agreements is the Agreements foundation app: service agreements and the visits they make.
 	agreements *agreements.Service
+	objects    *objects.Service
+	records    *records.Service
+	limits     *ratelimit.Limiter
 	// applicationRecords keeps regulated application records, a core record type.
 	applicationRecords *applicationrecords.Service
 	limits             *ratelimit.Limiter
@@ -177,6 +184,10 @@ type platform struct {
 	// parts are the internal clients of the services with a part of a workspace's export (internal/export), by name:
 	// in process, or remote where <NAME>_URL says, as the clients above.
 	parts map[string]*rpc.Client
+	// objectsClient and recordsClient are how every service keeping records reaches the objects service, for an
+	// object's definitions, and the records service, to check references, the same way.
+	objectsClient *objectsclient.Client
+	recordsClient *recordsclient.Client
 	// agreementsClient is Routing's way to Agreements' visits, the same way.
 	agreementsClient *agreementsclient.Client
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
@@ -233,6 +244,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
+		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
 		limits:             ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		routing: routing.New(ps.of("routing")),
@@ -258,11 +270,27 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(p.parts["contacts"])
 	p.customersClient = customersclient.New(p.parts["customers"])
+	p.objectsClient = objectsclient.New(rpc.InProcess("objects", p.objects.Internal(), keys))
+	p.recordsClient = recordsclient.New(rpc.InProcess("records", p.records.Internal(), keys))
+	p.catalog()
 	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.wire()
 	return p
+}
+
+// catalog hands the objects service every object the services declare (service.Objects), each owned by its app:
+// the process won't start with one that doesn't conform (fields.Conform), as no app's objects get another way in.
+func (p platform) catalog() {
+	for _, svc := range p.services() {
+		if o, ok := svc.(service.Objects); ok {
+			owner, objs := o.Objects()
+			if _, err := p.objects.WithCatalog(owner, objs...); err != nil {
+				panic(err) // a declaration in code: wrong in every environment, so fixed before it ships
+			}
+		}
+	}
 }
 
 // wire hands each service the clients of those it calls.
@@ -274,6 +302,7 @@ func (p platform) wire() {
 	p.customers.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
+	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
 	p.connectors.WithMembers(p.tenantsClient)
 	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
@@ -323,6 +352,7 @@ func (p platform) services() []service.Service {
 	"ai":        {"tenants", "apps"},
 	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
 	"webhooks":  {"tenants"},
+	"records":   {"objects", "tenants"},
 	"routing":   {"agreements"},
 	"identity":     {"tenants", "apps"},
 	"apps":         {"tenants", "identity"},
@@ -338,6 +368,7 @@ func (p platform) services() []service.Service {
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
+		p.sales, p.exports, p.agreements, p.objects, p.records}
 		p.sales, p.exports, p.agreements, p.applicationRecords}
 		p.sales, p.exports, p.agreements, p.routing}
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
@@ -477,6 +508,11 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["customers"] != "" {
 		p.customersClient = customersclient.New(p.parts["customers"])
 	}
+	if u := in.URLs["objects"]; u != "" {
+		p.objectsClient = objectsclient.New(rpc.Remote("objects", u, p.keys.Signer))
+	}
+	if u := in.URLs["records"]; u != "" {
+		p.recordsClient = recordsclient.New(rpc.Remote("records", u, p.keys.Signer))
 	if u := in.URLs["agreements"]; u != "" {
 		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
 	if u := in.URLs["catalog"]; u != "" {
@@ -495,6 +531,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
+		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal()}
 		"sales": p.sales.Internal(), "connectors": p.connectors.Internal()}
 		"sales": p.sales.Internal(), "agreements": p.agreements.Internal()}
 		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
@@ -969,6 +1006,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	now := time.Now()
 	jobs := func() []seed.Job { return seed.DemoJobs(now) }
 	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
+		p.apps.Installs(seed.Installs), p.objects.Seeder()); err != nil {
 		p.apps.Installs(seed.Installs), p.catalog.Seeder(seed.Demo, seed.DemoItems),
 		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {

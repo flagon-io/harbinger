@@ -894,6 +894,7 @@ SELECT w.name, w.plan, w.sso_required,
        EXISTS (SELECT 1 FROM tenants.sso_connections c WHERE c.tenant_id = w.id) AS sso_configured
 FROM tenants.workspaces w
 WHERE w.id = tenants.current_tenant();
+
 -- A workspace's export (export.go): each kind of its part, a page at a time by a keyset of its own, in the
 -- transaction's workspace. Never a secret: no token's hash, no sealed key, no domain's challenge.
 
@@ -999,6 +1000,16 @@ ORDER BY id;
 UPDATE tenants.legal_holds SET released_by = @released_by, released_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND released_at IS NULL
 RETURNING *;
+
+-- name: PresentMembers :many
+-- Those of ids who are members of the transaction's workspace: for a field naming a member (objects and records).
+SELECT user_id FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND user_id = ANY(@ids::uuid[]);
+
+-- name: PresentTeams :many
+-- Those of ids that are the transaction's workspace's teams: for a field naming a team.
+SELECT id FROM tenants.teams
+WHERE tenant_id = tenants.current_tenant() AND id = ANY(@ids::uuid[]);
 -- name: ExpectPurges :exec
 -- A deleted workspace's purge, owed by each of these services.
 INSERT INTO tenants.workspace_purges (workspace_id, service)

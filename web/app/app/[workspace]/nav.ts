@@ -1,5 +1,6 @@
 import {
   BlocksIcon,
+  BoxesIcon,
   Building2Icon,
   ContactRoundIcon,
   HandshakeIcon,
@@ -29,6 +30,10 @@ import { SALES_APP } from "@/lib/sales-app";
 // somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is
 // here: what configures the workspace
 // What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
+// platform's own words: the workspace's own page, its objects (the kinds of records it keeps) and the way to add apps
+// (the marketplace), then its people. An
+// installed app adds a group of its own, in its words, between the two. An entry with somewhere to go links there; one
+// without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
 // platform's own words: the workspace's own page and the marketplace, where its apps are found and added, then its
 // operations (what it does and sells, in its catalog), then its people. An installed app adds a group of its own, in
 // its words, before its people. An entry with somewhere to go links there; one without isn't built yet, and is listed
@@ -48,6 +53,8 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "workspace",
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
+      { id: "objects", label: "Objects", icon: BoxesIcon, to: { path: "objects" } },
+      { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
       { id: "marketplace", label: "Marketplace", icon: StoreIcon, to: { path: "apps" } },
     ],
   },

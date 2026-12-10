@@ -53,6 +53,8 @@ type (
 	export        struct{}
 	importJob     struct{}
 	legalHold     struct{}
+	record        struct{}
+	cfgRevision   struct{}
 	connection    struct{}
 	connRequest   struct{}
 	connActivity  struct{}
@@ -122,6 +124,8 @@ func (proposal) prefix() string      { return "prop" }
 func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
+func (record) prefix() string        { return "rec" }
+func (cfgRevision) prefix() string   { return "cfgrev" }
 func (connection) prefix() string    { return "connection" }
 func (connRequest) prefix() string   { return "connreq" }
 func (connActivity) prefix() string  { return "connact" }
@@ -235,6 +239,10 @@ type (
 	ImportID = ID[importJob]
 	// LegalHoldID is an ID starting hold_.
 	LegalHoldID = ID[legalHold]
+	// RecordID is an ID starting rec_: a record of a custom or configured app's object, whose key goes beside it.
+	RecordID = ID[record]
+	// ConfigurationRevisionID is an ID starting cfgrev_.
+	ConfigurationRevisionID = ID[cfgRevision]
 	// ConnectionID is an ID starting connection_.
 	ConnectionID = ID[connection]
 	// ConnectionRequestID is an ID starting connreq_.
@@ -330,6 +338,8 @@ var Types = []Type{
 	{"export", "A workspace's export: everything it holds, built as an archive to download."},
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
+	{"rec", "A record of a workspace's custom object, or a configured app's: its object's key goes beside it."},
+	{"cfgrev", "A revision of a workspace's configuration: one change set to its objects and fields."},
 	{"connection", "A connection to an account at another system, through one of its connectors: a member's own, or the workspace's."},
 	{"connreq", "A connect flow waiting for the other system to send the person back, never its state."},
 	{"connact", "Something a connection did, as its recent activity keeps it: a test, a sync, an import."},

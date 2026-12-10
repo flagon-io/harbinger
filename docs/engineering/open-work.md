@@ -343,6 +343,16 @@ field type uses, the `places` service, and the entity on every money record, wit
 languages, formats and translations as data, the offline sync contract, and
 [what the API offers from day one](locale-and-offline.md#what-the-api-offers-from-day-one), which comes with the first
 object.
+Objects and fields is built ([its delivery plan](objects-and-fields.md#delivery-plan)); what's left of it:
+
+- The trash's purge, keeping tombstones the sync window (30 days), and the feed answering 410 to a cursor older
+  than it.
+- The directory fed by every owner's events, so a reference may target an app's objects, and `on_delete`
+  (`restrict` among them).
+- A job to backfill and drop index rows, so `unique` and `filterable` can change on a field that has values.
+- Every list filtering and sorting by the index table, with the filter language.
+- The feed's dated values: a future period starting shows in the feed on its day (`record.period_started`).
+- External IDs and upserts; associations and link objects.
 
 **Waits on:** nothing. Configuration as versioned data is decided with the first
 ([versioned configuration](objects-and-fields.md#configuration-is-versioned-data)), since it shapes how every

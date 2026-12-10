@@ -85,6 +85,12 @@ const (
 	ExportsWrite = "exports:write"
 	// LegalHoldsRead reads a workspace's legal holds. Placing and releasing one take a session: no token does.
 	LegalHoldsRead = "legal-holds:read"
+	// ObjectsRead and ObjectsWrite are a workspace's objects, their fields and its configuration's revisions
+	// (services/objects); RecordsRead and RecordsWrite the records of its custom objects (services/records).
+	ObjectsRead  = "objects:read"
+	ObjectsWrite = "objects:write"
+	RecordsRead  = "records:read"
+	RecordsWrite = "records:write"
 	// ConnectionsRead and ConnectionsWrite are a workspace's connections to other systems (services/connectors): never
 	// their tokens, which nothing reads back.
 	ConnectionsRead  = "connections:read"
@@ -170,6 +176,14 @@ var catalog = []Scope{
 		Kinds: tokens},
 	{Name: LegalHoldsRead, Description: "Read a workspace's legal holds, in force and released, if you own it.",
 		Level: LevelWorkspace, Kinds: tokens},
+	{Name: ObjectsRead, Description: "Read a workspace's objects, their fields, and its configuration's revisions.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ObjectsWrite, Description: "Make and change a workspace's custom objects and fields, and apply, import " +
+		"and revert its configuration, if you own or administer it.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: RecordsRead, Description: "Read the records of a workspace's custom objects.", Level: LevelWorkspace,
+		Kinds: workspaceTokens},
+	{Name: RecordsWrite, Description: "Create, change, delete and restore the records of a workspace's custom " +
+		"objects.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: ConnectionsRead, Description: "Read a workspace's connections to other systems, their tests and recent " +
 		"activity: every one if you own or administer it, otherwise your own. Never a token.", Level: LevelWorkspace,
 		Kinds: tokens},

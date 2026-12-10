@@ -255,6 +255,13 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/security": visit(`/${workspace}/settings/security`, "member"),
   // Directory sync, for its owner, the member: its endpoint, no tokens yet, the test and no requests.
   "/[workspace]/settings/directory-sync": visit(`/${workspace}/settings/directory-sync`, "member"),
+  // For its owner, the member: its apps' objects, and with the New object dialog open over it.
+  "/[workspace]/objects": [
+    { path: `/${workspace}/objects`, as: "member" },
+    { path: `/${workspace}/objects`, as: "member", state: "making an object", open: "New object" },
+  ],
+  // The first object listed: an app's, with its fields.
+  "/[workspace]/objects/[object]": visit(`/${workspace}/objects/[object]`, "member", { from: `/${workspace}/objects` }),
   // And with the New team dialog open over it.
   "/[workspace]/teams": [
     { path: `/${workspace}/teams`, as: "member" },

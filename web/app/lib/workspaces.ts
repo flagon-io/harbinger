@@ -153,6 +153,8 @@ export type Permission =
   | "seeDomains"
   | "manageDomains"
   | "manageTeams"
+  | "manageObjects"
+  | "manageAccessTokens";
   | "manageAccessTokens"
   | "manageConnections";
 
@@ -165,9 +167,11 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "seeDomains",
     "manageDomains",
     "manageTeams",
+    "manageObjects",
     "manageAccessTokens",
     "manageConnections",
   ],
+  admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageObjects", "manageAccessTokens"],
   admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageAccessTokens", "manageConnections"],
   member: [],
 };

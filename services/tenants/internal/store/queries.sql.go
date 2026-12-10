@@ -2601,6 +2601,58 @@ func (q *Queries) PlaceLegalHold(ctx context.Context, arg PlaceLegalHoldParams) 
 	return i, err
 }
 
+const presentMembers = `-- name: PresentMembers :many
+SELECT user_id FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND user_id = ANY($1::uuid[])
+`
+
+// Those of ids who are members of the transaction's workspace: for a field naming a member (objects and records).
+func (q *Queries) PresentMembers(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, presentMembers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const presentTeams = `-- name: PresentTeams :many
+SELECT id FROM tenants.teams
+WHERE tenant_id = tenants.current_tenant() AND id = ANY($1::uuid[])
+`
+
+// Those of ids that are the transaction's workspace's teams: for a field naming a team.
+func (q *Queries) PresentTeams(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, presentTeams, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneSCIMRequests = `-- name: PruneSCIMRequests :exec
 DELETE FROM tenants.scim_requests
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
