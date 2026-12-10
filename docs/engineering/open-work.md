@@ -79,8 +79,10 @@ as the foundation lands, each additive:
 - **Search** through the core's search rather than each list's `q`; **tags** through the core's tags, left out until
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
-  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places learning their point and
-  zone from the `places` service, as the time, place and money design has it.
+  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
+  `places`' addresses, with their point and zone from there, and their unit, entrance pin, handoff, instructions and
+  encrypted gate code, captured in four steps, as
+  [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
   `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
