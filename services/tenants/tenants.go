@@ -193,6 +193,8 @@ type Workspace struct {
 	MaxTokenLifetimeDays *int `json:"max_token_lifetime_days" nullable:"true" doc:"Its maximum token lifetime, in days: a token made to work longer, or forever, is 403 in it, and keeps working elsewhere. Null: none." example:"90"`
 	// Plan is absent where the installation doesn't bill.
 	Plan *WorkspacePlan `json:"plan,omitempty" required:"false" doc:"Its plan, where the installation bills; absent where it doesn't, and every workspace is unlimited."`
+	// SampleData is set only by seeding (internal/seed), for a workspace of made-up records the app labels.
+	SampleData bool `json:"sample_data" doc:"Whether it holds sample data: a seeded workspace of made-up records, for trying the product, which the app labels as such. Only seeding sets it; it's never a real business." example:"false"`
 }
 
 type createWorkspaceInput struct {
@@ -349,7 +351,7 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	for _, r := range rows {
 		out = append(out, Workspace{ID: typeid.WorkspaceID(r.ID), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
 			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),
-			SSORequired: r.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(r.MaxTokenLifetime)})
+			SSORequired: r.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(r.MaxTokenLifetime), SampleData: r.SampleData})
 	}
 	return &listWorkspacesOutput{Link: link, Body: out}, nil
 }
@@ -375,5 +377,5 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(row.ID), Slug: row.Slug, Name: row.Name,
 		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
 		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired,
-		MaxTokenLifetimeDays: lifetimeDaysOf(row.MaxTokenLifetime)}}, nil
+		MaxTokenLifetimeDays: lifetimeDaysOf(row.MaxTokenLifetime), SampleData: row.SampleData}}, nil
 }

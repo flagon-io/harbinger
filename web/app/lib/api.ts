@@ -74,6 +74,8 @@ export type Workspace = {
    * keeps working elsewhere. Its owners set it (Third-party access › Token lifetime).
    */
   max_token_lifetime_days: number | null;
+  /** whether it holds sample data: a seeded workspace of made-up records, which the app labels "Sample data" */
+  sample_data: boolean;
 };
 
 /** A plan as the API names it. */

@@ -172,6 +172,25 @@ run anywhere but local, test and staging.
 - **Locally**, `make seed` resets them in local Postgres and `make seed-missing` makes what's missing; `make setup` runs
   the second.
 
+### The seeds
+
+Each seed has a plain name and one purpose (`runSeed` in [`cmd/harbinger`](../../cmd/harbinger/main.go) lists them):
+
+| Seed     | What it's for                                                                                         |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| accounts | The seeded people to sign in as, one for each situation worth trying, and their workspaces            |
+| owners   | The Harbinger workspace's and the demo's real owners, the people `SEED_WORKSPACE_OWNERS` names        |
+| apps     | Harbinger's own app and a developer's, installed and asked for                                        |
+| demo     | A sample recurring home-services company, for walkthroughs ([`demo.go`](../../internal/seed/demo.go)) |
+
+The demo is its own workspace, **Demo: recurring home services (sample data)** (`demo-home-services`), marked as
+sample data (the workspace's `sample_data`, which only seeding sets), so the app shows a "Sample data" badge beside
+its name. Everyone in it is made up: its technicians and office manager are on `example.com`, have no password and
+never sign in; its sixty customers have fixed IDs, `example.com` addresses and `555-01xx` numbers, at made-up
+addresses in and around Wilmington, Delaware, where the routing engine's map is. Avery owns it, as do the real owners.
+The apps it uses seed their records into it from their own seeders, after the people. Reset it with the rest: Seed
+staging, or `make seed` locally; both put it back as written.
+
 A seeded workspace's slug is fixed. If someone on staging has made a workspace with one of those slugs, seeding that
 workspace stops there, saying which; the other workspace is never taken from its owner. Change the seeded slug. A
 seeded app's slug is fixed the same way, and an app registered on staging with one stops its seeding the same way.
@@ -188,10 +207,10 @@ fly secrets set --app harbinger-staging-api SEED_WORKSPACE_OWNERS="ada@example.c
 
 Every seeding, the release's and Seed staging's, missing and reset alike, then:
 
-- makes the account that has verified one of those addresses an owner of Harbinger's workspace, whatever role it had
+- makes the account that has verified one of those addresses an owner of Harbinger's workspace and of the demo's, whatever role it had
   there, and a reset keeps it one. The account itself is theirs: seeding never makes it, never sets its password, name,
   sessions or second factors, never takes it out of a workspace and never deletes it.
-- invites an address no account has verified yet to be an owner, once, from Avery, the workspace's seeded owner. The
+- invites an address no account has verified yet to be an owner of each, once, from Avery, their seeded owner. The
   invitation isn't emailed, and isn't sent again or extended on later runs. Sign up with the address, then accept it
   from the app's invitations, or wait for the next seeding (every deploy), which makes the new account an owner.
 
