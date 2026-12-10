@@ -3,7 +3,9 @@
 //
 // Every service owns its migrations and its schema. Its migrations are goose SQL files embedded in its package, they
 // create and change only its schema, and they're recorded in its own version table (<schema>.goose_db_version), so
-// no service's history ever mixes with another's. They run as the owner role, which owns the schemas and tables; the
+// no service's history ever mixes with another's. A migration is named for the UTC time it was written
+// (YYYYMMDDHHMMSS_name.sql, `make migration`), so two branches written side by side never take the same version; the
+// first ones, numbered 00001 and up, keep their numbers, which every timestamp follows. They run as the owner role, which owns the schemas and tables; the
 // API itself connects as the app role, which can only read and write rows, under row-level security.
 package migrate
 
@@ -186,8 +188,11 @@ func up(ctx context.Context, log *slog.Logger, db *sql.DB, src Source) error {
 	if err != nil {
 		return err
 	}
+	// A migration's version is the UTC time it was written (YYYYMMDDHHMMSS), so one written earlier can land after a
+	// later one is applied: it's applied all the same, rather than refused as missing. Each is written to run beside
+	// the code before it either way (expand, then contract), so the order two branches land in doesn't matter.
 	p, err := goose.NewProvider(goose.DialectPostgres, db, src.FS,
-		goose.WithTableName(src.table()),
+		goose.WithTableName(src.table()), goose.WithAllowOutofOrder(true),
 		goose.WithSessionLocker(locker), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		return err
