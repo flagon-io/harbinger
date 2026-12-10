@@ -150,7 +150,8 @@ Five designs, in this order, each following the page's
 3. **Permissions:** designed in [Permissions](permissions.md): declared permissions, custom roles, teams that grant
    and nest, and the object, record and field levels, the record level as a Postgres policy, and
    [its delivery plan](permissions.md#delivery-plan).
-4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
+4. **The filter language:** designed in [The filter language and views](filters.md): its JSON form, its operators
+   by field type, every list operation taking it, saved views, and [its delivery plan](filters.md#delivery-plan).
 
 5. **A record's life:** designed in [A record's life](records-life.md): `activity`, `tasks`, `files` in the private
    bucket, and tags, owners and statuses, with [its delivery plan](records-life.md#delivery-plan), after the four above.
