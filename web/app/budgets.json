@@ -8,6 +8,8 @@
     "/[workspace]/settings": 295,
     "/[workspace]/settings/billing": 290,
     "/[workspace]/sso": 285,
+    "/[workspace]/teams": 290,
+    "/[workspace]/teams/[team]": 295,
     "/_not-found": 190,
     "/invitations/[invitationId]": 285,
     "/login": 210,

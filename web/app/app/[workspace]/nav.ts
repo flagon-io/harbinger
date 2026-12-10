@@ -28,14 +28,14 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "workspace",
     entries: [{ id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } }],
   },
-  // Who's in the workspace: its members and how they join, then teams of them (later).
+  // Who's in the workspace: its members and how they join, then teams of them.
   {
     id: "people",
     label: "People",
     entries: [
       { id: "members", label: "Members", icon: UsersIcon, to: { path: "members" } },
       { id: "invitations", label: "Invitations", icon: MailPlusIcon, to: { path: "members/invitations" } },
-      { id: "teams", label: "Teams", icon: UsersRoundIcon },
+      { id: "teams", label: "Teams", icon: UsersRoundIcon, to: { path: "teams" } },
     ],
   },
   // What else reaches it, and how you build on it: apps members have let in, AI agents over MCP, and the events it

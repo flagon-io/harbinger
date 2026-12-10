@@ -26,12 +26,15 @@ const (
 	seeDomains permission = "domains:see"
 	// manageDomains is adding, verifying and removing the workspace's domains: who may sign in to it hangs on them.
 	manageDomains permission = "domains:manage"
+	// manageTeams is creating, changing and deleting any of the workspace's teams, and choosing who's in each. A
+	// team's maintainers manage that team's details and members without it, but don't delete it (teams.go).
+	manageTeams permission = "teams:manage"
 )
 
 // roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
 var roles = map[auth.Role][]permission{
-	auth.RoleOwner:  {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains},
-	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains},
+	auth.RoleOwner:  {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains, manageTeams},
+	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams},
 	auth.RoleMember: {},
 }
 

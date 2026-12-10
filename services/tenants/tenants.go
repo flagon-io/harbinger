@@ -132,6 +132,9 @@ func (s *Service) Register(api huma.API) {
 		Description: "How people join a workspace: invited by its owners and admins, and accepting."})
 	s.registerInvitations(api, []string{"Invitations"})
 	s.registerInvitee(api, []string{"Invitations"})
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Teams",
+		Description: "A workspace's named groups of its members, each with its maintainers and members."})
+	s.registerTeams(api, []string{"Teams"})
 	s.registerSettings(api, tags)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Domains",
 		Description: "The domains a workspace proves it owns, by a DNS record: its owners invite people at them " +

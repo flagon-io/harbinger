@@ -104,6 +104,30 @@ export type Domain = {
   created_at: string;
 };
 
+/** One of a workspace's teams, as every member sees it, with the caller's role in it (null: not in it). */
+export type Team = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  member_count: number;
+  role: TeamRole | null;
+  created_at: string;
+};
+
+/** A role in a team: a maintainer changes it and chooses who's in it. */
+export type TeamRole = "maintainer" | "member";
+
+/** Someone in a team, with what identity says of them, and their role in the team. */
+export type TeamMember = {
+  id: string;
+  name: string | null;
+  email: string;
+  avatar_url: string | null;
+  role: TeamRole;
+  added_at: string;
+};
+
 /** An invitation as the person it's for sees it: to what, as what, from whom, until when. */
 export type MyInvitation = {
   id: string;

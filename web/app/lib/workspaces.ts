@@ -126,11 +126,12 @@ export function roleLabel(role: string): string {
  * Something a member may do in a workspace, as the API decides it (services/tenants/permissions.go). The app only hides
  * or disables what the API would refuse; the API is the one that refuses.
  */
-export type Permission = "manageMembers" | "manageOwners" | "rename" | "administer" | "seeDomains" | "manageDomains";
+export type Permission =
+  "manageMembers" | "manageOwners" | "rename" | "administer" | "seeDomains" | "manageDomains" | "manageTeams";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
-  owner: ["manageMembers", "manageOwners", "rename", "administer", "seeDomains", "manageDomains"],
-  admin: ["manageMembers", "rename", "seeDomains"],
+  owner: ["manageMembers", "manageOwners", "rename", "administer", "seeDomains", "manageDomains", "manageTeams"],
+  admin: ["manageMembers", "rename", "seeDomains", "manageTeams"],
   member: [],
 };
 

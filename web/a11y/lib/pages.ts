@@ -137,6 +137,13 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/domains`, as: "member", state: "adding a domain", open: "Add a domain" },
   ],
   "/[workspace]/sso": visit(`/${workspace}/sso`, "member"),
+  // And with the New team dialog open over it.
+  "/[workspace]/teams": [
+    { path: `/${workspace}/teams`, as: "member" },
+    { path: `/${workspace}/teams`, as: "member", state: "making a team", open: "New team" },
+  ],
+  // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // And with a dialog open over it.

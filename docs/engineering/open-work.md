@@ -71,6 +71,22 @@ Four designs, in this order, each following the page's
 **Waits on:** nothing. Configuration as versioned data is decided with the first, since it shapes how every
 definition is stored.
 
+### What teams wait for
+
+[Teams](workspaces.md#teams) are named groups of a workspace's members, with maintainers and members, and nothing
+more yet. What's left, each where it starts:
+
+- **Permissions through a team.** A permission granted to a team adds to its members' roles, and a record shared with a
+  team is seen by its members ([roles and permissions](../product/universal-capabilities.md#roles-and-permissions)).
+  **Waits on:** the permissions design, above. Start in `services/tenants/permissions.go`, where a membership's
+  permissions are asked.
+- **Teams within teams.** A team with a parent team, whose members its permissions reach too. **Waits on:**
+  permissions through a team: until a team grants something, nesting changes nothing anyone can see. Start with a
+  nullable `parent_id` on `tenants.teams`, kept free of cycles.
+- **Mentioning a team.** Naming a team in a thread notifies its members. **Waits on:** threads and notifications.
+- **Teams from the identity provider.** Directory sync (SCIM) adds, changes and removes teams and who's in them.
+  **Waits on:** single sign-on and directory sync.
+
 ### Each service's own outbox
 
 [The apps design's data model](apps.md#the-data-model) has `webhooks.outbox`, but a service can't write in another's
