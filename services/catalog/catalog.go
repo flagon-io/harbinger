@@ -97,19 +97,22 @@ func (s *Service) Register(api huma.API) {
 		Summary: "List catalog items",
 		Description: "The workspace's catalog, by name, a page at a time: `limit` of them (25 unless it says, 100 at " +
 			"most), and, when there are more, the next page's URL in `Link` (rel=\"next\"). `kind` keeps services " +
-			"or products, `active` those offered or not, and `q` those whose name has it.",
+			"or products, `active` those offered or not, and `q` those whose name has it, case aside: use `q` to " +
+			"find an item someone names, such as \"the furnace tune-up\". Reads only; changes nothing.",
 	}, s.listItems)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-catalog-item", Method: http.MethodGet, Path: items + "/{itemId}", Tags: tags,
-		Security:    read,
-		Summary:     "Get a catalog item",
-		Description: "One of the workspace's catalog items. Any other, another workspace's included, is 404.",
+		Security: read,
+		Summary:  "Get a catalog item",
+		Description: "One of the workspace's catalog items, by its ID, with its price and the `version` to send in " +
+			"`If-Match` when changing it. Any other, another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getItem)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-catalog-item", Method: http.MethodPatch, Path: items + "/{itemId}", Tags: tags,
 		Security: write,
 		Summary:  "Change a catalog item",
-		Description: "Changes an item, as a JSON merge patch: a field left out is left as it is. Set `active` to " +
+		Description: "Changes only the fields sent, as a JSON merge patch: a field left out is left as it is. " +
+			"A new `unit_price` applies to what is priced from now on, never to what already used it. Set `active` to " +
 			"false to stop offering it: it stays on everything that used it, and a document that priced it keeps " +
 			"the price it had. `duration` null clears it. Send `If-Match` with the version you saw to be refused " +
 			"(412) if it changed since, and an `Idempotency-Key` to retry safely. Answers with the item.",

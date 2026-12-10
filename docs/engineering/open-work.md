@@ -121,6 +121,24 @@ Customers and Invoicing.
 
 **Waits on:** Customers and Invoicing's first designs.
 
+### The catalog's depth
+
+The [catalog](../../services/catalog/README.md) has items with a price per unit, and the changes feed. Left for after
+its first use:
+
+- **An entity on each price**, with the entities above: an item's price has none yet.
+- **Custom fields, numbering and permissions** from [objects and fields](objects-and-fields.md): an item is a coded
+  app's typed columns, and `custom_fields` adds beside them. Any member may change the catalog until object
+  permissions land.
+- **Restoring a deleted item** from the trash: a delete is soft, so it's a column cleared.
+- **The feed's cursor** is the change counter; it moves to the event log's position once the spine records changes,
+  the cursor staying opaque to callers.
+- **`If-Match` takes the version**, not the body hash a GET's `ETag` carries; the two become one when every record has
+  a version.
+- **Price lists, tiers and bundles**, and a product's stock, when Inventory comes.
+
+**Waits on:** objects and fields, and tenants' entities.
+
 ### The enterprise hooks
 
 What [Not now, never precluded](../product/core-and-apps.md#not-now-never-precluded) asks the foundation to keep:

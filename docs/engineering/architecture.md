@@ -132,6 +132,7 @@ a service does once, the way every service does it, and is never deployed.
 | `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                     | Cards; off unless configured          |
 | `ai`       | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)). | The assistant; off without a provider |
 | `exports`  | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                    | Export, import with dry run and undo  |
+| `catalog`  | What a workspace sells: its services and products, each with its price per unit, a foundation app.                                           | Items, the changes feed               |
 | `example`  | Notes: the reference, never deployed.                                                                                                        | Complete, tested                      |
 
 The platform serves one collection of its own beside them: the security log's (`securitylog.Reader`, in
@@ -709,6 +710,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `passkey`    | One of a person's passkeys or security keys, never its public key.                  |
 | `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.                  |
 | `opsession`  | An operator's session in the console, never its token.                              |
+| `item`       | One of a workspace's catalog items: a service or a product, with its price.         |
 | `confirm`    | A challenge an operator's key answers to confirm one action.                        |
 | `note`       | A note, the reference service's.                                                    |
 | `contact`    | A contact: a person or an organization a business talks to.                         |
