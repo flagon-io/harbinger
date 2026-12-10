@@ -3,7 +3,7 @@
 INSERT INTO customers.customers (id, contact_id, kind, name, currency, owner_id, create_digest, created_by, updated_by)
 VALUES (@id, @contact_id, @kind, @name, sqlc.narg(currency), sqlc.narg(owner_id), @create_digest,
   sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetCustomer :one
@@ -58,7 +58,7 @@ INSERT INTO customers.places (id, customer_id, label, country, lines, dependent_
 VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(dependent_locality), sqlc.narg(locality),
   sqlc.narg(region), sqlc.narg(postal_code), sqlc.narg(sorting_code), sqlc.narg(notes), sqlc.narg(longitude),
   sqlc.narg(latitude), @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetPlace :one
@@ -105,7 +105,7 @@ LIMIT @row_limit;
 -- A contact holding the role already (another row, not trashed) is the unique index's to refuse.
 INSERT INTO customers.roles (id, customer_id, contact_id, role, create_digest, created_by, updated_by)
 VALUES (@id, @customer_id, @contact_id, @role, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetRole :one
@@ -142,7 +142,7 @@ SELECT * FROM customers.places WHERE customer_id = ANY(@customer_ids::uuid[]) AN
 -- changed since, out of the trash. Otherwise nothing changes, and no row is affected.
 INSERT INTO customers.customers AS c (id, contact_id, kind, name, currency, create_digest)
 VALUES (@id, @contact_id, @kind, @name, sqlc.narg(currency), @create_digest)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET contact_id = EXCLUDED.contact_id, kind = EXCLUDED.kind, name = EXCLUDED.name, currency = EXCLUDED.currency,
     owner_id = NULL, custom_fields = '{}', deleted_at = NULL, updated_by = NULL, version = c.version + 1,
     updated_at = now(), change_xid = pg_current_xact_id()
@@ -154,10 +154,36 @@ INSERT INTO customers.places AS p (id, customer_id, label, country, lines, local
   latitude, create_digest)
 VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(locality), sqlc.narg(region), sqlc.narg(postal_code),
   sqlc.narg(longitude), sqlc.narg(latitude), @create_digest)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET customer_id = EXCLUDED.customer_id, label = EXCLUDED.label, country = EXCLUDED.country, lines = EXCLUDED.lines,
     dependent_locality = NULL, locality = EXCLUDED.locality, region = EXCLUDED.region,
     postal_code = EXCLUDED.postal_code, sorting_code = NULL, notes = NULL, longitude = EXCLUDED.longitude,
     latitude = EXCLUDED.latitude, deleted_at = NULL, updated_by = NULL, version = p.version + 1, updated_at = now(),
     change_xid = pg_current_xact_id()
 WHERE @reset::boolean;
+
+-- name: ExportCustomers :many
+-- A page of the workspace's customers for its export, after the cursor's.
+SELECT * FROM customers.customers
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportPlaces :many
+-- A page of the workspace's places for its export, after the cursor's.
+SELECT * FROM customers.places
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportRoles :many
+-- A page of the workspace's roles for its export, after the cursor's.
+SELECT * FROM customers.roles
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: HeldRole :one
+-- The workspace's role a contact holds on a customer, as an imported role matches it.
+SELECT * FROM customers.roles
+WHERE customer_id = @customer_id AND contact_id = @contact_id AND role = @role AND deleted_at IS NULL;

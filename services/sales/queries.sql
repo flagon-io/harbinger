@@ -1,7 +1,7 @@
 -- name: CreatePipeline :one
 INSERT INTO sales.pipelines (id, name, stages, create_digest, created_by, updated_by)
 VALUES (@id, @name, @stages, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetPipeline :one
@@ -52,7 +52,7 @@ INSERT INTO sales.deals (id, name, pipeline_id, stage, value_amount, value_curre
 VALUES (@id, @name, @pipeline_id, @stage, sqlc.narg(value_amount), sqlc.narg(value_currency),
   sqlc.narg(expected_close_on), sqlc.narg(customer_id), sqlc.narg(owner_id), sqlc.narg(description), @create_digest,
   sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetDeal :one
@@ -115,7 +115,7 @@ INSERT INTO sales.deal_contacts (deal_id, contact_id, position) VALUES (@deal_id
 -- changed since, out of the trash. Otherwise nothing changes, and no row is affected.
 INSERT INTO sales.pipelines AS p (id, name, stages, create_digest)
 VALUES (@id, @name, @stages, @create_digest)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET name = EXCLUDED.name, stages = EXCLUDED.stages, deleted_at = NULL, updated_by = NULL, version = p.version + 1,
     updated_at = now(), change_xid = pg_current_xact_id()
 WHERE @reset::boolean;
@@ -126,10 +126,24 @@ INSERT INTO sales.deals AS d (id, name, pipeline_id, stage, value_amount, value_
   customer_id, owner_id, description, create_digest)
 VALUES (@id, @name, @pipeline_id, @stage, sqlc.narg(value_amount), sqlc.narg(value_currency),
   sqlc.narg(expected_close_on), sqlc.narg(customer_id), sqlc.narg(owner_id), sqlc.narg(description), @create_digest)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET name = EXCLUDED.name, pipeline_id = EXCLUDED.pipeline_id, stage = EXCLUDED.stage,
     value_amount = EXCLUDED.value_amount, value_currency = EXCLUDED.value_currency,
     expected_close_on = EXCLUDED.expected_close_on, customer_id = EXCLUDED.customer_id, owner_id = EXCLUDED.owner_id,
     description = EXCLUDED.description, custom_fields = '{}', stage_changed_at = now(), deleted_at = NULL,
     updated_by = NULL, version = d.version + 1, updated_at = now(), change_xid = pg_current_xact_id()
 WHERE @reset::boolean;
+
+-- name: ExportPipelines :many
+-- A page of the workspace's pipelines for its export, after the cursor's.
+SELECT * FROM sales.pipelines
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportDeals :many
+-- A page of the workspace's deals for its export, after the cursor's.
+SELECT * FROM sales.deals
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;

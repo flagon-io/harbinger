@@ -5,7 +5,7 @@ INSERT INTO contacts.contacts (id, kind, name, title, organization_id, website, 
   updated_by)
 VALUES (@id, @kind, @name, sqlc.narg(title), sqlc.narg(organization_id), sqlc.narg(website), sqlc.narg(owner_id),
   @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetContact :one
@@ -87,8 +87,17 @@ SELECT id, kind, name, deleted_at FROM contacts.contacts WHERE id = ANY(@ids::uu
 -- since, out of the trash. Otherwise nothing changes, and no row is affected.
 INSERT INTO contacts.contacts AS c (id, kind, name, title, create_digest)
 VALUES (@id, @kind, @name, sqlc.narg(title), @create_digest)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET kind = EXCLUDED.kind, name = EXCLUDED.name, title = EXCLUDED.title, organization_id = NULL, website = NULL,
     owner_id = NULL, custom_fields = '{}', deleted_at = NULL, updated_by = NULL, version = c.version + 1,
     updated_at = now(), change_xid = pg_current_xact_id()
 WHERE @reset::boolean;
+
+-- name: ExportContacts :many
+-- A page of the workspace's contacts for its export, organizations first, so an import makes each before the people
+-- in it: a page after the cursor's (kind, id).
+SELECT * FROM contacts.contacts
+WHERE deleted_at IS NULL
+  AND (sqlc.narg(after_kind)::text IS NULL OR (kind, id) > (sqlc.narg(after_kind)::text, sqlc.narg(after_id)::uuid))
+ORDER BY kind, id
+LIMIT @row_limit;

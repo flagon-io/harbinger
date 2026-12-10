@@ -60,7 +60,7 @@ INSERT INTO sales.deals (id, name, pipeline_id, stage, value_amount, value_curre
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11,
   $12, $12)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id, tenant_id, name, pipeline_id, stage, value_amount, value_currency, expected_close_on, customer_id, owner_id, description, custom_fields, stage_changed_at, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
 `
 
@@ -124,7 +124,7 @@ func (q *Queries) CreateDeal(ctx context.Context, arg CreateDealParams) (SalesDe
 const createPipeline = `-- name: CreatePipeline :one
 INSERT INTO sales.pipelines (id, name, stages, create_digest, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $5)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id, tenant_id, name, stages, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
 `
 
@@ -236,6 +236,107 @@ func (q *Queries) DealContacts(ctx context.Context, dealIds []uuid.UUID) ([]Sale
 			&i.DealID,
 			&i.ContactID,
 			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportDeals = `-- name: ExportDeals :many
+SELECT id, tenant_id, name, pipeline_id, stage, value_amount, value_currency, expected_close_on, customer_id, owner_id, description, custom_fields, stage_changed_at, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM sales.deals
+WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportDealsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// A page of the workspace's deals for its export, after the cursor's.
+func (q *Queries) ExportDeals(ctx context.Context, arg ExportDealsParams) ([]SalesDeal, error) {
+	rows, err := q.db.Query(ctx, exportDeals, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SalesDeal
+	for rows.Next() {
+		var i SalesDeal
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.PipelineID,
+			&i.Stage,
+			&i.ValueAmount,
+			&i.ValueCurrency,
+			&i.ExpectedCloseOn,
+			&i.CustomerID,
+			&i.OwnerID,
+			&i.Description,
+			&i.CustomFields,
+			&i.StageChangedAt,
+			&i.Version,
+			&i.CreateDigest,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.DeletedAt,
+			&i.ChangeXid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportPipelines = `-- name: ExportPipelines :many
+SELECT id, tenant_id, name, stages, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM sales.pipelines
+WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportPipelinesParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// A page of the workspace's pipelines for its export, after the cursor's.
+func (q *Queries) ExportPipelines(ctx context.Context, arg ExportPipelinesParams) ([]SalesPipeline, error) {
+	rows, err := q.db.Query(ctx, exportPipelines, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SalesPipeline
+	for rows.Next() {
+		var i SalesPipeline
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.Stages,
+			&i.Version,
+			&i.CreateDigest,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.DeletedAt,
+			&i.ChangeXid,
 		); err != nil {
 			return nil, err
 		}
@@ -681,7 +782,7 @@ INSERT INTO sales.deals AS d (id, name, pipeline_id, stage, value_amount, value_
   customer_id, owner_id, description, create_digest)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET name = EXCLUDED.name, pipeline_id = EXCLUDED.pipeline_id, stage = EXCLUDED.stage,
     value_amount = EXCLUDED.value_amount, value_currency = EXCLUDED.value_currency,
     expected_close_on = EXCLUDED.expected_close_on, customer_id = EXCLUDED.customer_id, owner_id = EXCLUDED.owner_id,
@@ -730,7 +831,7 @@ func (q *Queries) SeedDeal(ctx context.Context, arg SeedDealParams) (int64, erro
 const seedPipeline = `-- name: SeedPipeline :execrows
 INSERT INTO sales.pipelines AS p (id, name, stages, create_digest)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (tenant_id, id) DO UPDATE
 SET name = EXCLUDED.name, stages = EXCLUDED.stages, deleted_at = NULL, updated_by = NULL, version = p.version + 1,
     updated_at = now(), change_xid = pg_current_xact_id()
 WHERE $5::boolean
