@@ -29,7 +29,7 @@ knows the memberships. None of its tables is tenant-owned: a person exists befor
   We chose it to be secure without being a pain: following NIST SP 800-63B-4, length is what makes a password hard to
   guess, so 15 or more needs nothing else, and a shorter one needs only a little variety, since the breach check and
   the limits on tries do most of the work. It's never one known from a breach: a new one is checked against Have I
-  Been Pwned's Pwned Passwords (`breached.go`, `PWNED_PASSWORDS_URL`) by k-anonymity, so only the first five
+  Been Pwned's Pwned Passwords (`breached.go`, `BREACH_CHECK_URL`) by k-anonymity, so only the first five
   characters of its SHA-1 hash leave the API. If the service can't answer within two seconds, the sign-up goes ahead on
   the rule alone and the miss is logged: it fails open, since a sign-up isn't worth an outage of its own. Kept only as its Argon2id hash (OWASP's parameters, written into
   each hash so they can rise later).

@@ -29,7 +29,7 @@ kill_timeout = 15
   SUDO_PUBLIC_URL = "https://sudo.useharbinger.com"
   # Passkeys are made for the install's domain, which the app and the console are both under: a key added in the
   # app's settings signs an operator in to the console. Never changed: keys made for one domain don't work for another.
-  PASSKEY_RP_ID = "useharbinger.com"
+  WEBAUTHN_RP_ID = "useharbinger.com"
   # The operators' console's gate, which the API checks again for every operator operation
   # (docs/engineering/operators.md#the-gate): closed until the identity-aware proxy in front of it is set up. The one
   # network allowed is reserved for documentation (RFC 5737), which nobody connects from, so every operator operation
@@ -50,10 +50,10 @@ kill_timeout = 15
   CLIENT_IP_HEADER = "CF-Connecting-IP"
   TRUSTED_PROXIES = "0.0.0.0/0,::/0"
   # The origin lock: only requests through Cloudflare, which sends the environment's ORIGIN_SECRET (a secret) in
-  # ORIGIN_SECRET_HEADER, are served. report serves the rest too and logs each with origin_lock; enforce refuses
+  # ORIGIN_LOCK_HEADER, are served. report serves the rest too and logs each with origin_lock; enforce refuses
   # them, 403. The probes and the app's calls, with INTERNAL_TOKEN, are let through either way.
   ORIGIN_LOCK = "enforce"
-  ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
+  ORIGIN_LOCK_HEADER = "Harbinger-Origin-Secret"
   # Billing (docs/engineering/billing.md): none until the environment's Stripe account, its webhook endpoint and its
   # keys exist. Then stripe, with STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set as secrets.
   BILLING_PROVIDER = "none"
@@ -69,7 +69,7 @@ kill_timeout = 15
   # Every email's footer ends with who makes Harbinger.
   MAIL_FOOTER_ATTRIBUTION = "Harbinger is made by Flagon, Inc."
   # Where new passwords are checked against known breaches (Have I Been Pwned's Pwned Passwords, by k-anonymity).
-  PWNED_PASSWORDS_URL = "https://api.pwnedpasswords.com"
+  BREACH_CHECK_URL = "https://api.pwnedpasswords.com"
   PUBLIC_URL = "https://api.useharbinger.com"
   # The MCP server's own host, served by this app (docs/engineering/apps.md#the-mcp-server): its address and its
   # resource identifier. Its certificate and DNS record are set up as docs/engineering/deployment.md says.

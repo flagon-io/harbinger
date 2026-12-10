@@ -17,7 +17,7 @@ const secret = "the-proxy's-secret-0123456789abcdefghij";
 const locked = (mode: string) => ({
   ORIGIN_LOCK: mode,
   ORIGIN_SECRET: secret,
-  ORIGIN_SECRET_HEADER: "X-Origin-Secret",
+  ORIGIN_LOCK_HEADER: "X-Origin-Secret",
 });
 const enforced: OriginLock = { mode: "enforce", secret, header: "X-Origin-Secret" };
 const reported: OriginLock = { mode: "report", secret, header: "X-Origin-Secret" };
@@ -40,8 +40,8 @@ test("the lock is required outside local, and the secret and its header with it,
   }
   for (const header of [undefined, "", "X Origin: Secret"]) {
     assert.throws(
-      () => originLock({ APP_ENV: "production", ...locked("enforce"), ORIGIN_SECRET_HEADER: header }),
-      (err: Error) => /^ORIGIN_SECRET_HEADER is not a header name/.test(err.message) && !err.message.includes(secret),
+      () => originLock({ APP_ENV: "production", ...locked("enforce"), ORIGIN_LOCK_HEADER: header }),
+      (err: Error) => /^ORIGIN_LOCK_HEADER is not a header name/.test(err.message) && !err.message.includes(secret),
     );
   }
 });

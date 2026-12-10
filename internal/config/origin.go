@@ -31,11 +31,11 @@ type Origin struct {
 	Mode OriginMode
 	// Secret is the shared secret (ORIGIN_SECRET), with report and enforce. Never printed.
 	Secret string
-	// Header is the header the proxy sends it in (ORIGIN_SECRET_HEADER), in canonical form.
+	// Header is the header the proxy sends it in (ORIGIN_LOCK_HEADER), in canonical form.
 	Header string
 }
 
-// LoadOrigin reads ORIGIN_LOCK, ORIGIN_SECRET and ORIGIN_SECRET_HEADER. It fails closed: outside local, ORIGIN_LOCK
+// LoadOrigin reads ORIGIN_LOCK, ORIGIN_SECRET and ORIGIN_LOCK_HEADER. It fails closed: outside local, ORIGIN_LOCK
 // must say which mode, off included, so the lock is never off because nobody set it; with report or enforce, the
 // secret (at least 32 characters) and its header are required. Locally, unset is off.
 func LoadOrigin(getenv func(string) string, env Env) (Origin, error) {
@@ -59,9 +59,9 @@ func LoadOrigin(getenv func(string) string, env Env) (Origin, error) {
 		return Origin{}, fmt.Errorf("ORIGIN_SECRET is not set, or shorter than %d characters: ORIGIN_LOCK %s needs it",
 			minOriginSecret, mode)
 	}
-	header := strings.TrimSpace(getenv("ORIGIN_SECRET_HEADER"))
+	header := strings.TrimSpace(getenv("ORIGIN_LOCK_HEADER"))
 	if !validHeaderName(header) {
-		return Origin{}, fmt.Errorf("ORIGIN_SECRET_HEADER is not a header name: ORIGIN_LOCK %s needs the header the "+
+		return Origin{}, fmt.Errorf("ORIGIN_LOCK_HEADER is not a header name: ORIGIN_LOCK %s needs the header the "+
 			"proxy in front sends ORIGIN_SECRET in, such as X-Origin-Secret", mode)
 	}
 	return Origin{Mode: mode, Secret: secret, Header: http.CanonicalHeaderKey(header)}, nil

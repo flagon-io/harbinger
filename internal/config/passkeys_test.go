@@ -9,7 +9,7 @@ import (
 func TestLoadPasskeys(t *testing.T) {
 	t.Parallel()
 	sites := Sites{App: "https://app.useharbinger.com", Sudo: "https://sudo.useharbinger.com"}
-	p, err := LoadPasskeys(env(map[string]string{"PASSKEY_RP_ID": "UseHarbinger.com."}), EnvProduction, sites)
+	p, err := LoadPasskeys(env(map[string]string{"WEBAUTHN_RP_ID": "UseHarbinger.com."}), EnvProduction, sites)
 	if err != nil || p != (Passkeys{RPID: "useharbinger.com", App: sites.App, Console: sites.Sudo}) {
 		t.Errorf("the install's domain: %+v, %v", p, err)
 	}
@@ -18,7 +18,7 @@ func TestLoadPasskeys(t *testing.T) {
 		t.Errorf("local, with no console: %+v, %v, want the app's host", p, err)
 	}
 	for _, raw := range []string{"none", "None"} {
-		if p, err := LoadPasskeys(env(map[string]string{"PASSKEY_RP_ID": raw}), EnvProduction, sites); err != nil ||
+		if p, err := LoadPasskeys(env(map[string]string{"WEBAUTHN_RP_ID": raw}), EnvProduction, sites); err != nil ||
 			p.On() {
 			t.Errorf("%s: %+v, %v, want passkeys off", raw, p, err)
 		}
@@ -32,16 +32,16 @@ func TestLoadPasskeys(t *testing.T) {
 		sites Sites
 		want  string
 	}{
-		{"unset", "", sites, "PASSKEY_RP_ID"},
-		{"a URL", "https://useharbinger.com", sites, "PASSKEY_RP_ID"},
-		{"a single label", "com", sites, "PASSKEY_RP_ID"},
-		{"an address", "127.0.0.1", Sites{App: "http://127.0.0.1:3002"}, "PASSKEY_RP_ID"},
+		{"unset", "", sites, "WEBAUTHN_RP_ID"},
+		{"a URL", "https://useharbinger.com", sites, "WEBAUTHN_RP_ID"},
+		{"a single label", "com", sites, "WEBAUTHN_RP_ID"},
+		{"an address", "127.0.0.1", Sites{App: "http://127.0.0.1:3002"}, "WEBAUTHN_RP_ID"},
 		{"another domain", "example.com", sites, "APP_PUBLIC_URL"},
 		{"a domain ending the same, not by whole labels", "harbinger.com", sites, "APP_PUBLIC_URL"},
 		{"the console elsewhere", "useharbinger.com",
 			Sites{App: sites.App, Sudo: "https://sudo.example.com"}, "SUDO_PUBLIC_URL"},
 	} {
-		_, err := LoadPasskeys(env(map[string]string{"PASSKEY_RP_ID": tc.rpID}), EnvProduction, tc.sites)
+		_, err := LoadPasskeys(env(map[string]string{"WEBAUTHN_RP_ID": tc.rpID}), EnvProduction, tc.sites)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want an error naming %s", tc.name, err, tc.want)
 		}

@@ -62,7 +62,7 @@ const apiEnv = {
   DOCS_PUBLIC_URL: origins.docs,
   // No operators' console here, and no passkeys: this run's hosts are an address, which no key can be made for.
   SUDO_PUBLIC_URL: "none",
-  PASSKEY_RP_ID: "none",
+  WEBAUTHN_RP_ID: "none",
   SUDO_GATE: "none",
   DATABASE_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
@@ -79,7 +79,7 @@ const apiEnv = {
   ),
   MAIL_FROM: "Harbinger <hello@harbinger.test>",
   RESEND_API_KEY: "never-reaches-resend",
-  PWNED_PASSWORDS_URL: closedPort,
+  BREACH_CHECK_URL: closedPort,
   INTERNAL_TOKEN: internalToken,
   // What secrets are sealed with: a key for this run, holding nothing that's a secret.
   ENCRYPTION_KEY: "a11y:YTExeS1lbmNyeXB0aW9uLWtleS0wMTIzNDU2Nzg5YWI=",

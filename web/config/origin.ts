@@ -1,6 +1,6 @@
 // What's in front of each app, as the deployment says, read and checked as the API reads it (internal/config):
 //
-// - The origin lock (ORIGIN_LOCK, ORIGIN_SECRET, ORIGIN_SECRET_HEADER): the app takes requests only through the proxy in
+// - The origin lock (ORIGIN_LOCK, ORIGIN_SECRET, ORIGIN_LOCK_HEADER): the app takes requests only through the proxy in
 //   front of it, which proves itself by adding a secret in a header of the deployment's choosing.
 // - Where a request's client address comes from (CLIENT_IP_HEADER, TRUSTED_PROXIES): the header the proxy in front
 //   names the client in, or none.
@@ -30,7 +30,7 @@ const minSecret = 32;
 const fieldName = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 /**
- * Reads ORIGIN_LOCK, ORIGIN_SECRET and ORIGIN_SECRET_HEADER, and throws, so the app refuses to start, when they're
+ * Reads ORIGIN_LOCK, ORIGIN_SECRET and ORIGIN_LOCK_HEADER, and throws, so the app refuses to start, when they're
  * missing or wrong. Outside local ORIGIN_LOCK must say which mode, off included, so the lock is never off because
  * nobody set it; with report or enforce the secret (at least 32 characters) and its header are required. Locally,
  * unset is off. The secret is never printed.
@@ -54,10 +54,10 @@ export function originLock(env: Record<string, string | undefined>): OriginLock 
   if (secret.length < minSecret) {
     throw new Error(`ORIGIN_SECRET is not set, or shorter than ${minSecret} characters: ORIGIN_LOCK ${mode} needs it`);
   }
-  const header = env.ORIGIN_SECRET_HEADER?.trim() ?? "";
+  const header = env.ORIGIN_LOCK_HEADER?.trim() ?? "";
   if (!fieldName.test(header)) {
     throw new Error(
-      `ORIGIN_SECRET_HEADER is not a header name: ORIGIN_LOCK ${mode} needs the header the proxy in front sends ` +
+      `ORIGIN_LOCK_HEADER is not a header name: ORIGIN_LOCK ${mode} needs the header the proxy in front sends ` +
         "ORIGIN_SECRET in, such as X-Origin-Secret",
     );
   }

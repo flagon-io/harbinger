@@ -1291,17 +1291,17 @@ func databaseHosts(w io.Writer, getenv func(string) string) {
 	}
 }
 
-// pwnedPasswords is where identity checks new passwords against known breaches: PWNED_PASSWORDS_URL, the API's origin
+// pwnedPasswords is where identity checks new passwords against known breaches: BREACH_CHECK_URL, the API's origin
 // (identity.PwnedPasswordsURL deployed, a fake in tests). Locally it defaults to the real one; anywhere else it must be
 // set, like every other setting.
 func pwnedPasswords(getenv func(string) string, env config.Env) (identity.PwnedPasswords, error) {
-	origin, err := config.LocalDefault(getenv, env, "PWNED_PASSWORDS_URL", identity.PwnedPasswordsURL)
+	origin, err := config.LocalDefault(getenv, env, "BREACH_CHECK_URL", identity.PwnedPasswordsURL)
 	if err != nil {
 		return identity.PwnedPasswords{}, err
 	}
 	if u, err := url.Parse(origin); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return identity.PwnedPasswords{}, fmt.Errorf("PWNED_PASSWORDS_URL is not an origin: it takes %s",
+		return identity.PwnedPasswords{}, fmt.Errorf("BREACH_CHECK_URL is not an origin: it takes %s",
 			identity.PwnedPasswordsURL)
 	}
 	return identity.PwnedPasswords{URL: strings.TrimSuffix(origin, "/")}, nil

@@ -187,7 +187,7 @@ var takes = map[string]string{
 		"LISTEN alone, such as postgres://harbinger_app:password@db.example.com:5432/harbinger",
 	"MAIL_FROM":             "the address email is from, such as \"Harbinger <hello@example.com>\"",
 	"POSTHOG_HOST":          "PostHog's origin, such as https://us.i.posthog.com",
-	"PWNED_PASSWORDS_URL":   "Pwned Passwords' origin, https://api.pwnedpasswords.com",
+	"BREACH_CHECK_URL":      "Pwned Passwords' origin, https://api.pwnedpasswords.com",
 	"AWS_ENDPOINT_URL_S3":   "the S3 API's origin, such as https://s3.example.com",
 	"BUCKET_NAME":           "the bucket's name",
 	"AWS_REGION":            "the region requests are signed for, such as us-east-1 (auto where the store has none)",
@@ -199,7 +199,7 @@ var takes = map[string]string{
 	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
 	"ROUTING_TRAVEL_URL": "the routing engine's travel times, Valhalla's origin on your private network, such as " +
 		"http://routing.internal:8002, or none, for straight-line ordering with no engine",
-	"PASSKEY_RP_ID": "the domain passkeys are made for, which the app's host and the console's are at or under, " +
+	"WEBAUTHN_RP_ID": "the domain passkeys are made for, which the app's host and the console's are at or under, " +
 		"such as example.com, or none, for an install whose app is at an IP address",
 	"SUDO_GATE": "who may reach the operators' console and its operations: none, networks (SUDO_ALLOWED_NETWORKS) " +
 		"or proxy (an identity-aware proxy's signed assertion)",

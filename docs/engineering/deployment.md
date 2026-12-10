@@ -729,7 +729,7 @@ environment (`useharbinger.dev`, `useharbinger.com`), configured alike.
 Each app takes requests only through Cloudflare. A Transform Rule (Rules, Transform Rules, Modify Request Header) sets
 `Harbinger-Origin-Secret` to the environment's secret on every request, matching all of them (`true`), and every app
 checks it: the API in [`internal/server/origin.go`](../../internal/server/origin.go), the web apps in their proxies
-([`web/config/origin.ts`](../../web/config/origin.ts)). Each app's fly.toml names the header (`ORIGIN_SECRET_HEADER`),
+([`web/config/origin.ts`](../../web/config/origin.ts)). Each app's fly.toml names the header (`ORIGIN_LOCK_HEADER`),
 and the secret is `ORIGIN_SECRET`, the same on the environment's five apps, a secret on Fly and the rule's value in
 Cloudflare, nowhere else:
 

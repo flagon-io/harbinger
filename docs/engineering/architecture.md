@@ -503,7 +503,7 @@ A large or regulated tenant can then have a database of its own, and tenants can
   of them. Every setting, with the setups it serves:
   [Proxies](../../web/docs/content/docs/get-started/self-hosting/proxies.mdx).
 - **The origin lock.** A deployment may take requests only through the proxy in front of it: the proxy adds a shared
-  secret (`ORIGIN_SECRET`) to each request in a header the deployment names (`ORIGIN_SECRET_HEADER`). The API checks it
+  secret (`ORIGIN_SECRET`) to each request in a header the deployment names (`ORIGIN_LOCK_HEADER`). The API checks it
   in constant time and removes it before anything else reads the request
   ([`internal/server/origin.go`](../../internal/server/origin.go)), and the web apps check it in their proxies. A
   request without it came around the proxy, its cache and protections: with `ORIGIN_LOCK=enforce` it's 403, with
