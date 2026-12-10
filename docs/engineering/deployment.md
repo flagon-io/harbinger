@@ -651,12 +651,14 @@ cloud) before:
 | `www.useharbinger.dev`  | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
 | `app.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.12`, `2a09:8280:1::247:e425:0`  |
 | `docs.useharbinger.dev` | `A`, `AAAA` | `66.241.124.59`, `2a09:8280:1::244:7974:0`  |
+| `sudo.useharbinger.dev` | `A`, `AAAA` | `66.241.124.45`, `2a09:8280:1::249:a2a6:0`  |
 | `api.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `mcp.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `useharbinger.com`      | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `www.useharbinger.com`  | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `app.useharbinger.com`  | `A`, `AAAA` | `66.241.125.80`, `2a09:8280:1::247:e42d:0`  |
 | `docs.useharbinger.com` | `A`, `AAAA` | `66.241.124.164`, `2a09:8280:1::244:a129:0` |
+| `sudo.useharbinger.com` | `A`, `AAAA` | `66.241.124.219`, `2a09:8280:1::249:a2a8:0` |
 | `api.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 | `mcp.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 
@@ -674,12 +676,14 @@ Encrypt's challenge is answered in Fly's DNS (DNS-01). `fly certs show <host> --
 | `_acme-challenge.www.useharbinger.dev`  | `www.useharbinger.dev.j9nxgq5.flydns.net`  |
 | `_acme-challenge.app.useharbinger.dev`  | `app.useharbinger.dev.j9rj51m.flydns.net`  |
 | `_acme-challenge.docs.useharbinger.dev` | `docs.useharbinger.dev.dr9xo8r.flydns.net` |
+| `_acme-challenge.sudo.useharbinger.dev` | `sudo.useharbinger.dev.9mwnq2x.flydns.net` |
 | `_acme-challenge.api.useharbinger.dev`  | `api.useharbinger.dev.egq6n0k.flydns.net`  |
 | `_acme-challenge.mcp.useharbinger.dev`  | `mcp.useharbinger.dev.egq6n0k.flydns.net`  |
 | `_acme-challenge.useharbinger.com`      | `useharbinger.com.kql03kx.flydns.net`      |
 | `_acme-challenge.www.useharbinger.com`  | `www.useharbinger.com.kql03kx.flydns.net`  |
 | `_acme-challenge.app.useharbinger.com`  | `app.useharbinger.com.wk1wdye.flydns.net`  |
 | `_acme-challenge.docs.useharbinger.com` | `docs.useharbinger.com.g5813oo.flydns.net` |
+| `_acme-challenge.sudo.useharbinger.com` | `sudo.useharbinger.com.dr1qg2n.flydns.net` |
 | `_acme-challenge.api.useharbinger.com`  | `api.useharbinger.com.egqe3ek.flydns.net`  |
 | `_acme-challenge.mcp.useharbinger.com`  | `mcp.useharbinger.com.egqe3ek.flydns.net`  |
 
