@@ -299,7 +299,7 @@ function WorkspaceCrumbs({ slug, pathname, workspace }: { slug: string; pathname
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap">
-        <HomeCrumb />
+        <HomeCrumb href={`/${slug}`} />
         <BreadcrumbItem className="min-w-0">
           {page ? (
             <BreadcrumbLink className="truncate" render={<Link href={navHref(slug, "")} />}>
