@@ -25,6 +25,8 @@ const groups: Group[] = [
     operations: [
       op("list-workspaces", "get", "/workspaces", "List your workspaces"),
       op("create-workspace", "post", "/workspaces", "Create a workspace", "Its slug is its address."),
+      op("get-workspace", "get", "/workspaces/{workspaceId}", "Get a workspace"),
+      op("delete-workspace", "delete", "/workspaces/{workspaceId}", "Delete a workspace", "Its posts go with it."),
     ],
   },
   {
@@ -45,6 +47,8 @@ test("every word of the query must match, names first", () => {
       "/api/reference/workspaces#list-workspaces",
       "/api/reference/workspaces",
       "/api/reference/workspaces#create-workspace",
+      "/api/reference/workspaces#get-workspace",
+      "/api/reference/workspaces#delete-workspace",
     ],
   );
 });
@@ -53,6 +57,20 @@ test("a method and path find an operation, and what it does finds it too", () =>
   assert.deepEqual(searchReference(groups, "POST /sessions")[0]?.url, "/api/reference/sign-in#create-session");
   assert.deepEqual(searchReference(groups, "password")[0]?.content, "Sign in · POST /sessions");
   assert.deepEqual(searchReference(groups, "   "), []);
+});
+
+test("a method and path match the operation's own, the whole path, never words elsewhere", () => {
+  const urls = (query: string) => searchReference(groups, query).map((r) => r.url);
+  assert.deepEqual(urls("post /workspaces"), ["/api/reference/workspaces#create-workspace"]);
+  assert.deepEqual(urls("/workspaces"), [
+    "/api/reference/workspaces#list-workspaces",
+    "/api/reference/workspaces#create-workspace",
+  ]);
+  assert.deepEqual(urls("DELETE /workspaces/{workspaceId}"), ["/api/reference/workspaces#delete-workspace"]);
+  assert.deepEqual(urls("get /workspaces/ws_01kc54x3swfmn9p7jcbnq7z2mv/"), ["/api/reference/workspaces#get-workspace"]);
+  assert.deepEqual(urls("delete"), ["/api/reference/workspaces#delete-workspace"]);
+  assert.deepEqual(urls("post /workspace"), []);
+  assert.deepEqual(urls("put /workspaces"), []);
 });
 
 test("an operation carries its method, path and what it does; a group, its description", () => {

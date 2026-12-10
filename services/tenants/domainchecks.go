@@ -17,6 +17,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -222,9 +224,12 @@ func (s *Service) takeOver(ctx context.Context, prover uuid.UUID, domain string)
 }
 
 // tellOwners emails the workspace's owners about its domain: that its record wasn't found and it stops being
-// verified at until, or, with until zero, that it no longer is. A failure is logged: the change stands.
+// verified at until, or, with until zero, that it no longer is. Security mail, sent through identity (POST
+// /messages), which alone knows the owners' addresses: a verified domain decides who may join the workspace and sign
+// in to it, so word of losing one always goes, to each owner's primary address, whatever they've set. A failure is
+// logged: the change stands.
 func (s *Service) tellOwners(ctx context.Context, workspace uuid.UUID, domain string, until time.Time) {
-	if !s.hasLayout || s.mail == nil || s.people == nil {
+	if !s.hasLayout || s.people == nil {
 		slog.WarnContext(ctx, "no mail to tell a workspace's owners about its domain with")
 		return
 	}
@@ -239,14 +244,12 @@ func (s *Service) tellOwners(ctx context.Context, workspace uuid.UUID, domain st
 		return err
 	})
 	if err == nil {
-		var people map[uuid.UUID]personEmail
-		if people, err = s.emailsOf(ctx, owners); err == nil {
-			for _, o := range owners {
-				if p, ok := people[o]; ok {
-					err = errors.Join(err, s.mail.Send(ctx, domainMessage(s.layout, DomainEmail{To: p.email,
-						Workspace: w.Name, Slug: w.Slug, Domain: unicodeDomain(domain), Until: until})))
-				}
-			}
+		m := domainMessage(s.layout, DomainEmail{Workspace: w.Name, Slug: w.Slug, Domain: unicodeDomain(domain),
+			Until: until})
+		about := typeid.WorkspaceID(workspace)
+		for _, o := range owners {
+			err = errors.Join(err, s.people.Tell(ctx, client.Message{User: typeid.UserID(o),
+				Category: client.CategorySecurity, Workspace: &about, Subject: m.Subject, Text: m.Text, HTML: m.HTML}))
 		}
 	}
 	if err != nil {
@@ -254,25 +257,10 @@ func (s *Service) tellOwners(ctx context.Context, workspace uuid.UUID, domain st
 	}
 }
 
-type personEmail struct{ email string }
-
-func (s *Service) emailsOf(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]personEmail, error) {
-	people, err := s.peopleByID(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[uuid.UUID]personEmail, len(people))
-	for id, p := range people {
-		if p.Email != "" {
-			out[id] = personEmail{email: p.Email}
-		}
-	}
-	return out, nil
-}
-
 // DomainEmail is what an email about a verified domain says: plain values, so a preview builds it from sample data.
+// Identity fills its To.
 type DomainEmail struct {
-	To, Workspace, Slug, Domain string
+	Workspace, Slug, Domain string
 	// Until is when the domain stops being verified if its record is still gone; zero, it has.
 	Until time.Time
 }
@@ -283,7 +271,7 @@ func domainMessage(l mail.Layout, e DomainEmail) mail.Message {
 	button := mail.Button("See your domains", "/"+e.Slug+"/settings/domains")
 	reason := "You got this email because you're an owner of " + e.Workspace + " on Harbinger."
 	if e.Until.IsZero() {
-		return l.Compose(e.To, e.Domain+" is no longer verified for "+e.Workspace, mail.Email{
+		return l.Compose("", e.Domain+" is no longer verified for "+e.Workspace, mail.Email{
 			Preheader: "Its DNS record is gone.",
 			Blocks: []mail.Block{
 				mail.Heading(e.Domain + " is no longer verified"),
@@ -295,7 +283,7 @@ func domainMessage(l mail.Layout, e DomainEmail) mail.Message {
 			Reason: reason,
 		})
 	}
-	return l.Compose(e.To, e.Domain+" will stop being verified for "+e.Workspace, mail.Email{
+	return l.Compose("", e.Domain+" will stop being verified for "+e.Workspace, mail.Email{
 		Preheader: "Its DNS record wasn't found.",
 		Blocks: []mail.Block{
 			mail.Heading(e.Domain + "'s record wasn't found"),

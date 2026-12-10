@@ -83,7 +83,8 @@ type Message struct {
 // The categories of what identity sends for another service: the catalog, with what a person sees of each, is
 // identity's (notifications.go).
 const (
-	// CategorySecurity is what's about a person's account and who can reach it (an app granted access, signed out):
+	// CategorySecurity is what's about a person's account and who can reach it (an app granted access, signed out),
+	// and, to a workspace's owners, its security (an access token made, a recovery code used, a verified domain lost):
 	// always sent, to their primary address, whatever their settings say, so no one who gets into the account can
 	// quietly stop what would tell its owner.
 	CategorySecurity = "security"

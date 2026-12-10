@@ -29,11 +29,13 @@ func (s *Service) EmailPreviews() []mail.Preview {
 			InvitationID: sampleInvitation, Workspace: sampleWorkspace, Role: role, Inviter: inviter,
 			ExpiresAt: sampleExpires})
 	}
+	// An email to a workspace's owners goes through identity, which fills its To: the previews fill a sample.
 	domain := func(until time.Time) mail.Message {
-		return domainMessage(mail.PreviewLayout, DomainEmail{To: sampleInvitee, Workspace: sampleWorkspace,
-			Slug: "acme-supply", Domain: "acme.example", Until: until})
+		m := domainMessage(mail.PreviewLayout, DomainEmail{Workspace: sampleWorkspace, Slug: "acme-supply",
+			Domain: "acme.example", Until: until})
+		m.To = "owner@example.com"
+		return m
 	}
-	// An email about an access token goes through identity, which fills its To: the previews fill a sample.
 	token := func(expires *time.Time, revoked bool) mail.Message {
 		m := accessTokenMessage(mail.PreviewLayout, AccessTokenEmail{Workspace: sampleWorkspace,
 			Slug: "acme-supply", TokenID: sampleToken, Name: "Nightly sync", Scopes: []string{"members:read"},

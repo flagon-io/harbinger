@@ -22,9 +22,10 @@ import (
 // addresses, so every service's mail to a person goes through it (identityclient.Tell), naming its category, and the
 // workspace it's about if one; identity decides by the person's settings here.
 //
-//   - Security and account mail (sign-in codes, word of changes to how they sign in, an app given access) always goes,
-//     to the address it's about or their primary: a setting here never stops or moves it, so no one who gets into an
-//     account can quietly silence what would tell its owner.
+//   - Security and account mail (sign-in codes, word of changes to how they sign in, an app given access, and, to a
+//     workspace's owners, its access tokens, recovery codes and verified domains) always goes, to the address it's
+//     about or their primary: a setting here never stops or moves it, a workspace's route included, so no one who gets
+//     into an account can quietly silence what would tell its owner.
 //   - Any other category goes unless they've turned it off, to the address they route its workspace's mail to (one of
 //     their proven addresses, for a workspace they're in), else their default address for notifications, else their
 //     primary.
@@ -53,7 +54,8 @@ var notificationCategories = []notificationCategory{
 		ID:   identityclient.CategorySecurity,
 		Name: "Security and your account",
 		Description: "Sign-in codes, and word of changes to how you sign in: your password, your addresses, " +
-			"personal access tokens, and apps given access to your account.",
+			"personal access tokens, and apps given access to your account. For a workspace you own, word of its " +
+			"access tokens, its recovery codes used and its verified domains.",
 		Required: true, ByDefault: true,
 		RequiredReason: "Always sent, to your primary address or the address it's about, so nobody who gets into " +
 			"your account can quietly turn off what would tell you.",
