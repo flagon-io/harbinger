@@ -608,6 +608,7 @@ func logger(cfg config.Config) *slog.Logger {
 //     records from each app's own seeder after.
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
+//   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
 //
 // It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
@@ -644,7 +645,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
 	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
-		p.contacts.Seeder(seed.Demo, seed.DemoCustomers), p.customers.Seeder(seed.Demo, seed.DemoCustomers)); err != nil {
+		p.contacts.Seeder(seed.Demo, seed.DemoCustomers), p.customers.Seeder(seed.Demo, seed.DemoCustomers),
+		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")

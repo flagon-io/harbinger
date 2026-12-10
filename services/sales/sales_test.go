@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
@@ -316,5 +318,15 @@ func TestOfflineDeals(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].DeletedAt == nil {
 		t.Errorf("after deleting, the feed: %+v, want its tombstone", got)
+	}
+}
+
+// The demo's deals are each in one of the stages its pipeline is seeded with.
+func TestDemoDealsStages(t *testing.T) {
+	t.Parallel()
+	for _, d := range seed.DemoDeals {
+		if !slices.ContainsFunc(sales.DefaultStages, func(s sales.Stage) bool { return s.Key == d.Stage }) {
+			t.Errorf("%s: stage %q isn't one of the default stages", d.Name, d.Stage)
+		}
 	}
 }
