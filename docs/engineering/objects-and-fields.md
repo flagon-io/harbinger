@@ -1,8 +1,6 @@
 ---
 title: Objects and fields
-description:
-  The data model every app shares: objects and their registry, the field types, custom fields on any object,
-  references, numbering, external IDs, effective dating, and configuration kept as versioned data.
+description: "The data model every app shares: objects, field types, custom fields, references and versioned configuration."
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-10
