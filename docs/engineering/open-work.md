@@ -537,6 +537,29 @@ webhook deliveries, the usage ledger and sessions. What comes next, each additiv
 **Waits on:** retention per object and privacy requests (wave 1) for anonymizing and person holds; Pricing's meter
 for longer retention; the rest, nothing.
 
+### Application records, the rest
+
+[Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against
+its jurisdiction's required fields, and reports a jurisdiction's records as CSV. Still to come:
+
+- **Correcting from the app.** A record's page with a "Correct" action that opens the form filled from the record,
+  posts a new record with `corrects_id`, and shows the chain (each record, newest first, with who made it and when).
+- **Jurisdiction templates per region.** A starting set of jurisdictions a workspace adds with a click (its code,
+  name, required fields and retention), kept as data in the repository and reviewed per region, never as code that
+  checks records.
+- **Retention purge.** A job per workspace removing records older than their jurisdiction's `retention_years` (from
+  `applied_at`), with a chain removed only once its latest is past it, and never one under a legal hold. It needs a
+  way past the append-only trigger for the job alone (a role of its own, or a function owned by the migration role),
+  and a security log entry for each purge.
+- **The visit link on the technician's screen.** Making a record from a visit fills `visit_id`, the customer, the
+  place and the applicator from the visit, and the visit's page lists its records
+  (`GET /application-records?visit_id=`).
+- **What [offline-ready writes](architecture.md#offline-ready-writes) have still to come** for every service: the
+  batch endpoint the phone app's queue replays through, and 410 for a jurisdictions feed cursor older than the
+  tombstone window, once they're in the platform.
+
+**Waits on:** the app's screens for the first and last; nothing for the purge but its design.
+
 ## Engineering
 
 ### Published images for self-hosting
