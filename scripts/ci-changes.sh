@@ -32,9 +32,11 @@ while IFS= read -r path || [ -n "$path" ]; do
       all=true
       ;;
 
-    # The API: its code, and what it embeds. The accessibility checks run it.
+    # The API: its code, and what it embeds. The accessibility checks run it too, but a pull request that changes
+    # only the API doesn't run them: they check pages, which its web changes turn on, and main runs them before every
+    # deploy, so what an API change does to a page is caught there and fixed forward.
     cmd/* | internal/* | services/*)
-      go=true api=true a11y=true
+      go=true api=true
       ;;
 
     # The design system and the shared config, in every web app. The icons Go's generate-check draws come from the
@@ -71,9 +73,15 @@ while IFS= read -r path || [ -n "$path" ]; do
     web/app/*)
       a11y=true app=true
       ;;
-    # The docs site, and the team's docs it renders.
-    web/docs/* | docs/*)
+    # The docs site.
+    web/docs/*)
       a11y=true docs=true
+      ;;
+    # The team's docs, which the docs site renders: its image builds every page from them, which catches a page that
+    # doesn't render; the accessibility checks, which check the site's structure rather than what a page says, run
+    # when the site changes, and on main.
+    docs/*)
+      docs=true
       ;;
     web/a11y/*)
       a11y=true
