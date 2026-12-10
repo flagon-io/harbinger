@@ -165,10 +165,11 @@ var (
 	snake       = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	placeholder = regexp.MustCompile(`^\{[a-z][a-zA-Z0-9]*Id\}$`)
 	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
-	// session a request carries (/sessions/current), a person's one password (/users/me/password), and a workspace's
-	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), and the operators' console's own
-	// operations (/operator/people), which are its namespace, not a collection.
-	singletons = []string{"me", "current", "password", "sso-connection", "operator"}
+	// session a request carries (/sessions/current), a person's one password (/users/me/password), a workspace's
+	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection) and its one AI policy
+	// (/workspaces/{workspaceId}/ai-policy), and the operators' console's own operations (/operator/people), which are
+	// its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "operator"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).

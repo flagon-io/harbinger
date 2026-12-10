@@ -21,7 +21,7 @@ func processEnv() map[string]string {
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test",
 		"RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test", "POSTHOG_KEY": "off",
-		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey}
+		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey}
 }
 
 // What a process runs is checked before anything connects: a name that's no service, a process without the API and
@@ -33,7 +33,7 @@ func TestServeChecksTheProcess(t *testing.T) {
 	seed, _ := servicetoken.NewKey()
 	urls := map[string]string{"IDENTITY_URL": "http://identity-x7q.internal:8081", "TENANTS_URL": "http://tenants-x7q.internal:8081",
 		"APPS_URL": "http://apps-x7q.internal:8081", "BILLING_URL": "http://billing-x7q.internal:8081",
-		"WEBHOOKS_URL": "http://webhooks-x7q.internal:8081"}
+		"WEBHOOKS_URL": "http://webhooks-x7q.internal:8081", "AI_URL": "http://ai-x7q.internal:8081"}
 	for _, tc := range []struct {
 		name  string
 		flag  string
@@ -48,22 +48,23 @@ func TestServeChecksTheProcess(t *testing.T) {
 		{"the API alone, nowhere to reach identity", "", map[string]string{"SERVICES": "api"}, "IDENTITY_URL"},
 		{"tenants alone, nowhere to reach billing", "", map[string]string{"SERVICES": "tenants", "INTERNAL_PORT": "8081",
 			"IDENTITY_URL": urls["IDENTITY_URL"], "APPS_URL": urls["APPS_URL"]}, "BILLING_URL"},
-		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing",
+		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai",
 			"TENANTS_URL": "http://tenants-x7q.internal:8081/tenants"}, "TENANTS_URL"},
-		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing",
+		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai",
 			"TENANTS_URL": urls["TENANTS_URL"]}, servicetoken.SigningKeySetting},
 		{"calls in without public keys", "", map[string]string{"SERVICES": "all", "INTERNAL_PORT": "8081"},
 			servicetoken.PublicKeysSetting},
 		// Process groups share their settings: a URL for a service this process runs is another process's to use.
-		{"every URL, the services here among them", "api,identity,webhooks,apps,billing", map[string]string{
+		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai", map[string]string{
 			"SERVICES": "tenants", "IDENTITY_URL": urls["IDENTITY_URL"], "TENANTS_URL": urls["TENANTS_URL"],
-			"APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"],
+			"APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "AI_URL": urls["AI_URL"],
 			servicetoken.SigningKeySetting: seed}, "DATABASE_URL"},
-		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing",
+		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai",
 			"TENANTS_URL": urls["TENANTS_URL"], servicetoken.SigningKeySetting: devKey(t)}, "development key"},
 		{"a whole split API process, to the database", "", map[string]string{"SERVICES": "api", "IDENTITY_URL": urls["IDENTITY_URL"],
 			"TENANTS_URL": urls["TENANTS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"],
-			"WEBHOOKS_URL": urls["WEBHOOKS_URL"], servicetoken.SigningKeySetting: seed}, "DATABASE_URL"},
+			"WEBHOOKS_URL": urls["WEBHOOKS_URL"], "AI_URL": urls["AI_URL"], servicetoken.SigningKeySetting: seed},
+			"DATABASE_URL"},
 		{"a whole service process, to the database", "", map[string]string{"SERVICES": "tenants", "INTERNAL_PORT": "8081",
 			"IDENTITY_URL": urls["IDENTITY_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"],
 			servicetoken.SigningKeySetting: seed, servicetoken.PublicKeysSetting: public}, "DATABASE_URL"},

@@ -1189,14 +1189,23 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 ([Pricing](pricing.md#pass-through-rates)); self-hosted installations bring their own keys
 ([Positioning](positioning.md#open-source-as-a-fact)).
 
+The first assistant in the product is **Ask** ([the assistant](../engineering/assistant.md)): a side panel on every
+workspace page, and a chat on the overview, that helps each person get set up by their role (owners and admins the
+workspace, members their own account) and runs the interview a new workspace starts with. It acts as the person, from
+a small, explicit set of tools, and every change it would make waits for the person to confirm it in the panel. Its
+conversations are the person's own. A workspace's owners can turn it off, and then nothing of the workspace goes to a
+model provider. Setup and help conversations are free on every plan, never metered
+([Pricing](pricing.md#the-free-allowance)).
+
 - **Needed by:** all six; placement's matching and its reading of documents run on it.
-- **In Harbinger:** the MCP server (Built); a new `ai` service for models, embeddings, metering and the workspace's
-  policy. An agent that talks with people says it's AI, and each automated decision is recorded for review
+- **In Harbinger:** the MCP server (Built); the `ai` service for models, conversations, metering and the workspace's
+  policy, behind a provider seam (Anthropic's models first, an installation's own key); embeddings next. An agent
+  that talks with people says it's AI, and each automated decision is recorded for review
   ([AI disclosure and the decision log](#the-capabilities-that-carry-it)).
-- **Status:** MCP Built; the rest New.
+- **Status:** MCP Built; the `ai` service, its policy and the assistant Planned ([the assistant](../engineering/assistant.md)); the rest New.
 - **Hard questions:** text in a record is data, never instructions, and tool calls stay inside scopes and approvals
   whatever a prompt says. An agent's own identity (an installation's bot, an OAuth app, or a kind of its own). A
-  workspace turning AI off, or choosing its providers. What leaves for a model provider, and where it's processed.
+  workspace choosing its providers. What leaves for a model provider, and where it's processed.
 
 ### Audit and compliance
 
