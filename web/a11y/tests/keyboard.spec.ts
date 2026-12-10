@@ -473,12 +473,26 @@ test.describe("signed in", () => {
 
   // What's built is a link; what isn't says it's coming, to a screen reader too, and can't be reached or followed.
   // Collapsed to icons, each row, the first under a group's hidden label included, still names itself when pointed at.
-  // The workspace's own pages are its people; what configures it is in its settings, grouped under their headings.
+  // The workspace's own pages are its apps' (Relationships and Sales) and its people, each group under its heading; what configures it is in its settings, grouped under their headings.
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Add apps", "Members", "Invitations", "Teams", "Settings"]) {
+    for (const name of [
+      "Overview",
+      "Add apps",
+      "Contacts",
+      "Customers",
+      "Pipeline",
+      "Deals",
+      "Members",
+      "Invitations",
+      "Teams",
+      "Settings",
+    ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    for (const name of ["Relationships", "Sales", "People"]) {
+      await expect(nav.getByRole("heading", { name, exact: true })).toBeVisible();
     }
 
     await visit(page, `${origins.app}/${workspace}/settings/profile`);

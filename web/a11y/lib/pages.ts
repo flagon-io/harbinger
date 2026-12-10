@@ -23,7 +23,10 @@ export type Page = {
   as: Visitor;
   /** A page whose route has more than one state worth seeing: what this one is. */
   state?: string;
-  /** For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. */
+  /**
+   * For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. A page
+   * under one ([contactId]/edit) is found by the link to the one it's under.
+   */
   from?: string;
   /** The page's h1, when it says which state it is: a visit that lands elsewhere fails rather than scanning it. */
   heading?: RegExp;
@@ -180,6 +183,41 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/apps/quotes`, as: "member" },
     { path: `/${workspace}/apps/contacts`, as: "member", state: "included in every workspace" },
   ],
+  // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
+  // nothing seeds them.
+  "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),
+  "/[workspace]/contacts/new": visit(`/${workspace}/contacts/new`, "member"),
+  "/[workspace]/contacts/[contactId]": visit(`/${workspace}/contacts/[contactId]`, "member", {
+    from: `/${workspace}/contacts`,
+  }),
+  "/[workspace]/contacts/[contactId]/edit": visit(`/${workspace}/contacts/[contactId]/edit`, "member", {
+    from: `/${workspace}/contacts`,
+  }),
+  "/[workspace]/customers": visit(`/${workspace}/customers`, "member"),
+  "/[workspace]/customers/new": visit(`/${workspace}/customers/new`, "member"),
+  // And with the dialog to add a place open over it.
+  "/[workspace]/customers/[customerId]": [
+    { path: `/${workspace}/customers/[customerId]`, as: "member", from: `/${workspace}/customers` },
+    {
+      path: `/${workspace}/customers/[customerId]`,
+      as: "member",
+      state: "adding a place",
+      from: `/${workspace}/customers`,
+      open: "Add a place",
+    },
+  ],
+  "/[workspace]/customers/[customerId]/edit": visit(`/${workspace}/customers/[customerId]/edit`, "member", {
+    from: `/${workspace}/customers`,
+  }),
+  "/[workspace]/sales": visit(`/${workspace}/sales`, "member"),
+  "/[workspace]/sales/deals": visit(`/${workspace}/sales/deals`, "member"),
+  "/[workspace]/sales/deals/new": visit(`/${workspace}/sales/deals/new`, "member"),
+  "/[workspace]/sales/deals/[dealId]": visit(`/${workspace}/sales/deals/[dealId]`, "member", {
+    from: `/${workspace}/sales/deals`,
+  }),
+  "/[workspace]/sales/deals/[dealId]/edit": visit(`/${workspace}/sales/deals/[dealId]/edit`, "member", {
+    from: `/${workspace}/sales/deals`,
+  }),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
