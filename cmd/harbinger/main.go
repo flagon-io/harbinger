@@ -662,7 +662,17 @@ func logger(cfg config.Config) *slog.Logger {
 // runSeed makes the seeded accounts and apps (internal/seed) in this environment's database, as the app role, under
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
-// Harbinger's workspace, or invites them (seed.Owners), logging how many, never who. It refuses production, and any
+// Harbinger's workspace and of the demo's, or invites them (seed.Owners), logging how many, never who.
+//
+// The seeds, in order, each a plain name and what it's for:
+//
+//   - accounts: the seeded people to sign in as, one for each situation worth trying (seed.Accounts), and their
+//     workspaces.
+//   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names.
+//   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps).
+//   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
+//     records from each app's own seeder after. It refuses production, and any
+//
 // environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
@@ -696,8 +706,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
-	owners := p.tenants.Seeder(seed.HarbingerOwners(emails))
-	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, owners, p.apps.Seeder(seed.Apps)); err != nil {
+	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
+	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -705,7 +715,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		version = "dev"
 	}
 	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts), "apps", len(seed.Apps),
+		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Everyone()), "apps", len(seed.Apps),
 			"owners", owners.Owners, "owners_invited", owners.Invited)
 	return nil
 }
