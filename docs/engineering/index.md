@@ -26,6 +26,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
 | [Permissions](permissions.md)                            | Who may do what: declared permissions, roles, teams, and the object, record and field levels.   |
 | [The filter language and views](filters.md)              | One filter language for lists, views and rules: its JSON form, operators, paging and SQL.       |
+| [Search](search.md)                                      | Finding records by words and by meaning, filtered by permission: the index, ranking, agents.    |
 | [Sandboxes](sandboxes.md)                                | The design for a workspace's sandboxes: copied configuration, anonymized data, promotion.       |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
 | [The routing engine](routing.md)                         | How stops are ordered and assigned to vehicles: our model, the engine, its fallback, settings.  |
