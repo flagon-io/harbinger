@@ -185,6 +185,28 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 	fail("That took more steps than one reply may. Ask again to carry on.")
 }
 
+// toolTitle says what the assistant is doing while a tool runs, for the person: an action by its own summary
+// ("Reading: List a workspace's teams"), any other tool by its title.
+func (s *Service) toolTitle(t tool, input []byte) string {
+	if t.name != "call_action" {
+		return t.title
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return t.title
+	}
+	action, ok := s.action(in.Name)
+	if !ok {
+		return t.title
+	}
+	if action.Method() == http.MethodGet {
+		return "Reading: " + action.Title
+	}
+	return "Preparing: " + action.Title
+}
+
 // runTool runs one tool call as the person: its input checked against its schema first, and their role by the tool.
 // Whatever goes wrong goes back to the model as an error result, which it can tell the person about or try again.
 func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, tc ToolCall,
@@ -197,7 +219,7 @@ func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, 
 	if !ok || (t.actions && s.actions == nil) {
 		return result(map[string]string{"error": "There's no tool called " + tc.Name + "."}, true)
 	}
-	send("tool", toolEvent{Name: t.name, Title: t.title})
+	send("tool", toolEvent{Name: t.name, Title: s.toolTitle(t, tc.Input)})
 	input, err := t.decode(tc.Input)
 	if err != nil {
 		return result(map[string]string{"error": err.Error()}, true)
