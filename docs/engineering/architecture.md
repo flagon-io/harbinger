@@ -651,6 +651,12 @@ component's own migrations, applied in the service's schema before the service's
 
 Migrations are forward-only and run before the code that needs them, as Fly's release command. Each must work with the
 old code still running: a change that isn't backward-compatible is split into expand and contract, a deploy apart.
+A migration is named for the UTC time it was written, `YYYYMMDDHHMMSS_name.sql` (`make migration IN=services/<name>
+NAME=<what_it_does>`), so two branches written side by side never take the same version; the first migrations, numbered
+`00001` and up, keep their numbers, and every timestamp comes after them. A test refuses a new numbered migration and
+two of one version in a folder. Branches land in any order, so one written earlier may land after a later one is
+applied: `harbinger migrate` applies it all the same (goose's out-of-order mode), then checks every tenant-owned table's
+row-level security as always. Expand and contract keeps that safe: no migration may depend on one that hasn't landed.
 Migration sessions have a 5-second `lock_timeout`, so a migration stuck behind a long transaction fails fast instead of
 queueing every query behind it. The API's own connections bound each query to 5 seconds (`statement_timeout`) and a transaction left idle to 15 (`idle_in_transaction_session_timeout`), so nothing stuck holds a connection or its locks.
 Both are the app role's defaults, which reach every connection a pooler opens for it.
@@ -740,6 +746,9 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `export`     | A workspace's export: everything it holds, built as an archive to download.         |
 | `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be. |
 | `hold`       | A workspace's legal hold: what it keeps past its retention.                         |
+| `agreement`  | A service agreement: recurring work for a customer at a place, at a price.          |
+| `visit`      | A visit a service agreement made: one occurrence of its recurrence.                 |
+| `visitevent` | Something recorded at a visit, appended and never edited.                           |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

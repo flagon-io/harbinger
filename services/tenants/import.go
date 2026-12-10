@@ -30,14 +30,14 @@ func (s *Service) imports() map[string]kindImport {
 		"workspace": {info: export.ImportInfo{Imported: true, Fresh: []string{"id", "slug", "name", "sso_required",
 			"plan", "plan_status", "created_at"}, Note: "Its settings come through: the longest a token may last. " +
 			"The workspace keeps its own name and address, and requires single sign-on once it's set up again."},
-			importer: &export.Importer{Source: sourceField("id"), Apply: importWorkspace, Revert: revertWorkspace}},
+			importer: &export.Importer{Source: export.SourceField("id"), Apply: importWorkspace, Revert: revertWorkspace}},
 		"members": {info: export.ImportInfo{Note: "People join a workspace by invitation, never by an import: invite " +
 			"them, and once they've joined, import again to put them in their teams."}},
 		"invitations": {info: export.ImportInfo{Note: "Invitations are sent again from the workspace, so each " +
 			"person gets one from it."}},
 		"teams": {info: export.ImportInfo{Imported: true, Fresh: []string{"id", "created_at", "version"}, Note: "A team the " +
 			"workspace has by the same slug is updated, not made again."},
-			importer: &export.Importer{Source: sourceField("id"), Apply: importTeam, Revert: revertTeam}},
+			importer: &export.Importer{Source: export.SourceField("id"), Apply: importTeam, Revert: revertTeam}},
 		"team_members": {info: export.ImportInfo{Imported: true, Fresh: []string{"added_at"}, Note: "Only people " +
 			"who are members of the workspace are put in its teams."},
 			importer: &export.Importer{Source: teamMemberSource, Apply: importTeamMember, Revert: revertTeamMember}},
@@ -66,33 +66,6 @@ func (s *Service) withImports(kinds []export.Kind) []export.Kind {
 	return kinds
 }
 
-// sourceField is a row's source ID: its field named so, a string.
-func sourceField(field string) func(jsontext.Value) (string, error) {
-	return func(row jsontext.Value) (string, error) {
-		var fields map[string]jsontext.Value
-		if err := json.Unmarshal(row, &fields); err != nil {
-			return "", err
-		}
-		var id string
-		if err := json.Unmarshal(fields[field], &id); err != nil {
-			return "", err
-		}
-		return id, nil
-	}
-}
-
-// value is v as a diff shows it.
-func value(v any) jsontext.Value {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		panic(err) // strings, numbers and nulls: they encode
-	}
-	return raw
-}
-
-// invalid is a row refused, saying why.
-func refused(why string) export.Result { return export.Result{Outcome: export.Invalid, Message: why} }
-
 // The workspace's settings, as an import takes them.
 type importedWorkspace struct {
 	MaxTokenLifetimeDays *int `json:"max_token_lifetime_days"`
@@ -101,10 +74,10 @@ type importedWorkspace struct {
 func importWorkspace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedWorkspace
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a workspace's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("It isn't a workspace's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if d := in.MaxTokenLifetimeDays; d != nil && (*d < 1 || *d > 366) {
-		return refused("Its longest token lifetime isn't 1 to 366 days."), nil
+		return export.Refused("Its longest token lifetime isn't 1 to 366 days."), nil
 	}
 	q := store.New(tx)
 	w, err := q.CurrentWorkspace(ctx)
@@ -117,8 +90,8 @@ func importWorkspace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Res
 		return export.Result{Outcome: export.Unchanged, Target: target}, nil
 	}
 	res := export.Result{Outcome: export.Update, Target: target,
-		Diff:   map[string]export.Diff{"max_token_lifetime_days": {From: value(before), To: value(in.MaxTokenLifetimeDays)}},
-		Before: value(importedWorkspace{MaxTokenLifetimeDays: before})}
+		Diff:   map[string]export.Diff{"max_token_lifetime_days": {From: export.Value(before), To: export.Value(in.MaxTokenLifetimeDays)}},
+		Before: export.Value(importedWorkspace{MaxTokenLifetimeDays: before})}
 	if row.DryRun {
 		return res, nil
 	}
@@ -159,18 +132,18 @@ var teamSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 func importTeam(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedTeam
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a team's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("It isn't a team's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if in.Description != nil && *in.Description == "" {
 		in.Description = nil
 	}
 	switch {
 	case len(in.Slug) > 100 || !teamSlug.MatchString(in.Slug):
-		return refused("Its slug isn't 1 to 100 lowercase letters, digits and single hyphens."), nil
+		return export.Refused("Its slug isn't 1 to 100 lowercase letters, digits and single hyphens."), nil
 	case in.Name != strings.TrimSpace(in.Name) || in.Name == "" || utf8.RuneCountInString(in.Name) > 100:
-		return refused("Its name isn't 1 to 100 characters."), nil
+		return export.Refused("Its name isn't 1 to 100 characters."), nil
 	case in.Description != nil && utf8.RuneCountInString(*in.Description) > 500:
-		return refused("Its description is longer than 500 characters."), nil
+		return export.Refused("Its description is longer than 500 characters."), nil
 	}
 	q := store.New(tx)
 	var have store.ImportTeamByIDRow
@@ -218,18 +191,18 @@ func importTeam(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, 
 	before := importedTeam{Slug: have.Slug, Name: have.Name, Description: have.Description}
 	diff := map[string]export.Diff{}
 	if before.Slug != in.Slug {
-		diff["slug"] = export.Diff{From: value(before.Slug), To: value(in.Slug)}
+		diff["slug"] = export.Diff{From: export.Value(before.Slug), To: export.Value(in.Slug)}
 	}
 	if before.Name != in.Name {
-		diff["name"] = export.Diff{From: value(before.Name), To: value(in.Name)}
+		diff["name"] = export.Diff{From: export.Value(before.Name), To: export.Value(in.Name)}
 	}
 	if !equalStrings(before.Description, in.Description) {
-		diff["description"] = export.Diff{From: value(before.Description), To: value(in.Description)}
+		diff["description"] = export.Diff{From: export.Value(before.Description), To: export.Value(in.Description)}
 	}
 	if len(diff) == 0 {
 		return export.Result{Outcome: export.Unchanged, Target: have.ID.String()}, nil
 	}
-	res := export.Result{Outcome: export.Update, Target: have.ID.String(), Diff: diff, Before: value(before)}
+	res := export.Result{Outcome: export.Update, Target: have.ID.String(), Diff: diff, Before: export.Value(before)}
 	if row.DryRun {
 		return res, nil
 	}
@@ -293,10 +266,10 @@ func teamMemberSource(row jsontext.Value) (string, error) {
 func importTeamMember(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedTeamMember
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a team member's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("It isn't a team member's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if in.Role != "maintainer" && in.Role != "member" {
-		return refused("Their role isn't maintainer or member."), nil
+		return export.Refused("Their role isn't maintainer or member."), nil
 	}
 	q := store.New(tx)
 	target, ok, err := row.Resolve("teams", in.TeamID.String())
@@ -342,8 +315,8 @@ func importTeamMember(ctx context.Context, tx pgx.Tx, row export.Row) (export.Re
 		return export.Result{Outcome: export.Unchanged, Target: id}, nil
 	}
 	res := export.Result{Outcome: export.Update, Target: id,
-		Diff:   map[string]export.Diff{"role": {From: value(have.Role), To: value(in.Role)}},
-		Before: value(map[string]string{"role": have.Role})}
+		Diff:   map[string]export.Diff{"role": {From: export.Value(have.Role), To: export.Value(in.Role)}},
+		Before: export.Value(map[string]string{"role": have.Role})}
 	if row.DryRun {
 		return res, nil
 	}

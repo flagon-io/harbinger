@@ -43,7 +43,7 @@ func LoadOwners(getenv func(string) string, env config.Env) ([]string, error) {
 		return nil, fmt.Errorf("%s is set in %s, which is never seeded: unset it", OwnersSetting, env)
 	}
 	seeded := map[string]bool{}
-	for _, a := range Accounts {
+	for _, a := range Everyone() {
 		seeded[strings.ToLower(a.Email)] = true
 	}
 	seen := map[string]bool{}
