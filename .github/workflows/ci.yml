@@ -50,6 +50,7 @@ jobs:
       www: ${{ steps.changes.outputs.www }}
       app: ${{ steps.changes.outputs.app }}
       docs: ${{ steps.changes.outputs.docs }}
+      sudo: ${{ steps.changes.outputs.sudo }}
     steps:
       # A pull request's commit is its merge into the base: its first parent is the base, so the two apart are exactly
       # what merging it changes. A queued group is compared with the main it was built on, fetched by its commit.
@@ -161,6 +162,7 @@ jobs:
             web/www/.next/cache
             web/app/.next/cache
             web/docs/.next/cache
+            web/sudo/.next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
@@ -210,6 +212,7 @@ jobs:
             web/www/.next/cache
             web/app/.next/cache
             web/docs/.next/cache
+            web/sudo/.next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
@@ -382,17 +385,41 @@ jobs:
           posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
           server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
 
+  image-sudo:
+    name: Image (sudo)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.sudo != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: sudo
+          dockerfile: .docker/web.Dockerfile
+          target: sudo
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_SUDO }}
+          # The operators' console sends nothing to PostHog: no source maps to upload.
+          server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
+
   # Only once every test and every image has passed: a failed test deploys nothing, though its images were pushed.
   deploy:
     name: Deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [go, web, a11y, image-api, image-www, image-app, image-docs]
+    needs: [go, web, a11y, image-api, image-www, image-app, image-docs, image-sudo]
     uses: ./.github/workflows/deploy.yml
     with:
       api-image: ${{ needs.image-api.outputs.image }}
       www-image: ${{ needs.image-www.outputs.image }}
       app-image: ${{ needs.image-app.outputs.image }}
       docs-image: ${{ needs.image-docs.outputs.image }}
+      sudo-image: ${{ needs.image-sudo.outputs.image }}
       # The weekly rebuild stops at staging: production changes only with a change to main.
       production: ${{ github.event_name != 'schedule' }}
     secrets: inherit

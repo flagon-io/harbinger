@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { loadAllowlist } from "./allowlist.ts";
-import { docsRoutes, docsSitePages, gallery, pageName, pages, productRoutes, wwwRoutes } from "./pages.ts";
+import { docsRoutes, docsSitePages, gallery, pageName, pages, productRoutes, sudoRoutes, wwwRoutes } from "./pages.ts";
 import { appRoutes, docsFiles, repoDocs } from "./routes.ts";
 
 // A new page in any app has to be scanned, or excused with a reason, before this passes.
@@ -21,10 +21,22 @@ test("every docs route has its say in pages.ts, and every say has its route", ()
   assert.deepEqual(Object.keys(docsRoutes).sort(), appRoutes("docs"));
 });
 
+test("every route of the operators' console has its say in pages.ts, and every say has its route", () => {
+  assert.deepEqual(Object.keys(sudoRoutes).sort(), appRoutes("sudo"));
+});
+
 test("an excused route says why", () => {
-  for (const [route, say] of Object.entries({ ...wwwRoutes, ...productRoutes, ...docsRoutes })) {
-    if (!Array.isArray(say)) assert.ok(say.skip.trim().length >= 20, `${route} doesn't say why it isn't scanned`);
+  for (const say of [wwwRoutes, productRoutes, docsRoutes, sudoRoutes]) {
+    for (const [route, why] of Object.entries(say)) {
+      if (!Array.isArray(why)) assert.ok(why.skip.trim().length >= 20, `${route} doesn't say why it isn't scanned`);
+    }
   }
+});
+
+test("the console's sign-in page and its gate's refusal are scanned", () => {
+  const names = pages().map(pageName);
+  assert.ok(names.includes("sudo /sign-in"));
+  assert.ok(names.includes("sudo / (outside the gate)"));
 });
 
 // The gallery comes from its meta.json files: a page written but left out of them would be missed, so it fails here.

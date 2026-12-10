@@ -94,12 +94,14 @@ export type PlanId = "free" | "pay_as_you_go";
 
 /**
  * Where a workspace's plan stands: pending is Pay as you go chosen, its payment method not yet on file, with just enough
- * to add one until it is (its owner alone, nothing metered). complimentary is capacity the install's operators granted it without payment.
+ * to add one until it is (its owner alone, nothing metered). complimentary is capacity the install's operators granted it without payment,
+ * and complimentary_ends_at when that grant lapses (absent where it has no end).
  */
 export type WorkspacePlan = {
   id: PlanId;
   status: "active" | "pending";
   complimentary?: "pay_as_you_go" | "unlimited";
+  complimentary_ends_at?: string;
 };
 
 /** A plan the signed-in person may choose for a new workspace, or why not. */

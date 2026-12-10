@@ -44,12 +44,14 @@ a workflow to create and destroy them per pull request.
 | `harbinger-staging-www`            | The public site                              | `https://useharbinger.dev` (and `www.`)                                                         |
 | `harbinger-staging-app`            | The signed-in product                        | `https://app.useharbinger.dev`                                                                  |
 | `harbinger-staging-docs`           | The documentation site                       | `https://docs.useharbinger.dev`                                                                 |
+| `harbinger-staging-sudo`           | The operators' console                       | `https://sudo.useharbinger.dev`                                                                 |
 | `harbinger-staging-routing`        | The routing engine's travel times (Valhalla) | Flycast alone: `http://harbinger-staging-routing.flycast`                                       |
 | `harbinger-staging-routing-solver` | The routing engine's solver (VROOM)          | Flycast alone: `http://harbinger-staging-routing-solver.flycast`                                |
 | `harbinger-production-api`         | The API, and its MCP server                  | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for the web apps |
 | `harbinger-production-www`         | The public site                              | `https://useharbinger.com` (and `www.`)                                                         |
 | `harbinger-production-app`         | The signed-in product                        | `https://app.useharbinger.com`                                                                  |
 | `harbinger-production-docs`        | The documentation site                       | `https://docs.useharbinger.com`                                                                 |
+| `harbinger-production-sudo`        | The operators' console                       | `https://sudo.useharbinger.com`                                                                 |
 
 Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
 
@@ -259,7 +261,8 @@ So every deploy proves production is still closed, for as long as it's meant to 
 
 ## Launching
 
-Launching is a change like any other: in each of `.deploy/fly/production/*.fly.toml`, set `COMING_SOON = "false"` and
+Launching is a change like any other: in each of `.deploy/fly/production/*.fly.toml` but the operators' console's
+(which has no coming-soon page: its gate keeps it closed), set `COMING_SOON = "false"` and
 `min_machines_running = 1`. It deploys through staging as usual, and production's smoke test then checks it's open.
 `COMING_SOON` is optional for an install, open when unset, so ours always say it: `web/config/deployments.test.ts` fails
 if any of our fly.tomls leaves it out, and production never opens by a line someone dropped.
@@ -362,6 +365,7 @@ fly apps create harbinger-staging-app --org flagon
 fly apps create harbinger-staging-docs --org flagon
 fly apps create harbinger-staging-routing --org flagon
 fly apps create harbinger-staging-routing-solver --org flagon
+fly apps create harbinger-staging-sudo --org flagon
 ```
 
 The routing engine's two apps get no public address: their deploys pass `--flycast --no-public-ips`, which allocates
@@ -386,6 +390,7 @@ Each app gets a deploy token of its own, able to deploy that app and nothing els
 | `FLY_DEPLOY_TOKEN_STAGING_WWW`            | `fly tokens create deploy --app harbinger-staging-www -x 8760h`            |
 | `FLY_DEPLOY_TOKEN_STAGING_APP`            | `fly tokens create deploy --app harbinger-staging-app -x 8760h`            |
 | `FLY_DEPLOY_TOKEN_STAGING_DOCS`           | `fly tokens create deploy --app harbinger-staging-docs -x 8760h`           |
+| `FLY_DEPLOY_TOKEN_STAGING_SUDO`           | `fly tokens create deploy --app harbinger-staging-sudo -x 8760h`           |
 | `FLY_DEPLOY_TOKEN_STAGING_ROUTING`        | `fly tokens create deploy --app harbinger-staging-routing -x 8760h`        |
 | `FLY_DEPLOY_TOKEN_STAGING_ROUTING_SOLVER` | `fly tokens create deploy --app harbinger-staging-routing-solver -x 8760h` |
 
@@ -431,14 +436,16 @@ for app in api www app docs; do
 done
 ```
 
-`INTERNAL_TOKEN` is the environment's internal token, on the API, the app and the docs: the app's calls to the API
+`INTERNAL_TOKEN` is the environment's internal token, on the API, the app, the docs and the operators' console: the
+app's and the console's calls to the API
 carry it with the address of the person they're for, which the API believes only with it, and it lets the app's and
-the docs' calls past the API's [origin lock](#the-origin-lock). The app and the docs refuse to start without it. Made
+the docs' calls past the API's [origin lock](#the-origin-lock). The app, the docs and the console refuse to start
+without it. Made
 once per environment, set from a file:
 
 ```sh
 openssl rand -hex 32 > internal-token
-for app in api app docs; do
+for app in api app docs sudo; do
   fly secrets set --stage --app "harbinger-staging-$app" INTERNAL_TOKEN="$(cat internal-token)" > /dev/null
 done
 rm internal-token
@@ -633,6 +640,7 @@ fly certs add useharbinger.dev --app harbinger-staging-www
 fly certs add www.useharbinger.dev --app harbinger-staging-www
 fly certs add app.useharbinger.dev --app harbinger-staging-app
 fly certs add docs.useharbinger.dev --app harbinger-staging-docs
+fly certs add sudo.useharbinger.dev --app harbinger-staging-sudo
 fly certs add api.useharbinger.dev --app harbinger-staging-api
 fly certs add mcp.useharbinger.dev --app harbinger-staging-api
 ```
@@ -647,12 +655,14 @@ cloud) before:
 | `www.useharbinger.dev`  | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
 | `app.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.12`, `2a09:8280:1::247:e425:0`  |
 | `docs.useharbinger.dev` | `A`, `AAAA` | `66.241.124.59`, `2a09:8280:1::244:7974:0`  |
+| `sudo.useharbinger.dev` | `A`, `AAAA` | `66.241.124.45`, `2a09:8280:1::249:a2a6:0`  |
 | `api.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `mcp.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `useharbinger.com`      | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `www.useharbinger.com`  | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `app.useharbinger.com`  | `A`, `AAAA` | `66.241.125.80`, `2a09:8280:1::247:e42d:0`  |
 | `docs.useharbinger.com` | `A`, `AAAA` | `66.241.124.164`, `2a09:8280:1::244:a129:0` |
+| `sudo.useharbinger.com` | `A`, `AAAA` | `66.241.124.219`, `2a09:8280:1::249:a2a8:0` |
 | `api.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 | `mcp.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 
@@ -670,12 +680,14 @@ Encrypt's challenge is answered in Fly's DNS (DNS-01). `fly certs show <host> --
 | `_acme-challenge.www.useharbinger.dev`  | `www.useharbinger.dev.j9nxgq5.flydns.net`  |
 | `_acme-challenge.app.useharbinger.dev`  | `app.useharbinger.dev.j9rj51m.flydns.net`  |
 | `_acme-challenge.docs.useharbinger.dev` | `docs.useharbinger.dev.dr9xo8r.flydns.net` |
+| `_acme-challenge.sudo.useharbinger.dev` | `sudo.useharbinger.dev.9mwnq2x.flydns.net` |
 | `_acme-challenge.api.useharbinger.dev`  | `api.useharbinger.dev.egq6n0k.flydns.net`  |
 | `_acme-challenge.mcp.useharbinger.dev`  | `mcp.useharbinger.dev.egq6n0k.flydns.net`  |
 | `_acme-challenge.useharbinger.com`      | `useharbinger.com.kql03kx.flydns.net`      |
 | `_acme-challenge.www.useharbinger.com`  | `www.useharbinger.com.kql03kx.flydns.net`  |
 | `_acme-challenge.app.useharbinger.com`  | `app.useharbinger.com.wk1wdye.flydns.net`  |
 | `_acme-challenge.docs.useharbinger.com` | `docs.useharbinger.com.g5813oo.flydns.net` |
+| `_acme-challenge.sudo.useharbinger.com` | `sudo.useharbinger.com.dr1qg2n.flydns.net` |
 | `_acme-challenge.api.useharbinger.com`  | `api.useharbinger.com.egqe3ek.flydns.net`  |
 | `_acme-challenge.mcp.useharbinger.com`  | `mcp.useharbinger.com.egqe3ek.flydns.net`  |
 
@@ -718,12 +730,12 @@ Each app takes requests only through Cloudflare. A Transform Rule (Rules, Transf
 `Harbinger-Origin-Secret` to the environment's secret on every request, matching all of them (`true`), and every app
 checks it: the API in [`internal/server/origin.go`](../../internal/server/origin.go), the web apps in their proxies
 ([`web/config/origin.ts`](../../web/config/origin.ts)). Each app's fly.toml names the header (`ORIGIN_SECRET_HEADER`),
-and the secret is `ORIGIN_SECRET`, the same on the environment's four apps, a secret on Fly and the rule's value in
+and the secret is `ORIGIN_SECRET`, the same on the environment's five apps, a secret on Fly and the rule's value in
 Cloudflare, nowhere else:
 
 ```sh
 openssl rand -hex 32 > origin-secret                      # paste it into the Transform Rule, then delete the file
-for app in api www app docs; do
+for app in api www app docs sudo; do
   fly secrets set --stage --app "harbinger-staging-$app" ORIGIN_SECRET="$(cat origin-secret)" > /dev/null
 done
 ```

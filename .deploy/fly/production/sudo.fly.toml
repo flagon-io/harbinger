@@ -1,0 +1,60 @@
+# Production's operators' console, on Fly.io at https://sudo.useharbinger.com (docs/engineering/operators.md).
+# Deployed by .github/workflows/deploy.yml, which promotes the image that passed staging's smoke test, by digest; never
+# built here.
+app = "harbinger-production-sudo"
+primary_region = "iad"
+
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  APP_ENV = "production"
+  # The console's own address, which its session cookie and its passkey sign-in belong to.
+  SUDO_PUBLIC_URL = "https://sudo.useharbinger.com"
+  # The app, where someone without a passkey adds one (its settings' Security).
+  APP_PUBLIC_URL = "https://app.useharbinger.com"
+  # The console's gate, as the API's (api.fly.toml), which checks it again for every operator operation
+  # (docs/engineering/operators.md#the-gate): closed until the identity-aware proxy in front of it is set up. The one
+  # network allowed is reserved for documentation (RFC 5737), which nobody connects from, so every page but the probes
+  # is the plain refusal.
+  SUDO_GATE = "networks"
+  SUDO_ALLOWED_NETWORKS = "192.0.2.0/32"
+  # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the
+  # environment's ORIGIN_SECRET (a secret) in ORIGIN_SECRET_HEADER, are served. enforce refuses the rest, 403. The
+  # probes are let through either way.
+  ORIGIN_LOCK = "enforce"
+  ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
+  # Where the client's address comes from, which the gate checks and which is forwarded to the API with INTERNAL_TOKEN
+  # (a secret, the API's): the header Cloudflare names the visitor in. The lock above refuses every request that didn't
+  # pass Cloudflare, and nothing but Fly's proxy reaches a Machine, so every connection is trusted to set it.
+  CLIENT_IP_HEADER = "CF-Connecting-IP"
+  TRUSTED_PROXIES = "0.0.0.0/0,::/0"
+  # The API, over Fly's private network (api.fly.toml).
+  API_ORIGIN = "http://harbinger-production-api.flycast"
+
+# Fly stops each Machine when it's idle and starts it on the next request: a few operators can wait a second for one.
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 150
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    # The liveness probe, which touches nothing but the server and sits outside the gate.
+    path = "/livez"
+
+# 512 MB: the smallest that leaves a Next.js server room to render (256 MB is about its idle size).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

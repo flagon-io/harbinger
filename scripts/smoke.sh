@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke-tests a deployed environment from outside, as a visitor would: the API's probes and root, the MCP server's
-# host, www (and its www. redirect), the app and the docs. Run after every deploy (.github/workflows/deploy.yml):
+# host, www (and its www. redirect), the app, the docs and the operators' console. Run after every deploy (.github/workflows/deploy.yml):
 # staging must pass before its images are promoted to production, and production must pass after.
 #
 # Whether the environment should be open or coming soon is read from its own config (COMING_SOON in
@@ -35,6 +35,7 @@ app="https://app.$domain"
 api="https://api.$domain"
 mcp="https://mcp.$domain"
 docs="https://docs.$domain"
+sudo="https://sudo.$domain"
 
 body="$(mktemp)"
 headers="$(mktemp)"
@@ -157,6 +158,9 @@ done
 expect "$www/livez" 200 ok
 expect "$app/livez" 200 ok
 expect "$docs/livez" 200 ok
+expect "$sudo/livez" 200 ok
+# The operators' console, behind its gate: from outside the operators' networks, the plain refusal and nothing else.
+expect "$sudo/" 403 "isn't open to you here"
 # The app reaching the API over the private network, open even while it's coming soon.
 expect "$app/readyz" 200 ok
 # The wordmark every email shows, served from www's public/ (open while coming soon: emails go out regardless).

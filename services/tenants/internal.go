@@ -224,7 +224,7 @@ func (s *Service) planEndpoint(w http.ResponseWriter, r *http.Request) {
 }
 
 // standingEndpoint says where a workspace stands for billing: billing's, to work out its month. Its plan as stored,
-// any operator's grant, and each limit's use, counted as the limit's check counts it (limitsUsed).
+// its standing complimentary grant, with why and until when, and each limit's use, counted as the limit's check counts it (limitsUsed).
 func (s *Service) standingEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.StandingRequest
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
@@ -245,9 +245,14 @@ func (s *Service) standingEndpoint(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out = tenantsclient.Standing{Plan: ws.Plan, Status: ws.PlanStatus, Used: limitsUsed(n)}
-		if ws.Complimentary != nil {
-			out.Complimentary = *ws.Complimentary
+		g, err := q.StandingGrant(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
+		if err != nil {
+			return err
+		}
+		out.Complimentary, out.ComplimentaryReason, out.ComplimentaryEndsAt = g.Kind, g.Reason, utc(g.EndsAt)
 		return nil
 	})
 	switch {

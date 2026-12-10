@@ -944,6 +944,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `opsession`  | An operator's session in the console, never its token.                              |
 | `item`       | One of a workspace's catalog items: a service or a product, with its price.         |
 | `confirm`    | A challenge an operator's key answers to confirm one action.                        |
+| `compgrant`  | Capacity an install's operators granted a workspace without payment.                |
 | `connection` | A connection to an account at another system: a member's own, or the workspace's.   |
 | `connreq`    | A connect flow waiting for the other system to send the person back.                |
 | `connact`    | Something a connection did: a test, a sync, an import.                              |

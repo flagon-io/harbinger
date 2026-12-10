@@ -68,15 +68,16 @@ func (s *Service) Components() []migrate.Source {
 		events.Migrations(Name)}
 }
 
-// Background implements service.Background: its job runner, paced to its database, checking verified domains again
-// and re-sealing single sign-on's client secrets (reseal.go); removing each workspace's security log past its time
-// (retention.go); and its outbox's sweep.
+// Background implements service.Background: its job runner, paced to its database, checking verified domains again,
+// re-sealing single sign-on's client secrets (reseal.go), removing each workspace's security log past its time
+// (retention.go) and lapsing complimentary grants at their ends (complimentary.go); and its outbox's sweep.
 func (s *Service) Background(ctx context.Context) error {
 	r := jobs.NewRunner(queue, s.pool, jobs.NewPacer(s.pool), slog.Default())
 	r.Register(jobs.Kind{Name: domainCheck, Handler: s.checkDomain, Concurrency: 8, Lease: time.Minute,
 		Backoff: time.Minute, MaxBackoff: time.Hour},
 		jobs.Kind{Name: resealKind, Handler: s.resealJob, Lease: time.Minute},
-		jobs.Kind{Name: retentionKind, Handler: s.retentionJob, Concurrency: 2, Lease: time.Minute})
+		jobs.Kind{Name: retentionKind, Handler: s.retentionJob, Concurrency: 2, Lease: time.Minute},
+		jobs.Kind{Name: lapseKind, Handler: s.lapse, Lease: time.Minute})
 	var wg sync.WaitGroup
 	var sweepErr, relayErr error
 	wg.Go(func() { sweepErr = s.box.Run(ctx) })

@@ -11,6 +11,7 @@ export const idPrefixes = {
   app: "app",
   authorization: "grant",
   authorizationRequest: "authreq",
+  complimentaryGrant: "compgrant",
   contact: "contact",
   booking: "booking",
   catalogItem: "item",

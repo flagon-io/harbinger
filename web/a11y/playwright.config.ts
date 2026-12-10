@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 import { closedPort } from "./lib/api.ts";
-import { docsProductionOrigin, measuredOrigins, origins, ports } from "./lib/servers.ts";
+import { docsProductionOrigin, measuredOrigins, origins, ports, sudoGatedOrigin } from "./lib/servers.ts";
 
 // The accessibility checks, in Chromium, against the apps as they're deployed: production builds (`make build-web`
 // first), served by `next start` with their real Content-Security-Policy, and the API beside them, so signed-in pages
@@ -143,6 +143,20 @@ const measuredEnv = {
   POSTHOG_HOST: "https://127.0.0.1:9",
 };
 
+// The operators' console, open (no gate) for its sign-in page, and behind a gate whose one network is reserved for
+// documentation (RFC 5737), which refuses this machine, for the page it shows anyone outside.
+const sudoEnv = {
+  ...webEnv,
+  SUDO_PUBLIC_URL: origins.sudo,
+  SUDO_GATE: "none",
+};
+const sudoGatedEnv = {
+  ...sudoEnv,
+  SUDO_PUBLIC_URL: sudoGatedOrigin,
+  SUDO_GATE: "networks",
+  SUDO_ALLOWED_NETWORKS: "192.0.2.0/32",
+};
+
 export default defineConfig({
   testDir: "tests",
   fullyParallel: true,
@@ -226,6 +240,21 @@ export default defineConfig({
       stdout: "ignore",
       stderr: "pipe",
     },
+    ...[
+      { name: "sudo", port: ports.sudo, env: sudoEnv, origin: origins.sudo },
+      { name: "sudo (gated)", port: ports.sudoGated, env: sudoGatedEnv, origin: sudoGatedOrigin },
+    ].map((sudo) => ({
+      name: sudo.name,
+      command: `pnpm exec next start --port ${sudo.port} --hostname 127.0.0.1`,
+      cwd: join(repo, "web", "sudo"),
+      env: sudo.env,
+      // Its liveness probe, outside the gate: the gated one answers it too.
+      url: `${sudo.origin}/livez`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      stdout: "ignore" as const,
+      stderr: "pipe" as const,
+    })),
     ...(["www", "app"] as const).map((app) => ({
       name: `${app} (production)`,
       command: `pnpm exec next start --port ${app === "www" ? ports.wwwMeasured : ports.appMeasured} --hostname 127.0.0.1`,

@@ -15,7 +15,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
+.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs dev-sudo migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 
 ## help: list the targets
@@ -43,9 +43,10 @@ routing:
 down:
 	docker compose --profile routing down
 
-## dev: run the API (:8080), www (:3000), the app (:3002) and the docs (:3001) together; Ctrl+C stops them all
+## dev: run the API (:8080), www (:3000), the app (:3002), the docs (:3001) and the operators' console (:3003)
+## together; Ctrl+C stops them all
 dev:
-	@$(MAKE) -j4 dev-api dev-www dev-app dev-docs
+	@$(MAKE) -j5 dev-api dev-www dev-app dev-docs dev-sudo
 
 dev-api: migrate
 	APP_ENV=local go run ./cmd/harbinger serve
@@ -58,6 +59,11 @@ dev-app:
 
 dev-docs:
 	cd web/docs && APP_ENV=local pnpm dev
+
+## dev-sudo: the operators' console alone (:3003), beside the API; sign in with a passkey added in the app's settings
+## by an account `harbinger operators grant` made an operator
+dev-sudo:
+	cd web/sudo && APP_ENV=local pnpm dev
 
 ## migrate: apply the hosted services' migrations to local Postgres
 migrate:
@@ -180,7 +186,7 @@ build-web:
 
 ## budgets: after build-web, fail when a route ships more JavaScript than its app's budgets.json allows
 budgets:
-	node web/config/budgets.mjs web/www web/app web/docs
+	node web/config/budgets.mjs web/www web/app web/docs web/sudo
 
 ## theme-flash: after build-web, with the web apps and the API running (web/config/theme-flash.mjs says how), check
 ## every page's first painted frame is the theme chosen, or the system's

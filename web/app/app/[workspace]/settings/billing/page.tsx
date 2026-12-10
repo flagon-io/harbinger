@@ -11,7 +11,7 @@ import {
   type Workspace,
   workspaceBySlug,
 } from "@/lib/api";
-import { planLabel, waitingForCard } from "@/lib/plans";
+import { complimentaryNote, planLabel, waitingForCard } from "@/lib/plans";
 
 import { MembersOnly } from "../../members-only";
 import { BillingHeader, planFacts } from "./billing-header";
@@ -20,10 +20,10 @@ import { PaymentMethods } from "./payment-methods";
 
 export const metadata: Metadata = { title: "Billing" };
 
-// A workspace's plan, what it allows, and, for its owners, the card it's paid with and the month so far. Where the
-// install doesn't bill, the workspace has no plan, and its owners see what the month would cost, nothing charged; to
-// anyone else it's the workspace's 404, as an address that isn't anything. For its members only (MembersOnly, inside
-// the page, so its loading.tsx stands in while that's asked).
+// A workspace's plan, what it allows, and, for its owners, a complimentary grant's kind and end, the card it's paid
+// with and the month so far. Where the install doesn't bill, the workspace has no plan, and its owners see what the
+// month would cost, nothing charged; to anyone else it's the workspace's 404, as an address that isn't anything. For
+// its members only (MembersOnly, inside the page, so its loading.tsx stands in while that's asked).
 export default function BillingPage({ params, searchParams }: PageProps<"/[workspace]/settings/billing">) {
   const slug = params.then((p) => p.workspace);
   return (
@@ -60,6 +60,8 @@ async function Billing({ slug, returned }: { slug: Promise<string>; returned: Pr
     );
   }
   const limit = (id: string) => (limits.ok ? limits.data.limits.find((l) => l.id === id) : undefined);
+  // A grant's kind and end are its owners' to see; members see the plan's capacity alone.
+  const granted = owner ? complimentaryNote(workspace.plan) : null;
   return (
     <>
       <BillingHeader />
@@ -76,6 +78,7 @@ async function Billing({ slug, returned }: { slug: Promise<string>; returned: Pr
               [planFacts[2], capped(limit("requests_per_second"))],
             ]}
           />
+          {granted && <p className="text-sm text-muted-foreground">{granted}</p>}
         </SettingsSection>
         <SettingsSection
           id="payment-method"

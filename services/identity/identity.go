@@ -316,6 +316,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerAccount(api)
 	s.registerPasskeys(api)
 	s.registerOperators(api)
+	s.registerOperatorPeople(api)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
 		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
 			"domains sign in through it, and its owners may require it of every member."})
@@ -694,10 +695,18 @@ func (s *Service) passwordSession(ctx context.Context, email, password string) (
 	return out, nil
 }
 
+// errLocked is signing in to an account an operator of the install locked.
+var errLocked = huma.Error403Forbidden("This account is locked. Contact support to unlock it.")
+
 // startSession makes a session for a person, signed in by method (through workspace's single sign-on, or its
 // recovery code, for those methods), and reads them back.
 func (s *Service) startSession(ctx context.Context, q *store.Queries, id uuid.UUID, method string,
 	workspace *uuid.UUID) (store.IdentitySession, string, User, error) {
+	if locked, err := q.UserLockedAt(ctx, id); err != nil {
+		return store.IdentitySession{}, "", User{}, err
+	} else if locked != nil {
+		return store.IdentitySession{}, "", User{}, errLocked
+	}
 	token, err := newToken()
 	if err != nil {
 		return store.IdentitySession{}, "", User{}, err

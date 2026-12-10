@@ -120,6 +120,12 @@ var postsWithoutKeys = map[string]bool{
 	// Its answer is a stream, the assistant's reply as it's written, which a key can't keep to replay; and a retry is
 	// another message in the conversation, the person's to send, counted against their limit.
 	"create-conversation-message": true,
+	// Locking a locked account leaves it as it was, and the operator's confirmation it takes is good once: a retry
+	// asks for another.
+	"create-operator-person-lock": true,
+	// The operator's confirmation it takes is good once, so it's never replayed: a retry asks for another, and makes
+	// the grant again, ending the one before, which leaves the workspace as one grant would.
+	"create-operator-complimentary-grant": true,
 	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
 	// starts another session.
 	"create-session": true,
@@ -253,6 +259,8 @@ var (
 	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
 	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
 	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// irregularPlurals are plural nouns that don't end in s.
+	irregularPlurals = []string{"people"}
 	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,
 	// last in their paths: a jurisdiction's application records as CSV (/application-records/report.csv).
 	files = []string{"report.csv"}
@@ -280,7 +288,7 @@ func checkPath(t *testing.T, path string) {
 			}
 		case !kebab.MatchString(seg):
 			t.Errorf("%s: segment %q isn't kebab-case", path, seg)
-		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg):
+		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg) && !slices.Contains(irregularPlurals, seg):
 			t.Errorf("%s: segment %q isn't a plural noun", path, seg)
 		}
 	}

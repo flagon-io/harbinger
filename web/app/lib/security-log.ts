@@ -69,6 +69,10 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "account.sso.signed_in": () => "Signed in through single sign-on",
   "account.sso.refused": () => "Single sign-on refused a sign-in",
   "account.sso.created": () => "Made the account through single sign-on",
+  "account.sessions_revoked": (e) =>
+    e.subjects.some((x) => x.type === "session") ? "Signed out one of the sessions" : "Signed out every session",
+  "account.locked": () => "Locked the account",
+  "account.unlocked": () => "Unlocked the account",
   "operator.granted": (_, log) => (log.kind === "user" ? "Made you an operator of this install" : "Made an operator"),
   "operator.roles_changed": (_, log) =>
     log.kind === "user" ? "Changed what you may do as an operator" : "Changed an operator's roles",
@@ -116,6 +120,8 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.legal_hold.released": () => "Released a legal hold",
   "workspace.complimentary_granted": () => "Granted the workspace capacity without payment",
   "workspace.complimentary_removed": () => "Took back the workspace's capacity without payment",
+  "workspace.complimentary_changed": () => "Changed when the workspace's capacity without payment ends",
+  "workspace.complimentary_lapsed": () => "The workspace's capacity without payment came to its end",
   "workspace.payment_method.added": () => "Added a payment method",
   "workspace.payment_method.removed": () => "Removed a payment method",
   "workspace.domain.added": () => "Added a domain",

@@ -223,7 +223,7 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 			return err
 		}
 		if w.Complimentary != "" {
-			if err := q.AddSeededComplimentary(ctx, new(string(w.Complimentary))); err != nil {
+			if err := seedGrant(ctx, tx, q, w.Complimentary); err != nil {
 				return err
 			}
 		}
@@ -251,7 +251,7 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		return err
 	}
 	if w.Complimentary != "" {
-		if err := q.PutSeededComplimentary(ctx, new(string(w.Complimentary))); err != nil {
+		if err := seedGrant(ctx, tx, q, w.Complimentary); err != nil {
 			return err
 		}
 	}
