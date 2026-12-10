@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"uuid"
@@ -9,6 +10,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/services/identity"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -161,4 +163,67 @@ func TestEveryServicesEventsRegister(t *testing.T) {
 	if len(r.Types()) == 0 {
 		t.Error("no events registered")
 	}
+}
+
+// Every type of event a service records conforms: declared once in its namespaces (registerEvents), described, in a
+// version, about a kind of subject, and typed, its payload a struct whose every field is named for JSON in snake_case,
+// a type of its own all the way down: never any, an interface or a map of them, which no follower could rely on.
+func TestEveryEventConforms(t *testing.T) {
+	t.Parallel()
+	r, err := registerEvents(newPlatform(nil, nil, identity.PwnedPasswords{}).services())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range r.Types() {
+		switch {
+		case strings.TrimSpace(d.Description) == "" || !strings.HasSuffix(d.Description, "."):
+			t.Errorf("%s v%d isn't described in a sentence", d.Name, d.Version)
+		case d.Version < 1 || d.Subject == "" || d.Payload == nil:
+			t.Errorf("%s: version %d, subject %q, payload %v", d.Name, d.Version, d.Subject, d.Payload)
+		default:
+			for _, problem := range untyped(d.Payload, d.Payload.Name(), map[reflect.Type]bool{}) {
+				t.Errorf("%s v%d: %s", d.Name, d.Version, problem)
+			}
+		}
+	}
+}
+
+// untyped is what of a payload's type isn't a type of its own, or a field not named for JSON in snake_case, as the
+// API's are (snake, openapi_test.go).
+func untyped(typ reflect.Type, path string, seen map[reflect.Type]bool) []string {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
+		typ = typ.Elem()
+	}
+	switch typ.Kind() {
+	case reflect.Interface:
+		return []string{path + " is an interface"}
+	case reflect.Map:
+		if typ.Key().Kind() != reflect.String {
+			return []string{path + " is a map not keyed by strings"}
+		}
+		return untyped(typ.Elem(), path+"[]", seen)
+	case reflect.Struct:
+	default:
+		return nil
+	}
+	if seen[typ] || typ.PkgPath() == "time" || strings.HasSuffix(typ.PkgPath(), "internal/typeid") {
+		return nil
+	}
+	seen[typ] = true
+	var out []string
+	for f := range typ.Fields() {
+		if !f.IsExported() {
+			continue
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Anonymous && name == "" {
+			out = append(out, untyped(f.Type, path, seen)...)
+			continue
+		}
+		if !snake.MatchString(name) {
+			out = append(out, path+"."+f.Name+" isn't named for JSON in snake_case")
+		}
+		out = append(out, untyped(f.Type, path+"."+name, seen)...)
+	}
+	return out
 }

@@ -1194,7 +1194,7 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 ([Positioning](positioning.md#open-source-as-a-fact)).
 
 The first assistant in the product is **Ask** ([the assistant](../engineering/assistant.md)): a side panel on every
-workspace page, and a chat on the overview, that helps each person get set up by their role (owners and admins the
+workspace page, opened from the command palette too, that helps each person get set up by their role (owners and admins the
 workspace, members their own account) and runs the interview a new workspace starts with. It acts as the person, from
 a small, explicit set of tools, and every change it would make waits for the person to confirm it in the panel. Its
 conversations are the person's own. A workspace's owners can turn it off, and then nothing of the workspace goes to a

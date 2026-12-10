@@ -13,7 +13,14 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@harbinger/ui/components/ui/breadcrumb";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@harbinger/ui/components/ui/sidebar";
+import {
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "@harbinger/ui/components/ui/sidebar";
+import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SettingsGroups } from "@/app/_shell/settings-groups";
@@ -62,6 +69,23 @@ export function AccessNav() {
       current={currentSection([group], `/${slug}/settings`, pathname)}
       onNavigate={() => isMobile && setOpenMobile(false)}
     />
+  );
+}
+
+// The Access group's place while the API says whether it's listed: its heading and its one row, the size of what
+// replaces them, so the groups under it don't jump down when it arrives. Where the workspace has a plan it always
+// does, so the frame waits in its shape.
+export function AccessNavSkeleton() {
+  return (
+    <SidebarGroup className="py-1" aria-hidden>
+      <div className="flex h-8 items-center px-2">
+        <Skeleton className="h-3 w-14" />
+      </div>
+      <div className="flex h-9 items-center gap-2 px-2 max-md:h-11">
+        <Skeleton className="size-4 rounded-md" />
+        <Skeleton className="h-4 w-32" />
+      </div>
+    </SidebarGroup>
   );
 }
 

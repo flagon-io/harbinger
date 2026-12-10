@@ -62,6 +62,8 @@ type CustomersPlace struct {
 	UpdatedBy         *uuid.UUID
 	DeletedAt         pgtype.Timestamptz
 	ChangeXid         pgtype.Uint64
+	Longitude         *float64
+	Latitude          *float64
 }
 
 type CustomersRole struct {

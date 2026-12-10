@@ -231,6 +231,14 @@
         "tier": "foundation"
       },
       {
+        "slug": "field-service",
+        "name": "Field service",
+        "area": "work",
+        "summary": "Jobs at your customers' places, priced, booked and dispatched.",
+        "status": "in-development",
+        "tier": "app"
+      },
+      {
         "slug": "time",
         "name": "Time",
         "area": "work",
@@ -463,6 +471,7 @@
         "name": "Field service",
         "for": "Work done at the customer's place, recurring or not.",
         "apps": [
+          "field-service",
           "contacts",
           "scheduling",
           "catalog",

@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -52,6 +53,12 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 		}
 		if err != nil {
 			return fmt.Errorf("seeding the app %s: %w", a.Slug, err)
+		}
+	}
+	for _, slug := range seed.Featured {
+		if _, err := store.New(sd.s.pool).FeatureListing(ctx, store.FeatureListingParams{Featured: true,
+			Slug: slug}); err != nil {
+			return fmt.Errorf("featuring %s: %w", slug, err)
 		}
 	}
 	return nil
@@ -127,6 +134,9 @@ func seedApp(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.App, manifes
 			return fmt.Errorf("installing it on %s: %w", i.Workspace.Slug, err)
 		}
 	}
+	if err := seedListing(ctx, tx, mode, a); err != nil {
+		return fmt.Errorf("listing it: %w", err)
+	}
 	for _, r := range a.Requests {
 		err := database.InTenant(ctx, tx, r.Workspace.ID.UUID(), func(tx pgx.Tx) error {
 			q := store.New(tx)
@@ -180,4 +190,47 @@ func seedRegistry(ctx context.Context, q *store.Queries, mode seed.Mode, a seed.
 		}
 	}
 	return nil
+}
+
+// seedListing publishes the app's listing, as the operator approving its one revision would: made where it's missing,
+// and with seed.Reset put back as written, its other revisions gone. A listing that exists is left as it is with
+// seed.Missing.
+func seedListing(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.App) error {
+	l := a.Listing
+	if l == nil {
+		return nil
+	}
+	app := a.ID.UUID()
+	if mode == seed.Missing {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM apps.listings WHERE app_id = $1)`, app).
+			Scan(&exists); err != nil || exists {
+			return err
+		}
+	}
+	return database.InTenant(ctx, tx, a.Owner.ID.UUID(), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM apps.listing_revisions WHERE app_id = $1`, app); err != nil {
+			return err
+		}
+		var revision uuid.UUID
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO apps.listing_revisions (app_id, state, name, summary, description, categories, submitted_by,
+			                                    decided_at)
+			VALUES ($1, 'published', $2, $3, $4, $5, $6, now()) RETURNING id`,
+			app, a.Name, l.Summary, a.Description, l.Categories, a.RegisteredBy.ID.UUID()).Scan(&revision); err != nil {
+			return err
+		}
+		inserted, err := store.New(tx).PutListingInReview(ctx, store.PutListingInReviewParams{AppID: app,
+			RevisionID: &revision})
+		if err != nil {
+			return err
+		}
+		if inserted {
+			if err := countInstallations(ctx, tx, app); err != nil {
+				return err
+			}
+		}
+		return store.New(tx).PublishListing(ctx, store.PublishListingParams{Name: a.Name, Summary: l.Summary,
+			Description: a.Description, Categories: l.Categories, RevisionID: &revision, AppID: app})
+	})
 }

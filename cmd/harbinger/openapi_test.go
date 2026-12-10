@@ -36,8 +36,16 @@ func TestOpenAPIHouseRules(t *testing.T) {
 		server.Edge{}, services...)
 	doc := h.OpenAPI()
 	reg := doc.Components.Schemas
+	// Each top-level name is given out once (httpapi.Resources); server.New has refused a service's operation under
+	// another's.
+	if err := httpapi.Resources.Check(); err != nil {
+		t.Error(err)
+	}
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
 		checkPath(t, path)
+		if _, ok := httpapi.Resources.Of(path); !ok && path != "/" {
+			t.Errorf("%s: under no name given out (httpapi.Resources)", path)
+		}
 		item := doc.Paths[path]
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
 			if op == nil || op.Hidden {
@@ -123,6 +131,9 @@ var postsWithoutKeys = map[string]bool{
 	"create-current-user-email-verification": true,
 	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
 	"create-sign-in-code": true,
+	// A call to an app's tool is the app's to make idempotent, on its own servers: Harbinger keeps no answer of an
+	// app's, and passes the call on as asked, each written to the security log.
+	"create-tool-call": true,
 	// A retry keeps another request, for 10 minutes, harmless: only the one a decision names is used.
 	"create-authorization-request": true,
 	// Its answer carries a code, which a key would keep, to replay; and the first decision uses its request up, so a
@@ -187,6 +198,8 @@ var publicOperations = map[string]bool{
 	// A connection's public key, for its identity provider to fetch: a provider has no credential of ours.
 	"get-sso-connection-keys": true,
 	"list-scopes":             true, // what a token can hold, before anyone makes one
+	// The marketplace's categories, and how many listings each holds: the same for everyone.
+	"list-listing-categories": true,
 	// What a webhook can be sent, before anyone adds one: the same for everyone.
 	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.
@@ -238,6 +251,13 @@ var (
 	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
 	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
 	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,
+	// last in their paths: a jurisdiction's application records as CSV (/application-records/report.csv).
+	files = []string{"report.csv"}
+	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
+	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
+	// (/operator/people), which are its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).
@@ -248,6 +268,10 @@ func checkPath(t *testing.T, path string) {
 	}
 	for seg := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
 		switch {
+		case slices.Contains(files, seg):
+			if !strings.HasSuffix(path, "/"+seg) {
+				t.Errorf("%s: file %q is last in its path", path, seg)
+			}
 		case strings.HasPrefix(seg, "{"):
 			if !placeholder.MatchString(seg) {
 				t.Errorf("%s: placeholder %s isn't the resource's name plus Id, in camelCase ({noteId})", path, seg)

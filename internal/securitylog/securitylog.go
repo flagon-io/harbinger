@@ -182,6 +182,9 @@ const (
 	InstallationSuspended        = "installation.suspended"
 	InstallationResumed          = "installation.resumed"
 	InstallationRemoved          = "installation.removed"
+	// InstallationToolCalled is a call to a tool an installed app adds: what the workspace's data left for, to the
+	// app's servers, and who asked, written before it's sent.
+	InstallationToolCalled = "installation.tool_called"
 	// WorkspaceTokenCreated and WorkspaceTokenRevoked are a workspace access token being made, or revoked.
 	WorkspaceTokenCreated = "workspace.access_token.created"
 	WorkspaceTokenRevoked = "workspace.access_token.revoked"
