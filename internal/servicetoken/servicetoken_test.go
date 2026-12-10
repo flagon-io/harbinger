@@ -79,6 +79,8 @@ func TestEveryPrincipalFieldTravels(t *testing.T) {
 			f.Set(reflect.ValueOf(credential.OAuthAccessToken))
 		case auth.Resource:
 			f.Set(reflect.ValueOf(auth.ResourceAPI))
+		case auth.Via:
+			f.Set(reflect.ValueOf(auth.ViaAssistant))
 		case auth.Role:
 			f.Set(reflect.ValueOf(auth.RoleAdmin))
 		case string:

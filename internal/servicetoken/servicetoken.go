@@ -126,7 +126,7 @@ func isZero(p auth.Principal) bool {
 		p.CredentialCreatedAt.IsZero() && p.CredentialExpiresAt.IsZero() && p.MaxTokenLifetime == 0 &&
 		p.SignInMethod == "" && p.SignInWorkspace == uuid.Nil() && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
 		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == "" &&
-		len(p.OperatorRoles) == 0
+		len(p.OperatorRoles) == 0 && p.Via == ""
 }
 
 // claims are a token's: the registered claims (the subject is the principal's user), and the rest of the assertion.
@@ -158,6 +158,8 @@ type claims struct {
 	MaxTokenLifetime int64 `json:"max_token_lifetime,omitzero"`
 	// An operator session's: the operator's roles on the install.
 	OperatorRoles []string `json:"operator_roles,omitempty"`
+	// Via is what the person acted through: the assistant, for its actions.
+	Via string `json:"via,omitempty"`
 	// The membership: the workspace, which is the tenant, and the role in it.
 	Workspace string `json:"workspace,omitempty"`
 	Role      string `json:"role,omitempty"`
@@ -167,6 +169,7 @@ type claims struct {
 func toClaims(a Assertion) claims {
 	p := a.Principal
 	c := claims{Kind: p.Kind, Scopes: p.Scopes, SignInMethod: p.SignInMethod, Resource: string(p.Resource),
+		Via:           string(p.Via),
 		AllWorkspaces: p.AllWorkspaces, Role: string(a.Membership.Role), ActsAsRole: string(p.Role),
 		ActsIn:          idString(p.Workspace),
 		Subject:         idString(p.User),
@@ -202,7 +205,7 @@ func (c claims) assertion() (Assertion, error) {
 	var err error
 	p := &a.Principal
 	p.Kind, p.Scopes, p.SignInMethod = c.Kind, c.Scopes, c.SignInMethod
-	p.Resource, p.AllWorkspaces = auth.Resource(c.Resource), c.AllWorkspaces
+	p.Resource, p.AllWorkspaces, p.Via = auth.Resource(c.Resource), c.AllWorkspaces, auth.Via(c.Via)
 	for _, f := range []struct {
 		s  string
 		to *uuid.UUID

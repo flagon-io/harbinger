@@ -291,7 +291,7 @@ sessions alone, aren't among them. The MCP server derives its tools from the sam
 
 Actions need the API's process: the assistant calls the API's handler. A process running the `ai` service without the
 API has no actions, and the assistant answers and sets up without them. An action served by a service in another
-process is forwarded as any request; that service's own log entries don't carry `via` yet.
+process is forwarded as any request, its service token carrying `via` with the rest of the principal.
 
 ### The briefing
 
