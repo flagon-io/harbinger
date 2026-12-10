@@ -477,7 +477,16 @@ test.describe("signed in", () => {
   test("a workspace's sidebar and its settings link every page", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Add apps", "Agreements", "My day", "Members", "Invitations", "Teams", "Settings"]) {
+    for (const name of [
+      "Overview",
+      "Add apps",
+      "Agreements",
+      "My day",
+      "Members",
+      "Invitations",
+      "Teams",
+      "Settings",
+    ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
 
