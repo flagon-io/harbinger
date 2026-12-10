@@ -40,6 +40,7 @@ import {
 import { SoonItem } from "@/app/_shell/soon";
 import type { Section, SectionGroup } from "@/lib/sections";
 import type { SettingsIcon } from "@/lib/settings-nav";
+import { navCurrent, navRow } from "./nav-row";
 
 // Each settings page's icon, by the name lib/settings-nav.ts gives it: what the sidebar shows collapsed to its icons.
 export const settingsIcons: Record<SettingsIcon, LucideIcon> = {
@@ -70,11 +71,6 @@ export const settingsIcons: Record<SettingsIcon, LucideIcon> = {
   integrations: CableIcon,
   "connected-accounts": LinkIcon,
 };
-
-// A settings row: quiet until it's the page you're on, which is drawn in the sidebar's accent at full strength rather
-// than the brand's tint, so the pages read as a list to choose from rather than places to go. A little taller than a
-// workspace's rows on a desktop, thumb-sized on a phone's sheet.
-const row = "h-9 text-muted-foreground max-md:h-11";
 
 /** Settings' pages in their groups, under their headings: built ones link to their page, the rest say Soon. */
 export function SettingsGroups({
@@ -114,14 +110,14 @@ function SettingsRow({
 }) {
   const Icon = settingsIcons[section.icon];
   if (!section.href) {
-    return <SoonItem label={section.label} icon={Icon} className="h-9" />;
+    return <SoonItem label={section.label} icon={Icon} />;
   }
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={current}
         tooltip={section.label}
-        className={row}
+        className={`${navRow} ${navCurrent}`}
         render={<Link href={section.href} aria-current={current ? "page" : undefined} onClick={onNavigate} />}
       >
         <Icon />
