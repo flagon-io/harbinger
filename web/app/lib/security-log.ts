@@ -69,6 +69,15 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.complimentary_removed": () => "Took back the workspace's capacity without payment",
   "workspace.payment_method.added": () => "Added a payment method",
   "workspace.payment_method.removed": () => "Removed a payment method",
+  "workspace.domain.added": () => "Added a domain",
+  "workspace.domain.verified": () => "Verified a domain",
+  "workspace.domain.removed": () => "Removed a domain",
+  "workspace.team.created": () => "Made a team",
+  "workspace.team.renamed": () => "Renamed a team",
+  "workspace.team.deleted": () => "Deleted a team",
+  "workspace.team.member_added": (e, log) => `Added ${member(e, log)} to a team`,
+  "workspace.team.member_role_changed": (e, log) => `Changed ${member(e, log, true)} role in a team`,
+  "workspace.team.member_removed": (e, log) => `Removed ${member(e, log)} from a team`,
 };
 
 /** An event in words: its action's sentence, or, for one the app doesn't know yet, its name. */
@@ -91,10 +100,12 @@ export function actorName(actor: SecurityActor): string {
 /** The areas a log can be narrowed to, by the start of their actions: what the filter suggests. */
 export const ACTION_AREAS: readonly { prefix: string; label: string }[] = [
   { prefix: "oauth", label: "Apps and their tokens" },
+  { prefix: "workspace.domain", label: "Domains" },
   { prefix: "workspace.invitation", label: "Invitations" },
   { prefix: "workspace.member", label: "Members" },
   { prefix: "workspace.ownership", label: "Ownership" },
   { prefix: "workspace.payment_method", label: "Payment methods" },
+  { prefix: "workspace.team", label: "Teams" },
 ];
 
 /** An action, or the start of one at a dot, as the API takes it. */
