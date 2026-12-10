@@ -98,6 +98,9 @@ const apiEnv = {
   AI_PROVIDER: "anthropic",
   ANTHROPIC_API_KEY: "never-reaches-anthropic",
   ANTHROPIC_BASE_URL: closedPort,
+  // The test connectors on, as on staging: a built-in calendar and contacts with made-up data, which the connections
+  // spec connects through the real UI. No OAuth app is set, so the real connectors say they're not configured.
+  CONNECTORS_TEST_PROVIDERS: "on",
   // Routes are planned on straight lines: no routing engine to reach.
   ROUTING_TRAVEL_URL: "none",
 };
@@ -178,6 +181,8 @@ export default defineConfig({
     { name: "privacy", testMatch: /privacy\.spec\.ts/, dependencies: ["sign-in"] },
     // Nor this: a proxy's rewrite to an app's own page is served in the same request (rewrites.spec.ts).
     { name: "rewrites", testMatch: /rewrites\.spec\.ts/, dependencies: ["sign-in"] },
+    // Not accessibility: a calendar connected, tested and disconnected through the real UI (connections.spec.ts).
+    { name: "connections", testMatch: /connections\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does

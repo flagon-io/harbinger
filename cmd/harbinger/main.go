@@ -97,6 +97,7 @@ import (
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
+	"github.com/flagon-io/harbinger/services/connectors"
 	"github.com/flagon-io/harbinger/services/catalog"
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
 	"github.com/flagon-io/harbinger/services/contacts"
@@ -127,6 +128,9 @@ type platform struct {
 	apps     *apps.Service
 	billing  *billing.Service
 	ai       *ai.Service
+	// connectors connects workspaces and their members to other systems: calendars, contacts.
+	connectors *connectors.Service
+	// contacts and customers are foundation apps: every workspace has them.
 	// contacts, customers and catalog are foundation apps: every workspace has them.
 	contacts   *contacts.Service
 	customers  *customers.Service
@@ -218,6 +222,11 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	sealing := secretbox.Ephemeral()
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
+		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
+		billing:    billing.New(ps.of("billing")),
+		ai:         ai.New(ps.of("ai")),
+		connectors: connectors.New(ps.of("connectors")).WithSecrets(sealing),
+		contacts:   contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")).WithSigner(signing.New(sealing)),
 		billing:  billing.New(ps.of("billing")),
 		ai:       ai.New(ps.of("ai")),
@@ -265,6 +274,7 @@ func (p platform) wire() {
 	p.customers.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
+	p.connectors.WithMembers(p.tenantsClient)
 	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
@@ -289,6 +299,21 @@ var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai", "cont
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
 // so does the security log's reader, which the API hosts: identity and tenants.
 var calls = map[string][]string{
+	"identity":   {"tenants", "apps"},
+	"apps":       {"tenants", "identity"},
+	"tenants":    {"identity", "apps", "billing"},
+	"billing":    {"tenants"},
+	"customers":  {"contacts"},
+	"sales":      {"contacts", "customers"},
+	"ai":         {"tenants", "apps"},
+	"exports":    {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
+	"webhooks":   {"tenants"},
+	"connectors": {"tenants"},
+}
+
+func (p platform) services() []service.Service {
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
+		p.customers, p.sales, p.exports, p.agreements}
 	"identity":  {"tenants", "apps"},
 	"apps":      {"tenants", "identity"},
 	"tenants":   {"identity", "apps", "billing"},
@@ -470,6 +495,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
+		"sales": p.sales.Internal(), "connectors": p.connectors.Internal()}
 		"sales": p.sales.Internal(), "agreements": p.agreements.Internal()}
 		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling":   p.scheduling.Internal(),
@@ -1072,10 +1098,16 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// keys signing calls to apps' tools derive from: required outside local wherever the tenants, the webhooks or the apps
 	// service runs. Never printed.
 	var secrets *secretbox.Keys
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("connectors") {
 	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("apps") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
+	}
+	// The connectors' OAuth apps, each optional, and the test providers: on locally, never in production.
+	connecting, err := config.LoadConnectors(getenv, cfg.Env)
+	if err != nil {
+		return err
 	}
 	// Billing: required outside local, none included, so plans are never on or off because nobody said.
 	bill, err := config.LoadBilling(getenv, cfg.Env)
@@ -1158,6 +1190,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)
+		p.connectors.WithSecrets(secrets)
 		p.apps.WithSigner(signing.New(secrets))
 	}
 	// Each connection proving itself by its own key publishes its public half under the API's own URL, as each
@@ -1170,6 +1203,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.ai.WithProvider(modelProvider(models))
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
+	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and
+	// tells the API's public address when a connected calendar changes.
+	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
+		WithRedirectURI(cfg.Sites.AppURL("/connections/callback")).WithNotifications(cfg.PublicURL)
 	p.routing.WithSolver(routes.Solver(nil), routes.Engine())
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {

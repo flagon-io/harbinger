@@ -138,6 +138,11 @@ const (
 	// past its retention, or releasing one.
 	LegalHoldPlaced   = "workspace.legal_hold.placed"
 	LegalHoldReleased = "workspace.legal_hold.released"
+	// ConnectionConnected and ConnectionDisconnected are a connection to another system made (or made again) and
+	// ended, through one of the connectors; ContactsImported is contacts imported over one.
+	ConnectionConnected    = "workspace.connection.connected"
+	ConnectionDisconnected = "workspace.connection.disconnected"
+	ContactsImported       = "workspace.connection.contacts_imported"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.

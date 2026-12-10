@@ -675,6 +675,55 @@ webhook deliveries, the usage ledger and sessions. What comes next, each additiv
 **Waits on:** retention per object and privacy requests (wave 1) for anonymizing and person holds; Pricing's meter
 for longer retention; the rest, nothing.
 
+### Contacts and Scheduling on the connectors
+
+The connectors expose the seams: Scheduling asks `connectors/client` for members' busy times and puts its bookings on
+their calendars by their own IDs, and a contacts import hands its people to Contacts through `ContactsImporter`. Neither
+service exists yet, so a contacts import previews only. Each wires its client in `cmd/harbinger` when it lands.
+
+**Waits on:** Contacts and Scheduling.
+
+### A member's accounts removed as they leave
+
+A member's linked accounts go once they've left the workspace, asked about at each sync
+([connectors](connectors.md#the-registry)), so within minutes, and only for connections that sync. Once followers can
+read tenants' events, the connectors service follows `workspace.member.removed` and removes them as the event arrives,
+whatever they do.
+
+**Waits on:** the events' consumer side ([events](events.md#delivery-plan)).
+
+### Calendars beyond the main one
+
+Sync reads and writes a member's main calendar. Members with several (a work and a team calendar) choose which block
+their availability and which receives entries; a recurring series beyond the 120-day window, and a member's own time
+zone for all-day events on Graph, follow.
+
+**Waits on:** nothing.
+
+### The providers' verification
+
+Google verifies an app asking for sensitive scopes (calendar events, contacts) before people outside its test users
+connect without a warning; Microsoft marks a publisher verified. Both need the production app's home page, privacy
+policy and a demonstration video.
+
+**Waits on:** the production OAuth apps.
+
+### Connectors' tombstones expire
+
+The connectors' tombstones (connections, busy times, calendar entries) are kept, not yet purged after the 30-day sync
+window, and a cursor older than it isn't yet 410 ([offline-ready writes](architecture.md#offline-ready-writes)). A
+daily job per workspace purges them, and the feeds refuse a cursor from before the oldest kept.
+
+**Waits on:** nothing.
+
+### A payments connector
+
+Card on file and invoice payment links behind a provider contract, test mode first, hosted fields so card data never
+reaches us. Billing's provider already speaks to the payment provider's API, and stripe-mock runs in CI; the connector
+adds the workspace's own account (connected, not ours), a test-mode provider labeled Test beside the real one, and a
+signed-webhook fake for its events. Invoicing calls it for a payment link when it lands.
+
+**Waits on:** Invoicing.
 ### Application records, the rest
 
 [Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against

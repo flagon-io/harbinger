@@ -1,0 +1,4 @@
+The Calendar API v3's discovery document, whole, as published.
+Source: https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest
+Fetched: 2026-12-10 (its revision: 20261204)
+Used by: contract_test.go. Fetch it again by hand to move the pin; CI never fetches.

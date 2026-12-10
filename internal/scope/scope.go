@@ -85,6 +85,14 @@ const (
 	ExportsWrite = "exports:write"
 	// LegalHoldsRead reads a workspace's legal holds. Placing and releasing one take a session: no token does.
 	LegalHoldsRead = "legal-holds:read"
+	// ConnectionsRead and ConnectionsWrite are a workspace's connections to other systems (services/connectors): never
+	// their tokens, which nothing reads back.
+	ConnectionsRead  = "connections:read"
+	ConnectionsWrite = "connections:write"
+	// CalendarRead and CalendarWrite are members' calendars as connectors sync them: their busy times, and the entries
+	// apps put on them.
+	CalendarRead  = "calendar:read"
+	CalendarWrite = "calendar:write"
 	// ContactsRead and ContactsWrite are a workspace's contacts (services/contacts), CustomersRead and
 	// CustomersWrite its customers with their places and roles (services/customers), and DealsRead and DealsWrite
 	// the Sales app's deals and the pipelines they move through (services/sales).
@@ -162,6 +170,16 @@ var catalog = []Scope{
 		Kinds: tokens},
 	{Name: LegalHoldsRead, Description: "Read a workspace's legal holds, in force and released, if you own it.",
 		Level: LevelWorkspace, Kinds: tokens},
+	{Name: ConnectionsRead, Description: "Read a workspace's connections to other systems, their tests and recent " +
+		"activity: every one if you own or administer it, otherwise your own. Never a token.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: ConnectionsWrite, Description: "Test, sync and disconnect a workspace's connections to other systems, and " +
+		"import from them, as your role allows. Connecting one is a signed-in person's alone.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: CalendarRead, Description: "Read when a workspace's members are busy by their connected calendars, and the " +
+		"entries apps put on their calendars.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CalendarWrite, Description: "Put entries on your own calendar, or, if you own or administer the workspace, " +
+		"on any member's, and remove them.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ContactsRead, Description: "Read a workspace's contacts: people and organizations, with their emails and " +
 		"phones.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ContactsWrite, Description: "Add, change and delete a workspace's contacts.", Level: LevelWorkspace,

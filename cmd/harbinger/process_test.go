@@ -48,6 +48,7 @@ func TestServeChecksTheProcess(t *testing.T) {
 		"FIELDSERVICE_URL": "http://fieldservice-x7q.internal:8081"}
 		"SALES_URL":      "http://sales-x7q.internal:8081",
 		"EXPORTS_URL":    "http://exports-x7q.internal:8081",
+		"AGREEMENTS_URL": "http://agreements-x7q.internal:8081", "CONNECTORS_URL": "http://connectors-x7q.internal:8081"}
 		"AGREEMENTS_URL": "http://agreements-x7q.internal:8081", "ROUTING_URL": "http://routing-x7q.internal:8081"}
 		"AGREEMENTS_URL": "http://agreements-x7q.internal:8081",
 		"CATALOG_URL":    "http://catalog-x7q.internal:8081",
@@ -67,6 +68,9 @@ func TestServeChecksTheProcess(t *testing.T) {
 		{"the API alone, nowhere to reach identity", "", map[string]string{"SERVICES": "api"}, "IDENTITY_URL"},
 		{"tenants alone, nowhere to reach billing", "", map[string]string{"SERVICES": "tenants", "INTERNAL_PORT": "8081",
 			"IDENTITY_URL": urls["IDENTITY_URL"], "APPS_URL": urls["APPS_URL"]}, "BILLING_URL"},
+		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements",
+			"TENANTS_URL": "http://tenants-x7q.internal:8081/tenants"}, "TENANTS_URL"},
+		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements",
 		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,applicationrecords",
 			"TENANTS_URL": "http://tenants-x7q.internal:8081/tenants"}, "TENANTS_URL"},
 		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,applicationrecords",
@@ -86,6 +90,12 @@ func TestServeChecksTheProcess(t *testing.T) {
 		{"calls in without public keys", "", map[string]string{"SERVICES": "all", "INTERNAL_PORT": "8081"},
 			servicetoken.PublicKeysSetting},
 		// Process groups share their settings: a URL for a service this process runs is another process's to use.
+		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements", map[string]string{
+			"SERVICES": "tenants", "IDENTITY_URL": urls["IDENTITY_URL"], "TENANTS_URL": urls["TENANTS_URL"],
+			"APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "AI_URL": urls["AI_URL"],
+			"CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"], "CONNECTORS_URL": urls["CONNECTORS_URL"],
+			servicetoken.SigningKeySetting: seed}, "DATABASE_URL"},
+		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements",
 		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,applicationrecords", map[string]string{
 		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,routing", map[string]string{
 		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,catalog,scheduling,fieldservice", map[string]string{
@@ -113,6 +123,8 @@ func TestServeChecksTheProcess(t *testing.T) {
 			"TENANTS_URL": urls["TENANTS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"],
 			"WEBHOOKS_URL": urls["WEBHOOKS_URL"], "AI_URL": urls["AI_URL"],
 			"CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"],
+			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "CONNECTORS_URL": urls["CONNECTORS_URL"],
+			servicetoken.SigningKeySetting: seed},
 			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"],
 			"APPLICATIONRECORDS_URL": urls["APPLICATIONRECORDS_URL"], servicetoken.SigningKeySetting: seed},
 			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "ROUTING_URL": urls["ROUTING_URL"], servicetoken.SigningKeySetting: seed},

@@ -124,6 +124,17 @@ separately versioned modules. A single `go.mod` means one set of dependency vers
 [`services/example`](../../services/example/README.md) is the reference every service is copied from. It does each thing
 a service does once, the way every service does it, and is never deployed.
 
+| Service      | What it owns                                                                                                                                                   | State                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `identity`   | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                                          | Users, sessions, tokens, avatars           |
+| `tenants`    | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                                              | Workspaces, plans                          |
+| `webhooks`   | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                                                | Endpoints, `ping`                          |
+| `apps`       | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                                             | OAuth, registered and installed apps       |
+| `billing`    | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                                       | Cards; off unless configured               |
+| `ai`         | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)).                   | The assistant; off without a provider      |
+| `connectors` | Accounts connected at other systems ([connectors](connectors.md)): members' calendars synced both ways, busy times and calendar entries, and contacts imports. | Connections, calendar sync, test providers |
+| `exports`    | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                                      | Export, import with dry run and undo       |
+| `example`    | Notes: the reference, never deployed.                                                                                                                          | Complete, tested                           |
 | Service              | What it owns                                                                                                                                 | State                                 |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `identity`           | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                        | Users, sessions, tokens, avatars      |
@@ -931,6 +942,11 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `opsession`  | An operator's session in the console, never its token.                              |
 | `item`       | One of a workspace's catalog items: a service or a product, with its price.         |
 | `confirm`    | A challenge an operator's key answers to confirm one action.                        |
+| `connection` | A connection to an account at another system: a member's own, or the workspace's.   |
+| `connreq`    | A connect flow waiting for the other system to send the person back.                |
+| `connact`    | Something a connection did: a test, a sync, an import.                              |
+| `busy`       | A time a member is busy by their connected calendar.                                |
+| `calentry`   | An entry an app put on a member's calendar.                                         |
 | `note`       | A note, the reference service's.                                                    |
 | `contact`    | A contact: a person or an organization a business talks to.                         |
 | `customer`   | A customer: the account a business bills, held by a person or an organization.      |
@@ -975,12 +991,13 @@ working, in three parts:
 The settings page shows the result where the action is, step by step, and says it once through a live region, so a
 screen reader announces it as it arrives.
 
-| Connection                                                | Test                                                                                                                                                                         | Recent activity and last worked                                                                                |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [Single sign-on](single-sign-on.md#test-before-requiring) | Test configuration: a whole sign-in, by OpenID Connect or SAML, each check of it a step, kept as the connection's `last_test`.                                               | The last test, passed or failed, and `tested_at` for the last that passed.                                     |
-| [Directory sync](single-sign-on.md#directory-sync)        | `POST .../scim-tests`: the workspace's own SCIM endpoint called over HTTP, as its provider calls it, with a credential of the test's own that only reads and lasts a minute. | `GET .../scim-requests`: each request's operation, resource type, status and token; each token's last request. |
-| [Verified domains](single-sign-on.md#check-now)           | `POST .../domains/{domainId}/checks`: the record looked up now, as the daily check looks.                                                                                    | `checked_at`, and `failing_since` while checks don't find it.                                                  |
-| Webhooks                                                  | `POST .../webhooks/{webhookId}/pings`: a ping delivered, and its status, time and a short excerpt of the answer shown.                                                       | Its deliveries, each attempt's status, time and the first 4 KB of the answer.                                  |
+| Connection                                                 | Test                                                                                                                                                                         | Recent activity and last worked                                                                                                                   |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Single sign-on](single-sign-on.md#test-before-requiring)  | Test configuration: a whole sign-in, by OpenID Connect or SAML, each check of it a step, kept as the connection's `last_test`.                                               | The last test, passed or failed, and `tested_at` for the last that passed.                                                                        |
+| [Directory sync](single-sign-on.md#directory-sync)         | `POST .../scim-tests`: the workspace's own SCIM endpoint called over HTTP, as its provider calls it, with a credential of the test's own that only reads and lasts a minute. | `GET .../scim-requests`: each request's operation, resource type, status and token; each token's last request.                                    |
+| [Verified domains](single-sign-on.md#check-now)            | `POST .../domains/{domainId}/checks`: the record looked up now, as the daily check looks.                                                                                    | `checked_at`, and `failing_since` while checks don't find it.                                                                                     |
+| Webhooks                                                   | `POST .../webhooks/{webhookId}/pings`: a ping delivered, and its status, time and a short excerpt of the answer shown.                                                       | Its deliveries, each attempt's status, time and the first 4 KB of the answer.                                                                     |
+| [Connectors](connectors.md#every-connection-can-be-tested) | `POST .../connections/{connectionId}/tests`: the provider's app, the access (refreshed if it must be), the account, what was granted, reading, and for a calendar, writing.  | `GET .../connections/{connectionId}/activities`: each connect, sync, write, import and test; `last_success_at`, `last_synced_at` and `last_test`. |
 
 A new connection ships the three with it: a connector's test is its first request to the tool, made with the
 workspace's credentials, and its activity is its sync's runs.

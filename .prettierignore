@@ -21,3 +21,5 @@ CODE_OF_CONDUCT.md
 web/config/pricing.json
 # The web apps' copy of the official app catalog, written by make generate (services/apps).
 web/config/catalog.json
+# The providers' published specs, pinned as fetched, and the sample answers shaped as their docs show them.
+services/connectors/testdata/
