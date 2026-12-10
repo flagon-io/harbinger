@@ -57,12 +57,11 @@ func (s *Service) registerInstallations(api huma.API) {
 	}, s.listAvailableApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installations", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/installations",
-		Extensions: httpapi.AppPage("settings/installed-apps"),
+		Extensions: httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Tool()),
 		Tags:       tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List a workspace's installed apps",
 		Description: "The apps installed on the workspace, the newest first, each with the version accepted and " +
 			"what it may do. Every member may see them. A page at a time, as every list.",
-		Extensions: httpapi.Tool(),
 	}, s.listInstallations)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-installation", Method: http.MethodPost, Path: "/workspaces/{workspaceId}/installations",
@@ -101,13 +100,12 @@ func (s *Service) registerInstallations(api huma.API) {
 	}, s.deleteInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installation-requests", Method: http.MethodGet,
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Briefing()),
+		Extensions: httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Briefing(), httpapi.Tool()),
 		Path:       "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List requests waiting for an owner or admin",
 		Description: "The workspace's pending requests, the newest first: members asking for an app, and newer " +
 			"versions of installed apps asking for more than was accepted. Every member may see them. A page at " +
 			"a time, as every list.",
-		Extensions: httpapi.Tool(),
 	}, s.listInstallationRequests)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-installation-request", Method: http.MethodPost,

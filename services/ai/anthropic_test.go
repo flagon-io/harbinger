@@ -3,7 +3,6 @@ package ai_test
 import (
 	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -34,7 +33,8 @@ type anthropicBody struct {
 	Tools []struct {
 		Strict      bool `json:"strict"`
 		InputSchema struct {
-			AdditionalProperties *bool `json:"additionalProperties"`
+			AdditionalProperties *bool    `json:"additionalProperties"`
+			Required             []string `json:"required"`
 		} `json:"input_schema"`
 	} `json:"tools"`
 	Messages []any `json:"messages"`
@@ -65,7 +65,8 @@ func TestAnthropicFollowsTheModel(t *testing.T) {
 			Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"}}}},
 			Tools: []ai.Tool{{Name: "get_setup", Description: "What's set up.", Schema: map[string]any{
 				"type": "object", "properties": map[string]any{"detail": map[string]any{"type": "string"}},
-				"required": []string{"detail"}}}}}
+				// As the tools' schemas reach the provider: read back from JSON, so their lists are []any.
+				"required": []any{"detail"}}}}}
 		turn, err := c.provider.Converse(t.Context(), req, func(string) {})
 		if err != nil {
 			t.Fatal(err)
@@ -84,7 +85,8 @@ func TestAnthropicFollowsTheModel(t *testing.T) {
 			t.Errorf("%s: system %+v: the instructions cached, then the request's context", role, body.System)
 		}
 		if len(body.Tools) != 1 || !body.Tools[0].Strict || body.Tools[0].InputSchema.AdditionalProperties == nil ||
-			*body.Tools[0].InputSchema.AdditionalProperties {
+			*body.Tools[0].InputSchema.AdditionalProperties ||
+			!slices.Equal(body.Tools[0].InputSchema.Required, []string{"detail"}) {
 			t.Errorf("%s: tools %+v", role, body.Tools)
 		}
 
@@ -160,72 +162,6 @@ func TestOpenAICompatible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-			"type": "object", "properties": map[string]any{"detail": map[string]any{"type": "string"}},
-			// As the tools' schemas reach the provider: read back from JSON, so their lists are []any.
-			"required": []any{"detail"}}}}}
-
-	var streamed strings.Builder
-	turn, err := p.Converse(t.Context(), req, func(text string) { streamed.WriteString(text) })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if streamed.String() != "Let me look at your workspace." {
-		t.Errorf("streamed %q", streamed.String())
-	}
-	calls := turn.ToolCalls()
-	if turn.Stop != ai.StopTools || len(calls) != 1 || calls[0].Name != "get_setup" || calls[0].ID != "toolu_1" ||
-		string(calls[0].Input) != `{"detail":"all"}` {
-		t.Errorf("turn %+v, calls %+v", turn, calls)
-	}
-	// 1200 input at $4, 50 output at $20, 800 cache reads at $0.20 a million: 4,800 + 1,000 + 160 millionths.
-	if u := turn.Usage; u.Model != ai.AnthropicModel || u.InputTokens != 1200 || u.OutputTokens != 50 ||
-		u.CostMicros != 5960 {
-		t.Errorf("usage %+v", u)
-	}
-
-	var body struct {
-		Model    string `json:"model"`
-		Stream   bool   `json:"stream"`
-		Fallback string `json:"fallbacks"`
-		Thinking struct {
-			Type string `json:"type"`
-		} `json:"thinking"`
-		OutputConfig struct {
-			Effort string `json:"effort"`
-		} `json:"output_config"`
-		System []struct {
-			Text         string         `json:"text"`
-			CacheControl map[string]any `json:"cache_control"`
-		} `json:"system"`
-		Tools []struct {
-			Strict      bool `json:"strict"`
-			InputSchema struct {
-				AdditionalProperties *bool    `json:"additionalProperties"`
-				Required             []string `json:"required"`
-			} `json:"input_schema"`
-		} `json:"tools"`
-	}
-	raw, _ := json.Marshal(s.bodies[0])
-	if err := json.Unmarshal(raw, &body); err != nil {
-		t.Fatal(err)
-	}
-	if body.Model != ai.AnthropicModel || body.Fallback != "default" || body.Thinking.Type != "adaptive" ||
-		body.OutputConfig.Effort != "medium" || !body.Stream {
-		t.Errorf("request %s", raw)
-	}
-	if beta := s.headers[0].Get("Anthropic-Beta"); !strings.Contains(beta, "server-side-fallback-2026-07-01") {
-		t.Errorf("anthropic-beta %q", beta)
-	}
-	if len(body.System) != 2 || body.System[0].CacheControl == nil || body.System[1].Text != "They're its owner." {
-		t.Errorf("system %+v: the instructions cached, then the request's context", body.System)
-	}
-	if len(body.Tools) != 1 || !body.Tools[0].Strict || body.Tools[0].InputSchema.AdditionalProperties == nil ||
-		*body.Tools[0].InputSchema.AdditionalProperties || !slices.Equal(body.Tools[0].InputSchema.Required,
-		[]string{"detail"}) {
-		t.Errorf("tools %+v: strict, closed, and their required arguments kept", body.Tools)
-	}
-
-	// The next turn carries the reply back as the API gave it, its thinking's signature included, then the result.
 	next := req
 	next.Messages = append(next.Messages, ai.Message{Role: ai.RoleAssistant, Blocks: turn.Blocks},
 		ai.Message{Role: ai.RoleUser, Blocks: []ai.Block{{ToolResult: &ai.ToolResult{CallID: "call_1",

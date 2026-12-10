@@ -69,7 +69,6 @@ type (
 	visit         struct{}
 	visitEvent    struct{}
 	compGrant     struct{}
-	item          struct{}
 	appRecord     struct{}
 	jurisdiction  struct{}
 	territory     struct{}
@@ -141,7 +140,6 @@ func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
 func (compGrant) prefix() string     { return "compgrant" }
-func (item) prefix() string          { return "item" }
 func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
 
@@ -273,8 +271,6 @@ type (
 	VisitEventID = ID[visitEvent]
 	// ComplimentaryGrantID is an ID starting compgrant_.
 	ComplimentaryGrantID = ID[compGrant]
-	// ItemID is an ID starting item_.
-	ItemID = ID[item]
 	// ApplicationRecordID is an ID starting apprecord_.
 	ApplicationRecordID = ID[appRecord]
 	// JurisdictionID is an ID starting jurisdiction_.

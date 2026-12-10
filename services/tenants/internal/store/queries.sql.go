@@ -1133,6 +1133,9 @@ WHERE tenant_id = tenants.current_tenant() AND ended_at IS NULL
 // Ends the transaction's workspace's grant that hasn't ended: now, or when it lapsed if that's passed.
 func (q *Queries) EndOpenGrant(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, endOpenGrant)
+	return err
+}
+
 const expectPurges = `-- name: ExpectPurges :exec
 INSERT INTO tenants.workspace_purges (workspace_id, service)
 SELECT $1::uuid, unnest($2::text[])

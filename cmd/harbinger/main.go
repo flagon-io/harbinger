@@ -97,9 +97,9 @@ import (
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
-	"github.com/flagon-io/harbinger/services/connectors"
 	"github.com/flagon-io/harbinger/services/catalog"
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
+	"github.com/flagon-io/harbinger/services/connectors"
 	"github.com/flagon-io/harbinger/services/contacts"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
@@ -134,15 +134,11 @@ type platform struct {
 	ai       *ai.Service
 	// connectors connects workspaces and their members to other systems: calendars, contacts.
 	connectors *connectors.Service
-	// contacts and customers are foundation apps: every workspace has them.
-	// contacts, customers and catalog are foundation apps: every workspace has them.
+	// contacts, customers and catalog are foundation apps: every workspace has them; scheduling is one too.
 	contacts   *contacts.Service
 	customers  *customers.Service
 	catalog    *catalog.Service
 	scheduling *scheduling.Service
-	contacts  *contacts.Service
-	customers *customers.Service
-	catalog   *catalog.Service
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
@@ -150,13 +146,10 @@ type platform struct {
 	agreements *agreements.Service
 	objects    *objects.Service
 	records    *records.Service
-	limits     *ratelimit.Limiter
 	// applicationRecords keeps regulated application records, a core record type.
 	applicationRecords *applicationrecords.Service
-	limits             *ratelimit.Limiter
 	// routing is the Routing app: territories, and days planned into each technician's route.
 	routing *routing.Service
-	limits  *ratelimit.Limiter
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
 	fieldservice *fieldservice.Service
 	limits       *ratelimit.Limiter
@@ -233,27 +226,18 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	sealing := secretbox.Ephemeral()
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
-		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
-		billing:    billing.New(ps.of("billing")),
-		ai:         ai.New(ps.of("ai")),
+		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing),
+		apps:     apps.New(ps.of("apps")).WithSigner(signing.New(sealing)),
+		billing:  billing.New(ps.of("billing")), ai: ai.New(ps.of("ai")),
 		connectors: connectors.New(ps.of("connectors")).WithSecrets(sealing),
 		contacts:   contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
-		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")).WithSigner(signing.New(sealing)),
-		billing:  billing.New(ps.of("billing")),
-		ai:       ai.New(ps.of("ai")),
-		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
+		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
-		limits:             ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
-		routing: routing.New(ps.of("routing")),
-		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
-		fieldservice: fieldservice.New(ps.of("fieldservice")),
-		limits:       ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
-		catalog: catalog.New(ps.of("catalog")),
-		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -272,7 +256,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.customersClient = customersclient.New(p.parts["customers"])
 	p.objectsClient = objectsclient.New(rpc.InProcess("objects", p.objects.Internal(), keys))
 	p.recordsClient = recordsclient.New(rpc.InProcess("records", p.records.Internal(), keys))
-	p.catalog()
+	p.declareObjects()
 	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
@@ -280,9 +264,9 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	return p
 }
 
-// catalog hands the objects service every object the services declare (service.Objects), each owned by its app:
+// declareObjects hands the objects service every object the services declare (service.Objects), each owned by its app:
 // the process won't start with one that doesn't conform (fields.Conform), as no app's objects get another way in.
-func (p platform) catalog() {
+func (p platform) declareObjects() {
 	for _, svc := range p.services() {
 		if o, ok := svc.(service.Objects); ok {
 			owner, objs := o.Objects()
@@ -328,52 +312,25 @@ var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai", "cont
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
 // so does the security log's reader, which the API hosts: identity and tenants.
 var calls = map[string][]string{
-	"identity":   {"tenants", "apps"},
-	"apps":       {"tenants", "identity"},
-	"tenants":    {"identity", "apps", "billing"},
-	"billing":    {"tenants"},
-	"customers":  {"contacts"},
-	"sales":      {"contacts", "customers"},
-	"ai":         {"tenants", "apps"},
-	"exports":    {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"webhooks":   {"tenants"},
-	"connectors": {"tenants"},
-}
-
-func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
-		p.customers, p.sales, p.exports, p.agreements}
-	"identity":  {"tenants", "apps"},
-	"apps":      {"tenants", "identity"},
-	"tenants":   {"identity", "apps", "billing"},
-	"billing":   {"tenants"},
-	"customers": {"contacts"},
-	"sales":     {"contacts", "customers"},
-	"ai":        {"tenants", "apps", "identity"},
-	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"webhooks":  {"tenants"},
-	"records":   {"objects", "tenants"},
-	"routing":   {"agreements"},
 	"identity":     {"tenants", "apps"},
 	"apps":         {"tenants", "identity"},
 	"tenants":      {"identity", "apps", "billing"},
 	"billing":      {"tenants"},
 	"customers":    {"contacts"},
 	"sales":        {"contacts", "customers"},
-	"ai":           {"tenants", "apps"},
+	"ai":           {"tenants", "apps", "identity"},
 	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"fieldservice": {"customers", "catalog", "scheduling"},
 	"webhooks":     {"tenants"},
+	"connectors":   {"tenants"},
+	"records":      {"objects", "tenants"},
+	"routing":      {"agreements"},
+	"fieldservice": {"customers", "catalog", "scheduling"},
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports, p.agreements, p.objects, p.records}
-		p.sales, p.exports, p.agreements, p.applicationRecords}
-		p.sales, p.exports, p.agreements, p.routing}
-		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
-		p.sales, p.exports, p.agreements, p.catalog, p.scheduling}
-		p.sales, p.exports, p.agreements, p.catalog}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
+		p.customers, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
+		p.catalog, p.scheduling, p.fieldservice}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -513,8 +470,10 @@ func (p platform) connect(in config.Internal) platform {
 	}
 	if u := in.URLs["records"]; u != "" {
 		p.recordsClient = recordsclient.New(rpc.Remote("records", u, p.keys.Signer))
+	}
 	if u := in.URLs["agreements"]; u != "" {
 		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
+	}
 	if u := in.URLs["catalog"]; u != "" {
 		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))
 	}
@@ -531,14 +490,9 @@ func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
-		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal()}
-		"sales": p.sales.Internal(), "connectors": p.connectors.Internal()}
-		"sales": p.sales.Internal(), "agreements": p.agreements.Internal()}
-		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
-		"scheduling":   p.scheduling.Internal(),
-		"fieldservice": p.fieldservice.Internal()}
-		"scheduling": p.scheduling.Internal()}
-		"sales": p.sales.Internal(), "catalog": p.catalog.Internal()}
+		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
+		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
+		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -1008,13 +962,11 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	now := time.Now()
 	jobs := func() []seed.Job { return seed.DemoJobs(now) }
 	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
-		p.apps.Installs(seed.Installs), p.objects.Seeder()); err != nil {
-		p.apps.Installs(seed.Installs), p.catalog.Seeder(seed.Demo, seed.DemoItems),
-		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
-		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
-		p.apps.Installs(seed.Installs), p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
+		p.apps.Installs(seed.Installs), p.objects.Seeder(), p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
 		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
-		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID)); err != nil {
+		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID),
+		p.catalog.Seeder(seed.Demo, seed.DemoItems), p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -1138,8 +1090,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// keys signing calls to apps' tools derive from: required outside local wherever the tenants, the webhooks or the apps
 	// service runs. Never printed.
 	var secrets *secretbox.Keys
-	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("connectors") {
-	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("apps") {
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("connectors") || sel.Hosts("apps") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
@@ -1161,7 +1112,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	// The routing engine Routing plans with: required outside local, none included, so plans are never on straight
 	// lines because nobody said.
-	routes, err := engine.LoadConfig(getenv, cfg.Env)
+	solver, err := engine.LoadConfig(getenv, cfg.Env)
 	if err != nil {
 		return err
 	}
@@ -1253,7 +1204,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// tells the API's public address when a connected calendar changes.
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
 		WithRedirectURI(cfg.Sites.AppURL("/connections/callback")).WithNotifications(cfg.PublicURL)
-	p.routing.WithSolver(routes.Solver(nil), routes.Engine())
+	p.routing.WithSolver(solver.Solver(nil), solver.Engine())
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)

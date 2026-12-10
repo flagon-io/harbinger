@@ -32,8 +32,6 @@ func newAPI(t *testing.T) *api {
 	s := catalog.New(pool)
 	s.Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, mux: mux, svc: s}
-	catalog.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
-	return &api{t: t, mux: mux}
 }
 
 func workspace(tenant uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(tenant).String() }

@@ -93,14 +93,13 @@ func (r *Reader) Register(api huma.API) {
 	}, r.listMine)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-security-events", Security: auth.User(scope.SecurityEventsRead),
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing()),
+		Extensions: httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing(), httpapi.Tool()),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/security-events", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "List a workspace's security events",
 		Description: "What happened in the workspace, newest first: invitations, members joining, leaving and " +
 			"changing role, its settings, its plan, apps granted it. Each says who acted, by name where they can " +
 			"be named, and the IDs of what it was done to. For its owners: anyone else in it is 403. " + filters,
-		Extensions: httpapi.Tool(),
 	}, r.listWorkspace)
 	r.registerOperators(api, filters)
 }
@@ -259,8 +258,7 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 		until = &f.Until
 	}
 	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id,
-		actor_operator_id, via, operation, subjects, request_id, created_at
-		actor_operator_id, subjects, details, request_id, created_at
+		actor_operator_id, via, operation, subjects, details, request_id, created_at
 		FROM `+table+`
 		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
 		  AND ($2::timestamptz IS NULL OR created_at >= $2)
@@ -273,12 +271,9 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var e row
-		var subjects []byte
-		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &e.Via, &e.Operation, &subjects,
-			&e.RequestID, &e.CreatedAt); err != nil {
 		var subjects, details []byte
-		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &subjects, &details, &e.RequestID,
-			&e.CreatedAt); err != nil {
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &e.Via, &e.Operation, &subjects,
+			&details, &e.RequestID, &e.CreatedAt); err != nil {
 			return e, err
 		}
 		if err := json.Unmarshal(details, &e.Details); err != nil {
@@ -338,12 +333,11 @@ func (r *Reader) namedTokens(ctx context.Context, workspace *uuid.UUID, rows []r
 var errNoTokens = errors.New("securitylog: no way to name workspace access tokens (WithTokens)")
 
 func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) EventBody {
-	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, RequestID: e.RequestID,
-		Operation: e.Operation, CreatedAt: e.CreatedAt.UTC()}
+	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, Details: e.Details,
+		RequestID: e.RequestID, Operation: e.Operation, CreatedAt: e.CreatedAt.UTC()}
 	if e.Via != "" {
 		b.Actor.Via = &e.Via
-	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, Details: e.Details,
-		RequestID: e.RequestID, CreatedAt: e.CreatedAt.UTC()}
+	}
 	if b.Details == nil {
 		b.Details = map[string]any{}
 	}

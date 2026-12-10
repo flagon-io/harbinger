@@ -256,18 +256,15 @@ var (
 	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
 	// session a request carries (/sessions/current), a person's one password (/users/me/password), a workspace's
 	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), its one AI policy
-	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
-	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
-	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
+	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
+	// (/operator/people), which are its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator"}
 	// irregularPlurals are plural nouns that don't end in s.
 	irregularPlurals = []string{"people"}
 	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,
 	// last in their paths: a jurisdiction's application records as CSV (/application-records/report.csv).
 	files = []string{"report.csv"}
-	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
-	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
-	// (/operator/people), which are its namespace, not a collection.
-	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).

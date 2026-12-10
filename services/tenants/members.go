@@ -43,13 +43,12 @@ func (s *Service) WithApps(apps *appsclient.Client) *Service {
 func (s *Service) registerMembers(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-members", Security: auth.Workspace(scope.MembersRead),
-		Extensions: httpapi.AppPage("members"),
+		Extensions: httpapi.Extensions(httpapi.AppPage("members"), httpapi.Tool()),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/members", Tags: tags,
 		Summary: "List a workspace's members",
 		Description: "Everyone in the workspace, by when they joined, oldest first: their name, primary address, " +
 			"avatar and role. Any member may list them, and the workspace's own access token. A page at a time: `limit` of them (25 unless it says, 100 " +
 			"at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
-		Extensions: httpapi.Tool(),
 	}, s.listMembers)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-member", Security: auth.Workspace(scope.MembersWrite),

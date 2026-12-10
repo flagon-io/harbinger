@@ -232,7 +232,6 @@ type Event struct {
 	// Operation is the API operation the action was, by its ID, where the entry records a call of one; empty for none.
 	Operation string
 	Subjects  map[string]uuid.UUID
-	Subjects map[string]uuid.UUID
 	// Details is what else says what changed, by name: an upgrade's versions and the scopes it added. Never personal
 	// data, a token or an address. Nil for nothing more.
 	Details map[string]any
@@ -320,14 +319,11 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 		e.Via = p.Via
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
-		actor_workspace_access_token_id, actor_operator_id, via, operation, subjects, request_id, client_network)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		actor_workspace_access_token_id, actor_operator_id, via, operation, subjects, details, request_id,
+		client_network)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator),
-		string(e.Via), e.Operation, raw, server.RequestID(ctx), network)
-		actor_workspace_access_token_id, actor_operator_id, subjects, details, request_id, client_network)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator), raw,
-		rawDetails, server.RequestID(ctx), network)
+		string(e.Via), e.Operation, raw, rawDetails, server.RequestID(ctx), network)
 	return err
 }
 
