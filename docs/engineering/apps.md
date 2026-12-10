@@ -8,8 +8,9 @@ owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-This is a design: nothing here is built yet. People and other companies will build on Harbinger through three things,
-all in the API's one binary:
+Phase 1 is built, and so are phase 2's developer surface and installations
+([registered apps](#registered-apps), [installable apps](#installable-apps)); the rest is a design. People and other
+companies build on Harbinger through three things, all in the API's one binary:
 
 - **One app registry.** An app is an entry with versions. Each version is a **manifest**: one declarative document
   listing everything the app asks for. The manifest is the single source of truth from registration through consent
@@ -107,7 +108,41 @@ Every client is an app, even one we only know from its metadata document:
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | Client ID Metadata     | The first authorization request naming its URL. We fetch the document and record it as an app with `source = metadata_document`, its version the document's hash. | 1     |
 | First-party, seeded    | A migration: our own clients, pre-registered. The first is `harbinger-local`, for agents and scripts that publish no metadata document (below).                   | 1     |
-| Registered by its team | The developer surface: an owner (a person, later a workspace) registers it and publishes versions.                                                                | 2     |
+| Registered by its team | The developer surface: a workspace's owners and admins register it and publish versions ([registered apps](#registered-apps)).                                    | 2     |
+
+### Registered apps
+
+**A workspace owns every app its team registers**, never a person:
+
+- **Apps outlive the people who make them.** Someone leaves, and their app keeps running for every workspace that
+  installed it, managed by whoever runs the workspace now. Nothing waits on moving it out of a departed person's
+  account.
+- **One ownership model.** Who may change an app is who may change the workspace: its owners and admins, by the role
+  they already hold, with nothing per app to grant or audit.
+- **Everything is in a workspace.** There's no personal space to build an app in: a developer makes a workspace for
+  it, as for anything else.
+
+Owners and admins manage the workspace's apps at Workspace settings › Developer settings › Apps (`/<slug>/settings/apps`). A
+member of the workspace is 403 there, and anyone outside it 404. Each action is written to the workspace's security
+log.
+
+| Operation                                                      | Does                                                                                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /workspaces/{workspaceId}/apps`                          | Registers an app, with its first version as a draft, and a confidential OAuth client. The slug is the app's for good, deleted or not.            |
+| `GET /workspaces/{workspaceId}/apps`                           | The workspace's apps.                                                                                                                            |
+| `GET`, `PATCH`, `DELETE /apps/{appId}`                         | One app. A change to what it asks for (name, links, redirect URIs, scopes, webhook URL) goes into its draft; deleting asks for a recent sign-in. |
+| `GET /apps/{appId}/versions`, `PATCH .../versions/{versionId}` | Its versions; `state: published` publishes the draft, which becomes the current version.                                                         |
+| `POST`, `GET /apps/{appId}/client-secrets`, `DELETE .../{id}`  | Its client's secrets (`hbk_`): shown once, two live at a time for rotation; making one asks for a recent sign-in.                                |
+
+What the form takes becomes a manifest, validated as one: an `oauth` section when the app lists redirect URIs or
+OAuth scopes, its auth method `client_secret_basic`, and an `installation` section when it asks anything of a
+workspace. Each scope comes with the reason shown at consent and install. A name or slug can't say Harbinger: only our
+own apps do. A webhook URL must be on a public host. `visibility` (`private`, the default, or `public`) applies at
+once rather than through a draft: a private app is installed only on its own workspace, a public one on any.
+
+Publishing a version that asks no installation for more than it accepted upgrades them at once; one that asks for more
+becomes an upgrade request in each ([installable apps](#installable-apps)). A deleted app's tokens stop working, its
+slug is never reused, and its installations show it as deleted.
 
 ### The manifest
 
@@ -320,8 +355,8 @@ Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token"],
   "code_challenge_methods_supported": ["S256"],
-  "token_endpoint_auth_methods_supported": ["none"],
-  "revocation_endpoint_auth_methods_supported": ["none"],
+  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
+  "revocation_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
   "scopes_supported": ["user:read", "user:write", "workspaces:read", "workspaces:write"],
   "client_id_metadata_document_supported": true,
   "authorization_response_iss_parameter_supported": true,
@@ -329,8 +364,10 @@ Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
 }
 ```
 
-There's no `registration_endpoint`: see [client registration](#client-registration). Phase 2 adds `private_key_jwt`
-and `client_secret_basic` to the auth methods, and `client_credentials` to the grants.
+There's no `registration_endpoint`: see [client registration](#client-registration). A registered app's client is
+confidential, and proves itself at the token and revocation endpoints with one of its `hbk_` secrets by HTTP Basic
+(`client_secret_basic`, RFC 6749 §2.3.1); a secret in the form's body is refused. Phase 2 adds `private_key_jwt` to the
+auth methods, and `client_credentials` to the grants.
 
 ### Client registration
 
@@ -339,7 +376,7 @@ The MCP authorization spec (2026-07-28) defines three ways for a client to get a
 | Mechanism                              | The spec says                                                     | We                                                                                                 |
 | -------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | Client ID Metadata Documents           | Authorization servers and clients **SHOULD** support it           | Support it, from phase 1.                                                                          |
-| Pre-registration                       | Clients **SHOULD** support static client credentials              | Phase 1 for our own clients; phase 2 for everyone's.                                               |
+| Pre-registration                       | Clients **SHOULD** support static client credentials              | Our own clients, and every [registered app](#registered-apps)'s.                                   |
 | Dynamic Client Registration (RFC 7591) | **MAY**; deprecated as of 2026-07-28, kept at least twelve months | Don't build it, until a client we need lacks the others ([decided](#decided-and-when-to-revisit)). |
 
 With a **Client ID Metadata Document**, the `client_id` is an `https` URL with a path, and the document at it
@@ -689,9 +726,14 @@ as its text, and so is an argument the tool doesn't take. A 5xx says only that s
 
 Phase 2. An installable app is registered by its team, with a manifest that has an `installation` section.
 
-- **Installing.** An owner or admin of a workspace installs it, from `/workspaces/{workspaceId}/installations`,
-  after a screen listing its scopes (with each reason), its events and its `connect_origins`. The installation
-  records the app version accepted. A member may ask an admin to install one (`installation_requests`).
+- **Installing** (built). An owner or admin of a workspace installs it at `/apps/<slug>/install`, after a screen
+  listing its scopes, each with its reason, and its events. `POST /workspaces/{workspaceId}/installations` names the
+  version that screen showed, so an app that has published another since is 409 and shown again. The installation
+  records the version accepted and what it asked. A workspace installs an app once (409 after), and only a public app
+  or its own (404 otherwise). Members see the workspace's installed apps at `/<slug>/settings/installed-apps`, and may ask
+  for one (`POST /workspaces/{workspaceId}/installation-requests`), which an owner or admin approves, installing it, or
+  declines. Owners and admins suspend, resume and uninstall. Installations and requests are tenant-owned, under
+  row-level security.
 - **Its own identity.** The app proves itself with a JWT signed by one of its private keys: RFC 7523's assertion, at
   most 10 minutes, `iss` its client ID, `aud` the token endpoint, a `jti` used once. We hold only the public keys,
   several at once for rotation. With it, the app lists its installations (`GET /installations`) and mints installation
@@ -704,8 +746,10 @@ scopes}` alternative, and operations that make sense only for a person don't tak
 - **User-to-server.** The app's OAuth client runs the same authorization code flow. The `hba_` it gets carries the
   installation, and the edge allows an operation only within **the person's grant ∩ the installation's scopes**, in
   workspaces where **the person is a member ∩ the app is installed**.
-- **Upgrades ask.** A version that asks for more becomes an `installation_request`. The installation keeps its old
-  scopes until an owner or admin accepts.
+- **Upgrades ask** (built). A version that asks for more becomes an `installation_request` of kind `upgrade` in
+  each installation's workspace. The installation keeps its old version and scopes until an owner or admin accepts.
+  A version that asks for no more applies at once. Publishing reaches every workspace's installation by acting as the
+  app (`app.app_id`), which their policies let see only that app's rows; each write still happens in its own tenant.
 - **Events and webhooks.** Each event type is registered, like a scope, by the core or a module
   (`<module>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
   receives only the manifest's events whose scope it holds. A change writes its event to the outbox in its own
@@ -754,26 +798,24 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
 
 ## Settings and admin surfaces
 
-| Surface                                               | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
-| ----------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
-| Surface                                               | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
-| ------------------------------------------            | ----------------- | -----------------------------------------------------------------------------------------------------------------------------------------------------     | ---------------------------------------------------------------------------------------------------------- | ----- |
-| Settings › Applications                               | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used. Sorted by granted, last used or name. | Revoke one, or all; remove a workspace or a scope (narrowing applies to live tokens at once).              | 1     |
-| A workspace's Apps (`/<slug>/settings/installations`) | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used. Never another workspace's grants.                                 | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
-| A workspace's Apps, installed (a section)             | Owners and admins | Installations: app, version, scopes, events, who installed it, pending requests.                                                                          | Install, accept an upgrade, suspend, uninstall.                                                            | 2     |
-| Developer settings › Apps                             | An app's owners   | Their apps, versions, clients, redirect URIs, keys, client secrets, webhook deliveries.                                                                   | Register, publish a version, add or revoke keys and secrets, redeliver a webhook.                          | 2     |
+| Surface                                                          | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
+| ---------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
+| Settings › Applications                                          | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used. Sorted by granted, last used or name. | Revoke one, or all; remove a workspace or a scope (narrowing applies to live tokens at once).              | 1     |
+| A workspace's Apps (`/<slug>/settings/installations`)            | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used. Never another workspace's grants.                                 | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
+| A workspace's Installed apps (`/<slug>/settings/installed-apps`) | Its members       | Installations: app, version, scopes, who installed it, pending requests.                                                                                  | Owners and admins: install, accept an upgrade, suspend, uninstall. Members: ask for an app.                | 2     |
+| Developer settings › Apps (`/<slug>/settings/apps`)              | Owners and admins | The workspace's apps, versions, client, redirect URIs, client secrets; later keys and webhook deliveries.                                                 | Register, publish a version, make and revoke secrets; later add keys, redeliver a webhook.                 | 2     |
 
 Settings › Applications is in the Integrations group of a person's settings: what's connected to their account. A
-workspace's Apps is in its settings' Third-party access group, a section each kind of app reaching it; members who
-aren't owners or admins are told who to ask, and where their own apps are. A workspace's own registered apps will be
-its settings' Developer settings, as a person's tokens are theirs.
+workspace's Apps and Installed apps are in its settings' Third-party access group; on Apps, members who aren't owners
+or admins are told who to ask, and where their own apps are. A workspace's own registered apps are its settings'
+Developer settings, as a person's tokens are theirs.
 
 Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized-apps/{authorizedAppId}`;
 `GET /workspaces/{workspaceId}/authorized-apps` and `DELETE /workspaces/{workspaceId}/authorized-apps/{authorizedAppId}`
 (owner or admin, else 403; another workspace is 404). Every one is `auth.SessionOnly()`: deciding which apps reach an
-account or a workspace is a person's, never an app's. An authorized app's ID is its grant's. Later
-`/workspaces/{workspaceId}/installations` and `/apps`, `/apps/{appId}/versions`, `/apps/{appId}/keys`,
-`/apps/{appId}/client-secrets`.
+account or a workspace is a person's, never an app's. An authorized app's ID is its grant's. Then
+`/workspaces/{workspaceId}/installations` and `/workspaces/{workspaceId}/installation-requests`;
+[registered apps](#registered-apps)' operations; later `/apps/{appId}/keys`.
 
 What each does:
 
@@ -800,17 +842,17 @@ who acted (the person, the app; the installation arrives with phase 2), the acti
 `Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
 policies let a row be read and added, never changed or removed.
 
-| Action                                                                                                                                  | Written when                                                                                                      | Log                               | Email                           |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------- |
-| `oauth.authorization.created`                                                                                                           | A person grants an app.                                                                                           | The person's; each workspace's    | The person                      |
-| `oauth.authorization.expanded`                                                                                                          | A grant gains scopes or workspaces.                                                                               | The person's; new workspaces'     | The person                      |
-| `oauth.authorization.narrowed`                                                                                                          | The person removes a scope or workspace.                                                                          | The person's; removed workspaces' | —                               |
-| `oauth.authorization.revoked`                                                                                                           | The person revokes it, or it expires unused.                                                                      | The person's; each workspace's    | When it expires                 |
-| `oauth.authorization.workspace_removed`                                                                                                 | An admin removes their workspace from a member's grant, or the person leaves the workspace or is removed from it. | The workspace's; the person's     | The person                      |
-| `oauth.refresh_token.reused`                                                                                                            | A retired refresh token comes back, and its family is revoked.                                                    | The person's                      | The person                      |
-| `oauth.token.revoked`                                                                                                                   | A client revokes a token (RFC 7009).                                                                              | The person's                      | —                               |
-| `app.registered`, `app.version.published`, `app.key.added`, `app.key.revoked`, `app.client_secret.created`, `app.client_secret.revoked` | Developer surface (phase 2).                                                                                      | The owner's                       | The owner, for keys and secrets |
-| `installation.created`, `.upgrade_requested`, `.upgraded`, `.suspended`, `.removed`                                                     | Installed apps (phase 2).                                                                                         | The workspace's                   | Owners and admins               |
+| Action                                                                                                                                                 | Written when                                                                                                      | Log                               | Email                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------- |
+| `oauth.authorization.created`                                                                                                                          | A person grants an app.                                                                                           | The person's; each workspace's    | The person                                     |
+| `oauth.authorization.expanded`                                                                                                                         | A grant gains scopes or workspaces.                                                                               | The person's; new workspaces'     | The person                                     |
+| `oauth.authorization.narrowed`                                                                                                                         | The person removes a scope or workspace.                                                                          | The person's; removed workspaces' | —                                              |
+| `oauth.authorization.revoked`                                                                                                                          | The person revokes it, or it expires unused.                                                                      | The person's; each workspace's    | When it expires                                |
+| `oauth.authorization.workspace_removed`                                                                                                                | An admin removes their workspace from a member's grant, or the person leaves the workspace or is removed from it. | The workspace's; the person's     | The person                                     |
+| `oauth.refresh_token.reused`                                                                                                                           | A retired refresh token comes back, and its family is revoked.                                                    | The person's                      | The person                                     |
+| `oauth.token.revoked`                                                                                                                                  | A client revokes a token (RFC 7009).                                                                              | The person's                      | —                                              |
+| `app.registered`, `app.version.published`, `app.deleted`, `app.key.added`, `app.key.revoked`, `app.client_secret.created`, `app.client_secret.revoked` | Developer surface (phase 2; keys later).                                                                          | The owning workspace's            | Later: owners and admins, for keys and secrets |
+| `installation.created`, `.requested`, `.request_declined`, `.upgrade_requested`, `.upgraded`, `.suspended`, `.resumed`, `.removed`                     | Installed apps (phase 2).                                                                                         | The workspace's                   | Later: owners and admins                       |
 
 Tokens minted and tool calls aren't logged here: they're routine, counted in "last used", and in the access log.
 
@@ -915,13 +957,15 @@ a tenant.
 
 **Phase 2: installable apps**
 
-18. The developer surface: registering apps, versions, redirect URIs, client secrets (`hbk_`).
-19. App keys and the app's JWT (RFC 7523), with `private_key_jwt` at the token endpoint.
-20. Installations: schema with row-level security, installing (owner or admin), upgrade requests.
+18. The developer surface: registering apps, versions, redirect URIs, client secrets (`hbk_`). Built.
+19. App keys and the app's JWT (RFC 7523), with `private_key_jwt` at the token endpoint. `client_secret_basic` is
+    built.
+20. Installations: schema with row-level security, installing (owner or admin), upgrade requests. Built.
 21. Installation tokens (`hbi_`), the edge's installation principal, and per-installation rate limits.
 22. User-to-server tokens: the intersection at the edge.
 23. The event catalog, the outbox, and the webhooks service's delivery and signing.
-24. Installation subscriptions, Workspace settings › Installed apps, and Developer settings › Apps in www.
+24. Installation subscriptions, Workspace settings › Installed apps, and Developer settings › Apps in www. The pages
+    are built; subscriptions wait on 23.
 
 **Phase 3: extending the inside**
 

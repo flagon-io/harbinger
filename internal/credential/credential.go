@@ -46,6 +46,8 @@ const (
 	RefreshTokenPrefix = "hbr_"
 	// CodePrefix begins every OAuth authorization code (hbc: Harbinger code): never a bearer.
 	CodePrefix = "hbc_"
+	// ClientSecretPrefix begins every registered app's client secret (hbk: Harbinger key): never a bearer.
+	ClientSecretPrefix = "hbk_"
 )
 
 // Bearers are the prefixes of the checksummed secrets sent as bearers, by their kinds: one with such a prefix that

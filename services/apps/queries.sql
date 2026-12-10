@@ -152,12 +152,14 @@ INSERT INTO apps.refresh_tokens (token_hash, family_id, scopes) VALUES (@token_h
 SELECT c.client_id, c.client_type, a.name FROM apps.clients c JOIN apps.apps a ON a.id = c.app_id WHERE c.id = @id;
 
 -- name: LiveAccessToken :one
--- A live access token by its hash, whoever's it is: unexpired, its family not revoked.
+-- A live access token by its hash, whoever's it is: unexpired, its family not revoked, its app active (a suspended or
+-- deleted app's tokens stop at once).
 SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
 FROM apps.access_tokens t
 JOIN apps.token_families f ON f.id = t.family_id
 JOIN apps.clients c ON c.id = f.client_id
-WHERE t.token_hash = @token_hash AND t.expires_at > now() AND f.revoked_at IS NULL;
+JOIN apps.apps a ON a.id = c.app_id
+WHERE t.token_hash = @token_hash AND t.expires_at > now() AND f.revoked_at IS NULL AND a.status = 'active';
 
 -- name: LockRefreshToken :one
 -- A refresh token by its hash, whoever's it is, with its family, both held until the transaction ends.
@@ -312,3 +314,241 @@ DELETE FROM apps.authorization_workspaces WHERE user_id = current_setting('app.u
 -- name: DeletePersonAuthorizationRequests :exec
 -- Every request waiting for a person's decision: as that person.
 DELETE FROM apps.authorization_requests WHERE user_id = current_setting('app.user_id')::uuid;
+-- Registered apps (registered.go, secrets.go): a workspace's own apps, their versions and their client
+-- secrets. None is tenant-owned: who may see and change one is its owner, checked in Go before any of these runs.
+
+-- name: CreateRegisteredApp :one
+INSERT INTO apps.apps (slug, name, owner_kind, owner_id, source, visibility, created_by)
+VALUES (@slug, @name, @owner_kind, @owner_id, 'registered', @visibility, @created_by)
+RETURNING id;
+
+-- name: CreateRegisteredClient :exec
+-- A registered app's one client: confidential, proving itself with a client secret.
+INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_method)
+VALUES (@app_id, @client_id, 'confidential', 'client_secret_basic');
+
+-- name: RegisteredApp :one
+-- A registered app that isn't deleted, with its client.
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.status, a.verified, a.current_version_id,
+       a.created_at, a.updated_at, c.id AS client_row_id, c.client_id
+FROM apps.apps a
+JOIN apps.clients c ON c.app_id = a.id
+WHERE a.id = @id AND a.source = 'registered' AND a.status <> 'deleted';
+
+-- name: OwnerApps :many
+-- An owner's registered apps, the newest first, a page at a time.
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.status, a.verified, a.current_version_id,
+       a.created_at, a.updated_at, c.id AS client_row_id, c.client_id
+FROM apps.apps a
+JOIN apps.clients c ON c.app_id = a.id
+WHERE a.owner_kind = @owner_kind AND a.owner_id = @owner_id AND a.source = 'registered' AND a.status <> 'deleted'
+  AND (sqlc.narg(after)::uuid IS NULL OR a.id < sqlc.narg(after)::uuid)
+ORDER BY a.id DESC
+LIMIT @lim;
+
+-- name: AppVersion :one
+SELECT * FROM apps.app_versions WHERE id = @id AND app_id = @app_id;
+
+-- name: AppVersions :many
+-- An app's versions, the newest first, a page at a time.
+SELECT * FROM apps.app_versions
+WHERE app_id = @app_id AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @lim;
+
+-- name: WorkingVersions :many
+-- What an owner sees of each of their apps: its draft, if it has one, and its current version.
+SELECT v.* FROM apps.app_versions v
+WHERE v.app_id = ANY(@app_ids::uuid[])
+  AND (v.state = 'draft' OR v.id IN (SELECT a.current_version_id FROM apps.apps a WHERE a.id = ANY(@app_ids::uuid[])));
+
+-- name: LockDraft :one
+SELECT * FROM apps.app_versions WHERE app_id = @app_id AND state = 'draft' FOR UPDATE;
+
+-- name: LockRegisteredApp :one
+-- Held until the transaction ends: one change to an app at a time.
+SELECT id, current_version_id FROM apps.apps WHERE id = @id AND status <> 'deleted' FOR UPDATE;
+
+-- name: NextVersion :one
+-- The number the app's next version takes: one past its highest.
+SELECT (coalesce(max(version::bigint), 0) + 1)::bigint
+FROM apps.app_versions WHERE app_id = @app_id AND version ~ '^[0-9]{1,15}$';
+
+-- name: CreateDraft :one
+INSERT INTO apps.app_versions (app_id, version, manifest) VALUES (@app_id, @version, @manifest) RETURNING *;
+
+-- name: UpdateDraft :one
+UPDATE apps.app_versions SET manifest = @manifest WHERE id = @id AND state = 'draft' RETURNING *;
+
+-- name: PublishDraft :one
+UPDATE apps.app_versions SET state = 'published', published_at = now()
+WHERE id = @id AND app_id = @app_id AND state = 'draft'
+RETURNING *;
+
+-- name: MakeCurrent :exec
+-- A version published: the app's current one, its name the version's.
+UPDATE apps.apps SET current_version_id = @version_id, name = @name, updated_at = now() WHERE id = @id;
+
+-- name: SetVisibility :exec
+UPDATE apps.apps SET visibility = @visibility, updated_at = now() WHERE id = @id;
+
+-- name: DeleteApp :exec
+UPDATE apps.apps SET status = 'deleted', deleted_at = now(), updated_at = now() WHERE id = @id;
+
+-- name: LockClient :one
+SELECT id FROM apps.clients WHERE id = @id FOR UPDATE;
+
+-- name: LiveClientSecrets :many
+SELECT * FROM apps.client_secrets WHERE client_id = @client_id AND revoked_at IS NULL ORDER BY id DESC;
+
+-- name: CreateClientSecret :one
+INSERT INTO apps.client_secrets (client_id, secret_hash, secret_hint, created_by)
+VALUES (@client_id, @secret_hash, @secret_hint, @created_by)
+RETURNING *;
+
+-- name: RevokeClientSecret :execrows
+UPDATE apps.client_secrets SET revoked_at = now() WHERE id = @id AND client_id = @client_id AND revoked_at IS NULL;
+
+-- name: RevokeClientSecrets :exec
+UPDATE apps.client_secrets SET revoked_at = now() WHERE client_id = @client_id AND revoked_at IS NULL;
+
+-- name: ClientSecretMatches :one
+-- Whether secret_hash is a live secret of the client: what the token endpoint checks, noting its use.
+WITH used AS (
+  UPDATE apps.client_secrets SET last_used_at = now()
+  WHERE client_id = @client_id AND secret_hash = @secret_hash AND revoked_at IS NULL
+  RETURNING id
+)
+SELECT EXISTS (SELECT 1 FROM used)::boolean;
+
+-- Installations (installations.go): in a workspace's tenant (database.InTenant), or as the app they're of (asApp).
+
+-- name: InstallableApp :one
+-- An active registered app with a published version, by its slug.
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
+       v.manifest
+FROM apps.apps a
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE a.slug = @slug AND a.source = 'registered' AND a.status = 'active';
+
+-- name: InstallableAppByID :one
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
+       v.manifest
+FROM apps.apps a
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE a.id = @id AND a.source = 'registered' AND a.status = 'active';
+
+-- name: PublicApps :many
+-- The apps any workspace may install, the newest first, a page at a time.
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
+       v.manifest
+FROM apps.apps a
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE a.source = 'registered' AND a.status = 'active' AND a.visibility = 'public' AND v.manifest ? 'installation'
+  AND (sqlc.narg(after)::uuid IS NULL OR a.id < sqlc.narg(after)::uuid)
+ORDER BY a.id DESC
+LIMIT @lim;
+
+-- name: CreateInstallation :one
+INSERT INTO apps.installations (app_id, app_version_id, scopes, events, installed_by)
+VALUES (@app_id, @app_version_id, @scopes, @events, @installed_by)
+RETURNING id;
+
+-- name: Installations :many
+-- The workspace's installations, the newest first, a page at a time, with their apps and the versions accepted.
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE (sqlc.narg(after)::uuid IS NULL OR i.id < sqlc.narg(after)::uuid)
+ORDER BY i.id DESC
+LIMIT @lim;
+
+-- name: Installation :one
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.id = @id;
+
+-- name: Installed :one
+-- Whether the app is installed on the workspace.
+SELECT EXISTS (SELECT 1 FROM apps.installations WHERE app_id = @app_id)::boolean;
+
+-- name: LockInstallation :one
+SELECT * FROM apps.installations WHERE id = @id FOR UPDATE;
+
+-- name: SetInstallationStatus :exec
+UPDATE apps.installations
+SET status = @status::text, suspended_at = CASE WHEN @status::text = 'suspended' THEN now() END, updated_at = now()
+WHERE id = @id;
+
+-- name: UpgradeInstallation :exec
+UPDATE apps.installations
+SET app_version_id = @app_version_id, scopes = @scopes, events = @events, updated_at = now()
+WHERE id = @id;
+
+-- name: DeleteInstallation :execrows
+DELETE FROM apps.installations WHERE id = @id;
+
+-- name: RequestInstall :one
+-- A member's request for an app, or the one already pending, which asking again finds.
+INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by)
+VALUES ('install', @app_id, @app_version_id, @requested_by)
+ON CONFLICT (tenant_id, app_id) WHERE status = 'pending' AND kind = 'install'
+DO UPDATE SET updated_at = now()
+RETURNING id;
+
+-- name: PendingRequests :many
+-- The workspace's pending requests, the newest first, a page at a time, with their apps, the versions asked for and,
+-- for an upgrade, what its installation holds now.
+SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+FROM apps.installation_requests r
+JOIN apps.apps a ON a.id = r.app_id
+JOIN apps.app_versions v ON v.id = r.app_version_id
+LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+WHERE r.status = 'pending' AND a.status = 'active'
+  AND (sqlc.narg(after)::uuid IS NULL OR r.id < sqlc.narg(after)::uuid)
+ORDER BY r.id DESC
+LIMIT @lim;
+
+-- name: InstallationRequest :one
+SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+FROM apps.installation_requests r
+JOIN apps.apps a ON a.id = r.app_id
+JOIN apps.app_versions v ON v.id = r.app_version_id
+LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+WHERE r.id = @id;
+
+-- name: LockInstallationRequest :one
+SELECT * FROM apps.installation_requests WHERE id = @id AND status = 'pending' FOR UPDATE;
+
+-- name: DecideInstallationRequest :exec
+UPDATE apps.installation_requests
+SET status = @status, decided_by = @decided_by, decided_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: SettleInstallRequests :exec
+-- An app installed: a member's pending request for it is answered.
+UPDATE apps.installation_requests
+SET status = 'approved', decided_by = @decided_by, decided_at = now(), updated_at = now()
+WHERE app_id = @app_id AND kind = 'install' AND status = 'pending';
+
+-- name: AppInstallations :many
+-- As the app (asApp): every installation of it, in whichever workspace.
+SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id;
+
+-- name: RequestUpgrade :exec
+-- In the installation's tenant, as its app: a newer version asking for more, replacing an older one's request.
+INSERT INTO apps.installation_requests (kind, app_id, app_version_id, installation_id)
+VALUES ('upgrade', @app_id, @app_version_id, @installation_id)
+ON CONFLICT (tenant_id, installation_id) WHERE status = 'pending' AND kind = 'upgrade'
+DO UPDATE SET app_version_id = excluded.app_version_id, updated_at = now();
+
+-- name: DropPendingUpgrade :exec
+DELETE FROM apps.installation_requests
+WHERE installation_id = @installation_id AND kind = 'upgrade' AND status = 'pending';

@@ -55,6 +55,19 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "oauth.token.revoked": () => "Revoked an app's token",
   "account.exported": () => "Downloaded everything the account holds",
   "account.deleted": () => "Deleted the account",
+  "app.registered": () => "Registered an app",
+  "app.version.published": () => "Published a version of an app",
+  "app.deleted": () => "Deleted an app",
+  "app.client_secret.created": () => "Made a client secret for an app",
+  "app.client_secret.revoked": () => "Revoked an app's client secret",
+  "installation.created": () => "Installed an app",
+  "installation.requested": () => "Asked for an app to be installed",
+  "installation.request_declined": () => "Declined a request for an app",
+  "installation.upgrade_requested": () => "An app's new version asked for more access",
+  "installation.upgraded": () => "Updated an installed app to its new version",
+  "installation.suspended": () => "Suspended an installed app",
+  "installation.resumed": () => "Resumed an installed app",
+  "installation.removed": () => "Uninstalled an app",
   "workspace.invitation.created": () => "Invited someone",
   "workspace.invitation.sent": () => "Sent an invitation again",
   "workspace.invitation.revoked": () => "Revoked an invitation",
@@ -107,6 +120,8 @@ export function actorName(actor: SecurityActor): string {
 
 /** The areas a log can be narrowed to, by the start of their actions: what the filter suggests. */
 export const ACTION_AREAS: readonly { prefix: string; label: string }[] = [
+  { prefix: "app", label: "Registered apps" },
+  { prefix: "installation", label: "Installed apps" },
   { prefix: "oauth", label: "Apps and their tokens" },
   { prefix: "workspace.domain", label: "Domains" },
   { prefix: "workspace.invitation", label: "Invitations" },

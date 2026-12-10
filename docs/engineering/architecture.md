@@ -116,14 +116,14 @@ separately versioned modules. A single `go.mod` means one set of dependency vers
 [`services/example`](../../services/example/README.md) is the reference every service is copied from. It does each thing
 a service does once, the way every service does it, and is never deployed.
 
-| Service    | What it owns                                                                                             | State                            |
-| ---------- | -------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.    | Users, sessions, tokens, avatars |
-| `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.        | Workspaces, plans                |
-| `webhooks` | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.          | Endpoints, `ping`                |
-| `apps`     | The registry of apps and their manifests, and the OAuth 2.1 authorization server ([apps](apps.md)).      | Manifests                        |
-| `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)). | Cards; off unless configured     |
-| `example`  | Notes: the reference, never deployed.                                                                    | Complete, tested                 |
+| Service    | What it owns                                                                                                       | State                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.              | Users, sessions, tokens, avatars     |
+| `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                  | Workspaces, plans                    |
+| `webhooks` | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                    | Endpoints, `ping`                    |
+| `apps`     | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)). | OAuth, registered and installed apps |
+| `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).           | Cards; off unless configured         |
+| `example`  | Notes: the reference, never deployed.                                                                              | Complete, tested                     |
 
 The platform serves one collection of its own beside them: the security log's (`securitylog.Reader`, in
 [`internal/securitylog`](../../internal/securitylog/read.go)), a person's and a workspace's. It has a service's shape

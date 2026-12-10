@@ -170,6 +170,48 @@ hash. Encrypting it with a key the database never holds would keep a database du
 
 **Waits on:** a key management design, which the first other secret kept for use (not only checked) shares.
 
+### Installation tokens and the app's own identity
+
+An installed app can't act in a workspace yet: it has an installation, and nothing to call the API with. Build
+[delivery items 19 and 21](apps.md#delivery-plan): app keys and the app's JWT (RFC 7523, with `private_key_jwt` at the
+token endpoint), then `POST /workspaces/{workspaceId}/installations/{installationId}/access-tokens` minting an `hbi_`
+for an hour, the edge proving it through the installation's row in its tenant, and per-installation rate limits. Its
+scopes are the installation's `scopes` column, which installing and upgrading already keep; a suspended installation,
+or a deleted app, mints nothing. The manifest's installation scopes then need the `installation_token` kind in the
+scope catalog, so an installation can't ask for a scope only a person may hold.
+
+**Waits on:** the principal without a user: `internal/auth`, `internal/scope` and `cmd/harbinger`'s credential router
+learning a caller that isn't a person, which the workspace access tokens' work lays. Build `hbi_` as one more route on
+it.
+
+### What an installed app hears
+
+Installing records an app's `events` and `webhook_url`, and nothing is delivered. [Delivery item
+23](apps.md#delivery-plan), the event catalog, the outbox and the webhooks service's signed delivery, then the
+installation's subscriptions (item 24), with a `whsec_` secret per app shown in Developer settings › Apps.
+
+**Waits on:** the event spine's design ([Each service's own outbox](#each-services-own-outbox)).
+
+### The developer surface's rough edges
+
+What registering and installing apps left for later, none blocking:
+
+- **Emails.** Owners and admins get no email when an app is installed, asks for more, or gets a new client secret;
+  the security log has each. Send them through the identity service's mail when the workspace's notification
+  preferences exist.
+- **Publishing to many workspaces.** Publishing walks every installation in its transaction. Once an app has
+  hundreds, move the walk to a job fed by the outbox.
+- **Tokens on these operations.** Registering, installing and their requests are session-only. Give them scopes
+  (`apps:write`, `installations:write`) when a script or an app needs to call them.
+- **The owner on the install screen.** It names the app, not the workspace that owns it, since apps can't read
+  tenants' names. Show it once the install page asks tenants for the owner's display name.
+- **Moving an app to another workspace.** Not possible: register it again in the other. Build a transfer, owners of
+  both agreeing, when someone asks.
+- **The accessibility checks skip an app's pages** (`web/a11y/lib/pages.ts`), since they need a registered app's ID.
+  Seed one for the check.
+
+**Waits on:** nothing.
+
 ## Engineering
 
 ### Published images for self-hosting

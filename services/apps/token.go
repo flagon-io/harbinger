@@ -93,8 +93,11 @@ func serverError() *oauthError {
 		Description: "Something went wrong on our side. Try again in a moment."}
 }
 
-// tokenForm reads a token request: form-encoded, each parameter once (resource aside), from a client that doesn't
-// try to authenticate: every client here is public (token_endpoint_auth_method none).
+// tokenForm reads a token request: form-encoded, each parameter once (resource aside), from a public client, which
+// sends its client_id and nothing more, or a confidential one, which authenticates with HTTP Basic: its client_id and
+// a client secret (client_secret_basic, RFC 6749 §2.3.1), each form-encoded first. A secret in the body, or any other
+// way of authenticating, is refused. The secret Basic carries is put in the form as client_secret, for
+// clientAuthenticates: the body can't have set it.
 func tokenForm(w http.ResponseWriter, r *http.Request) (url.Values, *oauthError) {
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil ||
 		mt != "application/x-www-form-urlencoded" {
@@ -110,9 +113,26 @@ func tokenForm(w http.ResponseWriter, r *http.Request) (url.Values, *oauthError)
 			return nil, badRequest("invalid_request", name+" is sent more than once.")
 		}
 	}
-	if r.Header.Get("Authorization") != "" || form.Has("client_secret") || form.Has("client_assertion") {
+	if form.Has("client_secret") || form.Has("client_assertion") {
 		return nil, &oauthError{status: http.StatusUnauthorized, Code: "invalid_client",
-			Description: "This server takes public clients alone, which send client_id and no secret."}
+			Description: "Authenticate with HTTP Basic, your client_id and a client secret, never in the body."}
+	}
+	if r.Header.Get("Authorization") != "" {
+		id, secret, ok := r.BasicAuth()
+		if ok {
+			var err error
+			id, err = url.QueryUnescape(id)
+			if err == nil {
+				secret, err = url.QueryUnescape(secret)
+			}
+			ok = err == nil && id != "" && secret != "" && (!form.Has("client_id") || form.Get("client_id") == id)
+		}
+		if !ok {
+			return nil, &oauthError{status: http.StatusUnauthorized, Code: "invalid_client",
+				Description: "Authenticate with HTTP Basic: your client_id and a client secret, each form-encoded."}
+		}
+		form.Set("client_id", id)
+		form.Set("client_secret", secret)
 	}
 	return form, nil
 }
@@ -156,12 +176,13 @@ func (s *Service) exchangeCode(ctx context.Context, form url.Values) (tokenRespo
 		if err != nil {
 			return err
 		}
-		switch {
-		case cl.ClientID != form.Get("client_id"):
+		if cl.ClientID != form.Get("client_id") {
 			oerr = refused
-		case cl.ClientType != "public":
-			oerr = &oauthError{status: http.StatusUnauthorized, Code: "invalid_client",
-				Description: "This client must authenticate, which this server doesn't take yet."}
+		} else if oerr, err = clientAuthenticates(ctx, q, c.ClientID, cl.ClientType, form); err != nil {
+			return err
+		}
+		switch {
+		case oerr != nil:
 		case c.UsedAt != nil:
 			oerr = refused
 			if c.FamilyID != nil {

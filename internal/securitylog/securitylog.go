@@ -96,6 +96,23 @@ const (
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one
 	// can read it any more.
 	AccountDeleted = "account.deleted"
+
+	// What happens to a registered app, in its owner's log: the person's, or the workspace's that owns it.
+	AppRegistered          = "app.registered"
+	AppVersionPublished    = "app.version.published"
+	AppDeleted             = "app.deleted"
+	AppClientSecretCreated = "app.client_secret.created"
+	AppClientSecretRevoked = "app.client_secret.revoked"
+
+	// What happens to an app installed on a workspace, in the workspace's log.
+	InstallationCreated          = "installation.created"
+	InstallationRequested        = "installation.requested"
+	InstallationRequestDeclined  = "installation.request_declined"
+	InstallationUpgradeRequested = "installation.upgrade_requested"
+	InstallationUpgraded         = "installation.upgraded"
+	InstallationSuspended        = "installation.suspended"
+	InstallationResumed          = "installation.resumed"
+	InstallationRemoved          = "installation.removed"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

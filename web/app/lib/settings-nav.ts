@@ -17,6 +17,7 @@ export type SettingsIcon =
   | "domains"
   | "directory"
   | "apps"
+  | "installed-apps"
   | "agents"
   | "tokens"
   | "log"
@@ -71,11 +72,12 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
         { label: "Directory sync", icon: "directory" },
       ],
     },
-    // What else reaches it: apps members have let in (and, later, those installed on it), AI agents, its own tokens.
+    // What else reaches it: apps members have let in, apps installed on it, AI agents, its own tokens.
     {
       title: "Third-party access",
       sections: [
         { label: "Apps", icon: "apps", href: `${base}/installations` },
+        { label: "Installed apps", icon: "installed-apps", href: `${base}/installed-apps` },
         { label: "Agents and MCP", icon: "agents" },
         { label: "Access tokens", icon: "tokens" },
       ],
@@ -83,7 +85,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     // Its records: who did what in it.
     { title: "Archive", sections: [{ label: "Security log", icon: "log", href: `${base}/security-log` }] },
     // What it builds on the platform: the apps it registers for others to use.
-    { title: "Developer settings", sections: [{ label: "OAuth apps", icon: "developer-apps" }] },
+    { title: "Developer settings", sections: [{ label: "Apps", icon: "developer-apps", href: `${base}/apps` }] },
   ];
 }
 
