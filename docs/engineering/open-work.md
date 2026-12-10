@@ -400,6 +400,23 @@ install, whatever stands in front of it:
 
 **Waits on:** nothing; the console ships first without it.
 
+### Jurisdiction rules past the engine
+
+[The engine](compliance.md#the-jurisdiction-rules-engine) answers from the dataset each release embeds. What comes
+next, each additive to the rows' format:
+
+- **Updating without a release.** An install loads a newer dataset (Flagon's, signed, or its own directory) over the
+  embedded one, refusing it whole if any row is unsound, and records the dataset's digest with each decision.
+- **Business-day calendars per place**, with their holidays, for revocations counted in business days and for the
+  agreements deadline engine's cooling-off periods (wave 2).
+- **Each rule's last-checked date in the product**, beside every decision that used it.
+- **The rules to research before they're seeded**, each with a primary source: Texas's solicitation hours since SB 140
+  (September 1, 2025), Connecticut's and Washington's windows, other states' do-not-contact periods, and EU member
+  states' retention for invoices.
+- **Decisions stored with their rules.** The contact gate (wave 1) keeps each send's and each skip's `Applied` with it.
+
+**Waits on:** the contact gate, for the decision records; the rest, nothing.
+
 ### The consent manager on public pages
 
 The [consent manager](../../web/docs/content/docs/design-system/components/consent-manager.mdx) is built in

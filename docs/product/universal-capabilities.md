@@ -1317,6 +1317,11 @@ product shows each rule's last-checked date; the data is not legal advice.
 applies per jurisdiction only where one standard is unworkable: renewal notice windows, cooling-off variants, pay and
 scheduling.
 
+**Status:** the engine and the review process Built ([compliance's foundation](../engineering/compliance.md)), with
+contact, notice and retention rules seeded for the first jurisdictions. Updating rules without a release, business-day
+calendars and showing each rule's last-checked date in the product are
+[open work](../engineering/open-work.md#jurisdiction-rules-past-the-engine).
+
 #### Shared responsibility
 
 Harbinger guarantees that the controls exist, are on by default and are enforced; that every decision is logged with

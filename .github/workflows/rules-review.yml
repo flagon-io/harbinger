@@ -1,0 +1,62 @@
+# Weekly, the jurisdiction rules (internal/jurisdiction/rules) that need their owners: each rule whose review is past
+# due or comes due within 30 days, and each watched source (a section of the Code of Federal Regulations, through the
+# eCFR) amended since its rules were checked, each as an issue for the family's owner. A rule past its review also
+# fails CI (TestNothingPastReview), which blocks a release; this is how its owner hears a month before. One open issue
+# per rule or amendment: one already open is updated, never opened twice. Re-verify the rule, date the check, and close
+# the issue.
+name: Rules review
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rules-review
+
+jobs:
+  review:
+    name: Rules to review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Open or update an issue for each rule to review and each amended source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          go run ./internal/jurisdiction/rulesreview -soon 30 -sources -json > "$RUNNER_TEMP/rules.json"
+          open="$(gh issue list --state open --limit 1000 --json number,title)"
+          jq -c '.[]' "$RUNNER_TEMP/rules.json" | while IFS= read -r issue; do
+            title="$(jq -r .title <<<"$issue")"
+            owner="$(jq -r .owner <<<"$issue")"
+            body="$RUNNER_TEMP/body.md"
+            jq -r .body <<<"$issue" > "$body"
+            number="$(jq -r --arg title "$title" '.[] | select(.title == $title) | .number' <<<"$open" | head -n 1)"
+            if [ -n "$number" ]; then
+              echo "updating #$number: $title"
+              gh issue edit "$number" --body-file "$body"
+              continue
+            fi
+            echo "opening an issue: $title"
+            # A user owner is assigned; a team can't be, and is mentioned in the body. Should the assignment be
+            # refused (not a collaborator), the issue opens unassigned, still naming them.
+            case "$owner" in
+              @*/*) gh issue create --title "$title" --body-file "$body" ;;
+              @*) gh issue create --title "$title" --body-file "$body" --assignee "${owner#@}" ||
+                gh issue create --title "$title" --body-file "$body" ;;
+              *) gh issue create --title "$title" --body-file "$body" ;;
+            esac
+          done
