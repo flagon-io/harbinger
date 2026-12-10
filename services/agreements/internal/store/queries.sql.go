@@ -516,7 +516,7 @@ INSERT INTO agreements.agreements (
   $14, $15, $16, $17, $18, $19, $20,
   $21, $22
 )
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id
 `
 
@@ -643,7 +643,7 @@ INSERT INTO agreements.visit_events (
   $1, $2, $3, $4, $5, $6, $7,
   $8, $9, $10
 )
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 `
 
 type InsertVisitEventParams struct {

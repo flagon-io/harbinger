@@ -48,7 +48,7 @@ CREATE TABLE agreements.agreements (
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
   changed_xact xid8 NOT NULL DEFAULT pg_current_xact_id(),
-  CONSTRAINT agreements_pkey PRIMARY KEY (id),
+  CONSTRAINT agreements_pkey PRIMARY KEY (tenant_id, id),
   CONSTRAINT agreements_customer_name_check CHECK (char_length(customer_name) BETWEEN 1 AND 200),
   CONSTRAINT agreements_service_name_check CHECK (char_length(service_name) BETWEEN 1 AND 200),
   CONSTRAINT agreements_address_check CHECK (jsonb_typeof(address) = 'object'),
@@ -65,7 +65,6 @@ CREATE TABLE agreements.agreements (
   CONSTRAINT agreements_notes_check CHECK (char_length(notes) <= 5000)
 );
 
-CREATE INDEX agreements_tenant_id_id_idx ON agreements.agreements (tenant_id, id);
 CREATE INDEX agreements_tenant_id_customer_id_idx ON agreements.agreements (tenant_id, customer_id);
 CREATE INDEX agreements_tenant_id_changed_idx ON agreements.agreements (tenant_id, changed_xact, id);
 
@@ -78,8 +77,8 @@ CREATE TABLE agreements.history (
   reason text,
   actor_id uuid,
   at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT history_pkey PRIMARY KEY (id),
-  CONSTRAINT history_agreement_fkey FOREIGN KEY (agreement_id) REFERENCES agreements.agreements (id),
+  CONSTRAINT history_pkey PRIMARY KEY (tenant_id, id),
+  CONSTRAINT history_agreement_fkey FOREIGN KEY (tenant_id, agreement_id) REFERENCES agreements.agreements (tenant_id, id),
   CONSTRAINT history_kind_check CHECK (kind IN ('created', 'changed', 'paused', 'resumed', 'cancelled')),
   CONSTRAINT history_reason_check CHECK (char_length(reason) <= 1000)
 );
@@ -120,8 +119,8 @@ CREATE TABLE agreements.visits (
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
   changed_xact xid8 NOT NULL DEFAULT pg_current_xact_id(),
-  CONSTRAINT visits_pkey PRIMARY KEY (id),
-  CONSTRAINT visits_agreement_fkey FOREIGN KEY (agreement_id) REFERENCES agreements.agreements (id),
+  CONSTRAINT visits_pkey PRIMARY KEY (tenant_id, id),
+  CONSTRAINT visits_agreement_fkey FOREIGN KEY (tenant_id, agreement_id) REFERENCES agreements.agreements (tenant_id, id),
   CONSTRAINT visits_occurrence_key UNIQUE (tenant_id, agreement_id, occurrence),
   CONSTRAINT visits_kind_check CHECK (kind IN ('initial', 'recurring')),
   CONSTRAINT visits_status_check CHECK (status IN ('scheduled', 'in_progress', 'completed', 'skipped', 'cancelled')),
@@ -150,8 +149,8 @@ CREATE TABLE agreements.visit_events (
   -- What kind adds: a completion's signer and signature, a skip's reason.
   data jsonb NOT NULL DEFAULT '{}',
   changed_xact xid8 NOT NULL DEFAULT pg_current_xact_id(),
-  CONSTRAINT visit_events_pkey PRIMARY KEY (id),
-  CONSTRAINT visit_events_visit_fkey FOREIGN KEY (visit_id) REFERENCES agreements.visits (id),
+  CONSTRAINT visit_events_pkey PRIMARY KEY (tenant_id, id),
+  CONSTRAINT visit_events_visit_fkey FOREIGN KEY (tenant_id, visit_id) REFERENCES agreements.visits (tenant_id, id),
   CONSTRAINT visit_events_kind_check CHECK (kind IN ('started', 'completed', 'skipped', 'note')),
   CONSTRAINT visit_events_point_check CHECK ((longitude IS NULL) = (latitude IS NULL)),
   CONSTRAINT visit_events_note_check CHECK (char_length(note) <= 5000),

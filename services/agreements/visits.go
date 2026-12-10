@@ -301,6 +301,9 @@ func (s *Service) recordEvent(ctx context.Context, in *recordEventInput) (*event
 	}
 	id := uuid.NewV7()
 	if b.ID != nil {
+		if err := httpapi.CheckClientID(b.ID.UUID(), "body.id"); err != nil {
+			return nil, err
+		}
 		id = b.ID.UUID()
 	}
 	data, _ := json.Marshal(eventData{SignedBy: strings.TrimSpace(b.SignedBy), Signature: b.Signature})
@@ -315,7 +318,7 @@ func (s *Service) recordEvent(ctx context.Context, in *recordEventInput) (*event
 		if prior, err := q.GetVisitEvent(ctx, id); err == nil {
 			if prior.VisitID != in.VisitID.UUID() || prior.Kind != b.Kind || !prior.RecordedAt.Equal(b.Recorded.At) ||
 				prior.Note != b.Note {
-				return huma.Error409Conflict("That ID is taken by something else recorded: make a new one.")
+				return httpapi.IDTaken()
 			}
 			e, status = prior, http.StatusOK
 			return nil
@@ -343,7 +346,7 @@ func (s *Service) recordEvent(ctx context.Context, in *recordEventInput) (*event
 			return err
 		}
 		if n == 0 {
-			return huma.Error409Conflict("That ID is taken: make a new one.")
+			return httpapi.IDTaken()
 		}
 		at := b.Recorded.At.UTC()
 		switch b.Kind {

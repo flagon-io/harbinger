@@ -10,7 +10,7 @@ INSERT INTO agreements.agreements (
   sqlc.narg(initial_amount), sqlc.arg(price_amount), sqlc.arg(currency), sqlc.arg(price_per), sqlc.arg(starts_on), sqlc.narg(ends_on), sqlc.arg(horizon_days),
   sqlc.arg(notes), sqlc.narg(created_by)
 )
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id;
 
 -- name: GetAgreement :one
@@ -166,7 +166,7 @@ INSERT INTO agreements.visit_events (
   sqlc.arg(id), sqlc.arg(visit_id), sqlc.arg(kind), sqlc.arg(recorded_at), sqlc.narg(longitude), sqlc.narg(latitude), sqlc.narg(accuracy_meters),
   sqlc.narg(actor_id), sqlc.arg(note), sqlc.arg(data)
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (tenant_id, id) DO NOTHING;
 
 -- name: GetVisitEvent :one
 SELECT * FROM agreements.visit_events WHERE id = sqlc.arg(id);

@@ -229,6 +229,9 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 	}
 	id := uuid.NewV7()
 	if b.ID != nil {
+		if err := httpapi.CheckClientID(b.ID.UUID(), "body.id"); err != nil {
+			return nil, err
+		}
 		id = b.ID.UUID()
 	}
 	params.ID = id
@@ -267,13 +270,13 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 			// The client's ID again: the agreement it made, as it is now, if this is what made it.
 			a, err = q.GetAgreement(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && !sameAgreement(a, params) {
-				return huma.Error409Conflict("That ID is taken by another agreement: make a new one.")
+				return httpapi.IDTaken()
 			}
 			status = http.StatusOK
 			return err
 		}
 		if isUnique(err) {
-			return huma.Error409Conflict("That ID is taken: make a new one.")
+			return httpapi.IDTaken()
 		}
 		if err != nil {
 			return err

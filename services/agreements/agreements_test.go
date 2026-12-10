@@ -346,10 +346,6 @@ func TestAnotherWorkspacesAreNotFound(t *testing.T) {
 	if rec := a.do(other, http.MethodPost, "/visits/"+v.ID.String()+"/events", `{"kind":"note","recorded":{"at":"2027-01-12T14:00:00Z"},"note":"x"}`); rec.Code != http.StatusNotFound {
 		t.Errorf("record: %d", rec.Code)
 	}
-	// The same client ID in another workspace is taken, never a way to reach the first's.
-	if rec := a.do(other, http.MethodPost, "/agreements", quarterly(ag.ID.String())); rec.Code != http.StatusConflict {
-		t.Errorf("another's ID: %d %s", rec.Code, rec.Body)
-	}
 	if list := decode[[]agreements.Agreement](t, a.do(other, http.MethodGet, "/agreements", "")); len(list) != 0 {
 		t.Errorf("list %d", len(list))
 	}
@@ -362,5 +358,13 @@ func TestAnotherWorkspacesAreNotFound(t *testing.T) {
 	}
 	if list := decode[[]agreements.Visit](t, a.do(owner, http.MethodGet, day+"&unassigned=true", "")); len(list) != 2 {
 		t.Errorf("owner's unassigned visits %d", len(list))
+	}
+	// An ID is unique in its workspace: another making one with the same ID makes its own, never reaching the first's.
+	if rec := a.do(other, http.MethodPost, "/agreements", quarterly(ag.ID.String())); rec.Code != http.StatusCreated {
+		t.Errorf("another's ID: %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(owner, http.MethodGet, "/agreements/"+ag.ID.String(), ""); rec.Code != http.StatusOK ||
+		decode[agreements.Agreement](t, rec).Version != ag.Version {
+		t.Errorf("the first workspace's, after another made one with its ID: %d %s", rec.Code, rec.Body)
 	}
 }
