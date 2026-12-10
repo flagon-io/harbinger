@@ -7,7 +7,7 @@ description: Build and scan one app's image, and push it to the staging app's Fl
 
 inputs:
   app:
-    description: "The app: api, www, app or docs."
+    description: "The app: api, www, app, docs, routing or routing-solver."
     required: true
   dockerfile:
     description: The Dockerfile it's built from.
@@ -52,9 +52,9 @@ runs:
         fi
 
     # A web app built with a key of its own would rename every Server Action, and each form open as it deploys would
-    # fail: one that ships is never built without the shared key.
+    # fail: one that ships is never built without the shared key. Only the web apps have Server Actions.
     - name: Check the Server Actions key is set
-      if: inputs.push == 'true' && inputs.app != 'api'
+      if: inputs.push == 'true' && contains(fromJSON('["www", "app", "docs"]'), inputs.app)
       shell: bash
       env:
         SERVER_ACTIONS_KEY: ${{ inputs.server-actions-key }}
