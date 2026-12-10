@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,8 +16,8 @@ type Kind struct {
 	// Name is its name, dotted, its service's first: tenants.domain_check.
 	Name string
 	// Handler runs one job. It returns nil when the job is done (a one-off is finished, a periodic job waits for its
-	// next turn), Again to run it again later without counting a failure, ErrStop to finish it for good, or any other
-	// error to retry it. Its context ends if the job's lease is lost, or when the runner, stopping, stops waiting.
+	// next turn), Again to run it again later without counting a failure, ErrStop to finish it for good, Fail to fail
+	// it for good, or any other error to retry it. Its context ends if the job's lease is lost, or when the runner, stopping, stops waiting.
 	Handler func(ctx context.Context, j Job) error
 	// Concurrency is how many of its jobs a runner runs at once: 1 if unset.
 	Concurrency int
@@ -69,6 +70,10 @@ type Runner struct {
 	Drain time.Duration
 	// Report is how often it logs its runs and the queue's backlog: a minute.
 	Report time.Duration
+	// Only, when set, has it claim only the jobs whose payload holds one of these, each as JSON (jsonb's @>): for
+	// tests, which share one database side by side, so each runs its own jobs alone. Deployed it's empty, and every
+	// job is claimed.
+	Only []any
 
 	mu     sync.Mutex
 	counts map[[2]string]int64 // by kind and outcome, since the last report
@@ -95,6 +100,10 @@ func (r *Runner) Run(ctx context.Context) error {
 		<-ctx.Done()
 		return nil
 	}
+	only, err := r.only()
+	if err != nil {
+		return err
+	}
 	// The handlers' contexts outlive ctx by up to Drain.
 	work, stop := context.WithCancel(context.WithoutCancel(ctx))
 	defer stop()
@@ -112,7 +121,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			if free == 0 {
 				continue
 			}
-			jobs, err := r.queue.claim(ctx, r.db, k.Name, free, k.Lease)
+			jobs, err := r.queue.claim(ctx, r.db, k.Name, free, k.Lease, only)
 			if err != nil {
 				if ctx.Err() == nil {
 					r.log.ErrorContext(ctx, "claiming jobs", "kind", k.Name, "error", err.Error())
@@ -156,9 +165,13 @@ func (r *Runner) Run(ctx context.Context) error {
 // RunDue claims and runs, one after another, what's due of each kind registered, up to limit of each, and says how
 // many ran: for tests.
 func (r *Runner) RunDue(ctx context.Context, limit int) (int, error) {
+	only, err := r.only()
+	if err != nil {
+		return 0, err
+	}
 	n := 0
 	for _, k := range r.kinds {
-		jobs, err := r.queue.claim(ctx, r.db, k.Name, limit, k.Lease)
+		jobs, err := r.queue.claim(ctx, r.db, k.Name, limit, k.Lease, only)
 		if err != nil {
 			return n, err
 		}
@@ -168,6 +181,22 @@ func (r *Runner) RunDue(ctx context.Context, limit int) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// only is Only, each as JSON; nil when it's empty.
+func (r *Runner) only() ([]string, error) {
+	if len(r.Only) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(r.Only))
+	for _, v := range r.Only {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, string(raw))
+	}
+	return out, nil
 }
 
 // Counts is the runs since the last report, by kind and outcome.
@@ -253,8 +282,9 @@ func (r *Runner) attempt(work, stopping context.Context, k Kind, j Job) (string,
 	}
 	r.log.WarnContext(stopping, "a job's attempt failed", "kind", k.Name, "job_id", j.ID.String(),
 		"attempt", j.Attempt, "of", j.MaxAttempts, "error", msg)
+	_, final := errors.AsType[failed](err)
 	switch {
-	case !j.Last():
+	case !j.Last() && !final:
 		return Retried, r.queue.retry(rec, r.db, j, time.Now().Add(Backoff(k.Backoff, k.MaxBackoff, j.Attempt)), msg)
 	case j.Every > 0: // its turn failed: the next
 		return Failed, r.queue.requeue(rec, r.db, j, Next(j.Key, j.Every, time.Now()), msg)

@@ -263,12 +263,12 @@ func (s *Service) redeliver(ctx context.Context, in *DeliveryPath) (*deliveryOut
 		if !e.Active {
 			return errInactive
 		}
-		d, err = s.enqueue(ctx, q, webhook, original.EventType, original.EventID, original.Payload, &original.ID)
+		d, err = s.enqueue(ctx, tx, q, m.Workspace, webhook, original.EventType, original.EventID, original.Payload,
+			&original.ID)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.nudge()
 	return &deliveryOutput{Location: deliveryPath(m.Workspace, webhook, d.ID), Body: toDelivery(d, nil)}, nil
 }

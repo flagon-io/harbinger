@@ -11,8 +11,8 @@ reviewed: 2026-12-10
 A workspace that proves it owns a domain can do more for the people at it: invite them freely, and, with single
 sign-on, have them sign in through the business's own identity provider. Both are free on every plan
 ([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; so are joining at one
-and single sign-on by OpenID Connect, as this page describes. What's left of it, SAML and directory sync included, is
-[open work](open-work.md#single-sign-on).
+and single sign-on by OpenID Connect, as this page describes. What's left of it, SAML and directory sync, is
+[open work](open-work.md#saml-and-directory-sync).
 
 Both are the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)), beside the workspace they
 belong to. Single sign-on also needs identity, which proves who a person is: [the sign-in](#signing-in) says which
@@ -161,18 +161,19 @@ names one not cached, at most once a minute.
 
 ### The client secret
 
-The one secret here Harbinger must read back, to send to the provider, so it can't be hashed as tokens are. A small
-`internal/secretbox` seals each secret with AES-256-GCM under an install key (`ENCRYPTION_KEY`,
-required outside `APP_ENV=local`, checked at boot, never printed), the row's workspace and connection IDs as
-associated data so a sealed value can't be moved to another row, and a key ID beside each value so a new key can
-seal while the old ones still open. The plaintext lives only in the request that exchanges a code.
+The one secret here Harbinger must read back, to send to the provider, so it can't be hashed as tokens are. It's
+sealed as every secret kept for use is ([secrets at rest](secrets.md)): AES-256-GCM under the install's key
+(`ENCRYPTION_KEY`, required outside `APP_ENV=local`, checked at boot, never printed), the row's workspace and
+connection IDs as associated data so a sealed value can't be moved to another row, and the key's name in each value so
+a new key can seal while the old ones still open. Each workspace's weekly `tenants.reseal` job seals it again under a
+new key. The plaintext lives only in the request that exchanges a code.
 
 ### The client's key
 
 Where a provider takes it, `private_key_jwt` (OpenID Connect Core §9, RFC 7523) keeps no secret of the provider's at
 all: the client proves itself with a key of its own. Choosing it makes the connection an RSA 2048 key, once, kept as
-the secret is (sealed by `internal/secretbox`, the workspace and connection IDs and the method as associated data),
-and kept while the connection is, so switching back and forth never asks the provider to learn a new one.
+the secret is (sealed by `internal/secretbox`, the workspace and connection IDs and the method as associated data, and
+re-sealed by the same `tenants.reseal` job), and kept while the connection is, so switching back and forth never asks the provider to learn a new one.
 
 - **Its public half** is published at `GET /sso-connections/{ssoConnectionId}/keys`, on the API, as a JWK set (`RS256`,
   `use` `sig`, `kid` the key's RFC 7638 thumbprint), cacheable for five minutes, and 404 for a connection that doesn't
@@ -268,8 +269,8 @@ New codes take a recent sign-in, and replace the old ones. Admins and members ha
 
 ### Decided
 
-- **Encryption at rest:** `internal/secretbox`, as [above](#the-client-secret), its key IDs in each sealed value, several
-  keys accepted for opening and one current for sealing.
+- **Encryption at rest:** `internal/secretbox`, as [above](#the-client-secret) and [secrets at rest](secrets.md) say,
+  its key's name in each sealed value, the first key sealing and the rest only opening.
 - **Verifying ID tokens:** a maintained JOSE library parses the token and the provider's keys; the checks above are
   ours. Tests run the whole flow against a fake provider in Go, with two workspaces.
 - **POST through `internal/fetch`:** the code exchange, and the provider's keys, fetched guarded as documents are.
@@ -295,7 +296,8 @@ The same person may be both, as two accounts that know nothing of each other.
 ### A workspace's own issuer
 
 Each workspace is an OpenID Connect issuer of its own: at its subdomain, or at a verified domain of its own once it
-sets one, with its own signing keys, rotated on the platform's key ring and published at its own JWKS address. Its
+sets one, with its own signing keys, sealed at rest as [secrets at rest](secrets.md#sealing-a-new-kind-of-secret)
+says, rotated on the issuer's key ring and published at its own JWKS address. Its
 portal signs external accounts in under it, and, where a workspace chooses, its members sign in to its other tools
 under it ([the identity provider for connected tools](#the-identity-provider-for-connected-tools)). It's decided before the first token is issued, since a relying party bakes the issuer in:
 moving it later breaks every one. Apps' OAuth tokens are another thing, opaque, from

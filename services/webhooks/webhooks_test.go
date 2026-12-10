@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -31,6 +33,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -116,29 +119,34 @@ func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at 
 
 func (c *clock) advance(d time.Duration) { c.mu.Lock(); c.at = c.at.Add(d); c.mu.Unlock() }
 
-// api is the service's routes against the test database, and its worker, for the workspaces a test makes: a request
-// acts as a person in one of them, with a role, as the edge makes it from their membership.
+// api is the service's routes against the test database, and its job runner, for the workspaces a test makes: a
+// request acts as a person in one of them, with a role, as the edge makes it from their membership.
 type api struct {
-	t     *testing.T
-	pool  *pgxpool.Pool
-	svc   *webhooks.Service
-	mux   *http.ServeMux
-	recv  *receiver
-	clock *clock
-	user  uuid.UUID
+	t          *testing.T
+	pool       *pgxpool.Pool
+	svc        *webhooks.Service
+	keys       *secretbox.Keys
+	mux        *http.ServeMux
+	recv       *receiver
+	clock      *clock
+	user       uuid.UUID
+	workspaces []uuid.UUID
 }
 
 func open(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	svc := webhooks.New(nil)
-	return databasetest.Open(t, securitylog.Source(), migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
+	return databasetest.Open(t, append(append([]migrate.Source{securitylog.Source()}, svc.Components()...),
+		migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})...)
 }
 
 func newAPI(t *testing.T, workspaces ...uuid.UUID) *api {
 	t.Helper()
 	pool := open(t)
-	a := &api{t: t, pool: pool, recv: newReceiver(t), clock: &clock{at: time.Now()}, user: uuid.NewV7()}
-	a.svc = webhooks.New(pool).WithSender(a.recv).WithClock(a.clock.now).WithWorkspaces(workspaces...)
+	a := &api{t: t, pool: pool, recv: newReceiver(t), clock: &clock{at: time.Now()}, user: uuid.NewV7(),
+		keys: secretbox.Ephemeral(), workspaces: workspaces}
+	a.svc = webhooks.New(pool).WithSender(a.recv).WithClock(a.clock.now).WithSecrets(a.keys).
+		WithWorkspaces(workspaces...)
 	a.mux = http.NewServeMux()
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a
@@ -204,14 +212,45 @@ func (a *api) deliveries(workspace uuid.UUID, webhook string) []webhooks.Deliver
 	return out
 }
 
-// send runs the worker's claim once, as every API process does, and says how many it claimed.
+// send runs the test's workspaces' delivery jobs, as every API machine's runner does, as if each were due by now: a
+// test moves its own clock, which a job's due time, the database's, doesn't follow. It says how many attempts reached
+// the receiver.
 func (a *api) send() int {
 	a.t.Helper()
-	n, err := a.svc.SendDue(a.t.Context())
-	if err != nil {
-		a.t.Fatalf("SendDue: %v", err)
+	before := len(a.recv.requests())
+	a.due()
+	if _, err := a.svc.RunDue(a.t.Context(), 100); err != nil {
+		a.t.Fatalf("RunDue: %v", err)
 	}
-	return n
+	return len(a.recv.requests()) - before
+}
+
+// due makes the test's workspaces' queued delivery jobs due now.
+func (a *api) due() {
+	a.t.Helper()
+	ids := make([]string, 0, len(a.workspaces))
+	for _, ws := range a.workspaces {
+		ids = append(ids, ws.String())
+	}
+	if _, err := a.pool.Exec(a.t.Context(), `UPDATE webhooks.jobs SET run_at = now()
+		WHERE kind = 'webhooks.deliver' AND status = 'queued' AND payload->>'workspace_id' = ANY($1)`, ids); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// job is how a delivery's job stands: its status and last error, or "" when there's none.
+func (a *api) job(delivery typeid.DeliveryID) (status string, lastError *string) {
+	a.t.Helper()
+	err := a.pool.QueryRow(a.t.Context(), `SELECT status, last_error FROM webhooks.jobs
+		WHERE kind = 'webhooks.deliver' AND key = $1 ORDER BY created_at DESC LIMIT 1`, delivery.UUID().String()).
+		Scan(&status, &lastError)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return status, lastError
 }
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {
@@ -554,6 +593,12 @@ func TestRetrySchedule(t *testing.T) {
 	if got := len(a.recv.requests()); got != len(webhooks.Schedule) {
 		t.Errorf("%d attempts, want %d", got, len(webhooks.Schedule))
 	}
+	// Out of attempts, its job is kept failed, for an operator to see beside the delivery's own record.
+	d := a.deliveries(ws, hook.ID.String())[0]
+	if status, lastError := a.job(d.ID); status != "failed" || lastError == nil ||
+		!strings.Contains(*lastError, "attempts failed") {
+		t.Errorf("the delivery's job: %q %v", status, lastError)
+	}
 }
 
 // The guard holds at each attempt, not only when a URL is given: a webhook whose host has come to name an address off
@@ -562,7 +607,7 @@ func TestGuardedAtEachAttempt(t *testing.T) {
 	t.Parallel()
 	ws := databasetest.NewTenant()
 	a := newAPI(t, ws)
-	guarded := webhooks.New(a.pool).WithClock(a.clock.now).WithWorkspaces(ws) // the guarded fetcher, as deployed
+	guarded := webhooks.New(a.pool).WithClock(a.clock.now).WithSecrets(a.keys).WithWorkspaces(ws) // the guarded fetcher
 	hook := a.create(ws, `{"url":"https://hooks.example.com/in"}`)
 	// As if its name now resolved to the machine's own: the API checks a name only by resolving it, at each attempt.
 	err := database.InTenant(t.Context(), a.pool, ws, func(tx pgx.Tx) error {
@@ -572,8 +617,8 @@ func TestGuardedAtEachAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := guarded.SendDue(t.Context()); n != 1 || err != nil {
-		t.Fatalf("SendDue: %d, %v", n, err)
+	if n, err := guarded.RunDue(t.Context(), 10); n != 1 || err != nil {
+		t.Fatalf("RunDue: %d, %v", n, err)
 	}
 	d := a.deliveries(ws, hook.ID.String())[0]
 	if d.State != "pending" || d.LastAttempt == nil || d.LastAttempt.ResponseStatus != nil ||
@@ -659,8 +704,8 @@ func TestCreateRetried(t *testing.T) {
 	}
 }
 
-// Two workers at once, as on two API machines, never send one delivery twice: each claims what the other hasn't.
-func TestWorkersShareTheWork(t *testing.T) {
+// Two runners at once, as on two API machines, never send one delivery twice: each claims what the other hasn't.
+func TestRunnersShareTheWork(t *testing.T) {
 	t.Parallel()
 	ws := databasetest.NewTenant()
 	a := newAPI(t, ws)
@@ -676,12 +721,12 @@ func TestWorkersShareTheWork(t *testing.T) {
 			t.Fatalf("ping: %d", rec.Code)
 		}
 	}
-	other := webhooks.New(a.pool).WithSender(a.recv).WithClock(a.clock.now).WithWorkspaces(ws)
+	other := webhooks.New(a.pool).WithSender(a.recv).WithClock(a.clock.now).WithSecrets(a.keys).WithWorkspaces(ws)
 	var wg sync.WaitGroup
 	for _, svc := range []*webhooks.Service{a.svc, other} {
 		wg.Go(func() {
 			for {
-				n, err := svc.SendDue(t.Context())
+				n, err := svc.RunDue(t.Context(), 5)
 				if err != nil {
 					t.Error(err)
 					return
@@ -707,29 +752,251 @@ func TestWorkersShareTheWork(t *testing.T) {
 	}
 }
 
-// The worker runs until it's told to stop, sending a delivery as soon as one is made in its process.
-func TestWorkStops(t *testing.T) {
+// The service's runner, as every API machine runs it, sends a delivery soon after it's made, and stops when it's
+// told to.
+func TestBackgroundSendsAndStops(t *testing.T) {
 	t.Parallel()
 	ws := databasetest.NewTenant()
 	a := newAPI(t, ws)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		a.svc.Work(ctx)
+		if err := a.svc.Background(ctx); err != nil {
+			t.Error(err)
+		}
 		close(done)
 	}()
 	a.create(ws, `{"url":"https://hooks.example.com/in"}`)
-	deadline := time.Now().Add(webhooks.PollInterval - time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for len(a.recv.requests()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if len(a.recv.requests()) != 1 {
-		t.Error("the ping wasn't sent before the worker's next look")
+		t.Error("the ping wasn't sent")
 	}
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Error("the worker didn't stop")
+	case <-time.After(15 * time.Second):
+		t.Error("the runner didn't stop")
+	}
+}
+
+// What the code before delivery's jobs puts on webhooks.queue, as it may while it still runs beside this code, becomes
+// the delivery's job, and is sent.
+func TestTheOldQueueGoesToJobs(t *testing.T) {
+	t.Parallel()
+	ws := databasetest.NewTenant()
+	a := newAPI(t, ws)
+	hook := a.create(ws, `{"url":"https://hooks.example.com/in"}`)
+	ping := a.deliveries(ws, hook.ID.String())[0]
+	if _, err := a.pool.Exec(t.Context(), `DELETE FROM webhooks.jobs WHERE kind = 'webhooks.deliver' AND key = $1`,
+		ping.ID.UUID().String()); err != nil {
+		t.Fatal(err)
+	}
+	err := database.InTenant(t.Context(), a.pool, ws, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `INSERT INTO webhooks.queue (delivery_id, workspace_id, due_at)
+			VALUES ($1, current_setting('app.tenant_id')::uuid, now())
+			ON CONFLICT (delivery_id) DO UPDATE SET due_at = excluded.due_at`, ping.ID.UUID())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var queued int
+	if err := a.pool.QueryRow(t.Context(), `SELECT count(*) FROM webhooks.queue WHERE delivery_id = $1`,
+		ping.ID.UUID()).Scan(&queued); err != nil || queued != 0 {
+		t.Errorf("left on the old queue: %d (%v)", queued, err)
+	}
+	if status, _ := a.job(ping.ID); status != "queued" {
+		t.Errorf("its job: %q, want queued", status)
+	}
+	if n := a.send(); n != 1 {
+		t.Errorf("sent %d, want the ping", n)
+	}
+}
+
+// secretRow is a signing secret as it's stored.
+type secretRow struct {
+	id     uuid.UUID
+	secret *string
+	sealed []byte
+	hint   *string
+}
+
+func (a *api) secretRows(workspace uuid.UUID) []secretRow {
+	a.t.Helper()
+	var out []secretRow
+	err := database.InTenant(a.t.Context(), a.pool, workspace, func(tx pgx.Tx) error {
+		rows, err := tx.Query(a.t.Context(), `SELECT id, secret, sealed_secret, secret_hint FROM webhooks.secrets
+			ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (secretRow, error) {
+			var r secretRow
+			err := row.Scan(&r.id, &r.secret, &r.sealed, &r.hint)
+			return r, err
+		})
+		return err
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return out
+}
+
+// A signing secret is stored sealed, never as it is: its hint beside it, and the secret shown once still signs.
+func TestSecretsAreSealed(t *testing.T) {
+	t.Parallel()
+	ws := databasetest.NewTenant()
+	a := newAPI(t, ws)
+	hook := a.create(ws, `{"url":"https://hooks.example.com/in"}`)
+	rows := a.secretRows(ws)
+	if len(rows) != 1 || rows[0].secret != nil || rows[0].sealed == nil ||
+		bytes.Contains(rows[0].sealed, []byte(strings.TrimPrefix(hook.Secret, "whsec_"))) ||
+		secretbox.SealedBy(rows[0].sealed) != a.keys.Current() || rows[0].hint == nil || *rows[0].hint != hook.SecretHint {
+		t.Fatalf("stored: %+v", rows)
+	}
+	a.send()
+	if got := a.recv.requests(); len(got) != 1 || !verify(got[0], hook.Secret) {
+		t.Error("the ping isn't signed by the secret shown")
+	}
+	// Without keys, nothing is sealed or opened.
+	keyless := webhooks.New(a.pool).WithSender(a.recv).WithWorkspaces(ws)
+	mux := http.NewServeMux()
+	keyless.Register(httpapi.New(mux, "", config.Sites{}))
+	a.mux = mux
+	if rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks", `{"url":"https://hooks.example.com/b"}`); rec.Code !=
+		http.StatusInternalServerError {
+		t.Errorf("adding one without keys: %d", rec.Code)
+	}
+}
+
+// Re-sealing moves a workspace's secrets onto the current key: one an old key sealed, and one stored before secrets
+// were sealed, which is cleared as it's sealed. Every secret signs as it did; another workspace's are its own job's.
+func TestReseal(t *testing.T) {
+	t.Parallel()
+	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
+	a := newAPI(t, acme, globex)
+	first, second, third := keySetting("first"), keySetting("second"), keySetting("third")
+	a.keys = keys(t, first)
+	a.svc.WithSecrets(a.keys)
+	sealedHook := a.create(acme, `{"url":"https://hooks.example.com/sealed"}`)
+	oldHook := a.create(acme, `{"url":"https://hooks.example.com/old"}`)
+	a.create(globex, `{"url":"https://hooks.example.com/theirs"}`)
+	a.send()
+	// As the code before sealing stored it.
+	err := database.InTenant(t.Context(), a.pool, acme, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE webhooks.secrets SET secret = $1, sealed_secret = NULL, secret_hint = NULL
+			WHERE endpoint_id = $2`, oldHook.Secret, oldHook.ID.UUID())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got webhooks.Webhook
+	decode(t, a.do(acme, auth.RoleOwner, http.MethodGet, "/webhooks/"+oldHook.ID.String(), ""), &got)
+	if got.SecretHint != oldHook.SecretHint {
+		t.Errorf("an unsealed secret's hint: %q, want %q", got.SecretHint, oldHook.SecretHint)
+	}
+
+	// A new key first, the old one after it, only opening.
+	rotated := keys(t, second+","+first)
+	svc := webhooks.New(a.pool).WithSender(a.recv).WithClock(a.clock.now).WithSecrets(rotated).WithWorkspaces(acme)
+	count, err := svc.Reseal(t.Context(), acme)
+	if err != nil || count.Resealed != 2 || count.Unopened != 0 {
+		t.Fatalf("resealing: %+v %v", count, err)
+	}
+	for _, r := range a.secretRows(acme) {
+		if r.secret != nil || secretbox.SealedBy(r.sealed) != "second" || r.hint == nil {
+			t.Errorf("after resealing: %+v", r)
+		}
+	}
+	if again, err := svc.Reseal(t.Context(), acme); err != nil || again.Resealed != 0 {
+		t.Errorf("resealing again: %+v %v", again, err)
+	}
+	if r := a.secretRows(globex); secretbox.SealedBy(r[0].sealed) != a.keys.Current() {
+		t.Error("another workspace's secret was resealed")
+	}
+
+	// The old key dropped, acme's secrets still sign.
+	only := webhooks.New(a.pool).WithSender(a.recv).WithClock(a.clock.now).WithSecrets(keys(t, second)).WithWorkspaces(acme)
+	for _, hook := range []created{sealedHook, oldHook} {
+		if rec := a.do(acme, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID.String()+"/pings", ""); rec.Code !=
+			http.StatusCreated {
+			t.Fatalf("ping: %d", rec.Code)
+		}
+	}
+	a.due()
+	if n, err := only.RunDue(t.Context(), 10); err != nil || n != 2 {
+		t.Fatalf("sending with the new key alone: %d %v", n, err)
+	}
+	reqs := a.recv.requests()
+	signed := map[string]bool{}
+	for _, r := range reqs[len(reqs)-2:] {
+		signed[r.url] = verify(r, sealedHook.Secret) || verify(r, oldHook.Secret)
+	}
+	if !signed["https://hooks.example.com/sealed"] || !signed["https://hooks.example.com/old"] {
+		t.Errorf("signed after resealing: %v", signed)
+	}
+
+	// globex's own re-sealing job, as its runner runs it, and every workspace's at once, as `harbinger reseal` does.
+	if _, err := a.pool.Exec(t.Context(), `UPDATE webhooks.jobs SET run_at = now()
+		WHERE kind = 'webhooks.reseal' AND key = $1`, globex.String()); err != nil {
+		t.Fatal(err)
+	}
+	theirSvc := webhooks.New(a.pool).WithSecrets(rotated).WithWorkspaces(globex)
+	if n, err := theirSvc.RunDue(t.Context(), 10); err != nil || n != 1 {
+		t.Fatalf("globex's re-sealing job: %d %v", n, err)
+	}
+	if r := a.secretRows(globex); secretbox.SealedBy(r[0].sealed) != "second" {
+		t.Errorf("globex's secret after its job: by %q", secretbox.SealedBy(r[0].sealed))
+	}
+	all := webhooks.New(a.pool).WithSecrets(keys(t, third+","+second)).WithWorkspaces(acme, globex)
+	n, total, err := all.ResealAll(t.Context())
+	if err != nil || n != 2 || total.Resealed != 3 || total.Unopened != 0 {
+		t.Errorf("resealing every workspace: %d %+v %v", n, total, err)
+	}
+}
+
+// keySetting is a key as ENCRYPTION_KEY holds one: its name and 32 random bytes, in base64.
+func keySetting(name string) string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	return name + ":" + base64.StdEncoding.EncodeToString(raw)
+}
+
+// keys are setting's keys, as ENCRYPTION_KEY holds them: the first sealing, the rest only opening.
+func keys(t *testing.T, setting string) *secretbox.Keys {
+	t.Helper()
+	k, err := secretbox.Parse(setting)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// A workspace's re-sealing job ends once it has no secret left to re-seal.
+func TestResealJobEnds(t *testing.T) {
+	t.Parallel()
+	ws := databasetest.NewTenant()
+	a := newAPI(t, ws)
+	hook := a.create(ws, `{"url":"https://hooks.example.com/in","active":false}`)
+	if rec := a.do(ws, auth.RoleOwner, http.MethodDelete, "/webhooks/"+hook.ID.String(), ""); rec.Code !=
+		http.StatusNoContent {
+		t.Fatalf("DELETE: %d", rec.Code)
+	}
+	if _, err := a.pool.Exec(t.Context(), `UPDATE webhooks.jobs SET run_at = now()
+		WHERE kind = 'webhooks.reseal' AND key = $1`, ws.String()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.svc.RunDue(t.Context(), 10); err != nil || n != 1 {
+		t.Fatalf("ran %d (%v)", n, err)
+	}
+	var status string
+	if err := a.pool.QueryRow(t.Context(), `SELECT status FROM webhooks.jobs WHERE kind = 'webhooks.reseal' AND key = $1
+		ORDER BY created_at DESC LIMIT 1`, ws.String()).Scan(&status); err != nil || status != "done" {
+		t.Errorf("its job: %q (%v), want done", status, err)
 	}
 }

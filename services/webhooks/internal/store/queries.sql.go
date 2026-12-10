@@ -50,60 +50,6 @@ func (q *Queries) Attempts(ctx context.Context, deliveryID uuid.UUID) ([]Webhook
 	return items, nil
 }
 
-const claimDue = `-- name: ClaimDue :many
-UPDATE webhooks.queue q SET due_at = $1
-WHERE q.delivery_id IN (
-  SELECT due.delivery_id FROM webhooks.queue due
-  WHERE due.due_at <= $2
-    AND ($3::uuid[] IS NULL OR due.workspace_id = ANY($3::uuid[]))
-  ORDER BY due.due_at
-  LIMIT $4
-  FOR UPDATE SKIP LOCKED)
-RETURNING q.delivery_id, q.workspace_id
-`
-
-type ClaimDueParams struct {
-	LeaseUntil   time.Time
-	Now          time.Time
-	WorkspaceIds []uuid.UUID
-	RowLimit     int32
-}
-
-type ClaimDueRow struct {
-	DeliveryID  uuid.UUID
-	WorkspaceID uuid.UUID
-}
-
-// The worker's claim, across workspaces: up to row_limit deliveries due by now, each leased until lease_until, so no
-// other worker claims it meanwhile. SKIP LOCKED passes over rows another worker is claiming this moment; the lease,
-// committed with the claim, keeps them from being due again until it ends, when a worker that stopped mid-send has
-// its deliveries claimed again. Deployed, it claims from every workspace; only tests, which share a database side by
-// side, name the workspaces theirs are in.
-func (q *Queries) ClaimDue(ctx context.Context, arg ClaimDueParams) ([]ClaimDueRow, error) {
-	rows, err := q.db.Query(ctx, claimDue,
-		arg.LeaseUntil,
-		arg.Now,
-		arg.WorkspaceIds,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimDueRow
-	for rows.Next() {
-		var i ClaimDueRow
-		if err := rows.Scan(&i.DeliveryID, &i.WorkspaceID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countEndpoints = `-- name: CountEndpoints :one
 SELECT count(*) FROM webhooks.endpoints
 `
@@ -247,17 +193,26 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 }
 
 const createSecret = `-- name: CreateSecret :one
-INSERT INTO webhooks.secrets (endpoint_id, secret) VALUES ($1, $2)
-RETURNING id, tenant_id, endpoint_id, secret, created_at, expires_at
+INSERT INTO webhooks.secrets (id, endpoint_id, sealed_secret, secret_hint)
+VALUES ($1, $2, $3, $4)
+RETURNING id, tenant_id, endpoint_id, secret, created_at, expires_at, sealed_secret, secret_hint
 `
 
 type CreateSecretParams struct {
-	EndpointID uuid.UUID
-	Secret     string
+	ID           uuid.UUID
+	EndpointID   uuid.UUID
+	SealedSecret []byte
+	SecretHint   *string
 }
 
+// A new signing secret, sealed, its ID given: it's sealed with the ID as associated data.
 func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (WebhooksSecret, error) {
-	row := q.db.QueryRow(ctx, createSecret, arg.EndpointID, arg.Secret)
+	row := q.db.QueryRow(ctx, createSecret,
+		arg.ID,
+		arg.EndpointID,
+		arg.SealedSecret,
+		arg.SecretHint,
+	)
 	var i WebhooksSecret
 	err := row.Scan(
 		&i.ID,
@@ -266,6 +221,8 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Web
 		&i.Secret,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.SealedSecret,
+		&i.SecretHint,
 	)
 	return i, err
 }
@@ -295,7 +252,7 @@ type DeliveryToSendRow struct {
 	Active           bool
 }
 
-// A claimed delivery, in its workspace, with where it goes.
+// A delivery its job is sending, in its workspace, with where it goes.
 func (q *Queries) DeliveryToSend(ctx context.Context, id uuid.UUID) (DeliveryToSendRow, error) {
 	row := q.db.QueryRow(ctx, deliveryToSend, id)
 	var i DeliveryToSendRow
@@ -328,32 +285,32 @@ func (q *Queries) DropRetiringSecrets(ctx context.Context, endpointID uuid.UUID)
 	return err
 }
 
-const enqueue = `-- name: Enqueue :exec
-INSERT INTO webhooks.queue (delivery_id, workspace_id, due_at)
-VALUES ($1, current_setting('app.tenant_id')::uuid, $2)
-ON CONFLICT (delivery_id) DO UPDATE SET due_at = excluded.due_at
-`
-
-type EnqueueParams struct {
-	DeliveryID uuid.UUID
-	DueAt      time.Time
-}
-
-// Puts a delivery on the worker's schedule, in the transaction's own workspace: never one a caller names.
-func (q *Queries) Enqueue(ctx context.Context, arg EnqueueParams) error {
-	_, err := q.db.Exec(ctx, enqueue, arg.DeliveryID, arg.DueAt)
-	return err
-}
-
-const failPending = `-- name: FailPending :exec
+const failPending = `-- name: FailPending :many
 UPDATE webhooks.deliveries SET state = 'failed', next_attempt_at = NULL, updated_at = now()
 WHERE endpoint_id = $1 AND state = 'pending'
+RETURNING id
 `
 
-// Ends an endpoint's pending deliveries as failed: it's been switched off, so they won't be sent.
-func (q *Queries) FailPending(ctx context.Context, endpointID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, failPending, endpointID)
-	return err
+// Ends an endpoint's pending deliveries as failed: it's been switched off, so they won't be sent. Their IDs, for
+// their jobs to be cancelled.
+func (q *Queries) FailPending(ctx context.Context, endpointID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, failPending, endpointID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDelivery = `-- name: GetDelivery :one
@@ -404,6 +361,17 @@ func (q *Queries) GetEndpoint(ctx context.Context, id uuid.UUID) (WebhooksEndpoi
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hasSecrets = `-- name: HasSecrets :one
+SELECT EXISTS (SELECT 1 FROM webhooks.secrets)
+`
+
+func (q *Queries) HasSecrets(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasSecrets)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const lastAttempts = `-- name: LastAttempts :many
@@ -537,7 +505,7 @@ func (q *Queries) ListEndpoints(ctx context.Context, arg ListEndpointsParams) ([
 }
 
 const liveSecrets = `-- name: LiveSecrets :many
-SELECT id, tenant_id, endpoint_id, secret, created_at, expires_at FROM webhooks.secrets
+SELECT id, tenant_id, endpoint_id, secret, created_at, expires_at, sealed_secret, secret_hint FROM webhooks.secrets
 WHERE endpoint_id = ANY($1::uuid[]) AND (expires_at IS NULL OR expires_at > $2::timestamptz)
 ORDER BY endpoint_id, id DESC
 `
@@ -565,6 +533,8 @@ func (q *Queries) LiveSecrets(ctx context.Context, arg LiveSecretsParams) ([]Web
 			&i.Secret,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.SealedSecret,
+			&i.SecretHint,
 		); err != nil {
 			return nil, err
 		}
@@ -581,8 +551,8 @@ const lockEndpoints = `-- name: LockEndpoints :exec
 SELECT pg_advisory_xact_lock(hashtextextended('webhooks.endpoints:' || current_setting('app.tenant_id'), 0))
 `
 
-// Every query but the queue's runs in a workspace's tenant (database.InTenant), so it never names one: row-level
-// security keeps it to the workspace's rows.
+// Every query runs in a workspace's tenant (database.InTenant), so it never names one: row-level security keeps it to
+// the workspace's rows.
 // One of a workspace's adds at a time, from the count to the new endpoint, so two at once can't both count under the
 // limit: the transaction's lock, released with it.
 func (q *Queries) LockEndpoints(ctx context.Context) error {
@@ -602,10 +572,28 @@ func (q *Queries) PruneDeliveries(ctx context.Context, before time.Time) error {
 	return err
 }
 
+const resealSecret = `-- name: ResealSecret :exec
+UPDATE webhooks.secrets
+SET sealed_secret = $1, secret_hint = coalesce(secret_hint, $2), secret = NULL
+WHERE id = $3
+`
+
+type ResealSecretParams struct {
+	SealedSecret []byte
+	SecretHint   *string
+	ID           uuid.UUID
+}
+
+// A secret sealed again, under the current key: one stored as it was is cleared as it's sealed, its hint kept.
+func (q *Queries) ResealSecret(ctx context.Context, arg ResealSecretParams) error {
+	_, err := q.db.Exec(ctx, resealSecret, arg.SealedSecret, arg.SecretHint, arg.ID)
+	return err
+}
+
 const retireCurrentSecret = `-- name: RetireCurrentSecret :one
 UPDATE webhooks.secrets SET expires_at = $1::timestamptz
 WHERE endpoint_id = $2 AND expires_at IS NULL
-RETURNING id, tenant_id, endpoint_id, secret, created_at, expires_at
+RETURNING id, tenant_id, endpoint_id, secret, created_at, expires_at, sealed_secret, secret_hint
 `
 
 type RetireCurrentSecretParams struct {
@@ -624,8 +612,55 @@ func (q *Queries) RetireCurrentSecret(ctx context.Context, arg RetireCurrentSecr
 		&i.Secret,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.SealedSecret,
+		&i.SecretHint,
 	)
 	return i, err
+}
+
+const secretsToReseal = `-- name: SecretsToReseal :many
+SELECT id, tenant_id, endpoint_id, secret, created_at, expires_at, sealed_secret, secret_hint FROM webhooks.secrets
+WHERE (sealed_secret IS NULL OR substring(sealed_secret FOR octet_length($1::bytea)) <> $1::bytea)
+  AND id > $2::uuid
+ORDER BY id
+LIMIT $3
+`
+
+type SecretsToResealParams struct {
+	Prefix   []byte
+	After    uuid.UUID
+	RowLimit int32
+}
+
+// The workspace's secrets that aren't sealed under the current key (prefix, secretbox.Prefix's), or aren't sealed at
+// all, a page after the cursor's.
+func (q *Queries) SecretsToReseal(ctx context.Context, arg SecretsToResealParams) ([]WebhooksSecret, error) {
+	rows, err := q.db.Query(ctx, secretsToReseal, arg.Prefix, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WebhooksSecret
+	for rows.Next() {
+		var i WebhooksSecret
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.EndpointID,
+			&i.Secret,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.SealedSecret,
+			&i.SecretHint,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const settleDelivery = `-- name: SettleDelivery :exec
@@ -649,26 +684,6 @@ func (q *Queries) SettleDelivery(ctx context.Context, arg SettleDeliveryParams) 
 		arg.NextAttemptAt,
 		arg.ID,
 	)
-	return err
-}
-
-const unqueue = `-- name: Unqueue :exec
-DELETE FROM webhooks.queue WHERE delivery_id = $1
-`
-
-func (q *Queries) Unqueue(ctx context.Context, deliveryID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, unqueue, deliveryID)
-	return err
-}
-
-const unqueuePending = `-- name: UnqueuePending :exec
-DELETE FROM webhooks.queue
-WHERE delivery_id IN (SELECT d.id FROM webhooks.deliveries d WHERE d.endpoint_id = $1 AND d.state = 'pending')
-`
-
-// Takes an endpoint's pending deliveries off the schedule: it's been switched off.
-func (q *Queries) UnqueuePending(ctx context.Context, endpointID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, unqueuePending, endpointID)
 	return err
 }
 

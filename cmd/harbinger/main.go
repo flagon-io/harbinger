@@ -29,6 +29,8 @@
 //	harbinger service-token-key <file>
 //	                       make a service token key pair: the signing key into file, never printed, and the public
 //	                       key on stdout (docs/engineering/deployment.md)
+//	harbinger reseal       seal again, under ENCRYPTION_KEY's first key, every secret another of its keys sealed, so
+//	                       those after the first can be removed (docs/engineering/secrets.md)
 //	harbinger healthcheck [--internal]
 //	                       ask this machine's API (PORT), or with --internal its internal listener (INTERNAL_PORT),
 //	                       for /livez, for a container's health check (the image has no shell or curl), and exit 0
@@ -141,12 +143,16 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 }
 
 func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, keys servicetoken.Keys) platform {
-	// The tenants service seals single sign-on's client secrets with a key of its own here: serve hands it the
-	// install's (ENCRYPTION_KEY), which every other command and test never reads back.
+	// The services that seal secrets (tenants single sign-on's client secrets, webhooks their signing secrets) do so
+	// with a key of their own here: serve and reseal hand them the install's (ENCRYPTION_KEY), which every other
+	// command and test never reads back.
+	sealing := secretbox.Ephemeral()
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
-		tenants:  tenants.New(ps.of("tenants")).WithSecrets(secretbox.Ephemeral()),
-		webhooks: webhooks.New(ps.of("webhooks")), apps: apps.New(ps.of("apps")), billing: billing.New(ps.of("billing")),
-		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]), keys: keys,
+		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
+		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
+		billing: billing.New(ps.of("billing")),
+		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		keys:   keys,
 		remote: map[string]string{}}
 	p.appsClient = appsclient.New(rpc.InProcess("apps", p.apps.Internal(), keys))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess("tenants", p.tenants.Internal(), keys))
@@ -320,14 +326,10 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 		h := server.NewInternal(p.keys.Verifier, p.internal(sel.Services), public, sel.Services)
 		listeners = append(listeners, listener{net.JoinHostPort(cfg.Host, in.Port), h})
 	}
-	// The hosted services' background work, on every machine running them: the webhooks' worker, and each service's
-	// job runner over its own queue. Each stops claiming once ctx ends, and drains what's running beside the
-	// listeners' own draining.
+	// The hosted services' background work, on every machine running them: each service's job runner over its own
+	// queue. Each stops claiming once ctx ends, and drains what's running beside the listeners' own draining.
 	var background sync.WaitGroup
 	for _, svc := range p.hosting(sel.Services) {
-		if svc.Name() == p.webhooks.Name() {
-			background.Go(func() { p.webhooks.Work(ctx) })
-		}
 		if b, ok := svc.(service.Background); ok {
 			background.Go(func() {
 				if err := b.Background(ctx); err != nil {
@@ -532,11 +534,13 @@ func command(cmd string) error {
 		return runComplimentary(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "service-token-key":
 		return serviceTokenKey(args, os.Stdout)
+	case "reseal":
+		return runReseal(ctx, os.Getenv, args, os.Stdout)
 	case "healthcheck":
 		return runHealthcheck(ctx, os.Getenv, args)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
-			"import-client-document, service-token-key or healthcheck", cmd)
+			"import-client-document, service-token-key, reseal or healthcheck", cmd)
 	}
 }
 
@@ -681,10 +685,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if cfg.InternalToken == "" && cfg.Env == config.EnvLocal {
 		cfg.InternalToken = config.LocalInternalToken
 	}
-	// The keys secrets are sealed with at rest (single sign-on's client secrets): required outside local wherever the
-	// tenants service runs, which seals and opens them. Never printed.
+	// The keys secrets are sealed with at rest (single sign-on's client secrets, webhooks' signing secrets): required
+	// outside local wherever the tenants or the webhooks service runs, which seal and open them. Never printed.
 	var secrets *secretbox.Keys
-	if sel.Hosts("tenants") {
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
@@ -747,6 +751,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
+		p.webhooks.WithSecrets(secrets)
 	}
 	// Each connection proving itself by its own key publishes its public half under the API's own URL.
 	p.tenants.WithRedirectURI(redirect).WithPublicURL(cfg.PublicURL)

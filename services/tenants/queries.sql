@@ -577,6 +577,14 @@ WHERE token_hash = @token_hash AND (last_used_at IS NULL OR last_used_at < now()
 SELECT * FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
 FOR UPDATE;
 
+-- name: ResealSSOSecrets :exec
+-- The connection's secrets sealed again, under the current key: its client secrets and its signing key, its settings,
+-- and whether they're tested, unchanged.
+UPDATE tenants.sso_connections
+SET client_secret = sqlc.narg(client_secret), pending_client_secret = sqlc.narg(pending_client_secret),
+  signing_key = sqlc.narg(signing_key)
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id;
+
 -- name: CreateSSOConnection :one
 -- The transaction's workspace's connection, its ID given: its secret, or its key, is sealed with the ID as associated
 -- data.

@@ -5,11 +5,12 @@
 //     subscribes to, from the catalog (events.go), which lists only what's delivered.
 //   - Signing, in the Standard Webhooks format (sign.go): each delivery carries webhook-id, webhook-timestamp and
 //     webhook-signature, an HMAC-SHA256 by the endpoint's whsec_ secret. The secret is shown once, as the webhook is
-//     added or its secret rotated; after a rotation the one before keeps signing beside it for a day.
-//   - Delivery (worker.go): at least once, in no promised order, through the guarded fetcher (internal/fetch), each
-//     attempt recorded, retried on a schedule (Schedule) until it succeeds or the schedule runs out. A worker in
-//     every API process claims what's due, with SKIP LOCKED and a lease, so several machines never send one twice at
-//     once.
+//     added or its secret rotated; after a rotation the one before keeps signing beside it for a day. Secrets are
+//     sealed at rest (seal.go).
+//   - Delivery (deliver.go): at least once, in no promised order, through the guarded fetcher (internal/fetch), each
+//     attempt recorded, retried on a schedule (Schedule) until it succeeds or the schedule runs out. Each delivery is
+//     a job on the platform's runner (internal/jobs), which every API machine runs, so several machines never send
+//     one twice at once.
 //
 // What's delivered so far is pings: a workspace's own events wait on the event spine (docs/engineering/open-work.md).
 package webhooks
@@ -30,6 +31,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -50,9 +52,9 @@ type Service struct {
 	keys *idempotency.Keys
 	send Sender
 	now  func() time.Time
-	// wake tells this process's worker there's a delivery due now, so it needn't wait for its next look.
-	wake chan struct{}
-	// only are the workspaces whose deliveries the worker claims: nil, deployed, for every one.
+	// secrets seal signing secrets (WithSecrets).
+	secrets *secretbox.Keys
+	// only are the workspaces whose jobs the service's runner claims: nil, deployed, for every one.
 	only []uuid.UUID
 }
 
@@ -60,8 +62,7 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service {
 	f := fetch.New(MaxResponseBody, Timeout)
 	f.Truncate = true // a receiver's answer is kept to show, cut at the limit, never refused for its length
-	return &Service{pool: pool, keys: idempotency.New(pool, Name), send: f, now: time.Now,
-		wake: make(chan struct{}, 1)}
+	return &Service{pool: pool, keys: idempotency.New(pool, Name), send: f, now: time.Now}
 }
 
 // WithSender returns the service sending through send instead of the guarded fetcher: for tests, which receive on
@@ -77,8 +78,8 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
-// WithWorkspaces returns the service's worker claiming only these workspaces' deliveries: for tests, which share one
-// database side by side, so each sends only its own. Deployed, a worker claims every workspace's.
+// WithWorkspaces returns the service's job runner claiming only these workspaces' jobs: for tests, which share one
+// database side by side, so each sends only its own. Deployed, it claims every workspace's.
 func (s *Service) WithWorkspaces(ids ...uuid.UUID) *Service {
 	s.only = ids
 	return s
@@ -146,12 +147,4 @@ var errSignIn = huma.Error401Unauthorized("Sign in to continue.")
 // inTenant runs fn with the queries in the workspace's transaction.
 func (s *Service) inTenant(ctx context.Context, m auth.Membership, fn func(pgx.Tx, *store.Queries) error) error {
 	return database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error { return fn(tx, store.New(tx)) })
-}
-
-// nudge tells this process's worker there's a delivery due now. A worker already told, or busy, will look anyway.
-func (s *Service) nudge() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
 }

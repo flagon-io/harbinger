@@ -213,15 +213,6 @@ drops it.
 
 **Waits on:** the event spine's design. Start with `securitylog.ForWorkspace` and `ForUser` taking the schema, and tenants' writes.
 
-### Single sign-on
-
-[Single sign-on](single-sign-on.md#single-sign-on) by OpenID Connect is in place. What's left of it:
-
-- **Re-sealing** what an old `ENCRYPTION_KEY` key sealed, so a rotated-out key can be dropped without owners saving
-  their secrets again.
-
-**Waits on:** nothing.
-
 ### SAML and directory sync
 
 SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
@@ -239,8 +230,10 @@ key ring and its own JWKS ([the decision](single-sign-on.md#a-workspaces-own-iss
 hostnames at the edge with bot and rate-limit controls. The portal's external accounts are its first users. Design
 it before the first ID token is issued.
 
-**Waits on:** a key management design, shared with [webhook secrets](#webhook-secrets-encrypted-at-rest), and the
-portal's external accounts.
+Its private signing keys are sealed as [secrets at rest](secrets.md#sealing-a-new-kind-of-secret) says, with their
+own re-sealing job.
+
+**Waits on:** the portal's external accounts.
 
 ### Passkeys and step-up
 
@@ -266,24 +259,20 @@ Harbinger into the common integration platforms, in wave 4.
 
 **Waits on:** the event spine and objects and fields.
 
-### Webhook delivery on the job runner
+### Webhooks' old queue and plaintext secrets dropped
 
-The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker the
-API runs. Move it onto [the job runner](architecture.md#background-jobs): a delivery is a one-off job
-(`webhooks.deliver`, its payload the delivery's ID, keyed by it) in the webhooks service's own queue (`webhooks.jobs`),
-enqueued in the transaction that records the delivery, calling the worker's one seam,
-`deliver(ctx, workspace, deliveryID)`, which sends a delivery and settles or reschedules it. The runner's leases,
-backoff, pacing and draining replace the poller's, the queue table and its poller go, and a delivery out of attempts
-is kept failed for an operator to see.
+Delivery runs on the job runner, and signing secrets are sealed, each by an expand step that left what the code before
+it read: `webhooks.queue`, now empty, with a trigger (`webhooks.queue_to_jobs`) turning what that code put on it into
+jobs; and `webhooks.secrets.secret`, a secret as it was stored before sealing, which each workspace's `webhooks.reseal`
+job seals and clears on its first run ([secrets at rest](secrets.md)), the code before scheduling that job through a
+trigger (`webhooks.reseal_unsealed`) as it writes one. `tenants.schedule_reseal` does the same for a single sign-on
+connection the code before saves. The contract, a migration in each service: check every row's `secret` is null
+(staging's and production's re-sealing has run: `harbinger reseal` makes sure), then drop the three triggers and their
+functions, `webhooks.queue`, `secret` and the `secrets_kept_check` constraint, and make `sealed_secret` and
+`secret_hint` `NOT NULL`. Take `secret` out of `services/webhooks`' queries and the code reading it (`openSecret`,
+`hintOf`, `Reseal`'s unsealed case) in the same pull request.
 
-**Waits on:** nothing.
-
-### Webhook secrets encrypted at rest
-
-A webhook's signing secret is stored as it is, under row-level security, since signing needs the key itself, not a
-hash. Encrypting it with a key the database never holds would keep a database dump from forging deliveries.
-
-**Waits on:** a key management design, which the first other secret kept for use (not only checked) shares.
+**Waits on:** the deploy of the expand step to production, and its re-sealing jobs' first run there.
 
 ### Installation tokens and the app's own identity
 

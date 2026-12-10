@@ -1817,6 +1817,32 @@ func (q *Queries) RequireSSO(ctx context.Context, required bool) error {
 	return err
 }
 
+const resealSSOSecrets = `-- name: ResealSSOSecrets :exec
+UPDATE tenants.sso_connections
+SET client_secret = $1, pending_client_secret = $2,
+  signing_key = $3
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $4
+`
+
+type ResealSSOSecretsParams struct {
+	ClientSecret        []byte
+	PendingClientSecret []byte
+	SigningKey          []byte
+	ID                  uuid.UUID
+}
+
+// The connection's secrets sealed again, under the current key: its client secrets and its signing key, its settings,
+// and whether they're tested, unchanged.
+func (q *Queries) ResealSSOSecrets(ctx context.Context, arg ResealSSOSecretsParams) error {
+	_, err := q.db.Exec(ctx, resealSSOSecrets,
+		arg.ClientSecret,
+		arg.PendingClientSecret,
+		arg.SigningKey,
+		arg.ID,
+	)
+	return err
+}
+
 const resendInvitation = `-- name: ResendInvitation :one
 UPDATE tenants.invitations SET sent_at = now(), expires_at = now() + interval '7 days'
 WHERE tenant_id = tenants.current_tenant() AND id = $1

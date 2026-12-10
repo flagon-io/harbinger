@@ -60,11 +60,13 @@ var queue = jobs.NewQueue(Name)
 // Components implements service.Components: its job queue's table, in its schema.
 func (s *Service) Components() []migrate.Source { return []migrate.Source{jobs.Migrations(Name)} }
 
-// Background implements service.Background: its job runner, paced to its database, checking verified domains again.
+// Background implements service.Background: its job runner, paced to its database, checking verified domains again
+// and re-sealing single sign-on's client secrets (reseal.go).
 func (s *Service) Background(ctx context.Context) error {
 	r := jobs.NewRunner(queue, s.pool, jobs.NewPacer(s.pool), slog.Default())
 	r.Register(jobs.Kind{Name: domainCheck, Handler: s.checkDomain, Concurrency: 8, Lease: time.Minute,
-		Backoff: time.Minute, MaxBackoff: time.Hour})
+		Backoff: time.Minute, MaxBackoff: time.Hour},
+		jobs.Kind{Name: resealKind, Handler: s.resealJob, Lease: time.Minute})
 	return r.Run(ctx)
 }
 

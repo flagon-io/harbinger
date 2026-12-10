@@ -400,9 +400,9 @@ done
 rm internal-token
 ```
 
-`ENCRYPTION_KEY` is the API's key for the secrets it keeps and must read back, a workspace's single sign-on client
-secret among them ([single sign-on](single-sign-on.md#single-sign-on)): 32 random bytes in base64, named, as
-`k1:<base64>`, one per environment, on every app or process group that runs tenants. The API refuses to start without
+`ENCRYPTION_KEY` is the API's keys for the secrets it keeps and must use, a workspace's single sign-on client secret
+and its webhooks' signing secrets ([secrets at rest](secrets.md)): 32 random bytes in base64, named, as `k1:<base64>`,
+one per environment, on every app or process group that runs tenants or webhooks. The API refuses to start without
 it. Made and set without printing it:
 
 ```sh
@@ -410,8 +410,9 @@ fly secrets set --stage --app harbinger-staging-api ENCRYPTION_KEY="k1:$(openssl
 ```
 
 Lose it and every sealed secret is lost with it: each workspace's single sign-on fails until an owner saves its client
-secret again. To rotate, put a new key first, keeping the old after it (`k2:<new>,k1:<old>`): the first seals, every
-one opens. The old one is dropped once nothing sealed with it is left.
+secret again, and its webhooks until their secrets are rotated. To rotate, put a new key first, keeping the old after
+it (`k2:<new>,k1:<old>`): the first seals, the rest only open. Then `harbinger reseal` seals everything under the new
+key, and says when the old one can be dropped ([rotating a key](secrets.md#rotating-a-key)).
 
 `POSTHOG_PERSONAL_API_KEY` is a GitHub Actions secret, not Fly's: a PostHog personal API key with the "Source map
 upload" scope alone, which CI uploads the web apps' source maps with ([observability](observability.md#source-maps)).

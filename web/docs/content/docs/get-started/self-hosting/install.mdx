@@ -130,9 +130,9 @@ POSTHOG_KEY=off
 machine, `http://127.0.0.1:8080`; in containers, the API's on a network they share, such as `http://api:8080`. People's
 browsers never call it. `INTERNAL_TOKEN` is the same secret on both (`openssl rand -hex 32`): with it, the app forwards
 each person's address to the API, which counts sign-ins and codes per client. `ENCRYPTION_KEY` is the API's alone: the
-key the secrets it keeps are sealed with, such as a workspace's single sign-on client secret, `k1:` and 32 random bytes
-in base64 (`echo "k1:$(openssl rand -base64 32)"`). Keep a copy: without it, every workspace's single sign-on has to be
-saved again. `SERVICES=all` runs the API and every
+key the secrets it keeps are sealed with, a workspace's single sign-on client secret and its webhooks' signing secrets,
+`k1:` and 32 random bytes in base64 (`echo "k1:$(openssl rand -base64 32)"`). Keep a copy: without it, every
+workspace's single sign-on has to be saved again, and its webhooks' secrets rotated. `SERVICES=all` runs the API and every
 service in one process, which is all an install needs.
 
 `TRUSTED_PROXIES=127.0.0.1,::1` is for processes your reverse proxy reaches over this machine's loopback, as binaries
@@ -277,6 +277,15 @@ Open `https://app.example.com`, sign up with the code that's emailed to you, and
 
 Migrations only ever add to the schema, or remove what the version before stopped using, so the version you're
 replacing keeps working while they run.
+
+## Rotating the encryption key
+
+1. Make a new key (`openssl rand -base64 32`) and put it first in `ENCRYPTION_KEY`, keeping the old one after it:
+   `k2:<new>,k1:<old>`. The new key seals; the old one only opens.
+2. Restart the API on it.
+3. Run `harbinger reseal`, with the same settings. It seals everything again under the new key, and says when the old
+   one can be removed. (Each workspace's secrets are re-sealed weekly on their own too.)
+4. Remove the old key from `ENCRYPTION_KEY`, and restart the API.
 
 ## Backing up
 

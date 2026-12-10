@@ -151,6 +151,65 @@ func TestEachServiceHasItsOwnQueue(t *testing.T) {
 	}
 }
 
+// A handler that says its job has failed for good (Fail) fails it at once, its attempts left unused, kept with its
+// error; a periodic job's turn fails, and it waits for its next.
+func TestFailEndsAJob(t *testing.T) {
+	t.Parallel()
+	db := open(t)
+	k := kind("fail")
+	enqueue(t, db, k, "one-off", jobs.MaxAttempts(5))
+	if err := queue.Schedule(t.Context(), db, k, "periodic", map[string]string{}, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	due(t, db, k)
+	r := runner(db, jobs.Kind{Name: k, Handler: func(context.Context, jobs.Job) error {
+		return jobs.Fail(errors.New("its own schedule ran out"))
+	}})
+	if n, err := r.RunDue(t.Context(), 10); err != nil || n != 2 {
+		t.Fatalf("ran %d (%v)", n, err)
+	}
+	if s, _ := jobState(t, db, k, "one-off"); s.status != "failed" || s.attempts != 1 || !s.finished ||
+		s.lastErr == nil || *s.lastErr != "its own schedule ran out" {
+		t.Errorf("the one-off: %+v", s)
+	}
+	if s, _ := jobState(t, db, k, "periodic"); s.status != "queued" || s.finished || !s.runAt.After(time.Now()) {
+		t.Errorf("the periodic job: %+v", s)
+	}
+	if c := r.Counts()[[2]string{k, jobs.Failed}]; c != 2 {
+		t.Errorf("counted %d failed, want 2", c)
+	}
+}
+
+// A runner with Only claims only the jobs whose payload holds one of its; Keys lists a kind's queued and running
+// jobs' keys, a page at a time.
+func TestOnlyAndKeys(t *testing.T) {
+	t.Parallel()
+	db := open(t)
+	k := kind("only")
+	for _, key := range []string{"a", "b", "c"} {
+		enqueue(t, db, k, key)
+	}
+	ran := map[string]bool{}
+	r := runner(db, jobs.Kind{Name: k, Handler: func(_ context.Context, j jobs.Job) error {
+		ran[j.Key] = true
+		return nil
+	}})
+	r.Only = []any{map[string]string{"id": "a"}, map[string]string{"id": "c"}}
+	if n, err := r.RunDue(t.Context(), 10); err != nil || n != 2 || !ran["a"] || !ran["c"] {
+		t.Errorf("ran %d (%v): %v, want a and c", n, err, ran)
+	}
+	keys, err := queue.Keys(t.Context(), db, k, "", 10)
+	if err != nil || len(keys) != 1 || keys[0] != "b" {
+		t.Errorf("keys left: %v (%v), want b", keys, err)
+	}
+	for _, key := range []string{"d", "e"} {
+		enqueue(t, db, k, key)
+	}
+	if page, err := queue.Keys(t.Context(), db, k, "b", 1); err != nil || len(page) != 1 || page[0] != "d" {
+		t.Errorf("the page after b: %v (%v), want d", page, err)
+	}
+}
+
 // A key keeps one queued or running job per thing, in the change's transaction, which a duplicate leaves usable; a
 // job for later waits; a finished job's key is free again.
 func TestKeysAndLaterJobs(t *testing.T) {

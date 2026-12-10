@@ -12,7 +12,7 @@
 //     dead machine holds a job, never how long a job may run. A job whose lease ended is claimed again; the attempt
 //     that lost it can record nothing (ErrLost). Work runs at least once: a handler must be safe to run again.
 //   - A failed attempt is retried with exponential backoff and jitter; the last attempt's failure fails the job, kept
-//     7 days for its record (Retention).
+//     7 days for its record (Retention), as does a handler saying it has failed for good (Fail).
 //   - A periodic job (Queue.Schedule) runs every period at its own offset within it, a hash of its key (Next), so a
 //     hundred thousand due daily spread over the day.
 //   - A runner with a Pacer claims nothing while the service's database is busy, and a long job calls Pace between
@@ -77,6 +77,17 @@ func (a again) Error() string { return fmt.Sprintf("jobs: again in %s", a.after)
 // Again is a handler's answer that runs the job again after d, not counting a failure: for work that isn't done yet,
 // such as a check to make again sooner than its period.
 func Again(d time.Duration) error { return again{after: d} }
+
+// failed is a handler's answer that the job has failed for good, whatever attempts it has left.
+type failed struct{ err error }
+
+func (f failed) Error() string { return f.err.Error() }
+func (f failed) Unwrap() error { return f.err }
+
+// Fail is a handler's answer that the job has failed for good, err its last error, however many attempts it has
+// left: for work whose own schedule has run out. A one-off is kept failed for its record (Retention), as one whose
+// last attempt failed is; a periodic job's turn fails, and it waits for its next.
+func Fail(err error) error { return failed{err: err} }
 
 // DB is what a queue reads and writes through: a transaction (to enqueue a job with the change that needs it), or a
 // pool.
@@ -185,6 +196,18 @@ func (q *Queue) Cancel(ctx context.Context, db DB, kind, key string) error {
 	return err
 }
 
+// Keys are the keys of kind's queued and running jobs, in order, up to limit of them after after ("" from the first):
+// the things a kind's periodic jobs are kept for, read a page at a time.
+func (q *Queue) Keys(ctx context.Context, db DB, kind, after string, limit int) ([]string, error) {
+	rows, err := db.Query(ctx, `SELECT key FROM `+q.table+`
+		WHERE kind = $1 AND key > $2 AND status IN ('queued', 'running')
+		ORDER BY key LIMIT $3`, kind, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // Sweep deletes jobs finished longer ago than Retention, a batch at a time, and says how many.
 func (q *Queue) Sweep(ctx context.Context, db DB) (int64, error) {
 	var total int64
@@ -252,11 +275,13 @@ func (j Job) Last() bool { return j.Attempt >= j.MaxAttempts }
 func (j Job) Decode(v any) error { return json.Unmarshal(j.Payload, v) }
 
 // claim leases up to n due jobs of kind for lease, the longest due first: queued and due, or running with their lease
-// ended. Each claim is an attempt.
-func (q *Queue) claim(ctx context.Context, db DB, kind string, n int, lease time.Duration) ([]Job, error) {
+// ended; with only, those whose payload holds one of only's, each JSON. Each claim is an attempt.
+func (q *Queue) claim(ctx context.Context, db DB, kind string, n int, lease time.Duration, only []string) ([]Job,
+	error) {
 	rows, err := db.Query(ctx, `WITH due AS (
 			SELECT id FROM `+q.table+`
 			WHERE kind = $1 AND status IN ('queued', 'running') AND run_at <= now()
+				AND ($4::jsonb[] IS NULL OR payload @> ANY($4::jsonb[]))
 			ORDER BY run_at
 			LIMIT $2
 			FOR UPDATE SKIP LOCKED
@@ -266,7 +291,7 @@ func (q *Queue) claim(ctx context.Context, db DB, kind string, n int, lease time
 		FROM due WHERE j.id = due.id
 		RETURNING j.id, j.kind, coalesce(j.key, ''), j.payload, j.attempts, j.max_attempts,
 			coalesce(extract(epoch FROM j.every), 0)::float8, j.lease`,
-		kind, n, lease.Seconds())
+		kind, n, lease.Seconds(), only)
 	if err != nil {
 		return nil, err
 	}

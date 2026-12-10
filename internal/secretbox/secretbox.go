@@ -1,11 +1,12 @@
-// Package secretbox seals the secrets the platform must read back (an identity provider's client secret, which is
-// sent to the provider, so can't be hashed as tokens are) before they're stored, and opens them again: AES-256-GCM
-// under the install's key (ENCRYPTION_KEY), with what the secret belongs to (its row's IDs) as associated data, so a
-// sealed value moved to another row doesn't open.
+// Package secretbox seals the secrets the platform keeps to use, not only to check (an identity provider's client
+// secret, sent to the provider; a webhook's signing secret, which signs), before they're stored, and opens them again:
+// AES-256-GCM under the install's key (ENCRYPTION_KEY), with what the secret belongs to (its row's workspace and its
+// own ID) as associated data, so a sealed value moved to another row doesn't open. It's the one way every such secret
+// is kept (docs/engineering/secrets.md).
 //
-// The setting holds one key or several, each named: the first seals, and every one opens, so a key is rotated by
-// putting a new one first, re-sealing what the old one sealed, and then removing the old one. A sealed value names
-// the key that sealed it.
+// The setting holds one key or several, each named: the first seals, and the rest may only open, so a key is rotated
+// by putting a new one first, re-sealing what the old one sealed (Reseal, which `harbinger reseal` and each service's
+// re-sealing job call), and then removing the old one. A sealed value names the key that sealed it.
 //
 // Never print a key, a secret, or a sealed value's plaintext; this package has nothing that would.
 package secretbox
@@ -20,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -45,6 +47,8 @@ var ErrOpen = errors.New("secretbox: the value doesn't open")
 type Keys struct {
 	current string
 	aeads   map[string]cipher.AEAD
+	// retiring are the keys after the first, in the setting's order: they only open.
+	retiring []string
 }
 
 // Parse reads keys as ENCRYPTION_KEY holds them: comma-separated, each a name (lowercase letters, digits and hyphens,
@@ -76,6 +80,8 @@ func Parse(setting string) (*Keys, error) {
 		k.aeads[id] = aead
 		if i == 0 {
 			k.current = id
+		} else {
+			k.retiring = append(k.retiring, id)
 		}
 	}
 	return k, nil
@@ -117,8 +123,7 @@ func (k *Keys) Seal(plaintext []byte, context ...[]byte) []byte {
 	nonce := make([]byte, aead.NonceSize())
 	// crypto/rand never fails: it crashes the program instead.
 	_, _ = rand.Read(nonce)
-	out := append([]byte{version, byte(len(k.current))}, k.current...) //nolint:gosec // a key's name is up to 32 bytes
-	out = append(out, nonce...)
+	out := append(Prefix(k.current), nonce...)
 	return aead.Seal(out, nonce, plaintext, associated(k.current, context))
 }
 
@@ -139,6 +144,22 @@ func (k *Keys) Open(sealed []byte, context ...[]byte) ([]byte, error) {
 	return plaintext, nil
 }
 
+// Reseal opens a value and seals it again under the current key, with the same context, saying whether it changed:
+// a value the current key sealed already is left as it is. ErrOpen if it doesn't open.
+func (k *Keys) Reseal(sealed []byte, context ...[]byte) ([]byte, bool, error) {
+	if SealedBy(sealed) == k.current {
+		return sealed, false, nil
+	}
+	plaintext, err := k.Open(sealed, context...)
+	if err != nil {
+		return nil, false, err
+	}
+	return k.Seal(plaintext, context...), true, nil
+}
+
+// Retiring are the names of the keys that may only open, in the setting's order: every one but the first.
+func (k *Keys) Retiring() []string { return slices.Clone(k.retiring) }
+
 // SealedBy is the name of the key that sealed a value, or "" if it isn't one: what rotating looks for.
 func SealedBy(sealed []byte) string {
 	id, _, _, ok := split(sealed)
@@ -146,6 +167,24 @@ func SealedBy(sealed []byte) string {
 		return ""
 	}
 	return id
+}
+
+// Prefix is the bytes every value sealed under key id starts with: for a query to find the values another key
+// sealed, which need re-sealing, without opening any.
+func Prefix(id string) []byte {
+	return append([]byte{version, byte(len(id))}, id...) //nolint:gosec // a key's name is up to 32 bytes
+}
+
+// Count is what re-sealing found: how many values it sealed again under the current key, and how many didn't open
+// (under a key no longer held, or not sealed for their row), left as they are.
+type Count struct {
+	Resealed int
+	Unopened int
+}
+
+// Add is c with o's counts added.
+func (c Count) Add(o Count) Count {
+	return Count{Resealed: c.Resealed + o.Resealed, Unopened: c.Unopened + o.Unopened}
 }
 
 func split(sealed []byte) (id string, nonce, ciphertext []byte, ok bool) {
