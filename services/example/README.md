@@ -46,7 +46,11 @@ workspace, or an ID that isn't one) before the operation runs. A route outside a
 query in it is refused.
 
 1. Put the path under `/workspaces/{workspaceId}/`, and embed `httpapi.InWorkspace` in the operation's input, which
-   declares that parameter.
+   declares that parameter. The path is flat, with no app or service in it (`/workspaces/{workspaceId}/notes`), and
+   its top-level name is given to the service in
+   [`internal/httpapi/resources.go`](../../internal/httpapi/resources.go), once: the API won't start with an
+   operation under a name that isn't the service's own, another service's included. A sub-resource
+   (`/notes/{noteId}/revisions`) is the parent's, and needs no line.
 2. Declare `Security: auth.SessionOnly()`, or `auth.User(...)` with the scopes a personal access token needs
    (`internal/scope`, adding one with the first operation that checks it): only a member acts in a workspace, and the
    API won't start otherwise.

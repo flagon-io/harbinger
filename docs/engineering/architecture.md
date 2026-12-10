@@ -84,7 +84,8 @@ The API is one Go module and one binary. By default one process hosts every serv
 `services/<name>` that implements `service.Service`: its name, its migrations and its operations. Any set of them can
 run as a process of its own, behind the API ([splitting a service out](#splitting-a-service-out)).
 
-Each service owns its routes (its top-level collections), its schema (named after it) and its migrations, embedded in
+Each service owns its routes (its top-level collections, each name given to it once in
+[`httpapi.Resources`](#requests)), its schema (named after it) and its migrations, embedded in
 its package and recorded in its own version table. Services never import each other, read each other's tables or share
 a schema. They talk only through each other's HTTP contracts ([how services talk](#how-services-talk-to-each-other)),
 and, once it's built, through events each records in its own schema and others follow
@@ -439,6 +440,22 @@ A large or regulated tenant can then have a database of its own, and tenants can
   which two platform packages may not share, or the API won't start. The assistant's tool schemas use the same names
   (`httpapi.NewRegistry`), and the house-rules test refuses any other form, a prefix that isn't a service, and Huma's
   numbered fallback (`CreateInputBody1`) for two unnamed types given one name.
+- **Paths, and who owns each name.** A resource's path is flat and has no app in it: a workspace's are
+  `/workspaces/{workspaceId}/<name>/...` (`/customers`, `/deals`, `/route-plans`, `/members`), whichever service or
+  first-party app serves them. So each top-level name is given out once, to one service, in
+  [`httpapi.Resources`](../../internal/httpapi/resources.go), as each ID prefix is in `internal/typeid`. A name is the
+  first segment after its space: the root (`/sessions`), a workspace (`/workspaces/{workspaceId}/`), the signed-in
+  person's account (`/users/me/`) or the operators' console (`/operator/`); `/workspaces/{workspaceId}` and
+  `/users/me` themselves are the root's `workspaces` and `users`. Each line names the service, and the first-party app
+  it is, if it's one (`deals`: `sales`, the Pipeline app). A sub-resource (`/customers/{customerId}/places`) is its
+  parent's and needs no line; one the design gives to another service (an object's records,
+  `objects/{objectId}/records`, are the `records` service's, not `objects`') has a line of its own, and nothing else
+  may add one under another's name. The API doesn't start with a service's operation under a name that isn't its own
+  (`httpapi.ClaimResources`, as `server.New` registers each service), and the house rules check every path in the
+  document is under a name given out, each once. Names the core's designs plan (`search`, `views`, `reports`, `files`,
+  `tasks`, `notifications`, `workflows` and the rest) are given to the service that will serve them, with the design
+  that plans each, so no app takes one first. Third-party apps never have paths under the API's: they run on their own
+  servers and reach the API through its public operations, like any client ([apps](apps.md)).
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
   person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), an
