@@ -781,6 +781,11 @@ members' own calendars synced both ways.
   resources, bookings and finding slots, specified as wide as
   [capacity and multi-resource booking](#capacity-and-multi-resource-booking) needs; dispatch boards are field
   service's.
+- **Business calendars per place,** the core's: each unit of [the organization](#the-organization), location or
+  service area keeps its own calendar, layered over the workspace's: its hours, regular closures (closed Sundays),
+  holidays, one-off closures and make-up days. Resources and service areas inherit the calendars of the places they
+  belong to, and anything can override what it inherits. Slot-finding, routing and reminders read the layered
+  result. Holidays and closures can come from the [shared calendars](#shared-calendars).
 - **Status:** New.
 - **Hard questions:** double-booking under a race, refused by an exclusion constraint on time ranges in the owner's
   table. Slot-finding with travel time. An urgent job slotted into a day whose arrival windows are already promised:
@@ -824,6 +829,26 @@ them from the start:
 - **Multi-day jobs and crews**: a job that runs over days, held by several people and the equipment they bring
   (the hard question above).
 
+#### Shared calendars
+
+A business's own calendars, beside its members': three optional levels, as [email in Inbox](#messaging-channels) has,
+each [swappable both ways](#replace-or-integrate).
+
+| Level                                   | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | When                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| 1. Members' own calendars synced        | Both ways, their free/busy feeding availability.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Wave 1                   |
+| 2. Harbinger's own calendars            | A core object: personal, team, company-wide and resource calendars (rooms, vehicles, equipment), each shared with people, teams or the whole workspace, to see free/busy only, see details, or edit. They hold events that aren't bookings: holidays and closures (which feed the [calendars per place](#calendars-availability-and-scheduling)), time off from Employees on the team's calendar, company events, on-call and coverage rotations, deadlines. Events carry attendees, recurrence (RFC 5545 rules), time zones, reminders and replies. | Waves 1 and 2            |
+| 3. A calendar server any client can use | Reading and writing by CalDAV, from any calendar app, open source like everything Cloud runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Later, and only if asked |
+
+- **Needed by:** all six: holidays, time off and rotations shape every schedule; team and company events everywhere.
+- **In Harbinger:** the core's, with a calendar view, since what they hold crosses apps; Scheduling reads every
+  calendar's free/busy, so a company holiday, someone's time off or a rotation blocks availability without being
+  entered twice. Events go out as subscribable iCalendar feeds and are pushed into members' synced calendars, so they
+  show in whatever calendar app people already use. Agents read and create events over MCP under the same
+  permissions as people.
+- **Status:** members' calendars synced Planned (wave 1, with the Inbox); the rest New.
+- **Hard questions:** an event edited both in Harbinger and in a member's synced calendar. Rotations that swap.
+
 #### Time entries
 
 Time worked by someone, against any record (a placement, a project, a visit, a ticket): the day, how long, what
@@ -856,6 +881,34 @@ areas); queries within a distance, within an area, nearest; the map view.
   adapter in the core, cached and metered, [swappable both ways](#replace-or-integrate).
 - **Status:** New.
 - **Hard questions:** the geocoding provider, and what its terms let us keep.
+
+**Disruptions.** An event that hits an area for a period: severe weather, a natural disaster, an outage, a road
+closed. It's declared by hand, or arrives from a weather or alerts provider through an adapter,
+[swappable both ways](#replace-or-integrate). Declaring one:
+
+- finds every booking, visit and route in the area and the period;
+- proposes rescheduling under each place's policy (its make-up days, priority, keeping each customer's day), for
+  someone to accept;
+- tells the customers affected through [messaging](#messaging-channels), under their consent and contact rules;
+- records each of these in the history of every record it touched.
+
+**Place rules and notice obligations.** Rules attached to a place, an area or a customer's property, which
+scheduling, [routing](#routing) and the app on the phone check before acting:
+
+- registries that require notice before work near someone (a registry of sensitive people, with a radius and a notice
+  window);
+- sensitive sites nearby, such as schools or care facilities;
+- access windows and gate codes;
+- quiet hours;
+- do-not-visit and do-not-knock lists;
+- restrictions a customer sets ("pets inside", "no interior work").
+
+A rule either blocks an action or requires a step before it, such as sending the notice, and the step is recorded on
+the record. Registries are imported as datasets and kept current by scheduled refreshes.
+
+Both are the core's, since every business that works at places meets them: as [effective-dated](#effective-dating)
+records on places and areas, checked by the one [expression language](#one-filter-and-expression-language), with
+disruptions and rules alike in the history of what they changed. Status: New.
 
 #### Routing
 
@@ -1511,7 +1564,7 @@ ones before it are excellent, and connectors serve each category until its nativ
 
 | Wave | The core and foundation apps gain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Contacts and Customers; members' mailboxes and calendars synced, and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects.                                                                                                                                                                                                                                                                                                                            |
+| 1    | Contacts and Customers; members' mailboxes and calendars synced, and the core's own shared calendars begun (through wave 2), and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects.                                                                                                                                                                                                                                                                |
 | 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; optionally, Harbinger as the identity provider for a workspace's other tools (its own issuer, OpenID Connect and SAML, SCIM out); the portal and external accounts; text messages with carrier registration, and voice; a tax provider; the app shell for phones.                                                                                                                                                             |
 | 3    | Renewal clocks, with Agreements, and contract extraction feeding them. What field operations needs: offline sync, by its command queue, and the native app; regulated records and jurisdictions as data; migration importers; geography and maps, with travel times from a provider; scheduling's levels 3 and 4 (arrival windows, urgent work slotted in, recurring visits planned by territory and day); the inventory building block. If placement takes the wave instead, text from files and search by meaning come here, and field operations' moves to wave 4. |
 | 4    | What placement needs: text from files and search by meaning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
