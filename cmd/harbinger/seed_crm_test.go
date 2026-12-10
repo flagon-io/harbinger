@@ -37,10 +37,17 @@ func TestSeedTheDemoCustomers(t *testing.T) {
 		"Owner": {{Workspace: demo, Role: auth.RoleOwner}}, "Stranger": {{Workspace: other, Role: auth.RoleOwner}}})
 	owner, stranger := people["Owner"].Token, people["Stranger"].Token
 	customers := sampleCustomers(3)
+	pipeline := seed.Pipeline{ID: typeid.PipelineID(uuid.NewV7()), Name: "Service plans"}
+	deals := []seed.Deal{
+		{ID: typeid.DealID(uuid.NewV7()), Name: "Lawn care", Stage: "proposal", Value: 180000, ClosesIn: 10,
+			Customer: customers[0], Notes: "Wants spring visits."},
+		{ID: typeid.DealID(uuid.NewV7()), Name: "Pool service", Stage: "won", Customer: customers[2]},
+	}
 	run := func(mode seed.Mode) {
 		t.Helper()
 		if err := seed.Run(t.Context(), "test", mode, nil, a.p.contacts.Seeder(demo, customers),
-			a.p.customers.Seeder(demo, customers)); err != nil {
+			a.p.customers.Seeder(demo, customers),
+			a.p.sales.Seeder(demo, pipeline, deals, people["Owner"].ID)); err != nil {
 			t.Fatalf("seeding (%s): %v", mode, err)
 		}
 	}
@@ -113,6 +120,39 @@ func TestSeedTheDemoCustomers(t *testing.T) {
 	}
 	if rec := a.do(owner, http.MethodGet, placePath, ""); rec.Code != http.StatusOK {
 		t.Errorf("after reset, the place: %d, want it back", rec.Code)
+	}
+
+	// The deals, in the pipeline's stages, with their customer, its holder and the owner.
+	var dealList []struct {
+		Name          string   `json:"name"`
+		Stage         string   `json:"stage"`
+		StageCategory string   `json:"stage_category"`
+		CustomerID    string   `json:"customer_id"`
+		ContactIDs    []string `json:"contact_ids"`
+		OwnerID       string   `json:"owner_id"`
+		Value         *struct {
+			Amount int64 `json:"amount"`
+		} `json:"value"`
+	}
+	decodeJSON(t, a.do(owner, http.MethodGet, ws+"/deals?pipeline_id="+pipeline.ID.String(), ""), &dealList)
+	if len(dealList) != 2 {
+		t.Fatalf("deals: %+v, want 2", dealList)
+	}
+	for _, d := range dealList {
+		if d.OwnerID != people["Owner"].ID.String() || len(d.ContactIDs) != 1 {
+			t.Errorf("deal %+v: want the owner's, with the customer's holder on it", d)
+		}
+		switch d.Name {
+		case "Lawn care":
+			if d.Stage != "proposal" || d.Value == nil || d.Value.Amount != 180000 ||
+				d.CustomerID != customers[0].ID.String() || d.ContactIDs[0] != customers[0].ContactID().String() {
+				t.Errorf("deal %+v", d)
+			}
+		case "Pool service":
+			if d.StageCategory != "won" || d.Value != nil {
+				t.Errorf("deal %+v", d)
+			}
+		}
 	}
 
 	var list []struct{}

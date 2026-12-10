@@ -676,6 +676,90 @@ func (q *Queries) SavePipeline(ctx context.Context, arg SavePipelineParams) (Sal
 	return i, err
 }
 
+const seedDeal = `-- name: SeedDeal :execrows
+INSERT INTO sales.deals AS d (id, name, pipeline_id, stage, value_amount, value_currency, expected_close_on,
+  customer_id, owner_id, description, create_digest)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name, pipeline_id = EXCLUDED.pipeline_id, stage = EXCLUDED.stage,
+    value_amount = EXCLUDED.value_amount, value_currency = EXCLUDED.value_currency,
+    expected_close_on = EXCLUDED.expected_close_on, customer_id = EXCLUDED.customer_id, owner_id = EXCLUDED.owner_id,
+    description = EXCLUDED.description, custom_fields = '{}', stage_changed_at = now(), deleted_at = NULL,
+    updated_by = NULL, version = d.version + 1, updated_at = now(), change_xid = pg_current_xact_id()
+WHERE $12::boolean
+`
+
+type SeedDealParams struct {
+	ID              uuid.UUID
+	Name            string
+	PipelineID      uuid.UUID
+	Stage           string
+	ValueAmount     *int64
+	ValueCurrency   *string
+	ExpectedCloseOn pgtype.Date
+	CustomerID      *uuid.UUID
+	OwnerID         *uuid.UUID
+	Description     *string
+	CreateDigest    []byte
+	Reset           bool
+}
+
+// A seeded deal, as SeedPipeline seeds the pipeline.
+func (q *Queries) SeedDeal(ctx context.Context, arg SeedDealParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedDeal,
+		arg.ID,
+		arg.Name,
+		arg.PipelineID,
+		arg.Stage,
+		arg.ValueAmount,
+		arg.ValueCurrency,
+		arg.ExpectedCloseOn,
+		arg.CustomerID,
+		arg.OwnerID,
+		arg.Description,
+		arg.CreateDigest,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const seedPipeline = `-- name: SeedPipeline :execrows
+INSERT INTO sales.pipelines AS p (id, name, stages, create_digest)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name, stages = EXCLUDED.stages, deleted_at = NULL, updated_by = NULL, version = p.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
+WHERE $5::boolean
+`
+
+type SeedPipelineParams struct {
+	ID           uuid.UUID
+	Name         string
+	Stages       []byte
+	CreateDigest []byte
+	Reset        bool
+}
+
+// A seeded pipeline (internal/seed), as written: made when it's missing; with reset, put back over whatever was
+// changed since, out of the trash. Otherwise nothing changes, and no row is affected.
+func (q *Queries) SeedPipeline(ctx context.Context, arg SeedPipelineParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedPipeline,
+		arg.ID,
+		arg.Name,
+		arg.Stages,
+		arg.CreateDigest,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const trashDeal = `-- name: TrashDeal :one
 UPDATE sales.deals
 SET deleted_at = now(), updated_by = $1, version = version + 1, updated_at = now(),
