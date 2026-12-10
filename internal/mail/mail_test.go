@@ -2,7 +2,7 @@ package mail
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -185,14 +185,16 @@ func TestSMTPAuthMissing(t *testing.T) {
 func TestResend(t *testing.T) {
 	t.Parallel()
 	var got struct {
-		From, Subject, Text string
-		To                  []string
+		From    string   `json:"from"`
+		Subject string   `json:"subject"`
+		Text    string   `json:"text"`
+		To      []string `json:"to"`
 	}
 	var auth string
 	status := http.StatusOK
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.UnmarshalRead(r.Body, &got)
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(`{"message":"Your code is 123456"}`))
 	}))
@@ -309,7 +311,7 @@ func TestResendHTML(t *testing.T) {
 	var got []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.UnmarshalRead(r.Body, &body)
 		got = append(got, body)
 	}))
 	defer srv.Close()

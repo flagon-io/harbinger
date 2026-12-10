@@ -8,7 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -182,7 +182,9 @@ func (a *platformAPI) seedAt(t *testing.T, domain string, accounts map[string][]
 	for _, acc := range list {
 		rec := a.from(newClient(), "", http.MethodPost, "/sessions",
 			`{"email":"`+acc.Email+`","password":"`+acc.Password+`"}`)
-		var s struct{ Token string }
+		var s struct {
+			Token string `json:"token"`
+		}
 		if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &s) != nil {
 			t.Fatalf("signing in %s: %d %s", acc.Name, rec.Code, rec.Body)
 		}
@@ -315,10 +317,10 @@ func TestSingleSignOn(t *testing.T) {
 			`{"state":"`+state+`","code":"`+code+`","binding":"`+s.Binding+`"}`)
 	}
 	type callback struct {
-		Test          bool   `json:"test"`
-		WorkspaceID   string `json:"workspace_id"`
-		WorkspaceSlug string `json:"workspace_slug"`
-		Token         *string
+		Test          bool    `json:"test"`
+		WorkspaceID   string  `json:"workspace_id"`
+		WorkspaceSlug string  `json:"workspace_slug"`
+		Token         *string `json:"token"`
 	}
 
 	// Bob can't test Acme's; Alice tests it, which starts no session.
@@ -436,13 +438,17 @@ func TestSingleSignOn(t *testing.T) {
 	// Mia's token for her account, made from her password session.
 	rec = do(mia.Token, http.MethodPost, "/personal-access-tokens",
 		`{"name":"Script","scopes":["workspaces:read"],"expires_at":null}`)
-	var pat struct{ Token string }
+	var pat struct {
+		Token string `json:"token"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &pat) != nil {
 		t.Fatalf("making Mia's token: %d %s", rec.Code, rec.Body)
 	}
 	rec = do(alice.Token, http.MethodPost, "/personal-access-tokens",
 		`{"name":"Script","scopes":["workspaces:read"],"expires_at":null}`)
-	var alicePAT struct{ Token string }
+	var alicePAT struct {
+		Token string `json:"token"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &alicePAT) != nil {
 		t.Fatalf("making Alice's token: %d %s", rec.Code, rec.Body)
 	}
@@ -506,7 +512,9 @@ func TestSingleSignOn(t *testing.T) {
 		t.Errorf("Alice spending her code in Globex: %d, want 422", rec.Code)
 	}
 	rec = spend(alice.Token, acme.ID.String(), strings.ToUpper(required.RecoveryCodes[0]))
-	var recovered struct{ Token string }
+	var recovered struct {
+		Token string `json:"token"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &recovered) != nil {
 		t.Fatalf("Alice recovering: %d %s", rec.Code, rec.Body)
 	}
@@ -527,7 +535,9 @@ func TestSingleSignOn(t *testing.T) {
 
 	// Ten new codes replace hers.
 	rec = do(recovered.Token, http.MethodPost, acmeSSO+"/recovery-codes", "")
-	var codes struct{ Codes []string }
+	var codes struct {
+		Codes []string `json:"codes"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &codes) != nil || len(codes.Codes) != 10 {
 		t.Fatalf("making new recovery codes: %d %s", rec.Code, rec.Body)
 	}

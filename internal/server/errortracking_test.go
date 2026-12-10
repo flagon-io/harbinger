@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -42,7 +42,9 @@ func TestPanicsAndFailuresAreReported(t *testing.T) {
 	h := New(discard(), testConfig, Edge{}, failingService{}).ReportTo(tracker)
 
 	panicked := get(h, "/failures/panic", nil)
-	var shape struct{ Message string }
+	var shape struct {
+		Message string `json:"message"`
+	}
 	if panicked.Code != http.StatusInternalServerError || json.Unmarshal(panicked.Body.Bytes(), &shape) != nil ||
 		shape.Message == "" || panicked.Header().Get(RequestIDHeader) == "" {
 		t.Fatalf("GET /failures/panic: %d %v %s", panicked.Code, panicked.Header(), panicked.Body)

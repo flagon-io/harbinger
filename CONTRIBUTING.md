@@ -77,6 +77,8 @@ accessibility checks are under `web/`. [AGENTS.md](AGENTS.md#layout) has the ful
 - **API responses** are bare JSON with snake_case fields, times in UTC (RFC 3339), TypeIDs (`user_01kc…`, a UUIDv7
   with its type's prefix) and `[]` for an empty list. Every error is `{"message": …, "errors": {field: [...]}}`, and
   paths are plural, kebab-case nouns ([requests](docs/engineering/architecture.md#requests)).
+- **JSON is `encoding/json/v2`**, never `encoding/json` (lint refuses it), and names match exactly: a struct read from
+  JSON carries its tags.
 - **Every operation is documented**, with a summary, a description and examples; the API won't start without them.
 - **shadcn's files are never edited.** Change their look with tokens or CSS, their behavior with a component that wraps
   them ([docs/design/shadcn.md](docs/design/shadcn.md)).

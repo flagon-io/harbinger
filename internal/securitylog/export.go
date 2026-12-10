@@ -39,8 +39,5 @@ func UserExport(ctx context.Context, db database.Beginner, user uuid.UUID) ([]Us
 		})
 		return err
 	})
-	if out == nil {
-		out = []UserEntry{}
-	}
 	return out, err
 }

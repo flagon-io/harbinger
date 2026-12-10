@@ -3,7 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -45,11 +45,18 @@ func callTool(h http.Handler, token, tool string, args map[string]any) *httptest
 
 type toolResult struct {
 	Result struct {
-		Content           []struct{ Text string }
-		StructuredContent struct{ User, Tenant string }
-		IsError           bool
-	}
-	Error struct{ Message string }
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		StructuredContent struct {
+			User   string `json:"user"`
+			Tenant string `json:"tenant"`
+		} `json:"structuredContent"`
+		IsError bool `json:"isError"`
+	} `json:"result"`
+	Error struct {
+		Message string `json:"message"`
+	} `json:"error"`
 }
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder) toolResult {
@@ -70,7 +77,9 @@ func TestTools(t *testing.T) {
 
 	rec := rpc(h, "hba_mcp", "tools/list", map[string]any{})
 	var list struct {
-		Result struct{ Tools []map[string]any }
+		Result struct {
+			Tools []map[string]any `json:"tools"`
+		} `json:"result"`
 	}
 	if json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list.Result.Tools) != 1 {
 		t.Fatalf("tools/list: %s, want get-workspace-who alone: get-scoped-who needs user:read too", rec.Body)
@@ -134,8 +143,9 @@ func TestToolCallsAreCountedAndLogged(t *testing.T) {
 		t.Fatalf("a tool call: %d %v %s, want 200, counted once", rec.Code, rec.Header(), rec.Body)
 	}
 	var line struct {
-		Route, Tool string
-		RequestID   string `json:"request_id"`
+		Route     string `json:"route"`
+		Tool      string `json:"tool"`
+		RequestID string `json:"request_id"`
 	}
 	for l := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		if strings.Contains(l, `"tool"`) {

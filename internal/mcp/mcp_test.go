@@ -2,7 +2,7 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -121,7 +121,9 @@ func TestRefusals(t *testing.T) {
 		{"initialize, in this revision", headers("initialize"), body("initialize", nil), 404, codeMethodNotFound},
 	} {
 		rec := post(server(), tc.header, tc.body)
-		var res struct{ Error rpcError }
+		var res struct {
+			Error rpcError `json:"error"`
+		}
 		if rec.Code != tc.status || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.Error.Code != tc.code {
 			t.Errorf("%s: %d %s, want %d with code %d", tc.name, rec.Code, rec.Body, tc.status, tc.code)
 		}
@@ -167,6 +169,9 @@ func TestServes(t *testing.T) {
 			200, `"protocolVersion":"2025-11-25"`},
 		{"tools, earlier", map[string]string{"Authorization": "Bearer hba_mcp", "MCP-Protocol-Version": LegacyVersion},
 			`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, 200, `"tools":[]`},
+		// An empty result is still a result: {}, never left out, which would make the answer no answer.
+		{"a ping, earlier", map[string]string{"Authorization": "Bearer hba_mcp", "MCP-Protocol-Version": LegacyVersion},
+			`{"jsonrpc":"2.0","id":3,"method":"ping"}`, 200, `"result":{}`},
 	} {
 		rec := post(server(), tc.header, tc.body)
 		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.want) || rec.Header().Get("Mcp-Session-Id") != "" {
@@ -202,7 +207,7 @@ func TestResult(t *testing.T) {
 		if tc.res.Header == nil {
 			tc.res.Header = http.Header{}
 		}
-		if got, _ := json.Marshal(result(tc.version, tc.res)); string(got) != tc.want {
+		if got, _ := json.Marshal(result(tc.version, tc.res), json.Deterministic(true)); string(got) != tc.want {
 			t.Errorf("%s:\n%s\nwant\n%s", tc.name, got, tc.want)
 		}
 	}

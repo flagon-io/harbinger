@@ -13,7 +13,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io/fs"
 	"uuid"

@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -184,7 +184,11 @@ func TestEdge(t *testing.T) {
 		if tc.status != 200 {
 			continue
 		}
-		var body struct{ User, Tenant, Role string }
+		var body struct {
+			User   string `json:"user"`
+			Tenant string `json:"tenant"`
+			Role   string `json:"role"`
+		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +354,9 @@ func TestScopes(t *testing.T) {
 			t.Errorf("GET %s by %s: %s, want the error shape", tc.path, tc.token, rec.Body)
 		}
 	}
-	var body struct{ User string }
+	var body struct {
+		User string `json:"user"`
+	}
 	rec := get(h, "/who", http.Header{"Authorization": {"Bearer hbp_me"}})
 	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.User != alice.String() {
 		t.Errorf("a token's request acts for its user: %s", rec.Body)
@@ -397,7 +403,10 @@ func TestOAuthAccessTokens(t *testing.T) {
 				rec.Header().Get("WWW-Authenticate"), rec.Body, tc.status, tc.challenge)
 			continue
 		}
-		var body struct{ User, Tenant string }
+		var body struct {
+			User   string `json:"user"`
+			Tenant string `json:"tenant"`
+		}
 		if tc.status == 200 && (json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.User != alice.String() ||
 			body.Tenant != str(tc.tenant)) {
 			t.Errorf("GET %s by %s: %s, want alice in %s", tc.path, tc.token, rec.Body, str(tc.tenant))

@@ -162,7 +162,7 @@ func TestOperationsKnowTheClient(t *testing.T) {
 	header.Set("X-Real-IP", person)
 	header.Set(ClientIPHeader, forged)
 	rec := get(h, "/addr", header) // httptest's connection is 192.0.2.1
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"addr":"`+person+`"}`+"\n" {
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"addr":"`+person+`"}` {
 		t.Errorf("GET /addr: %d %s", rec.Code, rec.Body)
 	}
 }

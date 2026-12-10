@@ -2,7 +2,7 @@ package tenants_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -382,8 +382,8 @@ func TestCreateWorkspaceRefuses(t *testing.T) {
 			continue
 		}
 		var body struct {
-			Message string
-			Errors  map[string][]string
+			Message string              `json:"message"`
+			Errors  map[string][]string `json:"errors"`
 		}
 		decode(t, rec, &body)
 		switch {

@@ -2,7 +2,7 @@ package rpc
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -28,10 +28,10 @@ func handler(hits *atomic.Int32, failFirst int32, status int) http.Handler {
 			return
 		}
 		var in echo
-		_ = json.NewDecoder(r.Body).Decode(&in)
+		_ = json.UnmarshalRead(r.Body, &in)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(echo{Value: in.Value + "!"})
+		_ = json.MarshalWrite(w, echo{Value: in.Value + "!"})
 	})
 }
 

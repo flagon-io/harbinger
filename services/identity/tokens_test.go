@@ -1,7 +1,7 @@
 package identity_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -145,7 +145,9 @@ func TestTokenFieldsAreChecked(t *testing.T) {
 		`{"name":"x","scopes":["user:read"],"expires_at":"` + soon(367*24*time.Hour) + `"}`:    "expires_at",
 	} {
 		rec, _ := a.makeToken(ada.Token, body, nil)
-		var e struct{ Errors map[string][]string }
+		var e struct {
+			Errors map[string][]string `json:"errors"`
+		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &e)
 		if rec.Code != http.StatusUnprocessableEntity || len(e.Errors[field]) == 0 {
 			t.Errorf("%s: %d %s, want 422 naming %s", body, rec.Code, rec.Body, field)

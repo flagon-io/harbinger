@@ -47,6 +47,27 @@ func TestOpenSetsTimeouts(t *testing.T) {
 	}
 }
 
+// A value passed for jsonb, or scanned from it, is encoded as a response would be: a nil list is [], and it reads
+// back as it went in.
+func TestJSONBEncodesAsTheAPIDoes(t *testing.T) {
+	t.Parallel()
+	pool := databasetest.Open(t)
+	type doc struct {
+		Name  string            `json:"name"`
+		Tags  []string          `json:"tags"`
+		Extra map[string]string `json:"extra"`
+	}
+	var text string
+	var back doc
+	err := pool.QueryRow(t.Context(), `SELECT $1::jsonb::text, $1::jsonb`, doc{Name: "a"}).Scan(&text, &back)
+	if want := `{"name": "a", "tags": [], "extra": {}}`; err != nil || text != want {
+		t.Errorf("stored %s (%v), want %s", text, err, want)
+	}
+	if back.Name != "a" || back.Tags == nil || len(back.Tags) != 0 || back.Extra == nil {
+		t.Errorf("read back %+v", back)
+	}
+}
+
 // A server's pool opens its warm connections from the start, unasked, so the first request after it starts finds
 // them open.
 func TestOpenWarmKeepsItsConnectionsOpen(t *testing.T) {

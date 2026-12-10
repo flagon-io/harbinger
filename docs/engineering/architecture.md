@@ -437,7 +437,10 @@ A large or regulated tenant can then have a database of its own, and tenants can
   the network or the email address, never either itself, and only while they matter.
 - **Responses.** Bare JSON in snake_case, and one error shape for every status, Huma's own errors included:
   `{"message": …, "errors": {field: [...]}}`, fields by dot path (`items.0.quantity`), never echoing what was sent. A
-  body that doesn't parse is 400; values that are wrong, or a field or query parameter the API doesn't know, 422, naming each. An `Accept` naming nothing the API can produce is 406; none, or `*/*`, gets JSON. A path the
+  body that doesn't parse, or names a field twice, is 400; values that are wrong, or a field or query parameter the
+  API doesn't know, 422, naming each. A field's name matches only as written: `Name` isn't `name`. JSON is
+  `encoding/json/v2` throughout, Huma's bodies included (`httpapi.JSONFormat`): an empty list is `[]` and an empty map
+  `{}`, never `null`, and a map's keys are written sorted, so the same answer is the same bytes. An `Accept` naming nothing the API can produce is 406; none, or `*/*`, gets JSON. A path the
   API doesn't have is 404; a method a path doesn't take, 405 with `Allow`. A 500 says only that something went wrong:
   its cause goes to the log, with the request's ID.
 - **Versions.** A caller pins one with `Api-Version`, a date ([`internal/httpapi/version.go`](../../internal/httpapi/version.go));

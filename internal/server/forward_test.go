@@ -3,7 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -82,7 +82,7 @@ func (seenService) Register(api huma.API) {
 // it.
 func (seenService) Routes(m service.Mux) {
 	m.HandleFunc("GET /seen/plain", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]bool{"authorization": r.Header.Get("Authorization") != ""})
+		_ = json.MarshalWrite(w, map[string]bool{"authorization": r.Header.Get("Authorization") != ""})
 	})
 }
 
@@ -185,7 +185,11 @@ func TestForwardingKeepsTheEdge(t *testing.T) {
 		t.Errorf("bob, acme: %d, want 404", rec.Code)
 	}
 	rec := get("alice-token", ws(acme), nil)
-	var who struct{ User, Tenant, Role string }
+	var who struct {
+		User   string `json:"user"`
+		Tenant string `json:"tenant"`
+		Role   string `json:"role"`
+	}
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &who) != nil {
 		t.Fatalf("alice, acme: %d %s", rec.Code, rec.Body)
 	}
@@ -209,7 +213,9 @@ func TestForwardingToNoOne(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer alice-token")
 	rec := httptest.NewRecorder()
 	api.ServeHTTP(rec, req)
-	var body struct{ Message string }
+	var body struct {
+		Message string `json:"message"`
+	}
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" ||
 		json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.Message == "" {
 		t.Errorf("unreachable: %d %v %s, want 503 with Retry-After, in the error shape", rec.Code, rec.Header(),

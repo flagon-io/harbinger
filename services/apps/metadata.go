@@ -1,7 +1,7 @@
 package apps
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -106,5 +106,5 @@ func writeMetadata(w http.ResponseWriter, doc map[string]any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	_ = json.NewEncoder(w).Encode(doc)
+	_ = json.MarshalWrite(w, doc)
 }

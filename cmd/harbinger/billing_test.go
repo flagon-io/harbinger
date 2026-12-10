@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -107,7 +107,9 @@ func (f *fakeProvider) ParseEvent(_ context.Context, payload []byte, signature s
 	if signature != "signed" {
 		return billing.Event{}, billing.ErrSignature
 	}
-	var e struct{ ID string }
+	var e struct {
+		ID string `json:"id"`
+	}
 	if err := json.Unmarshal(payload, &e); err != nil {
 		return billing.Event{}, err
 	}
@@ -534,7 +536,9 @@ func TestPaymentMethods(t *testing.T) {
 		}
 	}
 	rec := a.do(alice, http.MethodPost, "/workspaces/"+acme.ID.String()+"/payment-method-setups", `{"return_path":"/acme?billing=returned"}`)
-	var setup struct{ URL string }
+	var setup struct {
+		URL string `json:"url"`
+	}
 	decodeJSON(t, rec, &setup)
 	customer := f.customerOf(acmeID)
 	if rec.Code != 201 || customer == "" || !strings.HasSuffix(setup.URL, "return=https://app.test/acme?billing=returned") {

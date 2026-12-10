@@ -2,7 +2,7 @@ package apps
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"time"
@@ -44,13 +44,13 @@ func (s *Service) personExportsEndpoint(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(grants)
+	_ = json.MarshalWrite(w, grants)
 }
 
 // personRequest reads the person an endpoint is about, answering 400 for none.
 func personRequest(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	var in appsclient.Person
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
 		in.User.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return uuid.Nil(), false

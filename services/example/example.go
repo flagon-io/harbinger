@@ -206,7 +206,7 @@ func (s *Service) listNotes(ctx context.Context, in *listNotesInput) (*listNotes
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Note, 0, len(notes)) // an empty list is [], never null
+	out := make([]Note, 0, len(notes))
 	for _, n := range notes {
 		out = append(out, toNote(n))
 	}

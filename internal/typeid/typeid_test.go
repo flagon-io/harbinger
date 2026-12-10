@@ -1,7 +1,7 @@
 package typeid
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -164,7 +164,7 @@ func TestJSON(t *testing.T) {
 	}
 	suffix := Encode("", u)
 	want := `{"id":"workspace_` + suffix + `","users":["user_` + suffix + `"],"by":null,"names":{"team_` + suffix +
-		`":"x"},"empty":null}`
+		`":"x"},"empty":{}}`
 	if string(raw) != want {
 		t.Fatalf("got %s\nwant %s", raw, want)
 	}

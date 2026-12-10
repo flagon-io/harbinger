@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -31,7 +31,7 @@ func (s *Service) Internal() http.Handler {
 
 func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.AuthenticateRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -46,7 +46,7 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(identityclient.FromPrincipal(p))
+	_ = json.MarshalWrite(w, identityclient.FromPrincipal(p))
 }
 
 // messagesEndpoint emails a person for another service, which never learns the address: it says what, of which
@@ -54,7 +54,7 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 // (notifications.go). A message they turned off is 204 too: the sender has done its part.
 func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.Message
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || in.Subject == "" ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil || in.Subject == "" ||
 		in.Text == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return

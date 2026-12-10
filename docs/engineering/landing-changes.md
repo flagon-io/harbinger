@@ -54,7 +54,8 @@ Left off on purpose, until something changes:
 
 - **`errchkjson`**: its findings are JSON written to a response or marshalled in a test, where there's no one to tell
   of an error.
-- **`musttag`**: its findings are tests decoding answers into untagged structs, which `encoding/json` matches by name.
+- **`musttag`**: it knows `encoding/json`'s functions, which depguard refuses, not v2's. v2 matches names exactly, so a
+  test decoding into a struct missing its tags fails on its own.
 - **`nilnil`**: an operation answering 204 returns `nil, nil`, as Huma has it.
 - **`canonicalheader`**: our headers keep the spelling their specifications give (`MCP-Protocol-Version`,
   `RateLimit-Policy`), and `http.Header` canonicalizes them anyway.

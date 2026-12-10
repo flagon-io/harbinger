@@ -129,7 +129,7 @@ type Delivery struct {
     ID        uuid.UUID // also the idempotency key the handler sends onwards
     Kind      string
     Workspace uuid.UUID // zero for none
-    Payload   json.RawMessage
+    Payload   jsontext.Value
     Attempt   int
 }
 
@@ -405,7 +405,7 @@ type Event struct {
     OccurredAt     time.Time
     RequestID      string
     Traceparent    string
-    Data           json.RawMessage
+    Data           jsontext.Value
 }
 
 // Decode reads e's data as t's payload, refusing another type or version.

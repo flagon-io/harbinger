@@ -18,6 +18,8 @@ linters:
     - contextcheck
     # A loop variable copied for Go 1.21's sake, which Go 1.22 made needless.
     - copyloopvar
+    # An import the code has moved past (settings below): encoding/json, now that everything is encoding/json/v2.
+    - depguard
     # Two durations multiplied together, which is never a duration.
     - durationcheck
     # Sentinel errors named ErrX and error types XError, as the standard library does.
@@ -93,6 +95,13 @@ linters:
     - wastedassign
 
   settings:
+    depguard:
+      rules:
+        json:
+          deny:
+            # encoding/json alone ($): its v2 and jsontext beside it are the ones to use.
+            - pkg: encoding/json$
+              desc: "use encoding/json/v2, and encoding/json/jsontext for tokens and raw values: one encoder everywhere"
     exhaustive:
       # A default says what the values not named get, which is a decision made: it counts.
       default-signifies-exhaustive: true

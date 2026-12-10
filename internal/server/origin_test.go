@@ -2,7 +2,7 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -65,7 +65,7 @@ func (echoService) Routes(m service.Mux) { m.HandleFunc("GET /echo", echo) }
 
 func echo(w http.ResponseWriter, r *http.Request) {
 	addr, _ := auth.ClientIPFrom(r.Context())
-	_ = json.NewEncoder(w).Encode(map[string]any{"addr": addr.String(),
+	_ = json.MarshalWrite(w, map[string]any{"addr": addr.String(),
 		"secret_seen": r.Header.Get(secretHeader) != "" || r.Header.Get(InternalTokenHeader) != ""})
 }
 

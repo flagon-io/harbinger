@@ -153,9 +153,6 @@ func (s *Service) listEmails(ctx context.Context, in *listEmailsInput) (*emailsO
 	if err != nil {
 		return nil, err
 	}
-	if rows == nil {
-		rows = []Email{}
-	}
 	return &emailsOutput{Link: link, Body: rows}, nil
 }
 

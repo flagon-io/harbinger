@@ -280,12 +280,8 @@ func (s *Service) exportAuthorizations(ctx context.Context, user uuid.UUID, out 
 	}
 	out.Authorizations = make([]ExportedAuthorization, 0, len(grants))
 	for _, g := range grants {
-		workspaces := g.Workspaces
-		if workspaces == nil {
-			workspaces = []typeid.WorkspaceID{}
-		}
 		out.Authorizations = append(out.Authorizations, ExportedAuthorization{ID: g.ID, App: g.App,
-			Scopes: g.Scopes, WorkspaceMode: g.WorkspaceMode, Workspaces: workspaces, CreatedAt: g.CreatedAt.UTC(),
+			Scopes: g.Scopes, WorkspaceMode: g.WorkspaceMode, Workspaces: g.Workspaces, CreatedAt: g.CreatedAt.UTC(),
 			UpdatedAt: g.UpdatedAt.UTC(), LastUsedAt: utc(g.LastUsedAt), RevokedAt: utc(g.RevokedAt)})
 	}
 	return nil

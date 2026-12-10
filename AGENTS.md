@@ -56,6 +56,8 @@ One Go module at the root; one pnpm workspace over `web/*`.
   before the code that needs them, as Fly's release command.
 - **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), empty lists `[]`. Every error is
   `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns.
+- **JSON is `encoding/json/v2`** everywhere, with `encoding/json/jsontext` for tokens and raw values; lint refuses
+  `encoding/json`. Names match exactly as written, so every struct read from JSON carries its tags, tests' too.
 - **IDs: TypeIDs over UUIDv7 storage.** Outside a service an ID is a TypeID (`user_01kc54x3swfmn9p7jcbnq7z2mv`); its
   column stays a UUIDv7 `uuid`. A service's boundary (responses, bodies, paths, queries, events, webhooks, internal
   calls) uses `internal/typeid`'s types, which add the prefix going out and check it coming in: an ID of the wrong

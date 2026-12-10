@@ -2,7 +2,7 @@ package example_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -300,7 +300,9 @@ func TestNotesArePaged(t *testing.T) {
 	for _, path := range []string{"/notes?limit=101", "/notes?limit=0", "/notes?cursor=nonsense",
 		"/notes?cursor=eyJrIjoiMSIsIm8iOiJsaXN0LXdvcmtzcGFjZXMifQ"} {
 		rec := a.do(tenant, http.MethodGet, path, "")
-		var e struct{ Errors map[string][]string }
+		var e struct {
+			Errors map[string][]string `json:"errors"`
+		}
 		decode(t, rec, &e)
 		if rec.Code != http.StatusUnprocessableEntity || len(e.Errors) != 1 {
 			t.Errorf("GET %s: %d %s, want 422 naming the parameter", path, rec.Code, rec.Body)

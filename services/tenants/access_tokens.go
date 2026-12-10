@@ -355,7 +355,7 @@ func (s *Service) toAccessTokens(ctx context.Context, rows ...store.TenantsWorks
 	if err != nil {
 		return nil, err
 	}
-	out := make([]WorkspaceAccessToken, 0, len(rows)) // an empty list is [], never null
+	out := make([]WorkspaceAccessToken, 0, len(rows))
 	for _, r := range rows {
 		t := WorkspaceAccessToken{ID: typeid.WorkspaceAccessTokenID(r.ID), Name: r.Name, Hint: credential.WorkspaceTokenPrefix + "…" +
 			r.TokenHint, Scopes: r.Scopes, CreatedBy: typeid.UserID(r.CreatedBy), CreatedByName: people[r.CreatedBy].Name,

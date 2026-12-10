@@ -24,7 +24,8 @@ package jobs
 import (
 	"context"
 	"embed"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -235,7 +236,7 @@ type Job struct {
 	ID      uuid.UUID
 	Kind    string
 	Key     string
-	Payload json.RawMessage
+	Payload jsontext.Value
 	// Attempt is which try this is: 1 the first time.
 	Attempt     int
 	MaxAttempts int

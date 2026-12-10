@@ -17,7 +17,8 @@ package mcp
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -81,30 +82,30 @@ type Server struct {
 }
 
 type request struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params"`
+	JSONRPC string         `json:"jsonrpc"`
+	ID      jsontext.Value `json:"id"`
+	Method  string         `json:"method"`
+	Params  jsontext.Value `json:"params"`
 }
 
 type params struct {
-	Name      string                     `json:"name"`
-	URI       string                     `json:"uri"`
-	Arguments map[string]any             `json:"arguments"`
-	Meta      map[string]json.RawMessage `json:"_meta"`
+	Name      string                    `json:"name"`
+	URI       string                    `json:"uri"`
+	Arguments map[string]any            `json:"arguments"`
+	Meta      map[string]jsontext.Value `json:"_meta"`
 }
 
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
-	Data    any    `json:"data,omitempty"`
+	Data    any    `json:"data,omitzero"`
 }
 
 type response struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Result  any             `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
+	JSONRPC string         `json:"jsonrpc"`
+	ID      jsontext.Value `json:"id,omitzero"`
+	Result  any            `json:"result,omitzero"`
+	Error   *rpcError      `json:"error,omitzero"`
 }
 
 // call is one request as it's served: its version, its principal and what it asks.
@@ -349,5 +350,5 @@ func refuse(w http.ResponseWriter, status int, msg string) {
 func write(w http.ResponseWriter, status int, res response) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(res)
+	_ = json.MarshalWrite(w, res, json.Deterministic(true))
 }

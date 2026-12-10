@@ -7,7 +7,8 @@ import (
 	"crypto/rsa"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -206,10 +207,10 @@ func oauthError(code string) string {
 // idClaims are the ID token's claims the sign-in reads.
 type idClaims struct {
 	jwt.Claims
-	Nonce         string          `json:"nonce"`
-	AuthorizedBy  string          `json:"azp"`
-	Email         string          `json:"email"`
-	EmailVerified json.RawMessage `json:"email_verified"`
+	Nonce         string         `json:"nonce"`
+	AuthorizedBy  string         `json:"azp"`
+	Email         string         `json:"email"`
+	EmailVerified jsontext.Value `json:"email_verified"`
 }
 
 // verified reads email_verified, which some providers send as a string.

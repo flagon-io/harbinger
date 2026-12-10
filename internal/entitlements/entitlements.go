@@ -1,7 +1,5 @@
 package entitlements
 
-import "encoding/json"
-
 // Grant is what an installation's operators may give a workspace without payment: a plan's capacity, or no limits at
 // all. Set only by an operator (harbinger complimentary), never by the workspace, and recorded in its security log.
 type Grant string
@@ -31,7 +29,7 @@ type Entitlements struct {
 	// Limits are its caps by the catalog's limit ID; absent or nil is no limit.
 	Limits map[string]*int64
 	// Allowances are each meter's monthly allowance by its ID, as a decimal; absent is no allowance to stop at.
-	Allowances map[string]json.Number
+	Allowances map[string]Decimal
 	// PastAllowance is what happens past an allowance: unlimited, pause or bill.
 	PastAllowance PastAllowance
 }
@@ -47,7 +45,7 @@ func ForPlan(id PlanID) Entitlements {
 		plan, _ = PlanByID(Free) // an unknown plan has the least, never the most
 		id = Free
 	}
-	e := Entitlements{Limits: map[string]*int64{}, Allowances: map[string]json.Number{},
+	e := Entitlements{Limits: map[string]*int64{}, Allowances: map[string]Decimal{},
 		PastAllowance: plan.PastAllowance}
 	for _, l := range Catalog.Limits {
 		e.Limits[l.ID] = l.Plans[id]

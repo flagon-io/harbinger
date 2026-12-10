@@ -29,7 +29,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -136,7 +136,7 @@ type claims struct {
 	Credential string          `json:"cid,omitempty"`
 	Scopes     []string        `json:"scp,omitempty"`
 	// AuthTime is when the session signed in (OpenID Connect's auth_time, Unix seconds), and SignInMethod how.
-	AuthTime     int64  `json:"auth_time,omitempty"`
+	AuthTime     int64  `json:"auth_time,omitzero"`
 	SignInMethod string `json:"sign_in_method,omitempty"`
 	// SignInWorkspace is the workspace whose single sign-on, or recovery code, the session signed in through.
 	SignInWorkspace string `json:"sign_in_workspace,omitempty"`
@@ -144,7 +144,7 @@ type claims struct {
 	App           string   `json:"app,omitempty"`
 	Authorization string   `json:"authorization,omitempty"`
 	Resource      string   `json:"resource,omitempty"`
-	AllWorkspaces bool     `json:"all_workspaces,omitempty"`
+	AllWorkspaces bool     `json:"all_workspaces,omitzero"`
 	Workspaces    []string `json:"workspaces,omitempty"`
 	// A principal's with no user: the one workspace it acts in as itself, and the role it acts with there.
 	ActsIn     string `json:"acts_in,omitempty"`
@@ -281,7 +281,7 @@ func (s *Signer) Sign(audience string, a Assertion) (string, error) {
 		return "", err
 	}
 	c := toClaims(a)
-	fingerprint, err := json.Marshal(c)
+	fingerprint, err := json.Marshal(c, json.Deterministic(true)) // the same assertion, the same bytes: the cache key
 	if err != nil {
 		return "", err
 	}

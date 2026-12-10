@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -18,7 +18,7 @@ import (
 // nobody's is left out, and nothing a caller sends is echoed.
 func (s *Service) peopleEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.PeopleRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 8<<10), &in); err != nil ||
 		len(in.IDs) > identityclient.MaxPeople {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -41,14 +41,14 @@ func (s *Service) peopleEndpoint(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(people)
+	_ = json.MarshalWrite(w, people)
 }
 
 // verifiedEmailsEndpoint answers the addresses a person has proven, for a service to match against what was sent to
 // them (an invitation): never shown to anyone but that person. None for someone who doesn't exist.
 func (s *Service) verifiedEmailsEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.VerifiedEmailsRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -63,14 +63,14 @@ func (s *Service) verifiedEmailsEndpoint(w http.ResponseWriter, r *http.Request)
 		emails = append(emails, row.Email)
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(emails)
+	_ = json.MarshalWrite(w, emails)
 }
 
 // personByEmailEndpoint answers whose proven address this is, by its ID alone: an address waiting for its code is
 // nobody's, 404. The address is never logged or echoed.
 func (s *Service) personByEmailEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.PersonByEmailRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || in.Email == "" {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil || in.Email == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -85,5 +85,5 @@ func (s *Service) personByEmailEndpoint(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(identityclient.PersonByEmail{ID: typeid.UserID(id)})
+	_ = json.MarshalWrite(w, identityclient.PersonByEmail{ID: typeid.UserID(id)})
 }

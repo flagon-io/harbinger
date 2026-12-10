@@ -2,7 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/services/identity"
+	"github.com/flagon-io/harbinger/services/tenants"
 )
 
 // deletionCheck is what deleting the account signed in with token would do.
@@ -135,11 +136,11 @@ func TestDeletingYourAccount(t *testing.T) {
 		t.Errorf("her last email: %+v", sent)
 	}
 	for who, w := range map[person]seed.Workspace{bob: acme, carol: initech} {
-		var members []struct{ ID string }
+		var members []tenants.Member
 		rec := a.do(who.Token, http.MethodGet, "/workspaces/"+w.ID.String()+"/members", "")
 		decodeJSON(t, rec, &members)
-		if rec.Code != http.StatusOK || slices.ContainsFunc(members, func(m struct{ ID string }) bool {
-			return m.ID == alice.ID.String()
+		if rec.Code != http.StatusOK || slices.ContainsFunc(members, func(m tenants.Member) bool {
+			return m.ID == alice.ID
 		}) || len(members) != 1 {
 			t.Errorf("%s's members after: %d %s, want its other member alone", w.Name, rec.Code, rec.Body)
 		}
@@ -178,7 +179,9 @@ func (a *platformAPI) signInAgain(p person) string {
 	a.t.Helper()
 	rec := a.from(newClient(), "", http.MethodPost, "/sessions",
 		`{"email":"`+p.Email+`","password":"a-test-password-of-length"}`)
-	var s struct{ Token string }
+	var s struct {
+		Token string `json:"token"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &s) != nil {
 		a.t.Fatalf("signing in again: %d %s", rec.Code, rec.Body)
 	}
@@ -211,7 +214,9 @@ func TestExportingYourAccount(t *testing.T) {
 	app := a.appToken(alice.Token, acme.ID.UUID())
 	rec := a.do(alice.Token, http.MethodPost, "/personal-access-tokens",
 		`{"name":"Deploy script","scopes":["user:read"],"expires_at":null}`)
-	var made struct{ Token string }
+	var made struct {
+		Token string `json:"token"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &made) != nil {
 		t.Fatalf("making a token: %d %s", rec.Code, rec.Body)
 	}
