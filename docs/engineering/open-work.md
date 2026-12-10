@@ -80,8 +80,8 @@ as the foundation lands, each additive:
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
   and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
-  `places`' addresses, with their point and zone from there, and their unit, entrance pin, handoff, instructions and
-  encrypted gate code, captured in four steps, as
+  `places`' addresses, with their point (only entered or seeded now) and zone from there, and their unit, entrance
+  pin, handoff, instructions and encrypted gate code, captured in four steps, as
   [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
@@ -120,6 +120,26 @@ holds money, as many entities as a workspace runs, designed in
 Customers and Invoicing.
 
 **Waits on:** Customers and Invoicing's first designs.
+
+### The catalog's depth
+
+The [catalog](../../services/catalog/README.md) has items with a price per unit, and the changes feed. Left for after
+its first use:
+
+- **An entity on each price**, with the entities above: an item's price has none yet.
+- **Custom fields, numbering and permissions** from [objects and fields](objects-and-fields.md): an item is a coded
+  app's typed columns, and `custom_fields` adds beside them. Any member may change the catalog until object
+  permissions land.
+- **Restoring a deleted item** from the trash: a delete is soft, so it's a column cleared.
+- **A tombstone carries the whole item** with `deleted_at` set, a superset of `{"id", "version", "deleted_at"}`.
+- **Tombstones are kept for good**: the 30-day window, and 410 for a cursor older than it, come with a job that purges
+  them.
+- **`Harbinger-Recorded-At`** isn't taken on the catalog's writes: it's kept beside a change in its history, which
+  comes with [a record's life](records-life.md). Merging a replayed write field by field waits for the batch
+  operation.
+- **Price lists, tiers and bundles**, and a product's stock, when Inventory comes.
+
+**Waits on:** objects and fields, and tenants' entities.
 
 ### The enterprise hooks
 

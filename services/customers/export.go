@@ -53,6 +53,7 @@ type ExportedPlace struct {
 	CustomerID typeid.CustomerID `json:"customer_id"`
 	Label      string            `json:"label"`
 	Address    Address           `json:"address"`
+	Point      *GeoPoint         `json:"point"`
 	Notes      *string           `json:"notes"`
 	Version    int32             `json:"version"`
 	CreatedAt  time.Time         `json:"created_at"`
@@ -136,7 +137,7 @@ func (s *Service) exportPlaces(ctx context.Context, workspace uuid.UUID, cursor 
 		func(r store.CustomersPlace) (any, error) {
 			p := toPlace(r)
 			return ExportedPlace{ID: p.ID, CustomerID: p.CustomerID, Label: p.Label, Address: p.Address,
-				Notes: p.Notes, Version: p.Version, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+				Point: p.Point, Notes: p.Notes, Version: p.Version, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 				CreatedBy: p.CreatedBy, UpdatedBy: p.UpdatedBy}, nil
 		})
 }
@@ -310,6 +311,7 @@ type importedPlace struct {
 	CustomerID typeid.CustomerID `json:"customer_id"`
 	Label      string            `json:"label"`
 	Address    Address           `json:"address"`
+	Point      *GeoPoint         `json:"point"`
 	Notes      *string           `json:"notes"`
 }
 
@@ -321,6 +323,11 @@ func (p importedPlace) check() (importedPlace, error) {
 		return p, err
 	}
 	p.Address = addr
+	lng, lat, err := checkPoint(p.Point, "body.point")
+	if err != nil {
+		return p, err
+	}
+	p.Point = toPoint(lng, lat)
 	long := func(s *string, n int) bool { return s != nil && utf8.RuneCountInString(*s) > n }
 	switch {
 	case p.Label == "" || utf8.RuneCountInString(p.Label) > 100:
@@ -363,7 +370,7 @@ func importPlace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result,
 	default:
 		p := toPlace(have)
 		before := importedPlace{ID: p.ID, CustomerID: p.CustomerID, Label: p.Label, Address: p.Address,
-			Notes: p.Notes}
+			Point: p.Point, Notes: p.Notes}
 		if before.CustomerID != in.CustomerID {
 			return export.Refused("The workspace's place with its ID is another customer's: a place never moves " +
 				"between customers."), nil
@@ -371,6 +378,7 @@ func importPlace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result,
 		diff := export.Diffs{}
 		diff.Add("label", before.Label, in.Label)
 		diff.Add("address", before.Address, in.Address)
+		diff.Add("point", before.Point, in.Point)
 		diff.Add("notes", before.Notes, in.Notes)
 		target := before.ID.String()
 		if len(diff) == 0 {
@@ -387,7 +395,8 @@ func importPlace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result,
 	if row.DryRun {
 		return res, nil
 	}
-	digest, err := httpapi.CreateDigest(placeBody{ID: &in.ID, Label: in.Label, Address: in.Address, Notes: in.Notes})
+	digest, err := httpapi.CreateDigest(placeBody{ID: &in.ID, Label: in.Label, Address: in.Address, Point: in.Point,
+		Notes: in.Notes})
 	if err != nil {
 		return export.Result{}, err
 	}
@@ -395,7 +404,7 @@ func importPlace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result,
 	_, err = q.CreatePlace(ctx, store.CreatePlaceParams{ID: id, CustomerID: in.CustomerID.UUID(), Label: in.Label,
 		Country: a.Country, Lines: a.Lines, DependentLocality: a.DependentLocality, Locality: a.Locality,
 		Region: a.Region, PostalCode: a.PostalCode, SortingCode: a.SortingCode, Notes: in.Notes,
-		CreateDigest: digest, CreatedBy: &row.Actor})
+		Longitude: longitude(in.Point), Latitude: latitude(in.Point), CreateDigest: digest, CreatedBy: &row.Actor})
 	return res, err
 }
 
@@ -404,8 +413,24 @@ func putPlace(ctx context.Context, q *store.Queries, id uuid.UUID, p importedPla
 	a := p.Address
 	_, err := q.SavePlace(ctx, store.SavePlaceParams{ID: id, Label: p.Label, Country: a.Country, Lines: a.Lines,
 		DependentLocality: a.DependentLocality, Locality: a.Locality, Region: a.Region, PostalCode: a.PostalCode,
-		SortingCode: a.SortingCode, Notes: p.Notes, UpdatedBy: &actor})
+		SortingCode: a.SortingCode, Notes: p.Notes, Longitude: longitude(p.Point), Latitude: latitude(p.Point),
+		UpdatedBy: &actor})
 	return err
+}
+
+// longitude and latitude are a point's, or none without one.
+func longitude(p *GeoPoint) *float64 {
+	if p == nil {
+		return nil
+	}
+	return &p.Longitude
+}
+
+func latitude(p *GeoPoint) *float64 {
+	if p == nil {
+		return nil
+	}
+	return &p.Latitude
 }
 
 func revertPlace(ctx context.Context, tx pgx.Tx, c export.Change) error {

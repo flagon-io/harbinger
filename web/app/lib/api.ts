@@ -369,7 +369,8 @@ export async function apiAs<T>(
     ...forwardedClient(incoming, clientSource(process.env), internalToken(process.env)),
   };
   if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+    // JSON, or the kind of it the caller names: a merge patch's application/merge-patch+json.
+    headers["Content-Type"] = extra["Content-Type"] ?? "application/json";
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;

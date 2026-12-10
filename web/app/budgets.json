@@ -4,6 +4,8 @@
     "/[workspace]/[...missing]": 280,
     "/[workspace]/apps": 295,
     "/[workspace]/apps/[appSlug]": 295,
+    "/[workspace]/catalog": 295,
+    "/[workspace]/catalog/[item]": 300,
     "/[workspace]/members": 290,
     "/[workspace]/members/invitations": 290,
     "/[workspace]/settings/access-tokens": 290,
