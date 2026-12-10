@@ -47,6 +47,8 @@ function member(e: SecurityEvent, log: LogOf, possessive = false): string {
 export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "oauth.authorization.created": () => "Authorized an app",
   "oauth.authorization.expanded": () => "Gave an app more access",
+  "oauth.authorization.narrowed": () => "Gave an app less access",
+  "oauth.authorization.revoked": () => "Revoked an app's access",
   "oauth.authorization.workspace_removed": (_, log) =>
     log.kind === "workspace" ? "Took this workspace from an app's access" : "Took a workspace from an app's access",
   "oauth.refresh_token.reused": () => "An app's retired token came back, so its access was revoked",
