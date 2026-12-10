@@ -200,6 +200,48 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 	return i, err
 }
 
+const createEventDelivery = `-- name: CreateEventDelivery :one
+INSERT INTO webhooks.deliveries (endpoint_id, event_id, event_type, payload, next_attempt_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, endpoint_id, event_id) WHERE redelivery_of IS NULL DO NOTHING
+RETURNING id, tenant_id, endpoint_id, event_id, event_type, payload, redelivery_of, state, attempts, next_attempt_at, created_at, updated_at
+`
+
+type CreateEventDeliveryParams struct {
+	EndpointID    uuid.UUID
+	EventID       uuid.UUID
+	EventType     string
+	Payload       string
+	NextAttemptAt *time.Time
+}
+
+// An event's delivery to an endpoint, unless it has one: then no row.
+func (q *Queries) CreateEventDelivery(ctx context.Context, arg CreateEventDeliveryParams) (WebhooksDelivery, error) {
+	row := q.db.QueryRow(ctx, createEventDelivery,
+		arg.EndpointID,
+		arg.EventID,
+		arg.EventType,
+		arg.Payload,
+		arg.NextAttemptAt,
+	)
+	var i WebhooksDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.EndpointID,
+		&i.EventID,
+		&i.EventType,
+		&i.Payload,
+		&i.RedeliveryOf,
+		&i.State,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createSecret = `-- name: CreateSecret :one
 INSERT INTO webhooks.secrets (id, endpoint_id, sealed_secret, secret_hint)
 VALUES ($1, $2, $3, $4)
@@ -322,6 +364,31 @@ func (q *Queries) EndpointByURL(ctx context.Context, url string) (WebhooksEndpoi
 		&i.CreateDigest,
 	)
 	return i, err
+}
+
+const endpointsFor = `-- name: EndpointsFor :many
+SELECT id FROM webhooks.endpoints WHERE active AND $1::text = ANY(event_types) ORDER BY id
+`
+
+// The workspace's active endpoints subscribed to an event type, the oldest first.
+func (q *Queries) EndpointsFor(ctx context.Context, eventType string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, endpointsFor, eventType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const expireDeliveries = `-- name: ExpireDeliveries :execrows

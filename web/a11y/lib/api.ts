@@ -28,7 +28,11 @@ export function apiSteps(database: string, binary: string): Step[] {
     { command: "go", args: ["build", "-o", binary, "./cmd/harbinger"], offline: false },
     { command: binary, args: ["migrate"], offline: true },
     { command: binary, args: ["seed", "--reset"], offline: true },
-    { command: binary, args: ["complimentary", memberWorkspaceId, "unlimited"], offline: true },
+    {
+      command: binary,
+      args: ["complimentary", memberWorkspaceId, "unlimited", "--reason", "The accessibility checks' member workspace"],
+      offline: true,
+    },
     { command: binary, args: ["serve"], offline: true },
   ];
 }

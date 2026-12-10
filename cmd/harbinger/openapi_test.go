@@ -36,8 +36,16 @@ func TestOpenAPIHouseRules(t *testing.T) {
 		server.Edge{}, services...)
 	doc := h.OpenAPI()
 	reg := doc.Components.Schemas
+	// Each top-level name is given out once (httpapi.Resources); server.New has refused a service's operation under
+	// another's.
+	if err := httpapi.Resources.Check(); err != nil {
+		t.Error(err)
+	}
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
 		checkPath(t, path)
+		if _, ok := httpapi.Resources.Of(path); !ok && path != "/" {
+			t.Errorf("%s: under no name given out (httpapi.Resources)", path)
+		}
 		item := doc.Paths[path]
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
 			if op == nil || op.Hidden {
@@ -112,6 +120,12 @@ var postsWithoutKeys = map[string]bool{
 	// Its answer is a stream, the assistant's reply as it's written, which a key can't keep to replay; and a retry is
 	// another message in the conversation, the person's to send, counted against their limit.
 	"create-conversation-message": true,
+	// Locking a locked account leaves it as it was, and the operator's confirmation it takes is good once: a retry
+	// asks for another.
+	"create-operator-person-lock": true,
+	// The operator's confirmation it takes is good once, so it's never replayed: a retry asks for another, and makes
+	// the grant again, ending the one before, which leaves the workspace as one grant would.
+	"create-operator-complimentary-grant": true,
 	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
 	// starts another session.
 	"create-session": true,
@@ -123,6 +137,9 @@ var postsWithoutKeys = map[string]bool{
 	"create-current-user-email-verification": true,
 	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
 	"create-sign-in-code": true,
+	// A call to an app's tool is the app's to make idempotent, on its own servers: Harbinger keeps no answer of an
+	// app's, and passes the call on as asked, each written to the security log.
+	"create-tool-call": true,
 	// A retry keeps another request, for 10 minutes, harmless: only the one a decision names is used.
 	"create-authorization-request": true,
 	// Its answer carries a code, which a key would keep, to replay; and the first decision uses its request up, so a
@@ -130,6 +147,8 @@ var postsWithoutKeys = map[string]bool{
 	"create-authorization-request-decision": true,
 	// The payment provider's event carries its own ID, and handling it twice leaves things as once.
 	"create-billing-event": true,
+	// A calendar provider's notification only queues a sync, which a second queues no second of.
+	"create-connection-notification": true,
 	// Its answer is the person's whole account, built afresh and kept nowhere: a key would keep a copy of it to
 	// replay, and a retry is only another export.
 	"create-current-user-export": true,
@@ -185,10 +204,16 @@ var publicOperations = map[string]bool{
 	// A connection's public key, for its identity provider to fetch: a provider has no credential of ours.
 	"get-sso-connection-keys": true,
 	"list-scopes":             true, // what a token can hold, before anyone makes one
+	// The kinds of field an object can have, and each one's settings: the same for everyone.
+	"list-field-types": true,
+	// The marketplace's categories, and how many listings each holds: the same for everyone.
+	"list-listing-categories": true,
 	// What a webhook can be sent, before anyone adds one: the same for everyone.
 	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.
 	"create-billing-event": true,
+	// A calendar provider's, proven by its channel's token, not by a credential.
+	"create-connection-notification": true,
 	// Signing in to the operators' console: a passkey proves who it is, and the console's gate stands in front.
 	"create-operator-sign-in-challenge": true,
 	"create-operator-session":           true,
@@ -234,6 +259,15 @@ var (
 	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
 	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
 	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// irregularPlurals are plural nouns that don't end in s.
+	irregularPlurals = []string{"people"}
+	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,
+	// last in their paths: a jurisdiction's application records as CSV (/application-records/report.csv).
+	files = []string{"report.csv"}
+	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
+	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
+	// (/operator/people), which are its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).
@@ -244,13 +278,17 @@ func checkPath(t *testing.T, path string) {
 	}
 	for seg := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
 		switch {
+		case slices.Contains(files, seg):
+			if !strings.HasSuffix(path, "/"+seg) {
+				t.Errorf("%s: file %q is last in its path", path, seg)
+			}
 		case strings.HasPrefix(seg, "{"):
 			if !placeholder.MatchString(seg) {
 				t.Errorf("%s: placeholder %s isn't the resource's name plus Id, in camelCase ({noteId})", path, seg)
 			}
 		case !kebab.MatchString(seg):
 			t.Errorf("%s: segment %q isn't kebab-case", path, seg)
-		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg):
+		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg) && !slices.Contains(irregularPlurals, seg):
 			t.Errorf("%s: segment %q isn't a plural noun", path, seg)
 		}
 	}

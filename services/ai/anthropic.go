@@ -74,10 +74,24 @@ func (a *Anthropic) Converse(ctx context.Context, req Request, emit func(string)
 			return Turn{}, err
 		}
 		// What the provider said goes nowhere, the log included: it may name the key's account. Only its status.
+		// What the provider said stays in the log, never with the person: it may name the key's account. Its kind and
+		// message are what tell a bad request from a spent balance, and neither carries the key.
 		if apiErr, ok := errors.AsType[*anthropic.Error](err); ok {
+			var said struct {
+				Error struct {
+					Type    string `json:"type"`
+					Message string `json:"message"`
+				} `json:"error"`
+				RequestID string `json:"request_id"`
+			}
+			_ = json.Unmarshal([]byte(apiErr.RawJSON()), &said) // what it said, if it said it as JSON
 			slog.WarnContext(ctx, "the model provider answered with an error", "provider", "anthropic",
 				"model", req.Model, "status", apiErr.StatusCode)
 			return Turn{}, fmt.Errorf("%w: status %d", ErrUnavailable, apiErr.StatusCode)
+				"status", apiErr.StatusCode, "error_type", said.Error.Type, "error_message", said.Error.Message,
+				"provider_request_id", said.RequestID)
+		} else {
+			slog.WarnContext(ctx, "the model provider couldn't be reached", "provider", "anthropic")
 		}
 		slog.WarnContext(ctx, "the model provider couldn't be reached", "provider", "anthropic", "model", req.Model)
 		return Turn{}, ErrUnavailable
@@ -129,7 +143,7 @@ func anthropicParams(req Request) (anthropic.BetaMessageNewParams, error) {
 		if props == nil {
 			props = map[string]any{}
 		}
-		required, _ := t.Schema["required"].([]string)
+		required := schemaRequired(t.Schema["required"])
 		tool := anthropic.BetaToolParam{
 			Name:        t.Name,
 			Description: param.NewOpt(t.Description),
@@ -220,4 +234,36 @@ func anthropicTurn(msg anthropic.BetaMessage) (Turn, error) {
 		OutputTokens: msg.Usage.OutputTokens, CacheReadTokens: msg.Usage.CacheReadInputTokens,
 		CacheWriteTokens: msg.Usage.CacheCreationInputTokens}
 	return turn, nil
+}
+
+// anthropicUsage is what a reply used, costed at the model's published prices.
+func anthropicUsage(msg anthropic.BetaMessage) Usage {
+	u := Usage{Model: msg.Model, InputTokens: msg.Usage.InputTokens, OutputTokens: msg.Usage.OutputTokens,
+		CacheReadTokens: msg.Usage.CacheReadInputTokens, CacheWriteTokens: msg.Usage.CacheCreationInputTokens}
+	price, ok := anthropicPrices[u.Model]
+	if !ok {
+		// A fallback model answered: costed at the assistant's own model's prices until it has its own line.
+		price = anthropicPrices[AnthropicModel]
+	}
+	u.CostMicros = (u.InputTokens*price.input + u.OutputTokens*price.output + u.CacheReadTokens*price.cacheRead +
+		u.CacheWriteTokens*price.cacheWrite) / 1_000_000
+	return u
+}
+
+// schemaRequired is a schema's required names, built in Go ([]string) or read from JSON ([]any): a strict tool without
+// them would have every argument optional.
+func schemaRequired(v any) []string {
+	switch names := v.(type) {
+	case []string:
+		return names
+	case []any:
+		out := make([]string, 0, len(names))
+		for _, n := range names {
+			if s, ok := n.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }

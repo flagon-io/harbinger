@@ -50,7 +50,10 @@ func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
 		panic("server: the MCP server's landing page: " + err.Error())
 	}
 	s := &mcp.Server{ResourceMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL), Tools: tools,
-		Dispatch: h.dispatch}
+		Dispatch: h.dispatch, Reach: edge.Reach}
+	if caller, ok := mcp.AppToolsFrom(h.api.OpenAPI()); ok {
+		s.AppTools = &caller
+	}
 	if edge.Credentials != nil {
 		s.Authenticate = edge.Credentials.Authenticate
 	}

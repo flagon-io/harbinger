@@ -13,7 +13,7 @@ period, in minor units), from when and until when, and optionally a first visit 
 | Rolled forward every day                  | A periodic job per workspace (`agreements.roll`), scheduled when its first agreement is made                                                                                                 |
 | Changing the recurrence, service or place | Visits nobody is assigned yet are taken back (tombstones) and made again as it now says                                                                                                      |
 | Pause, resume, cancel                     | `POST /agreements/{id}/status-changes`, the reason kept in the agreement's events (`agreements.history`)                                                                                     |
-| Assigning and ordering visits             | `PATCH /visits/{id}`: `technician_id`, `route_position`, `scheduled` (Routing's to call)                                                                                                     |
+| Assigning and ordering visits             | `PATCH /visits/{id}`: `technician_id`, `route_position`, `scheduled` (by hand; a route plan does it for a day)                                                                               |
 | What's recorded in the field              | `POST /visits/{id}/events`, appended (a trigger refuses updates and deletes), the device's time and place kept                                                                               |
 | Offline clients                           | Client-made IDs, `version` and If-Match, soft deletes, and `/agreements/changes` and `/visits/changes` ([offline-ready writes](../../docs/engineering/architecture.md#offline-ready-writes)) |
 | Recurrence                                | [`internal/recurrence`](../../internal/recurrence/recurrence.go), the only code that expands a rule                                                                                          |
@@ -30,7 +30,8 @@ its zone, with the instant derived in Go (never by Postgres); an amount is an in
   when Catalog lands.
 - **Field service.** Each visit becomes a job in Field service's pool (`job_id`) when it's installed, through its
   client; until then the visit is the work's record.
-- **Routing.** Routing assigns and orders visits through `PATCH /visits/{id}`, and reads a day through
-  `GET /visits?from&until&technician_id`.
+- **Routing.** [Routing](../routing/README.md) reads a day's scheduled visits and writes back each one's technician,
+  place in the route and start, through this service's client (`client.Plannable` and `client.Assign`, over its
+  internal endpoints `/planning-visits` and `/visit-assignments`). An assignment only moves a visit still scheduled.
 
 Each is listed in [Open work](../../docs/engineering/open-work.md#agreements-seams).

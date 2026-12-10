@@ -34,7 +34,8 @@ started.
 
 ## What it can do
 
-The tools are Harbinger's own API operations, so each does exactly what its operation does, checked the same way:
+The tools are Harbinger's own API operations, so each does exactly what its operation does, checked the same way. The
+first are you and your workspaces:
 
 | Tool                                                           | Does                                        | Needs             |
 | -------------------------------------------------------------- | ------------------------------------------- | ----------------- |
@@ -42,9 +43,25 @@ The tools are Harbinger's own API operations, so each does exactly what its oper
 | [`list-workspaces`](/api/reference/workspaces#list-workspaces) | Lists the workspaces it may reach, by name. | `workspaces:read` |
 | [`get-workspace`](/api/reference/workspaces#get-workspace)     | Reads one of them, with your role in it.    | `workspaces:read` |
 
+Beyond them, a workspace's members, teams, webhooks, installed apps and security log, its contacts and customers,
+and, where the pipeline app is installed, its pipelines and deals: each needs its own scopes, which the reference names.
+An app's tools are listed only when a workspace you gave the client has the app.
+
 A client sees only the tools its scopes allow. One that asks for a tool beyond them is told which scopes it needs, and
 can ask you to approve them. A workspace you didn't give it is answered as if it didn't exist, and so is one you've
-left. More tools arrive as the API grows.
+left. Some things stay yours to do in Harbinger, never a tool: your own account settings, and whatever changes who may
+reach a workspace or moves everything it holds.
+
+### Tools installed apps add
+
+An app installed on a workspace may add tools of its own, named `<app>.<tool>` (`field-scheduler.plan-visit`), which
+the install screen lists. The client sees one when a workspace you gave it has the app, and when you've given it
+`app-tools:write` and the scopes the tool needs. It names the workspace to call it in (`workspace_id`).
+
+The app runs the tool on its own servers. Harbinger sends it the call, never your token: a credential Harbinger signs
+for that one call, which the app checks against `/.well-known/jwks.json` on the API. The app answers within 10 seconds
+and 256 KB, or the call fails, said so. Every call is written to the workspace's security log. A new version of the app
+that changes a tool waits for the workspace's owners or admins to accept it.
 
 ## Limits and taking it back
 

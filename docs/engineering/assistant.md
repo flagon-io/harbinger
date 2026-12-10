@@ -4,13 +4,16 @@ description:
   The side-panel assistant every workspace has, and the onboarding interview it runs. The ai service and its provider
   seam, models by role and the registry that keeps them current, conversations, tools that act as the person and wait
   for their word, the workspace's AI policy, metering, the evaluation, and the form that stands in without a model.
+  The side-panel assistant every workspace has, the command palette that leads to it, and the onboarding interview it
+  runs. The ai service and its provider seam, conversations, tools that act as the person and wait for their word, the
+  workspace's AI policy, metering, and the form that stands in without a model.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-10
 ---
 
 Every workspace has an assistant, **Ask**: a side panel a person opens from the header on any of the workspace's
-pages, and a chat on its overview. It helps people get set up for what they do there, by their role, and it runs the
+pages, or from the command palette, the one way in to finding a page and to asking. It helps people get set up for what they do there, by their role, and it runs the
 interview a new workspace starts with: a few questions about the business, then the official bundles and apps that
 fit it, each with a reason. Where there's no model to ask, the same questions are a short form, and the
 recommendations come from the catalog's own data. The product's view of AI is in
@@ -328,7 +331,8 @@ them, a prompt that talks the model into something can, at most, propose it.
 
 Making a workspace ends with one optional step, at `/new/<slug>`: **what will you use Harbinger for?**
 ([core and apps](../product/core-and-apps.md#on-sign-up)). Owners and admins see it (anyone else is taken to the
-workspace); it's skipped by leaving, with Skip for now. The overview offers it again, to make or change the plan.
+workspace); it's skipped by leaving, with Skip for now. The overview offers it again, to make or change the plan
+([the overview](#the-overview)).
 
 **With the assistant**, it's an interview: the assistant asks what the business does, its size, how it works today and
 which tools it keeps, a question at a time, then recommends from the official bundles and apps, a reason each, with
@@ -336,7 +340,9 @@ which tools it keeps, a question at a time, then recommends from the official bu
 
 The interview is a conversation of its own (purpose `onboarding`), which only owners and admins start: the
 assistant's instructions, then the interview's, which keep it to the four questions, one at a time, and to proposing
-only what the person picked.
+only what the person picked. It's the panel's chat (`AssistantChat`) with that purpose, in the onboarding page
+itself rather than in the panel: that page is a focused step outside the workspace's frame, with no header and so no
+panel, and it keeps the form and Skip for now beside the interview.
 
 **Without it** (`AI_PROVIDER=none`, the workspace's assistant off, or the person choosing the form, at
 `/new/<slug>?form`), the same four questions are a short form, every answer optional, and the recommendations come from the catalog's own data:
@@ -403,18 +409,58 @@ Owners turn the assistant on or off, and choose the model for the workspace's me
 page, which shows the setup model, the plan's default and the model in use; everyone else sees which they are.
 
 The header's **Ask** button, on every workspace page, opens the panel: a dialog at the side of the page, its title
-"Ask", focus moving into its message box as it opens and back to the button as it closes. It's opened by the button
-from the keyboard like any other, and closed with Escape. The conversation is a log (`role="log"`), so a screen reader
-announces each reply as it's finished, and the stream's partial text isn't read word by word. Each link the assistant
-gives is a link; each proposal is a card with its two buttons.
+"Ask", focus moving into its message box as it opens and back to what opened it as it closes. It's opened by the
+button from the keyboard like any other, or by the command palette's Ask AI, and closed with Escape. The conversation
+is a log (`role="log"`), so a screen reader announces each reply as it's finished, and the stream's partial text isn't
+read word by word. Each link the assistant gives is a link; each proposal is a card with its two buttons.
 
-The overview has the same chat in the page, for a workspace that's just been made: its first question is whatever
-the person asks, or one of the suggestions for their role. The panel and the overview are one component,
-`AssistantChat`; the panel is it in a sheet. Each opens on the person's latest conversation, and New conversation
-starts another with the next message.
+The panel's chat is one component, `AssistantChat`, the onboarding interview's too. It opens on the person's latest
+conversation, with suggestions for their role before there's one, and New conversation starts another with the next
+message. Where the assistant isn't available, there's no Ask button, and the palette's Ask AI says why.
 
-Where the assistant isn't available, there's no Ask button, and the overview shows the plan, or the way to make one,
-alone.
+## The command palette
+
+Every page of a workspace, its settings' included, has **Search** in its header: a field's width on a desktop, its
+icon alone on a phone. It, the overview's field, and ⌘K on Apple's platforms or Ctrl K elsewhere (either works on
+both) open the command palette, the one way in to finding something and to asking
+(`web/app/app/[workspace]/_palette/`). It's a dialog over the page, the whole screen on a phone, holding a combobox
+over a listbox, the WAI-ARIA pattern: the box keeps focus, ↑ and ↓ move the selected row (wrapping), Enter chooses it,
+and Escape (Cancel, on a phone) closes it, focus going back to what opened it. A footer says the keys. Its rows, in
+groups each named for screen readers (`web/app/lib/palette.ts`):
+
+| Group   | What                                                                                                                                                                                                                                                                                                     |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recents | The pages this person opened lately in the workspace, newest first, each with its trail ("Settings / Webhooks").                                                                                                                                                                                         |
+| Pages   | Every page the workspace's sidebar and its settings' sidebar reach that this person may open. A page that only tells their role who to ask isn't listed: each page says whom it's for (`who`, in `web/app/app/[workspace]/nav.ts` and `web/app/lib/settings-nav.ts`), and a test reads it from the page. |
+| Records | Once there's text: the workspace's apps in use, matched by name, and its teams, by the teams list's own filter (`?q=`). Only what a list operation already finds; search across objects is [search](search.md)'s.                                                                                        |
+| Ask     | Whenever there's text, last: **Ask AI — "the text"**, and the first row, selected, when nothing else matches.                                                                                                                                                                                            |
+
+Without text it lists Recents, then every other page. With text, every word has to be in a page's name, its trail or
+its settings group, its name matching best. A screen reader is told how many rows match as they change.
+
+**Ask AI** closes the palette, opens the panel, and sends the text as the first message of a **new conversation**:
+a question from the palette is its own subject, so it starts clean, and the conversation that was open stays the
+person's, as New conversation leaves it. A reply still being written in the open one finishes first. Where the
+assistant isn't available, Ask AI is listed, disabled, saying why before anyone chooses it: the installation has no
+model provider, or the workspace's owners turned it off.
+
+### Recents
+
+A person's recent pages are kept in their browser, under a key naming them and the workspace, so nobody sees
+another's and each workspace has its own; signing out forgets them all (`web/app/lib/recents.ts`). What's kept is each
+page's path under the workspace, never its address, and the pages are named afresh from the palette's list, so a
+renamed workspace keeps its recents and a page someone can no longer open drops out. A page under one of the palette's
+(a team, a webhook) counts as that one; the overview, where everyone starts, doesn't count. They're a convenience of
+one browser, nothing a workspace needs to keep, so the server holds none.
+
+## The overview
+
+A workspace's own page, `/<slug>`, welcomes the person to the workspace, with the palette's field large and centred
+under the welcome: clicking it, or typing into it, opens the palette, what's typed carried into its box. Under it, two
+columns, the workspace's **Apps** (those installed, and the foundation apps one of them uses, with Add apps) and the
+person's **Recents**; then **Setup**: what the setup plan starts with, and what's still to do from it, each a link to
+where it's done: making a plan, for owners and admins, while there's none, then adding each bundle and app the plan
+starts with that isn't installed yet. Owners and admins change the plan from there.
 
 ## Tests
 
@@ -467,6 +513,10 @@ chooses its own, sketched here and not built:
   not, so a business with an agreement elsewhere keeps everything there.
 - **What stays the installation's.** Setup and help keep running on the setup model, free; the registry, its checks
   and the lifecycle are the same for a workspace's own models.
+- **The web app**: the stream's parser and the chat's state; the palette's pages by role and plan, its matching,
+  grouping and Ask AI's state, its shortcut and recents; the overview's setup steps; and the panel, the palette and
+  the overview in a browser, with the accessibility checks ([accessibility](accessibility.md)): axe with the palette
+  open, and the palette by keyboard, through to Ask AI sending its question.
 
 ## Decided, and when to revisit
 

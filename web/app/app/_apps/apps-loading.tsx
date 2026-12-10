@@ -1,3 +1,4 @@
+import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
@@ -84,6 +85,9 @@ export function AppLoading() {
       </SettingsSection>
       <SettingsSection {...appSections.secrets} action={<ButtonSkeleton className="w-48" />}>
         <FactsSkeleton terms={["Client ID"]} />
+      </SettingsSection>
+      <SettingsSection {...appSections.listing}>
+        <SkeletonText className="w-80" />
       </SettingsSection>
       <SettingsSection {...appSections.danger} destructive>
         <ListSkeleton label="Danger zone" rows={[["w-16"]]} />

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -23,6 +23,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["", ["General", "AI"]],
     ["Access", ["Billing and plans"]],
     ["Automation", ["Webhooks"]],
+    ["Integrations", ["Integrations"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
     ["Third-party access", ["Apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
     ["Archive", ["Security log", "Import and export"]],
@@ -44,6 +45,7 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/ai",
     "/acme/settings/billing",
     "/acme/settings/webhooks",
+    "/acme/settings/integrations",
     "/acme/settings/security",
     "/acme/settings/domains",
     "/acme/settings/directory-sync",
@@ -66,7 +68,7 @@ test("your settings are grouped, in order, as an account's settings are", () => 
   assert.deepEqual(shape(personalSettingsGroups), [
     ["", ["Profile", "Account", "Appearance", "Notifications"]],
     ["Access", ["Emails", "Password and authentication", "Sessions", "Workspaces"]],
-    ["Integrations", ["Applications"]],
+    ["Integrations", ["Connected accounts", "Applications"]],
     ["Archives", ["Security log"]],
     ["Developer settings", ["Personal access tokens"]],
   ]);
@@ -80,7 +82,7 @@ test("where the install runs a single workspace, your settings list no Workspace
   assert.deepEqual(shape(personalSettings({ single: true })), [
     ["", ["Profile", "Account", "Appearance", "Notifications"]],
     ["Access", ["Emails", "Password and authentication", "Sessions"]],
-    ["Integrations", ["Applications"]],
+    ["Integrations", ["Connected accounts", "Applications"]],
     ["Archives", ["Security log"]],
     ["Developer settings", ["Personal access tokens"]],
   ]);
@@ -143,5 +145,33 @@ test("every listed setting is a page in the app", () => {
   );
   for (const href of hrefs) {
     assert.ok(existsSync(page(href)), `${href} has no page`);
+  }
+});
+
+// Each settings page's audience (who) is what the page itself decides: owners and admins where it tells anyone else who
+// to ask by their permissions, owners where it tells everyone but owners, everyone where it tells no one. Read from the
+// pages' source, so the command palette never offers a page that only says who to ask. A page that shows everyone
+// something before it tells them who to ask is for everyone: those are named, with what they show.
+const forEveryoneFirst: Record<string, string> = {
+  "Agents and MCP": "the MCP server's address, and how to connect a client to it",
+};
+
+test("each workspace settings page's audience is the one its page decides", () => {
+  const app = join(import.meta.dirname, "..", "app", "[workspace]", "settings");
+  const gates = {
+    managers: /can\(role, "(manageMembers|seeDomains|manageAccessTokens)"\)|ForAppManagers/,
+    owners: /if \(role !== "owner"\)/,
+  };
+  for (const s of workspaceSettingsGroups("acme", { billing: true }).flatMap((g) => g.sections)) {
+    if (!s.href || s.label === "Billing and plans") continue;
+    if (s.label in forEveryoneFirst) {
+      assert.equal(s.who, undefined, `${s.label} shows everyone ${forEveryoneFirst[s.label]}`);
+      continue;
+    }
+    const page = readFileSync(join(app, s.href.replace("/acme/settings/", ""), "page.tsx"), "utf8");
+    const who = s.who ?? "everyone";
+    for (const [audience, gate] of Object.entries(gates)) {
+      assert.equal(gate.test(page), who === audience, `${s.label} (${s.href}) is for ${who}`);
+    }
   }
 });

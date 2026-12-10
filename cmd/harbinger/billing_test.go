@@ -393,7 +393,7 @@ func TestMembersLimit(t *testing.T) {
 	}
 	for w, g := range map[tenants.Workspace]entitlements.Grant{comp: entitlements.GrantPayAsYouGo,
 		unlimited: entitlements.GrantUnlimited} {
-		if _, err := a.p.tenants.SetComplimentary(t.Context(), w.ID.UUID(), g); err != nil {
+		if err := a.grant(w.ID.UUID(), g); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -501,6 +501,16 @@ func (a *platformAPI) planOf(token string, w tenants.Workspace) *tenants.Workspa
 	return got.Plan
 }
 
+// grant gives the workspace g without an end, as the command line does, or, for none, ends the grant it has.
+func (a *platformAPI) grant(workspace uuid.UUID, g entitlements.Grant) error {
+	if g == entitlements.GrantNone {
+		_, err := a.p.tenants.EndComplimentary(a.t.Context(), workspace, "A test")
+		return err
+	}
+	_, err := a.p.tenants.GrantComplimentary(a.t.Context(), workspace, tenants.Grant{Kind: g, Reason: "A test"})
+	return err
+}
+
 // A payment method goes on file only by the provider's signed word, for the customer the workspace has, and moves it
 // to Pay as you go; removing it moves it to Free, unless Free isn't open to it, when the card stays. Only owners
 // manage it; another workspace's is 404.
@@ -514,14 +524,14 @@ func TestPaymentMethods(t *testing.T) {
 	acmeID := acme.ID.UUID()
 	// Pending, Acme has room for Alice alone: an operator's grant, given and taken back, lets Dan in as a member, and
 	// Acme keeps him, waiting for its card.
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), acmeID, entitlements.GrantUnlimited); err != nil {
+	if err := a.grant(acmeID, entitlements.GrantUnlimited); err != nil {
 		t.Fatal(err)
 	}
 	code, inv := a.invite(alice, asSeed(acme), `{"user_id":"`+ps["Dan"].ID.String()+`","role":"member"}`)
 	if code != 201 || a.do(ps["Dan"].Token, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", "").Code != 201 {
 		t.Fatal("Dan joining Acme")
 	}
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), acmeID, entitlements.GrantNone); err != nil {
+	if err := a.grant(acmeID, entitlements.GrantNone); err != nil {
 		t.Fatal(err)
 	}
 
@@ -674,7 +684,7 @@ func TestComplimentary(t *testing.T) {
 	_, acme := a.create(alice, "Acme", "")
 	_, globex := a.create(alice, "Globex", "")
 	id := acme.ID.UUID()
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), id, entitlements.GrantUnlimited); err != nil {
+	if err := a.grant(id, entitlements.GrantUnlimited); err != nil {
 		t.Fatal(err)
 	}
 	if p := a.planOf(alice, acme); p.Complimentary != entitlements.GrantUnlimited {
@@ -694,7 +704,7 @@ func TestComplimentary(t *testing.T) {
 	if rec := a.do(alice, http.MethodPatch, "/workspaces/"+acme.ID.String(), `{"complimentary":null}`); rec.Code != 422 {
 		t.Errorf("patching it: %d, want 422", rec.Code)
 	}
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), id, entitlements.GrantNone); err != nil {
+	if err := a.grant(id, entitlements.GrantNone); err != nil {
 		t.Fatal(err)
 	}
 	var actors []*uuid.UUID
@@ -710,7 +720,7 @@ func TestComplimentary(t *testing.T) {
 	if err != nil || len(actors) != 2 || actors[0] != nil {
 		t.Errorf("the log of the grant: %v (%v), want two entries, no person acting", actors, err)
 	}
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.NewV7(), entitlements.GrantUnlimited); err == nil {
+	if err := a.grant(uuid.NewV7(), entitlements.GrantUnlimited); err == nil {
 		t.Error("granting a workspace that isn't there: no error")
 	}
 }
@@ -882,29 +892,30 @@ func TestComplimentaryTakenBack(t *testing.T) {
 	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil, "Bob": nil})
 	alice, bob := ps["Alice"].Token, ps["Bob"].Token
 	_, comp := a.create(alice, "Comp", "")
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), comp.ID.UUID(),
-		entitlements.GrantUnlimited); err != nil {
+	if err := a.grant(comp.ID.UUID(), entitlements.GrantUnlimited); err != nil {
 		t.Fatal(err)
 	}
 	if code, w := a.create(alice, "Second", "free"); code != 201 || w.Plan.ID != entitlements.Free {
 		t.Fatalf("Alice's Free workspace beside the complimentary one: %d", code)
 	}
-	w, err := a.p.tenants.SetComplimentary(t.Context(), comp.ID.UUID(), entitlements.GrantNone)
-	if err != nil || w.Plan != string(entitlements.PayAsYouGo) || w.PlanStatus != string(entitlements.Pending) {
-		t.Errorf("taking the grant back with Free taken: %s %s (%v); want Pay as you go pending", w.Plan,
-			w.PlanStatus, err)
+	if err := a.grant(comp.ID.UUID(), entitlements.GrantNone); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.planOf(alice, comp); p.ID != entitlements.PayAsYouGo || p.Status != entitlements.Pending {
+		t.Errorf("taking the grant back with Free taken: %+v; want Pay as you go pending", p)
 	}
 	if limit, _ := membersLimit(a.entitlementsOf(alice, comp)); limit != "1" {
 		t.Errorf("after the grant is taken back: members %s, want 1, waiting for a card", limit)
 	}
 	// Bob owns no other: his stays on Free.
 	_, bobs := a.create(bob, "Bobs", "")
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), bobs.ID.UUID(),
-		entitlements.GrantPayAsYouGo); err != nil {
+	if err := a.grant(bobs.ID.UUID(), entitlements.GrantPayAsYouGo); err != nil {
 		t.Fatal(err)
 	}
-	w, err = a.p.tenants.SetComplimentary(t.Context(), bobs.ID.UUID(), entitlements.GrantNone)
-	if err != nil || w.Plan != string(entitlements.Free) || w.PlanStatus != string(entitlements.Active) {
-		t.Errorf("taking Bob's grant back: %s %s (%v); want Free", w.Plan, w.PlanStatus, err)
+	if err := a.grant(bobs.ID.UUID(), entitlements.GrantNone); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.planOf(bob, bobs); p.ID != entitlements.Free || p.Status != entitlements.Active {
+		t.Errorf("taking Bob's grant back: %+v; want Free", p)
 	}
 }

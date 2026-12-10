@@ -10,6 +10,7 @@ also runs its job runner.
 | Endpoints: list, add, change, remove, ping, rotate    | [`endpoints.go`](endpoints.go)                                   |
 | Deliveries: list, read with their attempts, redeliver | [`deliveries.go`](deliveries.go)                                 |
 | The event types an endpoint can receive               | [`events.go`](events.go)                                         |
+| Following producers' events into deliveries           | [`follow.go`](follow.go)                                         |
 | Secrets and signatures                                | [`sign.go`](sign.go)                                             |
 | Secrets sealed at rest, and re-sealed                 | [`seal.go`](seal.go)                                             |
 | Delivery: each delivery's job, sending it             | [`deliver.go`](deliver.go)                                       |
@@ -28,7 +29,7 @@ workspace's webhook 404). Reading needs the `webhooks:read` scope, changing `web
 | `POST /webhooks/{webhookId}/pings`                        | Sends it a ping now.                                                                      |
 | `GET /webhooks/{webhookId}/deliveries[/{deliveryId}]`     | Lists its deliveries, newest first, by cursor; reads one with every attempt.              |
 | `POST /webhooks/{webhookId}/deliveries/{id}/redeliveries` | Sends a delivery's event again, as a new delivery with the same `webhook-id`.             |
-| `GET /webhook-event-types`                                | The event types there are, public: only what's actually delivered.                        |
+| `GET /webhook-event-types`                                | The event types there are, public: the ping, and every producer's public type.            |
 
 Adding, changing and removing a webhook, and rotating its secret, each write the workspace's security log. A
 workspace has 20 webhooks at most. A webhook's URL is `https`, on port 443, with no credentials or fragment, and never
@@ -37,9 +38,21 @@ a private address or a local name: checked when it's saved, and again by the gua
 
 ## Event types
 
-An event type has a name, a description and the scope a subscriber needs. `ping` is the only one: every endpoint
-receives it, and it isn't chosen. The core's events join the registry with their producers, once the event spine lets a
-change record its event in its own transaction ([open work](../../docs/engineering/open-work.md)).
+An event type has a name, a description and the scope a subscriber needs. `ping` is the platform's own: every endpoint
+receives it, and it isn't chosen. The rest are the producers' public types ([the registry](../../docs/engineering/events.md#the-registry)),
+handed to the service with each producer's client (`WithProducers`): tenants' `workspace.updated` and
+`workspace.member.*` today. An internal type is never listed, or subscribed to.
+
+The service follows each producer's log ([consuming events](../../docs/engineering/events.md#consuming-events)), one
+subscription a producer, `webhooks.deliveries.<producer>`. For each event in a workspace, every active endpoint there
+subscribed to its type gets a delivery, made with its job in the subscription's transaction, and unique by endpoint
+and event, so an event applied again makes none. An event in an older version than its type's newest, recorded beside
+it while a producer moves to a new one, is sent to no one: an endpoint subscribes to the name, and gets the newest.
+
+The body is the event's envelope, as Standard Webhooks suggests every body be (its `type`, a `timestamp`, its `data`),
+with the rest of the envelope beside them: `id`, `version`, `workspace_id`, `actor`, `subject`, `subject_version`,
+`subjects` and `occurred_at`. Where it sits in the log, and the request that caused it, are the platform's, and left
+out.
 
 ## Signing
 

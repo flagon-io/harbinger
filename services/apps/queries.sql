@@ -504,6 +504,25 @@ JOIN apps.apps a ON a.id = i.app_id
 WHERE i.status = 'active' AND a.status = 'active'
 ORDER BY a.slug;
 
+-- name: InstalledTools :many
+-- The workspace's installations that are on and whose accepted version adds tools, with that version's manifest: the
+-- tools the workspace accepted, by app slug.
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, a.slug, a.name, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.status = 'active' AND a.status = 'active' AND jsonb_array_length(COALESCE(v.manifest -> 'tools', '[]')) > 0
+ORDER BY a.slug;
+
+-- name: InstalledToolsOf :one
+-- The workspace's installation of the app with this slug, when it's on, with its accepted version's manifest: what a
+-- call to one of its tools reads.
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, a.slug, a.name, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE a.slug = @slug AND i.status = 'active' AND a.status = 'active';
+
 -- name: InstalledRequirements :many
 -- Every installation in the workspace with what its accepted version requires, by slug: what removing one asks.
 SELECT i.id, a.slug, a.name, COALESCE(ARRAY(SELECT r ->> 'app' FROM jsonb_array_elements(v.manifest -> 'requires') r),
@@ -547,11 +566,13 @@ RETURNING id, (created_at = updated_at) AS fresh;
 -- The workspace's pending requests, the newest first, a page at a time, with their apps, the versions asked for and,
 -- for an upgrade, what its installation holds now.
 SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
-       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes,
+       iv.manifest AS installed_manifest
 FROM apps.installation_requests r
 JOIN apps.apps a ON a.id = r.app_id
 JOIN apps.app_versions v ON v.id = r.app_version_id
 LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+LEFT JOIN apps.app_versions iv ON iv.id = i.app_version_id
 WHERE r.status = 'pending' AND a.status = 'active'
   AND (sqlc.narg(after)::uuid IS NULL OR r.id < sqlc.narg(after)::uuid)
 ORDER BY r.id DESC
@@ -559,11 +580,13 @@ LIMIT @lim;
 
 -- name: InstallationRequest :one
 SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
-       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes,
+       iv.manifest AS installed_manifest
 FROM apps.installation_requests r
 JOIN apps.apps a ON a.id = r.app_id
 JOIN apps.app_versions v ON v.id = r.app_version_id
 LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+LEFT JOIN apps.app_versions iv ON iv.id = i.app_version_id
 WHERE r.id = @id;
 
 -- name: LockInstallationRequest :one
@@ -674,3 +697,110 @@ ON CONFLICT (tenant_id) DO UPDATE
 SET start = excluded.start, bundles = excluded.bundles, apps = excluded.apps, answers = excluded.answers,
     source = excluded.source, saved_by = excluded.saved_by, saved_at = now()
 RETURNING *;
+
+-- name: ListingCategories :many
+-- The install's categories, in order, each with how many listings the catalog shows in it.
+SELECT c.slug, c.name, c.summary, count(l.app_id)::int AS listings
+FROM apps.categories c
+LEFT JOIN (
+  SELECT pl.app_id, pl.categories
+  FROM apps.listings pl
+  JOIN apps.apps a ON a.id = pl.app_id
+  WHERE pl.state = 'published' AND a.status = 'active' AND a.visibility = 'public'
+) l ON c.slug = ANY (l.categories)
+GROUP BY c.slug, c.name, c.summary, c.position
+ORDER BY c.position;
+
+-- name: CatalogListings :many
+-- The catalog's published listings, matching the words (a tsquery) and the category when they're given, each with its
+-- app's current version, ranked against the words. The caller filters further, orders and pages them.
+SELECT l.app_id, l.name, l.summary, l.description, l.categories, l.featured_at, l.installations,
+       l.first_published_at, a.slug, a.owner_kind, a.owner_id, a.verified, a.source, v.manifest,
+       (CASE WHEN sqlc.narg(words)::text IS NULL THEN 0
+             ELSE ts_rank(l.search, to_tsquery('english', sqlc.narg(words)::text)) END)::real AS rank
+FROM apps.listings l
+JOIN apps.apps a ON a.id = l.app_id
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE l.state = 'published' AND a.status = 'active' AND a.visibility = 'public'
+  AND (sqlc.narg(words)::text IS NULL OR l.search @@ to_tsquery('english', sqlc.narg(words)::text))
+  AND (sqlc.narg(category)::text IS NULL OR l.categories @> ARRAY[sqlc.narg(category)::text])
+  AND (NOT @featured::boolean OR l.featured_at IS NOT NULL)
+ORDER BY l.app_id
+LIMIT @lim;
+
+-- name: CreateListingRevision :one
+-- In the publisher's tenant: a revision submitted for review.
+INSERT INTO apps.listing_revisions (app_id, name, summary, description, categories, submitted_by)
+VALUES (@app_id, @name, @summary, @description, @categories, @submitted_by)
+RETURNING id;
+
+-- name: ListingRevisions :many
+-- In the publisher's tenant: an app's listing revisions, the newest first.
+SELECT id, app_id, state, name, summary, description, categories, submitted_by, reasons, decided_at, created_at
+FROM apps.listing_revisions
+WHERE app_id = @app_id
+ORDER BY id DESC
+LIMIT @lim;
+
+-- name: ListingRevision :one
+-- In the publisher's tenant: one revision.
+SELECT id, app_id, state, name, summary, description, categories, submitted_by, reasons, decided_at, created_at
+FROM apps.listing_revisions
+WHERE id = @id;
+
+-- name: PutListingInReview :one
+-- The app's listing, made unlisted if it has none, waiting on the revision just submitted. inserted says it's new.
+INSERT INTO apps.listings (app_id, in_review_revision_id)
+VALUES (@app_id, @revision_id)
+ON CONFLICT (app_id) DO UPDATE SET in_review_revision_id = excluded.in_review_revision_id, updated_at = now()
+RETURNING (xmax = 0)::boolean AS inserted;
+
+-- name: CountInstallations :exec
+-- A new listing's installations, counted once: its app's, seen across workspaces as the app acting as itself
+-- (app.app_id), which installations' policy allows. From then on the count is kept as installations change.
+UPDATE apps.listings SET installations = (SELECT count(*) FROM apps.installations i WHERE i.app_id = @app_id)
+WHERE app_id = @app_id;
+
+-- name: ListingQueue :many
+-- The revisions waiting for review, the longest-waiting first, with the app and the workspace that submitted each.
+SELECT l.app_id, l.in_review_revision_id::uuid AS revision_id, l.state, l.updated_at, a.slug, a.owner_id
+FROM apps.listings l
+JOIN apps.apps a ON a.id = l.app_id
+WHERE l.in_review_revision_id IS NOT NULL
+ORDER BY l.updated_at, l.app_id;
+
+-- name: ListingInReview :one
+-- The listing waiting on this revision, with the workspace that owns its app.
+SELECT l.app_id, a.owner_id, a.slug
+FROM apps.listings l
+JOIN apps.apps a ON a.id = l.app_id
+WHERE l.in_review_revision_id = @revision_id;
+
+-- name: DecideListingRevision :one
+-- In the publisher's tenant: the operator's decision on a revision in review.
+UPDATE apps.listing_revisions SET state = @state, reasons = @reasons, decided_at = now()
+WHERE id = @id AND state = 'in_review'
+RETURNING id, app_id, name, summary, description, categories;
+
+-- name: SupersedeListingRevisions :exec
+-- In the publisher's tenant: the app's revisions published before this one.
+UPDATE apps.listing_revisions SET state = 'superseded'
+WHERE app_id = @app_id AND state = 'published' AND id <> @keep;
+
+-- name: PublishListing :exec
+UPDATE apps.listings
+SET state = 'published', name = @name, summary = @summary, description = @description, categories = @categories,
+    published_revision_id = @revision_id, in_review_revision_id = NULL,
+    first_published_at = coalesce(first_published_at, now()), updated_at = now()
+WHERE app_id = @app_id;
+
+-- name: ClearListingReview :exec
+UPDATE apps.listings SET in_review_revision_id = NULL, updated_at = now()
+WHERE app_id = @app_id AND in_review_revision_id = @revision_id;
+
+-- name: FeatureListing :execrows
+-- Features the app's published listing on the catalog's home, or stops featuring it.
+UPDATE apps.listings l
+SET featured_at = CASE WHEN @featured::boolean THEN coalesce(l.featured_at, now()) END, updated_at = now()
+FROM apps.apps a
+WHERE a.id = l.app_id AND a.slug = @slug AND l.state = 'published';

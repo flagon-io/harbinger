@@ -73,10 +73,13 @@ const (
 	TokenLifetimeChanged = "workspace.token_lifetime_changed"
 	// PlanChanged is a workspace's plan moving, or where it stands: by an owner, or by the payment provider's word.
 	PlanChanged = "workspace.plan_changed"
-	// ComplimentaryGranted and ComplimentaryRemoved are an installation's operator granting a workspace capacity
-	// without payment, or taking it back: from the command line, so no person or app is the actor.
+	// ComplimentaryGranted, ComplimentaryChanged and ComplimentaryRemoved are an installation's operator granting a
+	// workspace capacity without payment, changing when it lapses, or taking it back: from the console, the operator as
+	// the actor, or from the command line, with none. ComplimentaryLapsed is a grant reaching its end.
 	ComplimentaryGranted = "workspace.complimentary_granted"
+	ComplimentaryChanged = "workspace.complimentary_changed"
 	ComplimentaryRemoved = "workspace.complimentary_removed"
+	ComplimentaryLapsed  = "workspace.complimentary_lapsed"
 	// PaymentMethodAdded and PaymentMethodRemoved are a workspace's payment method going on file, or coming off.
 	PaymentMethodAdded   = "workspace.payment_method.added"
 	PaymentMethodRemoved = "workspace.payment_method.removed"
@@ -146,6 +149,11 @@ const (
 	// API's operations (the entry's operation): beside whatever the operation records itself, which says it came
 	// through the assistant too.
 	AssistantActionTaken = "workspace.assistant.action_taken"
+	// ConnectionConnected and ConnectionDisconnected are a connection to another system made (or made again) and
+	// ended, through one of the connectors; ContactsImported is contacts imported over one.
+	ConnectionConnected    = "workspace.connection.connected"
+	ConnectionDisconnected = "workspace.connection.disconnected"
+	ContactsImported       = "workspace.connection.contacts_imported"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.
@@ -163,6 +171,12 @@ const (
 	OperatorGranted      = "operator.granted"
 	OperatorRolesChanged = "operator.roles_changed"
 	OperatorRevoked      = "operator.revoked"
+	// SessionsRevoked, AccountLocked and AccountUnlocked are an operator ending a person's sessions, one or every one
+	// (the session_id subject says which), locking their account so nothing signs in to it, or unlocking it: in their
+	// own log, the operator as the actor.
+	SessionsRevoked = "account.sessions_revoked"
+	AccountLocked   = "account.locked"
+	AccountUnlocked = "account.unlocked"
 	// AccountExported is a person downloading everything their account holds.
 	AccountExported = "account.exported"
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one
@@ -185,6 +199,9 @@ const (
 	InstallationSuspended        = "installation.suspended"
 	InstallationResumed          = "installation.resumed"
 	InstallationRemoved          = "installation.removed"
+	// InstallationToolCalled is a call to a tool an installed app adds: what the workspace's data left for, to the
+	// app's servers, and who asked, written before it's sent.
+	InstallationToolCalled = "installation.tool_called"
 	// WorkspaceTokenCreated and WorkspaceTokenRevoked are a workspace access token being made, or revoked.
 	WorkspaceTokenCreated = "workspace.access_token.created"
 	WorkspaceTokenRevoked = "workspace.access_token.revoked"
@@ -344,6 +361,7 @@ var subjectPrefixes = map[string]string{
 	"authorization_id":        typeid.AuthorizationID{}.Prefix(),
 	"client_id":               typeid.ClientID{}.Prefix(),
 	"client_secret_id":        typeid.ClientSecretID{}.Prefix(),
+	"complimentary_grant_id":  typeid.ComplimentaryGrantID{}.Prefix(),
 	"connection_id":           typeid.SSOConnectionID{}.Prefix(),
 	"scim_token_id":           typeid.SCIMTokenID{}.Prefix(),
 	"scim_user_id":            typeid.SCIMUserID{}.Prefix(),
@@ -358,6 +376,7 @@ var subjectPrefixes = map[string]string{
 	"invitation_id":           typeid.InvitationID{}.Prefix(),
 	"member_id":               typeid.UserID{}.Prefix(),
 	"passkey_id":              typeid.PasskeyID{}.Prefix(),
+	"session_id":              typeid.SessionID{}.Prefix(),
 	"user_id":                 typeid.UserID{}.Prefix(),
 	"team_id":                 typeid.TeamID{}.Prefix(),
 	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),

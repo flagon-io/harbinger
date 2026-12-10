@@ -251,6 +251,7 @@ test("brand/'s files and the sites' favicons draw the mark as brand.ts does", ()
     "web/www/app/icon.svg",
     "web/app/app/icon.svg",
     "web/docs/app/icon.svg",
+    "web/sudo/app/icon.svg",
   ]) {
     assert.ok(read(file).includes(`d="${iconSmall.d}"`), `${file}'s mark`);
   }

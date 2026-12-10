@@ -17,6 +17,7 @@
     "web/www/app/globals.css": "web/www/**",
     "web/app/app/globals.css": "web/app/**",
     "web/docs/app/global.css": "web/docs/**",
+    "web/sudo/app/globals.css": "web/sudo/**",
     "web/ui/src/styles/globals.css": "web/ui/**"
   },
   "tailwindCSS.classFunctions": ["cn", "cva"],

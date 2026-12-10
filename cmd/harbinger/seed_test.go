@@ -195,6 +195,17 @@ func TestSeedTheAccounts(t *testing.T) {
 			}
 		}
 	}
+	// Each of Harbinger's own apps seed.Installs names is installed once on its workspace: the demo's Field service too.
+	for _, in := range seed.Installs {
+		var installed int
+		err := database.InTenant(t.Context(), pool, in.Workspace.ID.UUID(), func(tx pgx.Tx) error {
+			return tx.QueryRow(t.Context(), `SELECT count(*) FROM apps.installations i JOIN apps.apps a ON a.id = i.app_id
+				WHERE a.slug = $1 AND i.status = 'active'`, in.Slug).Scan(&installed)
+		})
+		if err != nil || installed != 1 {
+			t.Errorf("%s on %s: %d installations (%v), want 1", in.Slug, in.Workspace.Slug, installed, err)
+		}
+	}
 }
 
 // SEED_WORKSPACE_OWNERS with an entry that isn't an address stops seeding and the release before either connects to

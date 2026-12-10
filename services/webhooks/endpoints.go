@@ -42,6 +42,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 		Description: "The workspace's webhooks, newest first, for its owners and admins: never a secret, only its " +
 			"`secret_hint`. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there " +
 			"are more, the next page's URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listEndpoints)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook", Security: write,
@@ -59,6 +60,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"offline does: the same `id` again answers the webhook as it is, with 200 and without `secret`, when " +
 			"the body is the same too, and 409 when it isn't: a " +
 			"webhook added twice is never two.",
+		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
 	}, idempotency.WithoutField("secret")), s.createEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-webhook", Security: read,
@@ -66,6 +68,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 		Method:     http.MethodGet, Path: webhooks + "/{webhookId}", Tags: tags,
 		Summary:     "Get a webhook",
 		Description: "One of the workspace's webhooks, for its owners and admins. Another workspace's is 404.",
+		Extensions:  httpapi.Tool(),
 	}, s.getEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-webhook", Security: write,
@@ -77,6 +80,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"(`active` false) ends its pending deliveries as failed: an inactive webhook is sent nothing, pings " +
 			"included. Its secret stays. Answers with the webhook. Send its `version` in `If-Match` to change it " +
 			"only as you last saw it: 412 if it has changed since.",
+		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
 	}, s.updateEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-webhook", Security: write,
@@ -87,6 +91,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"sent to it. It's idempotent: one already gone, or never there, is 204 too, and another workspace's is " +
 			"left alone, the answer the same. Send its `version` in `If-Match` to remove it only as you last saw " +
 			"it: 412 if it has changed since.",
+		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
 	}, s.deleteEndpoint)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook-secret", Security: write,
@@ -99,6 +104,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"each delivery meanwhile carries two signatures, and a receiver can move to the new secret without " +
 			"missing one. A secret already on its way out stops at once. Send an `Idempotency-Key` to retry " +
 			"safely: a retry gets the first answer again, without `secret`.",
+		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
 	}, idempotency.WithoutField("secret")), s.rotateSecret)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook-ping", Security: write,
@@ -109,6 +115,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"deliveries: a `ping` event, signed like any other. Answers with the delivery, pending: its attempts " +
 			"follow at `.../deliveries/{deliveryId}`. An inactive webhook is 422. Send an `Idempotency-Key` to " +
 			"retry safely.",
+		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
 	}), s.ping)
 }
 
@@ -256,10 +263,10 @@ func checkURL(field, raw string) (string, error) {
 }
 
 // checkEventTypes refuses a type the catalog doesn't have, or one every webhook gets anyway.
-func checkEventTypes(field string, types []string) ([]string, error) {
+func (s *Service) checkEventTypes(field string, types []string) ([]string, error) {
 	out := make([]string, 0, len(types))
 	for i, t := range types {
-		if !subscribable(t) {
+		if !s.subscribable(t) {
 			if t == Ping {
 				return nil, invalid(field+"."+strconv.Itoa(i), "every webhook receives pings: leave it out")
 			}
@@ -323,7 +330,7 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	types, err := checkEventTypes("body.event_types", in.Body.EventTypes)
+	types, err := s.checkEventTypes("body.event_types", in.Body.EventTypes)
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +510,7 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 		if b.EventTypes.Null {
 			return nil, invalid("body.event_types", "is required: [] for only the ping")
 		}
-		types, err := checkEventTypes("body.event_types", b.EventTypes.Value)
+		types, err := s.checkEventTypes("body.event_types", b.EventTypes.Value)
 		if err != nil {
 			return nil, err
 		}

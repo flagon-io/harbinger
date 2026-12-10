@@ -1,5 +1,5 @@
 -- name: CreateNote :one
-INSERT INTO example.notes (body) VALUES (@body)
+INSERT INTO example.notes (id, body, custom_fields) VALUES (@id, @body, @custom_fields)
 RETURNING *;
 
 -- name: GetNote :one
@@ -12,6 +12,16 @@ SELECT * FROM example.notes
 WHERE sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid
 ORDER BY id DESC
 LIMIT @row_limit;
+
+-- name: LockNote :one
+-- A note, its row locked until the transaction ends: every change to it, its custom values and their periods holds
+-- the lock, so none interleaves.
+SELECT * FROM example.notes WHERE id = @id FOR UPDATE;
+
+-- name: UpdateNote :one
+UPDATE example.notes SET body = @body, custom_fields = @custom_fields, updated_at = now()
+WHERE id = @id
+RETURNING *;
 
 -- name: DeleteNote :execrows
 DELETE FROM example.notes WHERE id = @id;

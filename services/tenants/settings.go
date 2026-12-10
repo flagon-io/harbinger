@@ -166,7 +166,8 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		return nil, err
 	}
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(after.ID), Slug: after.Slug, Name: after.Name, Role: m.Role,
-		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary),
+		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary,
+			utc(after.ComplimentaryEndsAt)),
 		SSORequired: after.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(after.MaxTokenLifetime),
 		SampleData: after.SampleData}}, nil
 }
@@ -218,6 +219,9 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 			return err
 		}
 		if _, err := q.DeleteWorkspace(ctx); err != nil {
+			return err
+		}
+		if err := s.workspaceDeleted(ctx, tx, m.Workspace, tenantsclient.DeletedByOwner); err != nil {
 			return err
 		}
 		// The workspace's log outlives it, but no one can read it any more: the deleting owner's own log says it too.

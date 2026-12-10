@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"uuid"
@@ -105,7 +106,7 @@ func TestNotes(t *testing.T) {
 	rec := a.do(tenant, http.MethodGet, "/notes/"+first.ID.String(), "")
 	var got example.Note
 	decode(t, rec, &got)
-	if rec.Code != http.StatusOK || got != first {
+	if rec.Code != http.StatusOK || !reflect.DeepEqual(got, first) {
 		t.Errorf("GET: %d %+v, want %+v", rec.Code, got, first)
 	}
 

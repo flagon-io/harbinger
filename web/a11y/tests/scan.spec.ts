@@ -5,7 +5,7 @@ import { expect, test, type Page as Tab } from "@playwright/test";
 
 import { loadAllowlist } from "../lib/allowlist.ts";
 import { pageName, pages, type Page } from "../lib/pages.ts";
-import { developerState, invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
+import { developerState, invitationFile, inviteeState, memberState, origins, sudoGatedOrigin } from "../lib/servers.ts";
 import { streamed } from "../lib/streamed.ts";
 import { structure } from "../lib/structure.ts";
 
@@ -50,9 +50,11 @@ for (const page of pages()) {
       }
       // A modal dialog hides the page under it from assistive technology, so the structure is checked before it opens.
       await openDialog(tab, page);
-      for (const scheme of schemes) {
+      for (const scheme of page.plain ? (["light"] as const) : schemes) {
         await tab.emulateMedia({ colorScheme: scheme });
-        await expect(tab.locator("html")).toHaveClass(scheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+        if (!page.plain) {
+          await expect(tab.locator("html")).toHaveClass(scheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+        }
         const results = await new AxeBuilder({ page: tab }).withTags(tags).analyze();
         for (const v of results.violations) {
           if (!failing.has(v.impact ?? "")) continue;
@@ -102,16 +104,18 @@ async function open(tab: Tab, page: Page) {
     path = path.replace(/\[[^\]]+\]/, id);
   } else if (path.includes("[")) {
     await tab.goto(origins[page.app] + page.from);
-    const pattern = new RegExp(`^${path.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
+    // A page under a record, its edit page, is found by the record's link, the list's, with the rest after it.
+    const [, record, rest] = /^(.*\])(.*)$/.exec(path)!;
+    const pattern = new RegExp(`^${record.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
     const link = async () => {
       const hrefs = await tab.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
       return hrefs.map((h) => h.replace(/^https?:\/\/[^/]+/, "")).find((h) => pattern.test(h) && !h.endsWith("/new"));
     };
     // Asked for until it's there: the list streams in behind its skeleton.
     await expect.poll(link, { message: `${page.from} has no link to ${path}` }).toBeTruthy();
-    path = (await link())!;
+    path = (await link())! + rest;
   }
-  const res = await tab.goto(origins[page.app] + path);
+  const res = await tab.goto((page.gated ? sudoGatedOrigin : origins[page.app]) + path);
   if (page.status) {
     expect(res?.status(), `${path} answered ${res?.status()}`).toBe(page.status);
   } else {
@@ -121,7 +125,7 @@ async function open(tab: Tab, page: Page) {
   expect(new URL(tab.url()).pathname, `${path} sent the browser elsewhere`).toBe(path.split("?")[0]);
   await tab.waitForLoadState("networkidle");
   // Every streamed part in place and hydrated, so the page scanned is the page, not its skeleton or bare HTML.
-  await streamed(tab);
+  if (!page.plain) await streamed(tab);
   // Fonts drawn, so contrast is measured on the text people see.
   await tab.evaluate(() => document.fonts.ready);
   if (page.heading) {

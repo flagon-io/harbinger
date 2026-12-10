@@ -23,9 +23,10 @@ type ExampleIdempotencyKey struct {
 }
 
 type ExampleNote struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Body      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	Body         string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CustomFields []byte
 }

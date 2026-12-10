@@ -19,6 +19,7 @@ built, and why: [docs/engineering/architecture.md](docs/engineering/architecture
 | `web/www/`            | The public site, at the bare domain: Next.js (App Router, TypeScript, Tailwind).                 |
 | `web/app/`            | The signed-in product, at `app.` (later a workspace's own subdomain too): Next.js, as www.       |
 | `web/docs/`           | The documentation site: Next.js on Fumadocs, served at `docs.`.                                  |
+| `web/sudo/`           | The operators' console, at `sudo.`, behind its gate: Next.js, as the app.                        |
 | `web/ui/`             | The design system: shadcn/ui's components (Base UI), our tokens, themes and faces.               |
 | `web/config/`         | What the web apps share: the environment check at boot, the headers, and the pricing catalog.    |
 | `web/a11y/`           | The accessibility checks, in a browser: axe, each page's structure, the keyboard (`make a11y`).  |
@@ -58,7 +59,9 @@ One Go module at the root; one pnpm workspace over `web/*`.
   `YYYYMMDDHHMMSS_name.sql` (`make migration IN=services/<name> NAME=<what_it_does>`), never the next number, and may
   land, and apply, before or after one written later.
 - **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), empty lists `[]`. Every error is
-  `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns.
+  `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns, flat, with no
+  app in them. Each top-level resource name is given out once, to one service, in `internal/httpapi/resources.go`;
+  the API won't start with an operation under a name that isn't its service's own.
 - **Writes are offline-ready**: a create takes a client-made TypeID, every write an `Idempotency-Key`, every record a
   `version` (its `ETag`; `If-Match` is 412), every object a changes feed with tombstones (deletes are soft), and each
   object is append-only or mergeable ([offline-ready writes](docs/engineering/architecture.md#offline-ready-writes)).

@@ -63,7 +63,7 @@ function settingsInCode(): Map<string, string> {
       add(`${entry.name.toUpperCase()}_URL`, `services/${entry.name}`);
     }
   }
-  for (const app of ["www", "app", "docs", "config"]) {
+  for (const app of ["www", "app", "docs", "sudo", "config"]) {
     for (const path of files(join(repo, "web", app), /\.(ts|tsx|mjs)$/)) {
       const src = readFileSync(path, "utf8");
       for (const m of src.matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)) add(m[1]!, path);

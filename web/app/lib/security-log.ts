@@ -73,6 +73,10 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "account.sso.signed_in": () => "Signed in through single sign-on",
   "account.sso.refused": () => "Single sign-on refused a sign-in",
   "account.sso.created": () => "Made the account through single sign-on",
+  "account.sessions_revoked": (e) =>
+    e.subjects.some((x) => x.type === "session") ? "Signed out one of the sessions" : "Signed out every session",
+  "account.locked": () => "Locked the account",
+  "account.unlocked": () => "Unlocked the account",
   "operator.granted": (_, log) => (log.kind === "user" ? "Made you an operator of this install" : "Made an operator"),
   "operator.roles_changed": (_, log) =>
     log.kind === "user" ? "Changed what you may do as an operator" : "Changed an operator's roles",
@@ -92,6 +96,7 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "installation.suspended": () => "Suspended an installed app",
   "installation.resumed": () => "Resumed an installed app",
   "installation.removed": () => "Uninstalled an app",
+  "installation.tool_called": () => "Called a tool an installed app adds",
   "workspace.invitation.created": () => "Invited someone",
   "workspace.invitation.sent": () => "Sent an invitation again",
   "workspace.invitation.revoked": () => "Revoked an invitation",
@@ -123,6 +128,8 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.ai_model.retired": () => "The chosen AI model retired: the plan's default applies",
   "workspace.complimentary_granted": () => "Granted the workspace capacity without payment",
   "workspace.complimentary_removed": () => "Took back the workspace's capacity without payment",
+  "workspace.complimentary_changed": () => "Changed when the workspace's capacity without payment ends",
+  "workspace.complimentary_lapsed": () => "The workspace's capacity without payment came to its end",
   "workspace.payment_method.added": () => "Added a payment method",
   "workspace.payment_method.removed": () => "Removed a payment method",
   "workspace.domain.added": () => "Added a domain",
@@ -154,6 +161,9 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.webhook.updated": () => "Changed a webhook",
   "workspace.webhook.deleted": () => "Removed a webhook",
   "workspace.webhook.secret_rotated": () => "Rotated a webhook's secret",
+  "workspace.connection.connected": () => "Connected an account through a connector",
+  "workspace.connection.disconnected": () => "Disconnected an account from a connector",
+  "workspace.connection.contacts_imported": () => "Imported contacts through a connector",
 };
 
 /** An event in words: its action's sentence, or, for one the app doesn't know yet, its name. */

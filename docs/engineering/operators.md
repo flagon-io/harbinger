@@ -5,11 +5,10 @@ description: >-
   passkeys and confirming each action, what they may see and do, complimentary capacity, and the audit trail.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
-This is a design: of it, only the `harbinger complimentary` command is built ([the operator's
-override](billing.md#the-operators-override)). Every rule in [AGENTS.md](../../AGENTS.md) applies; this page says who
+This is a design, built in part: [the delivery plan](#delivery-plan) says which parts. Every rule in [AGENTS.md](../../AGENTS.md) applies; this page says who
 runs an install, what they may do to the workspaces and people on it, and how each of those is kept narrow, confirmed
 and on the record. Custom terms for a workspace, deals, are [billing's](billing.md#deals), set from the console
 described here.
@@ -128,7 +127,11 @@ the person or workspace it touches told at the start, so even one person can't d
 
 The console is `web/sudo`, a Next.js app beside the others (App Router, TypeScript, Tailwind, `@harbinger/ui`), with
 its own target in `.docker/web.Dockerfile`, its own Fly app in each environment (`harbinger-<env>-sudo`), its own
-budgets and its own accessibility checks. It's at `sudo.` on each environment's domain, beside `app.`.
+budgets and its own accessibility checks. It's at `sudo.` on each environment's domain, beside `app.`, and locally at
+`http://localhost:3003` (`make dev-sudo`, or `make dev` with everything else). Its pages are search, a person, a
+workspace and the operator log, each shown only to the roles that may use it ([roles](#roles)); its README says how
+it's laid out (`web/sudo/README.md`). The accessibility checks scan its sign-in page and its gate's refusal; the pages
+past sign-in need a passkey, which WebAuthn won't make for the checks' `127.0.0.1`, so they're checked by hand for now.
 Like the docs and the public site, it's optional: an install that doesn't run it has the commands, and nothing in the
 product depends on it. A self-hosted install runs the same app on its own `sudo.` host; there's no second console for
 Cloud.
@@ -153,32 +156,42 @@ the headers.
 
 Checked at boot, as every web app's are; anything missing or unknown stops it:
 
-| Setting                                                        | What it takes                                                                                           |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                                                      | As everywhere.                                                                                          |
-| `API_ORIGIN`                                                   | The API, on the private network where there is one.                                                     |
-| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `PASSKEY_RP_ID`: the cookie's host.                     |
-| `SUDO_GATE`                                                    | `none`, `networks` or `proxy` ([the gate](#the-gate)). Required outside local.                          |
-| `SUDO_ALLOWED_NETWORKS`                                        | With `networks`: the addresses allowed, as CIDRs. Required with it, and refused when any doesn't parse. |
-| `SUDO_GATE_ISSUER`, `SUDO_GATE_AUDIENCE`, `SUDO_GATE_KEYS_URL` | With `proxy`: whose signed assertion to believe, for which application, and where its keys are.         |
+| Setting                                                        | What it takes                                                                                                     |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                                      | As everywhere.                                                                                                    |
+| `API_ORIGIN`                                                   | The API, on the private network where there is one.                                                               |
+| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `PASSKEY_RP_ID`: the cookie's host. Never `none` here.            |
+| `APP_PUBLIC_URL`                                               | The app, where someone without a key is sent to add one (its settings' Security).                                 |
+| `SUDO_GATE`                                                    | `none`, `networks` or `proxy` ([the gate](#the-gate)). Required outside local.                                    |
+| `SUDO_ALLOWED_NETWORKS`                                        | With `networks`: the networks allowed, as CIDRs. Required with it, and refused when any doesn't parse.            |
+| `SUDO_GATE_ISSUER`, `SUDO_GATE_AUDIENCE`, `SUDO_GATE_KEYS_URL` | With `proxy`: whose signed assertion to believe, for which application, and where its keys are.                   |
+| `SUDO_GATE_HEADER`                                             | With `proxy`: the header the proxy puts its assertion in. The console passes it on as `Harbinger-Gate-Assertion`. |
+| `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                          | Where the client's address comes from, as the app's: what `networks` checks, and what it forwards to the API.     |
+| `ORIGIN_LOCK`, `ORIGIN_SECRET`, `ORIGIN_SECRET_HEADER`         | The origin lock, as every web app's.                                                                              |
+| `INTERNAL_TOKEN`                                               | The token its calls carry the operator's address to the API with, as the app's. A secret.                         |
 
 The API takes `SUDO_PUBLIC_URL` and `SUDO_GATE` too (`none` where the install runs no console), and checks the gate
-again for every operator operation, so going around the console to the API meets the same gate.
+again for every operator operation, so going around the console to the API meets the same gate. Our environments run
+both with `networks` and one network reserved for documentation (`192.0.2.0/32`), which nobody connects from: the
+console answers its probes and nothing else until the identity-aware proxy is in front of it.
 
 ### The gate
 
 Who may even reach the console's sign-in, decided by each install, before anything of the console's runs:
 
-- `proxy`: an identity-aware proxy in front of the host signs each request with a short-lived assertion; the console
-  and the API check its signature, issuer, audience and expiry, and refuse a request without one, 403. Cloud runs this,
-  with our edge's access gate in front of `sudo.` on both environments.
+- `proxy`: an identity-aware proxy in front of the host signs each request with a short-lived assertion, in the header
+  `SUDO_GATE_HEADER` names; the console checks its signature against the keys at `SUDO_GATE_KEYS_URL`, its issuer,
+  audience and expiry, refuses a request without one, 403, and passes it on to the API as `Harbinger-Gate-Assertion`,
+  where it's checked again. Cloud is to run this, with our edge's access gate in front of `sudo.` on both environments.
 - `networks`: only requests from the allowed networks, by the client address the edge already finds
   ([the client's address](architecture.md#requests)), never by a header from anyone else.
 - `none`: anyone who reaches the host reaches the sign-in, which still needs an operator's key.
 
 It fails closed: unset outside local, a network that doesn't parse, `proxy` missing any of its three, or keys that
 can't be fetched, and the console doesn't start, or, for keys that stop answering later, refuses every request until
-they answer. Locally, unset is `none`.
+they answer. Locally, unset is `none`. Outside the gate, every page is the same plain one, with no script and nothing of
+the console's: 403, saying the console isn't open here, or 503 while the keys can't be checked. Only the probes
+(`/livez`, `/readyz`) answer past it, for the platform's health checks.
 
 ### Signing in
 
@@ -193,7 +206,8 @@ The console has its own sign-in, and its own session, apart from the product's:
    operation takes, and it's taken by nothing else. A personal access token, an app's token and the product's session
    are all refused by the console's operations, and the operator session is refused by every other operation.
 3. The cookie is `__Host-harbinger-sudo`: `Secure`, `HttpOnly`, `SameSite=Strict`, host-only, no `Domain`, so it never
-   reaches the product, the site or the docs.
+   reaches the product, the site or the docs. It expires when the session does. Only locally, over plain HTTP, is it
+   `harbinger-sudo`, since a `__Host-` cookie needs HTTPS.
 4. It ends after **15 minutes idle** and **8 hours** whatever happens, on the server, not by a timer in the browser;
    and at once when the operator is revoked, their account is locked, or they sign out.
 
@@ -327,56 +341,58 @@ and fails on a field the deny list names.
 
 ## Complimentary capacity
 
-What `harbinger complimentary` does today, made first-class: a workspace given capacity without a bill, for a reason,
-for as long as it's meant to last. For Flagon's own workspace on Cloud, a partner, a charity, someone testing an app
-for us; on a self-hosted install that bills, any workspace its operators choose not to charge. Where the install
-doesn't bill, there's nothing to grant: every workspace is unlimited already.
+A workspace given capacity without a bill, for a reason, for as long as it's meant to last: Flagon's own workspace on
+Cloud, a partner, a charity, someone testing an app for us; on a self-hosted install that bills, any workspace its
+operators choose not to charge. Where the install doesn't bill, there's nothing to grant: every workspace is unlimited
+already.
 
 ### A grant
 
-`tenants.complimentary_grants`, tenant-owned, under row-level security like every tenant table:
+`tenants.complimentary_grants`, tenant-owned, under row-level security like every tenant table (`compgrant_` IDs):
 
-| Column                               | What                                                                                          |
-| ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `tenant_id`, `id`                    | The workspace, and the grant (UUIDv7).                                                        |
-| `kind`                               | `pay_as_you_go`: Pay as you go's capacity with nothing billed. `unlimited`: no limits at all. |
-| `reason`                             | Why, required, for operators: "Flagon's own workspace", "partner, through June".              |
-| `starts_at`, `ends_at`               | When it starts (now, or later) and, optionally, when it lapses on its own.                    |
-| `granted_by`                         | The operator, or null from the command.                                                       |
-| `ended_at`, `ended_by`, `end_reason` | When and why it was ended early, if it was.                                                   |
+| Column                 | What                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `tenant_id`, `id`      | The workspace, and the grant (UUIDv7).                                                                 |
+| `kind`                 | `pay_as_you_go`: Pay as you go's capacity with nothing billed. `unlimited`: no limits at all.          |
+| `reason`               | Why, required, up to 500 characters, for operators: "Flagon's own workspace", "partner, through June". |
+| `granted_by`           | The operator, or null from the command.                                                                |
+| `starts_at`, `ends_at` | When it started, and, optionally, when it lapses on its own.                                           |
+| `ended_at`             | When it stopped standing: ended by an operator, replaced, or lapsed. Null while it stands.             |
 
-A workspace has at most one grant in force at a time; granting another ends the current one in the same transaction.
-`tenants.workspaces.complimentary` stays, as the grant in force, written in the same transaction as the grant's row,
-so everything that reads it now keeps working (expand, then contract: it can go once every reader asks the grant).
+A workspace has at most one standing grant; granting another ends the one before in the same transaction, and every
+grant is kept. Who ended one and why is in [the operator log](#the-operator-log). `tenants.workspaces` keeps the
+standing grant's kind and end beside the plan (`complimentary`, `complimentary_ends_at`), written in the same
+transaction as the grant's row, so what a workspace is entitled to is read with the workspace.
 
-**It lapses by the clock, not by a job.** Entitlements count a grant only while `now()` is within its start and end,
-so a grant ends on time even when nothing runs at that moment. A job (`internal/jobs`, every few minutes) does what a
-lapse sets off: clears the column, writes `workspace.complimentary_lapsed`, checks the one-Free rule as a move to Free
-does (moving it to Pay as you go pending where an owner has another Free workspace, as taking a grant back does now),
-starts its subscription where a card is on file, and emails its owners. Fourteen days and three days before a grant
-with an end lapses, its owners are emailed, saying what happens next.
+**It lapses by the clock, not by a job.** Entitlements count a grant only until its end, so a grant ends on time even
+when nothing runs at that moment. A job on tenants' runner (`tenants.complimentary_lapse`, queued for the end) does
+what a lapse sets off: ends the grant, clears the workspace's columns, writes `workspace.complimentary_lapsed`, and
+checks the one-Free rule as a move to Free does, moving it to Pay as you go pending where an owner has another Free
+workspace, as taking a grant back does. It's keyed by the grant and its end, so a changed end queues its own; one that
+finds its grant ended, or its end moved later, does nothing, and running it twice ends the grant once.
 
-**With billing.** A grant starting on a Pay as you go workspace ends its period then, billed as removing the card is,
-and nothing more is billed while it stands; its usage is still metered, so operators see what it would have cost. When
-it ends, a workspace with a card starts a new period; one without moves as above.
+**With billing.** While a grant stands, billing's preview and standing carry it, with its end; nothing is billed, and
+usage is still metered, so operators see what it would have cost. Billing's standing carries the reason too, for
+operators; the owners' preview never does. Still to come, with the subscription: a grant starting on a Pay as you go
+workspace ending its period, a workspace with a card starting a new period when its grant ends, and emailing its owners
+fourteen and three days before a grant with an end lapses.
 
 ### In the console
 
-On a workspace's page, for the billing role: the grant in force, if any, and every grant before it. Granting asks for
-the kind, the reason, a start (now by default) and an optional end; ending asks for a reason. Each is confirmed with
-the operator's key. The page says what the workspace pays now and what it would pay without the grant, from its usage.
+On a workspace's page, for the billing role: the standing grant, if any, and every grant before it. Granting asks for
+the kind, the reason and an optional end; changing the end, or ending it now, asks for a reason. Each is confirmed
+with the operator's key.
 
 ### What the owners see
 
-On their Billing page, a plain note in place of the plan's price: "Complimentary: unlimited, from 12 January 2027
-until 30 June 2027. Nothing is billed while it lasts." or "with no end date". The operator's reason and name stay in
-the operator log: the reason is often about Flagon's own relationship with them, and the workspace's security log
-already says an operator did it. Members who aren't owners see the plan's capacity, as they do now.
+On their Billing page, a plain note under the plan: "Unlimited, complimentary from this install's operators, until 30
+June 2027. Nothing is billed while it lasts." or "with no end date". The operator's reason and name stay in the
+operator log: the reason is often about Flagon's own relationship with them, and the workspace's security log already
+says an operator did it. Members who aren't owners see the plan's capacity.
 
 ### Where billing is off
 
-The console shows each workspace as "Unlimited: this install doesn't bill", hides the grant controls, and refuses a
-grant, 422, since it would change nothing. Grants made while billing was on are shown, dormant, and apply again if it
+There's nothing to grant: the console's grant is 422. Grants made while billing was on are kept, and apply again if it
 comes back on, as a workspace's plan does.
 
 ### The command
@@ -388,7 +404,8 @@ takes the same terms:
 harbinger complimentary <workspace ID> pay-as-you-go|unlimited|none --reason "<why>" [--until 2027-06-30]
 ```
 
-`--reason` is required. Its grants have no operator; the security log says the installation did it, as now.
+`--reason` is required, and `--until` is a date, the grant lapsing at its start, in UTC. Its grants have no operator:
+the security log says the installation did it, and the operator log has it with no operator.
 
 ## The record
 
@@ -420,7 +437,7 @@ and the operator's display name, the action and the reason's kind, never the ope
 
 | Action                                                                                             | Written when                                                                                            | Log                           |
 | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `workspace.complimentary_granted`, `_changed`, `_ended`, `_lapsed`                                 | A grant is made, its end changes, it's ended early, or it lapses.                                       | The workspace's               |
+| `workspace.complimentary_granted`, `_changed`, `_removed`, `_lapsed`                               | A grant is made, its end changes, it's ended early, or it lapses.                                       | The workspace's               |
 | `workspace.deal_applied`, `_accepted`, `_changed`, `_ended`, `_lapsed`; `workspace.credit_granted` | A deal is offered, accepted, changed, ended or lapses; a credit is granted ([deals](billing.md#deals)). | The workspace's               |
 | `workspace.spend_cap_changed`                                                                      | An operator changes it at an owner's request.                                                           | The workspace's               |
 | `workspace.suspended`, `.restored`                                                                 | An admin suspends or restores it.                                                                       | The workspace's; each owner's |
@@ -428,9 +445,6 @@ and the operator's display name, the action and the reason's kind, never the ope
 | `user.sessions_revoked`, `user.locked`, `user.unlocked`                                            | An operator ends sessions, locks or unlocks an account.                                                 | The person's                  |
 | `user.second_factor_reset.requested`, `.cancelled`, `.completed`                                   | The reset's steps.                                                                                      | The person's                  |
 | `operator.granted`, `operator.roles_changed`, `operator.revoked`                                   | Someone is made an operator, their roles change, or they stop being one.                                | The person's                  |
-
-`workspace.complimentary_granted` and `_removed`, written by the command now, become `_granted` and `_ended`; the log
-reads both names, so entries already written keep their meaning.
 
 **No personal data in the logs.** The service's log lines carry the route's template and the request's ID, as every
 line does; the operator log keeps IDs, never what was searched for or shown.
@@ -447,9 +461,9 @@ operator's roles and no operation outside it does.
 | `POST /operator-sessions`, `DELETE /operator-sessions/current`                           | identity    | Any operator        |
 | `POST /operator/confirmations`                                                           | identity    | Any operator        |
 | `GET /operator/people`, `GET /operator/people/{userId}`                                  | identity    | support             |
-| `GET /operator/people/{userId}/sessions`, `DELETE …/sessions`                            | identity    | support             |
+| `GET`, `DELETE /operator/people/{userId}/sessions`, `DELETE …/sessions/{sessionId}`      | identity    | support             |
 | `POST /operator/people/{userId}/locks`, `DELETE /operator/people/{userId}/locks/current` | identity    | support, admin      |
-| `GET /operator/workspaces`, `GET /operator/workspaces/{workspaceId}`                     | tenants     | support             |
+| `GET /operator/workspaces`, `GET /operator/workspaces/{workspaceId}`                     | tenants     | support, billing    |
 | `GET`, `POST /operator/workspaces/{workspaceId}/complimentary-grants`                    | tenants     | billing             |
 | `PATCH /operator/workspaces/{workspaceId}/complimentary-grants/{grantId}`                | tenants     | billing             |
 | `POST /operator/workspaces/{workspaceId}/accesses`                                       | tenants     | support             |
@@ -512,21 +526,16 @@ Postgres:
 ## Delivery plan
 
 Each a pull request, with its tests, in this order; the open-work items are
-[the console](open-work.md#the-operators-console), then [complimentary capacity in it](open-work.md#complimentary-capacity-in-the-console),
-then [deals](open-work.md#deals).
+[the rest of the console](open-work.md#the-rest-of-the-operators-console), then [deals](open-work.md#deals).
 
-1. `feat(identity)`: passkeys and security keys for every account, in the product's settings. The console needs them;
-   so do people.
-2. `feat(identity)`: `identity.operators`, `harbinger operators`, the operator session, confirmations, and
-   `auth.Operator`, with the `/operator/` check and the deny-list test.
-3. `feat(securitylog)`: the `operator` actor and `securitylog.operator_events`.
-4. `feat(sudo)`: `web/sudo`, its target, Fly apps, the gate and its settings, signing in, tenants' workspace directory,
-   finding people and workspaces, a person's and a workspace's pages read-only, the operator log.
-5. `feat(identity)`: revoking sessions, locking and unlocking, resending account email.
-6. `feat(tenants)`: complimentary grants, their table, operations and lapse job, the console's controls, the owners'
-   note, and the command's `--reason` and `--until`.
-7. `feat(tenants)`: accesses, the owners' consent, and viewing a workspace.
-8. Then, each with its feature: approvals and `OPERATOR_APPROVALS`, the second-factor reset, suspending, deals and
+Built: passkeys and security keys for every account; `identity.operators`, `harbinger operators`, the operator
+session, confirmations and `auth.Operator`; the `operator` actor and the operator log; and `web/sudo` behind its gate,
+with tenants' workspace directory, finding people and workspaces, their pages, revoking sessions, and locking and
+unlocking accounts; and complimentary grants, their lapse job, the console's controls, the owners' note, and the
+command's `--reason` and `--until`. Next:
+
+1. `feat(tenants)`: accesses, the owners' consent, and viewing a workspace.
+2. Then, each with its feature: approvals and `OPERATOR_APPROVALS`, the second-factor reset, suspending, deals and
    credits ([deals](billing.md#deals)), email delivery, domains, apps, and the install's health.
 
 ## Decided, and when to revisit

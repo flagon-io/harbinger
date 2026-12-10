@@ -15,6 +15,18 @@ type TenantsClaimedDomain struct {
 	Domain string
 }
 
+type TenantsComplimentaryGrant struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Kind      string
+	Reason    string
+	GrantedBy *uuid.UUID
+	StartsAt  time.Time
+	EndsAt    pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+	CreatedAt time.Time
+}
+
 type TenantsDomain struct {
 	ID             uuid.UUID
 	TenantID       uuid.UUID
@@ -193,16 +205,17 @@ type TenantsTeamMember struct {
 }
 
 type TenantsWorkspace struct {
-	ID               uuid.UUID
-	Slug             string
-	Name             string
-	CreatedAt        time.Time
-	Plan             string
-	PlanStatus       string
-	Complimentary    *string
-	SsoRequired      bool
-	MaxTokenLifetime pgtype.Interval
-	SampleData       bool
+	ID                  uuid.UUID
+	Slug                string
+	Name                string
+	CreatedAt           time.Time
+	Plan                string
+	PlanStatus          string
+	Complimentary       *string
+	SsoRequired         bool
+	MaxTokenLifetime    pgtype.Interval
+	ComplimentaryEndsAt pgtype.Timestamptz
+	SampleData          bool
 }
 
 type TenantsWorkspaceAccessToken struct {
@@ -217,6 +230,19 @@ type TenantsWorkspaceAccessToken struct {
 	ExpiresAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+}
+
+type TenantsWorkspaceDirectory struct {
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	CreatedAt time.Time
+	Domains   []string
+type TenantsWorkspacePurge struct {
+	WorkspaceID uuid.UUID
+	Service     string
+	DeletedAt   time.Time
+	PurgedAt    pgtype.Timestamptz
 }
 
 type TenantsWorkspaceTally struct {

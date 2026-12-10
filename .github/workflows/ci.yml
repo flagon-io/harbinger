@@ -7,6 +7,9 @@ name: CI
 
 on:
   pull_request:
+  # The merge queue: each group of pull requests, tested on top of main and whatever is queued ahead of it, before it
+  # lands. Never ships: its ref is the queue's, not main.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -32,8 +35,9 @@ concurrency:
 jobs:
   # What a pull request's changes can affect, by the paths they touch (scripts/ci-changes.sh says which path feeds which
   # job): a change to the team's docs alone doesn't wait on Go's tests or the API's image. Web always runs, since its
-  # checks read the whole repository. A job it turns off is skipped, which a required check counts as passed. Off a
-  # pull request there's nothing to compare, so it turns every job on, as main's deploy needs. Each job runs unless
+  # checks read the whole repository. A job it turns off is skipped, which a required check counts as passed. A merge
+  # queue's group is compared the same way, with the main it was built on. On main there's nothing to compare, so it
+  # turns every job on, as main's deploy needs. Each job runs unless
   # this says false (!cancelled(), not success()): should this job fail, every job runs rather than none.
   changes:
     name: Changes
@@ -46,9 +50,10 @@ jobs:
       www: ${{ steps.changes.outputs.www }}
       app: ${{ steps.changes.outputs.app }}
       docs: ${{ steps.changes.outputs.docs }}
+      sudo: ${{ steps.changes.outputs.sudo }}
     steps:
       # A pull request's commit is its merge into the base: its first parent is the base, so the two apart are exactly
-      # what merging it changes.
+      # what merging it changes. A queued group is compared with the main it was built on, fetched by its commit.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -56,12 +61,18 @@ jobs:
       - id: changes
         env:
           EVENT: ${{ github.event_name }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           changed="$RUNNER_TEMP/changed"
           : > "$changed"
           if [ "$EVENT" = pull_request ]; then
             git rev-parse --verify --quiet 'HEAD^2' > /dev/null || { echo "::error::HEAD isn't the pull request's merge"; exit 1; }
             git diff --name-only --no-renames 'HEAD^1' HEAD > "$changed"
+          elif [ "$EVENT" = merge_group ]; then
+            # A queued group is main plus the group's squashed pull requests: what they change together, against the
+            # main the group was built on.
+            git fetch --quiet --no-tags --depth=1 origin "$QUEUE_BASE"
+            git diff --name-only --no-renames "$QUEUE_BASE" HEAD > "$changed"
           fi
           bash scripts/ci-changes.sh < "$changed" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
 
@@ -151,6 +162,7 @@ jobs:
             web/www/.next/cache
             web/app/.next/cache
             web/docs/.next/cache
+            web/sudo/.next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
@@ -200,6 +212,7 @@ jobs:
             web/www/.next/cache
             web/app/.next/cache
             web/docs/.next/cache
+            web/sudo/.next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
@@ -372,17 +385,41 @@ jobs:
           posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
           server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
 
+  image-sudo:
+    name: Image (sudo)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.sudo != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: sudo
+          dockerfile: .docker/web.Dockerfile
+          target: sudo
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_SUDO }}
+          # The operators' console sends nothing to PostHog: no source maps to upload.
+          server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
+
   # Only once every test and every image has passed: a failed test deploys nothing, though its images were pushed.
   deploy:
     name: Deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [go, web, a11y, image-api, image-www, image-app, image-docs]
+    needs: [go, web, a11y, image-api, image-www, image-app, image-docs, image-sudo]
     uses: ./.github/workflows/deploy.yml
     with:
       api-image: ${{ needs.image-api.outputs.image }}
       www-image: ${{ needs.image-www.outputs.image }}
       app-image: ${{ needs.image-app.outputs.image }}
       docs-image: ${{ needs.image-docs.outputs.image }}
+      sudo-image: ${{ needs.image-sudo.outputs.image }}
       # The weekly rebuild stops at staging: production changes only with a change to main.
       production: ${{ github.event_name != 'schedule' }}
     secrets: inherit

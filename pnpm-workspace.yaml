@@ -1,5 +1,5 @@
-# The web workspace, everything in web/: the Next.js apps (www, the product, and docs, the documentation site, each its
-# own deploy) and the packages they share (config).
+# The web workspace, everything in web/: the Next.js apps (www, the product, docs, the documentation site, and sudo,
+# the operators' console, each its own deploy) and the packages they share (config).
 # pnpm's settings live here too, not in .npmrc.
 packages:
   - web/*

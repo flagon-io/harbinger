@@ -55,6 +55,8 @@ type Service struct {
 	box *outbox.Box
 	// events is its log: what it records, relayed, and read by followers through its client.
 	events *events.Log
+	// purgers are the services that purge each deleted workspace and confirm it (WithPurgers).
+	purgers []string
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
 	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.
@@ -138,6 +140,7 @@ func (s *Service) Register(api huma.API) {
 			"letters, digits and single hyphens. `Location` is its path. Where the install runs a single workspace " +
 			"(`WORKSPACE_MODE=single`), only its first is made: once it has one, it's 403. " +
 			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
+		Extensions: httpapi.NotTool("a new workspace is its maker's to own and pay for: a person decides it"),
 	}), s.createWorkspace)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspaces", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.Tool(),
@@ -175,6 +178,8 @@ func (s *Service) Register(api huma.API) {
 		Description: "What a workspace may do, and how much: its plan, where the installation bills, and its " +
 			"entitlements, which every check asks."})
 	s.registerPlans(api, []string{"Plans"})
+	s.registerOperators(api)
+	s.registerComplimentary(api)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
 		Description: "A workspace's connection to its identity provider, by OpenID Connect or SAML 2.0: people at its " +
 			"verified domains sign in through it, and its owners may require it of every member."})
@@ -258,7 +263,7 @@ var reserved = []string{
 	"new", "oauth", "settings", "sso", "callback", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
 	"saml", "invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog", "cloud",
-	"open-source", "platform",
+	"open-source", "platform", "connections",
 }
 
 var (
@@ -324,7 +329,7 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 	return &workspaceOutput{
 		Location: "/workspaces/" + typeid.WorkspaceID(w.ID).String(),
 		Body: Workspace{ID: typeid.WorkspaceID(w.ID), Slug: w.Slug, Name: w.Name, Role: auth.RoleOwner,
-			CreatedAt: w.CreatedAt.UTC(), Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary)},
+			CreatedAt: w.CreatedAt.UTC(), Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary, utc(w.ComplimentaryEndsAt))},
 	}, nil
 }
 
@@ -367,7 +372,8 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	out := make([]Workspace, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Workspace{ID: typeid.WorkspaceID(r.ID), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
-			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),
+			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary,
+				utc(r.ComplimentaryEndsAt)),
 			SSORequired: r.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(r.MaxTokenLifetime), SampleData: r.SampleData})
 	}
 	return &listWorkspacesOutput{Link: link, Body: out}, nil
@@ -393,6 +399,7 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 	}
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(row.ID), Slug: row.Slug, Name: row.Name,
 		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
-		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired,
+		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary,
+			utc(row.ComplimentaryEndsAt)), SSORequired: row.SsoRequired,
 		MaxTokenLifetimeDays: lifetimeDaysOf(row.MaxTokenLifetime), SampleData: row.SampleData}}, nil
 }

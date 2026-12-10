@@ -49,6 +49,7 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 		Description: "Everyone in the workspace, by when they joined, oldest first: their name, primary address, " +
 			"avatar and role. Any member may list them, and the workspace's own access token. A page at a time: `limit` of them (25 unless it says, 100 " +
 			"at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listMembers)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-member", Security: auth.Workspace(scope.MembersWrite),
@@ -58,6 +59,7 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 			"only an owner makes someone an owner or changes an owner's role. Anyone may lower their own role. The " +
 			"last owner can't be demoted: 422. A member who isn't in the workspace is 404. Takes effect on their " +
 			"next request. The workspace's own access token changes roles as an admin would: never an owner's.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.updateMember)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-member", Security: auth.Workspace(scope.MembersWrite),
@@ -70,6 +72,7 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 			"their account and their other workspaces are as they were. Their apps lose the workspace for good: " +
 			"should they join again, no app reaches it until they grant it anew. The workspace's own access token " +
 			"removes people as an admin would: never an owner.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.deleteMember)
 }
 

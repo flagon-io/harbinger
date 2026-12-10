@@ -3,9 +3,10 @@
 import { refresh } from "next/cache";
 
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
-import { api } from "@/lib/api";
+import { api, listingRevisionsPath } from "@/lib/api";
 import { type App, appBody, appErrors, type NewClientSecret } from "@/lib/apps";
 import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
+import { type ListingRevision, listingRevisionBody } from "@/lib/marketplace";
 
 // A workspace's app's changes, for its owners and admins (/<slug>/settings/apps). Once it's made, the API knows an app
 // by its ID alone. The API decides who may; each page is drawn again from it once something changes.
@@ -77,6 +78,21 @@ export async function createClientSecret(appId: string, form: FormData): Promise
 /** Revokes one of an app's client secrets: the token endpoint refuses it from then on. */
 export async function revokeClientSecret(appId: string, secretId: string): Promise<ActionResult> {
   const res = await api("DELETE", `${app(appId)}/client-secrets/${encodeURIComponent(secretId)}`);
+  if (!res.ok) {
+    return failure(res);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Submits an app's listing for review, in the workspace that owns it: the operator publishes it, or asks for changes. */
+export async function submitListing(workspaceId: string, appId: string, form: FormData): Promise<ActionResult> {
+  const res = await api<ListingRevision>(
+    "POST",
+    listingRevisionsPath(workspaceId, appId),
+    listingRevisionBody(form),
+    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+  );
   if (!res.ok) {
     return failure(res);
   }

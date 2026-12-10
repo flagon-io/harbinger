@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -26,8 +27,14 @@ type Standing struct {
 	// Plan is free or pay_as_you_go; Status active or pending.
 	Plan   string `json:"plan"`
 	Status string `json:"status"`
-	// Complimentary is an operator's grant, pay_as_you_go or unlimited; empty for none.
+	// Complimentary is its standing complimentary grant, pay_as_you_go or unlimited; empty for none. A grant past
+	// its end isn't standing, though its lapse hasn't run.
 	Complimentary string `json:"complimentary"`
+	// ComplimentaryReason is why it was granted, in the operator's words: for operators, never the workspace's
+	// owners. Empty for none.
+	ComplimentaryReason string `json:"complimentary_reason"`
+	// ComplimentaryEndsAt is when it lapses, nil for no end, or none.
+	ComplimentaryEndsAt *time.Time `json:"complimentary_ends_at"`
 	// Used is how much of each limit it uses, by the catalog's limit ID, where that's counted: members, its members
 	// and its open invitations, as the members limit's check counts them.
 	Used map[string]int64 `json:"used"`

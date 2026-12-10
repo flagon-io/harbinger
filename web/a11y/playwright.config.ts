@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 import { closedPort } from "./lib/api.ts";
-import { docsProductionOrigin, measuredOrigins, origins, ports } from "./lib/servers.ts";
+import { docsProductionOrigin, measuredOrigins, origins, ports, sudoGatedOrigin } from "./lib/servers.ts";
 
 // The accessibility checks, in Chromium, against the apps as they're deployed: production builds (`make build-web`
 // first), served by `next start` with their real Content-Security-Policy, and the API beside them, so signed-in pages
@@ -92,11 +92,17 @@ const apiEnv = {
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
   STRIPE_API_URL: closedPort,
-  // The assistant on, so its panel and the overview's chat are scanned: a placeholder key, and the model provider's
-  // API on the closed port, so nothing reaches it. Nothing here sends a message.
+  // The assistant on, so its panel and the command palette's Ask AI are scanned: a placeholder key, and the model
+  // provider's API on the closed port, so nothing reaches it. Nothing here sends a message to it: the keyboard's
+  // check of Ask AI answers in the browser, with a reply of its own.
   AI_PROVIDER: "anthropic",
   ANTHROPIC_API_KEY: "never-reaches-anthropic",
   ANTHROPIC_BASE_URL: closedPort,
+  // The test connectors on, as on staging: a built-in calendar and contacts with made-up data, which the connections
+  // spec connects through the real UI. No OAuth app is set, so the real connectors say they're not configured.
+  CONNECTORS_TEST_PROVIDERS: "on",
+  // Routes are planned on straight lines: no routing engine to reach.
+  ROUTING_TRAVEL_URL: "none",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its
@@ -137,6 +143,20 @@ const measuredEnv = {
   POSTHOG_HOST: "https://127.0.0.1:9",
 };
 
+// The operators' console, open (no gate) for its sign-in page, and behind a gate whose one network is reserved for
+// documentation (RFC 5737), which refuses this machine, for the page it shows anyone outside.
+const sudoEnv = {
+  ...webEnv,
+  SUDO_PUBLIC_URL: origins.sudo,
+  SUDO_GATE: "none",
+};
+const sudoGatedEnv = {
+  ...sudoEnv,
+  SUDO_PUBLIC_URL: sudoGatedOrigin,
+  SUDO_GATE: "networks",
+  SUDO_ALLOWED_NETWORKS: "192.0.2.0/32",
+};
+
 export default defineConfig({
   testDir: "tests",
   fullyParallel: true,
@@ -175,6 +195,8 @@ export default defineConfig({
     { name: "privacy", testMatch: /privacy\.spec\.ts/, dependencies: ["sign-in"] },
     // Nor this: a proxy's rewrite to an app's own page is served in the same request (rewrites.spec.ts).
     { name: "rewrites", testMatch: /rewrites\.spec\.ts/, dependencies: ["sign-in"] },
+    // Not accessibility: a calendar connected, tested and disconnected through the real UI (connections.spec.ts).
+    { name: "connections", testMatch: /connections\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does
@@ -218,6 +240,21 @@ export default defineConfig({
       stdout: "ignore",
       stderr: "pipe",
     },
+    ...[
+      { name: "sudo", port: ports.sudo, env: sudoEnv, origin: origins.sudo },
+      { name: "sudo (gated)", port: ports.sudoGated, env: sudoGatedEnv, origin: sudoGatedOrigin },
+    ].map((sudo) => ({
+      name: sudo.name,
+      command: `pnpm exec next start --port ${sudo.port} --hostname 127.0.0.1`,
+      cwd: join(repo, "web", "sudo"),
+      env: sudo.env,
+      // Its liveness probe, outside the gate: the gated one answers it too.
+      url: `${sudo.origin}/livez`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      stdout: "ignore" as const,
+      stderr: "pipe" as const,
+    })),
     ...(["www", "app"] as const).map((app) => ({
       name: `${app} (production)`,
       command: `pnpm exec next start --port ${app === "www" ? ports.wwwMeasured : ports.appMeasured} --hostname 127.0.0.1`,

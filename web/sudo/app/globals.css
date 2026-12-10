@@ -1,0 +1,5 @@
+/* The console's styles: the design system's tokens and components (web/ui), and Tailwind scanning the console's own
+   files. */
+@import "@harbinger/ui/globals.css";
+
+@source "../";

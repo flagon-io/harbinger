@@ -6,12 +6,14 @@ import {
   BellIcon,
   BotIcon,
   BuildingIcon,
+  CableIcon,
   CodeXmlIcon,
   CreditCardIcon,
   FolderSyncIcon,
   GlobeIcon,
   HistoryIcon,
   KeyRoundIcon,
+  LinkIcon,
   type LucideIcon,
   MailIcon,
   MonitorSmartphoneIcon,
@@ -65,6 +67,8 @@ export const settingsIcons: Record<SettingsIcon, LucideIcon> = {
   sessions: MonitorSmartphoneIcon,
   workspaces: BuildingIcon,
   applications: AppWindowIcon,
+  integrations: CableIcon,
+  "connected-accounts": LinkIcon,
 };
 
 // A settings row: quiet until it's the page you're on, which is drawn in the sidebar's accent at full strength rather

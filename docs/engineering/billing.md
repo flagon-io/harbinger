@@ -147,22 +147,20 @@ For each environment, in its own Stripe account or mode (test mode for staging):
 
 ## The operator's override
 
-An install's operators can grant a workspace capacity without payment: `complimentary`, `pay_as_you_go` or
+An install's operators can grant a workspace capacity without payment: a complimentary grant, `pay_as_you_go` or
 `unlimited`. It's never the workspace's to set, and it isn't a plan anyone can choose, so it's not on the pricing
-page. It's set by a command run beside the database, on a Machine:
+page. Each grant has a reason, an optional end it lapses at on its own, and the operator who made it; it's made from
+[the operators' console](operators.md#complimentary-capacity), or by a command run beside the database, on a Machine:
 
 ```sh
-harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none
+harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none --reason "<why>" [--until 2027-06-30]
 ```
 
-Each grant and its removal is in the workspace's security log (`workspace.complimentary_granted` and `_removed`), with
-no person as the actor. Nothing is billed while a grant stands. Taking a grant back from a workspace on Free makes it
-count toward its owners' one Free workspace again, checked as a move to Free is, under the same locks: where an owner
-has another on Free already, it moves to Pay as you go pending instead, and the command prints the plan it's left on.
-
-The design that makes it first-class is in [Operators and the console](operators.md#complimentary-capacity): a grant
-with a reason, an optional end it lapses at on its own, the operator who made it, set from the operators' console, and
-a note on the workspace's Billing page.
+Each grant, change, ending and lapse is in the workspace's security log (`workspace.complimentary_granted`,
+`_changed`, `_removed` and `_lapsed`) and in the operator log, with its reason. Nothing is billed while a grant stands.
+Ending a grant on a workspace on Free, or its lapsing, makes it count toward its owners' one Free workspace again,
+checked as a move to Free is, under the same locks: where an owner has another on Free already, it moves to Pay as you
+go pending instead.
 
 ## Billing correctly
 
@@ -267,7 +265,8 @@ in both modes, with the same arithmetic an invoice uses (`entitlements.Bill`):
 Where the install doesn't bill, it says so (`billing` is `off`): nothing is charged, and it's what the month would
 cost if billing were on. The workspace's Billing page shows it to its owners in either mode, headed "Billing is off:
 this is what this month would cost" or "This month so far", and so does `harbinger billing preview --workspace <ID>`
-for operators, on a Machine. A complimentary grant is shown with it: nothing is billed while it stands.
+for operators, on a Machine. A complimentary grant is shown with it, and when it lapses: nothing is billed while it
+stands.
 
 ## Deals
 
@@ -451,4 +450,4 @@ workspace's month on the Billing page and by command. Left, each listed in [Befo
 the other meters' recorders as what they measure is built, reporting usage, the subscription and its credit grant,
 spend caps, invoice and payment-failure webhooks,
 reconciliation, usage emails, and the other limits each plan prints. Designed and left, in [Open work](open-work.md):
-[the operators' console](operators.md), complimentary capacity in it, and [deals](#deals).
+the rest of [the operators' console](operators.md), and [deals](#deals).

@@ -2,10 +2,11 @@
 // pattern Next.js gives them (routes.ts): one or more visits, or why there's none. The docs' are their home, the API
 // reference, and every page of theirs: the site's own, from its meta.json files, the design system's gallery among
 // them, and the team's, from docs/. pages.test.ts fails when a route has no say, or a say has no route, so a new
-// page is either scanned or excused, never forgotten.
+// page is either scanned or excused, never forgotten. The operators' console's are its sign-in page and the page its
+// gate shows anyone outside it.
 import { docsPages, repoDocs } from "./routes.ts";
 
-export type App = "www" | "app" | "docs";
+export type App = "www" | "app" | "docs" | "sudo";
 
 /**
  * Who's looking: someone signed out; a seeded workspace owner, the member; the seeded account new to Harbinger, whom
@@ -23,7 +24,10 @@ export type Page = {
   as: Visitor;
   /** A page whose route has more than one state worth seeing: what this one is. */
   state?: string;
-  /** For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. */
+  /**
+   * For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. A page
+   * under one ([contactId]/edit) is found by the link to the one it's under.
+   */
   from?: string;
   /** The page's h1, when it says which state it is: a visit that lands elsewhere fails rather than scanning it. */
   heading?: RegExp;
@@ -31,6 +35,13 @@ export type Page = {
   open?: string;
   /** The status it answers with, when it isn't a success: a 404's. */
   status?: number;
+  /** Served by the console behind a gate that refuses this machine (servers.ts), not the open one. */
+  gated?: true;
+  /**
+   * Drawn without the app: no React and no theme, so there's nothing to wait for and no dark scheme to switch to. It's
+   * scanned as the browser draws it, light.
+   */
+  plain?: true;
 };
 
 /** The seeded workspace the member owns (internal/seed). */
@@ -133,10 +144,12 @@ export const productRoutes: Record<string, Say> = {
       heading: /^What will you use Harbinger for\?$/,
     },
   ],
-  // A workspace's home, with Ask's chat in it, and with Ask's panel open over it; and a workspace its visitor isn't in:
-  // the app's 404, answered with a 404, with their account's way on.
+  // A workspace's home, its overview: the command palette's field and its columns; with the palette open over it, and
+  // with Ask's panel open over it; and a workspace its visitor isn't in: the app's 404, answered with a 404, with their
+  // account's way on.
   "/[workspace]": [
-    { path: `/${workspace}`, as: "member" },
+    { path: `/${workspace}`, as: "member", heading: /^Welcome to / },
+    { path: `/${workspace}`, as: "member", state: "searching", open: "Search" },
     { path: `/${workspace}`, as: "member", state: "asking", open: "Ask" },
     {
       path: "/no-such-workspace",
@@ -178,13 +191,65 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/agents": visit(`/${workspace}/settings/agents`, "member"),
   // Its maximum token lifetime, for its owner, the member: none set, the form to set one.
   "/[workspace]/settings/token-lifetime": visit(`/${workspace}/settings/token-lifetime`, "member"),
-  // Add apps, for its owner, the member: Harbinger's bundles, apps and those included in every workspace.
-  "/[workspace]/apps": visit(`/${workspace}/apps`, "member"),
+  // The marketplace, for its owner, the member: its home's curated sections, a category's listings, a search's
+  // results, and a search that finds nothing.
+  "/[workspace]/apps": [
+    { path: `/${workspace}/apps`, as: "member", heading: /^Marketplace$/ },
+    { path: `/${workspace}/apps?category=sales`, as: "member", state: "a category", heading: /^Sales$/ },
+    { path: `/${workspace}/apps?q=pipe`, as: "member", state: "a search", heading: /^Marketplace$/ },
+    { path: `/${workspace}/apps?q=zzzz`, as: "member", state: "a search with no results", heading: /^Marketplace$/ },
+  ],
   // An app's install screen, and a foundation app's, which has nothing to install.
   "/[workspace]/apps/[appSlug]": [
     { path: `/${workspace}/apps/quotes`, as: "member" },
     { path: `/${workspace}/apps/contacts`, as: "member", state: "included in every workspace" },
   ],
+  // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day in a zone
+  // of its own (?tz=), as the browser would give it, so the page isn't sent on to ask for one while it's scanned.
+  "/[workspace]/agreements": visit(`/${workspace}/agreements`, "member"),
+  "/[workspace]/agreements/new": visit(`/${workspace}/agreements/new`, "member"),
+  "/[workspace]/agreements/[agreementId]": visit(`/${workspace}/agreements/[agreementId]`, "member", {
+    from: `/${workspace}/agreements`,
+  }),
+  "/[workspace]/agreements/[agreementId]/edit": visit(`/${workspace}/agreements/[agreementId]/edit`, "member", {
+    from: `/${workspace}/agreements`,
+  }),
+  "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
+  // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
+  // nothing seeds them.
+  "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),
+  "/[workspace]/contacts/new": visit(`/${workspace}/contacts/new`, "member"),
+  "/[workspace]/contacts/[contactId]": visit(`/${workspace}/contacts/[contactId]`, "member", {
+    from: `/${workspace}/contacts`,
+  }),
+  "/[workspace]/contacts/[contactId]/edit": visit(`/${workspace}/contacts/[contactId]/edit`, "member", {
+    from: `/${workspace}/contacts`,
+  }),
+  "/[workspace]/customers": visit(`/${workspace}/customers`, "member"),
+  "/[workspace]/customers/new": visit(`/${workspace}/customers/new`, "member"),
+  // And with the dialog to add a place open over it.
+  "/[workspace]/customers/[customerId]": [
+    { path: `/${workspace}/customers/[customerId]`, as: "member", from: `/${workspace}/customers` },
+    {
+      path: `/${workspace}/customers/[customerId]`,
+      as: "member",
+      state: "adding a place",
+      from: `/${workspace}/customers`,
+      open: "Add a place",
+    },
+  ],
+  "/[workspace]/customers/[customerId]/edit": visit(`/${workspace}/customers/[customerId]/edit`, "member", {
+    from: `/${workspace}/customers`,
+  }),
+  "/[workspace]/sales": visit(`/${workspace}/sales`, "member"),
+  "/[workspace]/sales/deals": visit(`/${workspace}/sales/deals`, "member"),
+  "/[workspace]/sales/deals/new": visit(`/${workspace}/sales/deals/new`, "member"),
+  "/[workspace]/sales/deals/[dealId]": visit(`/${workspace}/sales/deals/[dealId]`, "member", {
+    from: `/${workspace}/sales/deals`,
+  }),
+  "/[workspace]/sales/deals/[dealId]/edit": visit(`/${workspace}/sales/deals/[dealId]/edit`, "member", {
+    from: `/${workspace}/sales/deals`,
+  }),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
@@ -200,6 +265,13 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/security": visit(`/${workspace}/settings/security`, "member"),
   // Directory sync, for its owner, the member: its endpoint, no tokens yet, the test and no requests.
   "/[workspace]/settings/directory-sync": visit(`/${workspace}/settings/directory-sync`, "member"),
+  // For its owner, the member: its apps' objects, and with the New object dialog open over it.
+  "/[workspace]/objects": [
+    { path: `/${workspace}/objects`, as: "member" },
+    { path: `/${workspace}/objects`, as: "member", state: "making an object", open: "New object" },
+  ],
+  // The first object listed: an app's, with its fields.
+  "/[workspace]/objects/[object]": visit(`/${workspace}/objects/[object]`, "member", { from: `/${workspace}/objects` }),
   // And with the New team dialog open over it.
   "/[workspace]/teams": [
     { path: `/${workspace}/teams`, as: "member" },
@@ -207,11 +279,44 @@ export const productRoutes: Record<string, Say> = {
   ],
   // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
+  // And with the New item dialog open over it.
+  "/[workspace]/catalog": [
+    { path: `/${workspace}/catalog`, as: "member" },
+    { path: `/${workspace}/catalog`, as: "member", state: "adding an item", open: "New item" },
+  ],
+  // The item the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/catalog/[item]": visit(`/${workspace}/catalog/[item]`, "member", { from: `/${workspace}/catalog` }),
+  // Today's board, with the resource and the booking the member makes as they sign in (auth.setup.ts), and with the
+  // Book time dialog open over it.
+  "/[workspace]/schedule": [
+    { path: `/${workspace}/schedule`, as: "member" },
+    { path: `/${workspace}/schedule`, as: "member", state: "booking time", open: "Book time" },
+  ],
+  // And with the Add resource dialog open over it.
+  "/[workspace]/schedule/resources": [
+    { path: `/${workspace}/schedule/resources`, as: "member" },
+    { path: `/${workspace}/schedule/resources`, as: "member", state: "adding a resource", open: "Add resource" },
+  ],
+  // The resource the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/schedule/resources/[resource]": visit(`/${workspace}/schedule/resources/[resource]`, "member", {
+    from: `/${workspace}/schedule/resources`,
+  }),
+  // The jobs, with the job the member adds as they sign in (auth.setup.ts), and with the New job dialog open over them.
+  "/[workspace]/jobs": [
+    { path: `/${workspace}/jobs`, as: "member" },
+    { path: `/${workspace}/jobs`, as: "member", state: "adding a job", open: "New job" },
+  ],
+  // The job the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
+  // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
+  "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.
   "/[workspace]/settings/export": visit(`/${workspace}/settings/export`, "member"),
   "/[workspace]/settings/webhooks": visit(`/${workspace}/settings/webhooks`, "member"),
+  // The workspace's integrations, for its owner, the member: none connected, the contacts connectors to connect.
+  "/[workspace]/settings/integrations": visit(`/${workspace}/settings/integrations`, "member"),
   "/[workspace]/settings/webhooks/new": visit(`/${workspace}/settings/webhooks/new`, "member"),
   "/[workspace]/settings/webhooks/[webhookId]": {
     skip: "needs a webhook, which nothing seeds: adding one would send a ping out of the run to a real address",
@@ -227,6 +332,8 @@ export const productRoutes: Record<string, Say> = {
   "/settings/appearance": visit("/settings/appearance", "member"),
   // The member's authorized apps: none, as nothing seeds a grant.
   "/settings/applications": visit("/settings/applications", "member"),
+  // The member's connected accounts in each workspace, none linked: every connector to link, the test ones labeled.
+  "/settings/connected-accounts": visit("/settings/connected-accounts", "member"),
   "/settings/applications/[authorizedAppId]": {
     skip: "an app's page needs a grant, which only approving consent makes, and the scan approves nothing",
   },
@@ -269,6 +376,37 @@ export const notFoundPages: Page[] = [
   },
 ];
 
+// The console's pages past sign-in need an operator signed in, and signing in is a passkey: WebAuthn refuses an IP
+// address as the passkey's domain, and every server here is on 127.0.0.1, so no passkey can be made or used. They're
+// scanned where an operator can sign in, by hand, until the scan runs on a name a passkey takes.
+const operatorOnly = {
+  skip: "an operator's page, past a passkey sign-in, which WebAuthn refuses on 127.0.0.1 (see operatorOnly)",
+};
+
+/** The operators' console's routes: its sign-in page, and why the rest aren't scanned. */
+export const sudoRoutes: Record<string, Say> = {
+  "/": operatorOnly,
+  "/operator-log": operatorOnly,
+  "/people/[userId]": operatorOnly,
+  "/sign-in": visit("/sign-in", "visitor", { heading: /^Sign in to the console$/ }),
+  "/workspaces/[workspaceId]": operatorOnly,
+};
+
+/** The page the console's gate shows anyone outside it, whatever they asked for: plain, and a 403. */
+export const gatePages: Page[] = [
+  {
+    app: "sudo",
+    route: "/",
+    path: "/",
+    as: "visitor",
+    state: "outside the gate",
+    status: 403,
+    gated: true,
+    plain: true,
+    heading: /^This console isn't open to you here$/,
+  },
+];
+
 /** The docs' routes: each is scanned through the pages below, or says why not. */
 export const docsRoutes: Record<string, Say> = {
   // And with search open, as every page has it.
@@ -297,6 +435,7 @@ export function pages(): Page[] {
     ["www", wwwRoutes],
     ["app", productRoutes],
     ["docs", docsRoutes],
+    ["sudo", sudoRoutes],
   ] as const) {
     for (const [route, say] of Object.entries(routes)) {
       if (!Array.isArray(say)) continue;
@@ -306,7 +445,7 @@ export function pages(): Page[] {
   for (const path of docsSitePages) {
     out.push({ app: "docs", route: path, path, as: "visitor" });
   }
-  out.push(...notFoundPages);
+  out.push(...notFoundPages, ...gatePages);
   return out;
 }
 

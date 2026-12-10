@@ -10,22 +10,35 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/passkeytest"
+	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/sudogate"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
+
+func init() {
+	httpapi.Resources = append(slices.Clone(httpapi.Resources),
+		httpapi.Resource{Space: httpapi.Operator, Name: "echo", Service: "echo"})
+}
 
 // echo is an operator action for tests: support's, taking a confirmation, answering with what it was sent.
 type echo struct{}
@@ -61,13 +74,31 @@ func newOperatorAPI(t *testing.T, gate config.Gate) *api {
 		migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
 	fake, pwnedPasswords := newPwned(t, breachedPassword)
 	svc := identity.New(pool, box, pwnedPasswords).WithLayout(mail.PreviewLayout).
-		WithPasskeys(config.Passkeys{RPID: testRPID, App: testApp, Console: testConsole})
+		WithPasskeys(config.Passkeys{RPID: testRPID, App: testApp, Console: testConsole}).
+		WithWorkspaces(tenantsclient.New(rpc.InProcess("tenants", memberships{}, servicetoken.Ephemeral())))
 	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{Credentials: svc, Gate: sudogate.New(gate, nil), Confirmations: svc}, svc, echo{})
 	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient(), svc: svc}
 }
 
 var noGate = config.Gate{Mode: config.GateNone}
+
+// memberships stands in for tenants, saying everyone belongs to one workspace, Acme, as its owner.
+type memberships struct{}
+
+// acme is the workspace memberships puts everyone in.
+var acme = uuid.NewV7()
+
+func (memberships) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasSuffix(r.URL.Path, tenantsclient.PersonExportsPath) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, tenantsclient.PersonExport{Memberships: []tenantsclient.ExportedMembership{{
+		Workspace: typeid.WorkspaceID(acme), Slug: "acme", Name: "Acme", Role: "owner", JoinedAt: time.Now()}},
+		Invitations: []tenantsclient.ExportedInvitation{}})
+}
 
 // keyed is a person with a passkey on device.
 func (a *api) keyed(name string) (session, *passkeytest.Authenticator) {

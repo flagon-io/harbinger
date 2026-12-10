@@ -334,7 +334,7 @@ Each is one pull request, with its tests.
 6. `feat(search)`: files' text as passages, with `files`' events.
 7. `feat(search)`: per-workspace approximate indexes, the owner-role job, and the recall test.
 8. `feat(mcp)`: the search tool for agents, with passages and citations.
-9. `feat(app)`: the command bar's search across objects, with suggestions.
+9. `feat(app)`: search across objects in the command palette's Records ([the command palette](assistant.md#the-command-palette)), with suggestions, in place of its list operations' filters.
 
 ## Decided, and when to revisit
 

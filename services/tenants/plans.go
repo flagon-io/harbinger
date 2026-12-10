@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -37,7 +38,7 @@ func (s *Service) WithPayments(c *billingclient.Client) *Service {
 
 // entitlementsOf is a workspace's entitlements: the one place the service decides them.
 func (s *Service) entitlementsOf(w store.TenantsWorkspace) entitlements.Entitlements {
-	return entitlements.For(s.standing(w.Plan, w.PlanStatus, w.Complimentary))
+	return entitlements.For(s.standing(w.Plan, w.PlanStatus, standingGrant(w.Complimentary, utc(w.ComplimentaryEndsAt))))
 }
 
 func (s *Service) standing(plan, status string, complimentary *string) entitlements.Workspace {
@@ -49,22 +50,36 @@ func (s *Service) standing(plan, status string, complimentary *string) entitleme
 	return w
 }
 
+// standingGrant is a workspace's operator's grant while it stands: its kind, or nil once it's lapsed at endsAt,
+// whether or not the lapse job has run yet (complimentary.go).
+func standingGrant(kind *string, endsAt *time.Time) *string {
+	if kind == nil || (endsAt != nil && !endsAt.After(time.Now())) {
+		return nil
+	}
+	return kind
+}
+
 // WorkspacePlan is a workspace's plan, as the API shows it where the installation bills.
 type WorkspacePlan struct {
 	ID     entitlements.PlanID `json:"id" enum:"free,pay_as_you_go" doc:"The plan: free, or pay_as_you_go." example:"pay_as_you_go"`
 	Status entitlements.Status `json:"status" enum:"active,pending" doc:"Where it stands: active, or pending, Pay as you go chosen and its payment method not yet on file. A pending workspace has just enough to add one: its owner alone, and nothing metered." example:"active"`
-	// Complimentary is an operator's grant, which wins over the plan.
-	Complimentary entitlements.Grant `json:"complimentary,omitempty" required:"false" enum:"pay_as_you_go,unlimited" doc:"Capacity the installation's operators granted it without payment, over its plan: pay_as_you_go, or unlimited. Absent when there's none." example:"unlimited"`
+	// Complimentary is an operator's grant, which wins over the plan, and ComplimentaryEndsAt when it lapses.
+	Complimentary       entitlements.Grant `json:"complimentary,omitempty" required:"false" enum:"pay_as_you_go,unlimited" doc:"Capacity the installation's operators granted it without payment, over its plan: pay_as_you_go, or unlimited. Absent when there's none." example:"unlimited"`
+	ComplimentaryEndsAt *time.Time         `json:"complimentary_ends_at,omitempty" required:"false" doc:"When the operators' grant lapses, in UTC; absent when it has no end, or there's none." example:"2027-06-30T00:00:00Z"`
 }
 
 // planOf is a workspace's plan as the API shows it: nil where the installation doesn't bill, so no plan is shown.
-func (s *Service) planOf(plan, status string, complimentary *string) *WorkspacePlan {
+func (s *Service) planOf(plan, status string, complimentary *string, endsAt *time.Time) *WorkspacePlan {
 	if !s.billing {
 		return nil
 	}
 	p := &WorkspacePlan{ID: entitlements.PlanID(plan), Status: entitlements.Status(status)}
-	if complimentary != nil {
-		p.Complimentary = entitlements.Grant(*complimentary)
+	if g := standingGrant(complimentary, endsAt); g != nil {
+		p.Complimentary = entitlements.Grant(*g)
+		if endsAt != nil {
+			t := endsAt.UTC()
+			p.ComplimentaryEndsAt = &t
+		}
 	}
 	return p
 }
@@ -79,6 +94,7 @@ func (s *Service) registerPlans(api huma.API, tags []string) {
 			"the workspaces they own on it, never those they belong to. Where the installation doesn't bill, there are " +
 			"none: `[]`, and every workspace is unlimited. A page at a time: `limit` of them (25 unless it says, 100 " +
 			"at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listPlans)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-entitlements", Security: auth.User(scope.WorkspacesRead),
@@ -88,6 +104,7 @@ func (s *Service) registerPlans(api huma.API, tags []string) {
 			"counted, each meter's monthly allowance, and what happens past an allowance (`unlimited`, `pause` or " +
 			"`bill`). Every check the API makes asks these. Where the installation doesn't bill, every limit and " +
 			"allowance is null: unlimited. A workspace over a limit keeps what it has; only adding more is refused.",
+		Extensions: httpapi.Tool(),
 	}, s.getEntitlements)
 }
 
@@ -264,13 +281,14 @@ func claimFree(ctx context.Context, q *store.Queries, user, workspace uuid.UUID)
 // onFree says whether a workspace counts as one on Free toward its owners' one: where the installation bills, on
 // Free, with no operator's grant.
 func (s *Service) onFree(w store.TenantsWorkspace) bool {
-	return s.billing && w.Plan == string(entitlements.Free) && w.Complimentary == nil
+	return s.billing && w.Plan == string(entitlements.Free) && standingGrant(w.Complimentary, utc(w.ComplimentaryEndsAt)) == nil
 }
 
 // waiting says whether a workspace is waiting for its payment method, with only Waiting's entitlements: where the
 // installation bills, Pay as you go pending, with no operator's grant.
 func (s *Service) waiting(w store.TenantsWorkspace) bool {
-	return s.billing && w.PlanStatus == string(entitlements.Pending) && w.Complimentary == nil
+	return s.billing && w.PlanStatus == string(entitlements.Pending) &&
+		standingGrant(w.Complimentary, utc(w.ComplimentaryEndsAt)) == nil
 }
 
 // checkNewOwner refuses making someone an owner of a workspace on Free when they own one on Free already: one of the
@@ -343,7 +361,7 @@ func (s *Service) MovePlan(ctx context.Context, workspace uuid.UUID, plan entitl
 		if err != nil {
 			return err
 		}
-		if plan == entitlements.Free && before.Complimentary == nil {
+		if plan == entitlements.Free && standingGrant(before.Complimentary, utc(before.ComplimentaryEndsAt)) == nil {
 			open, err := freeOpenToOwners(ctx, q, workspace)
 			if err != nil {
 				return err
@@ -378,53 +396,4 @@ func freeOpenToOwners(ctx context.Context, q *store.Queries, workspace uuid.UUID
 		}
 	}
 	return true, nil
-}
-
-// SetComplimentary grants a workspace capacity without payment, or takes it back (entitlements.GrantNone): an
-// installation's operator's, from the command line (harbinger complimentary), never the workspace's own. Recorded in
-// its security log with no person as the actor. Taking a grant back from a workspace on Free makes it count toward
-// its owners' one again: where one of them owns another on Free already, it moves to Pay as you go pending instead,
-// as MovePlan does, so no one is left owning two. The workspace as it is after.
-func (s *Service) SetComplimentary(ctx context.Context, workspace uuid.UUID, g entitlements.Grant) (
-	store.TenantsWorkspace, error) {
-	if g != entitlements.GrantNone && g != entitlements.GrantPayAsYouGo && g != entitlements.GrantUnlimited {
-		return store.TenantsWorkspace{}, fmt.Errorf("no grant %q: pay_as_you_go, unlimited or none", g)
-	}
-	var value *string
-	action := securitylog.ComplimentaryRemoved
-	if g != entitlements.GrantNone {
-		v := string(g)
-		value, action = &v, securitylog.ComplimentaryGranted
-	}
-	var after store.TenantsWorkspace
-	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
-		q := store.New(tx)
-		if err := q.LockMembers(ctx); err != nil {
-			return err
-		}
-		before, err := q.CurrentWorkspace(ctx)
-		if err != nil {
-			return err
-		}
-		if after, err = q.SetComplimentary(ctx, value); err != nil {
-			return err
-		}
-		if err := record(ctx, tx, workspace, securitylog.Event{Action: action,
-			Subjects: map[string]uuid.UUID{"workspace_id": workspace}}); err != nil {
-			return err
-		}
-		if value != nil || before.Complimentary == nil || before.Plan != string(entitlements.Free) {
-			return nil
-		}
-		open, err := freeOpenToOwners(ctx, q, workspace)
-		if err != nil || open {
-			return err
-		}
-		if after, err = q.SetPlan(ctx, store.SetPlanParams{Plan: string(entitlements.PayAsYouGo),
-			PlanStatus: string(entitlements.Pending)}); err != nil {
-			return err
-		}
-		return record(ctx, tx, workspace, securitylog.Event{Action: securitylog.PlanChanged})
-	})
-	return after, err
 }

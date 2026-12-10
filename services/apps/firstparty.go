@@ -103,6 +103,10 @@ var needs = map[string]need{
 		because(scope.TeamsRead, "Books a team's time together.")},
 		audience: "Businesses whose people's time is booked: visits, appointments and shifts.",
 		objects:  []string{"Booking", "Availability"}, pages: []string{"Schedule"}},
+	"field-service": {requires: []string{"customers", "catalog", "scheduling"}, scopes: []manifest.ScopeRequest{
+		because(scope.MembersRead, "Names the technician each job is booked for.")},
+		audience: "Businesses that do their work at their customers' places, booked on technicians' days.",
+		objects:  []string{"Job", "Job line"}, pages: []string{"Jobs", "Dispatch"}},
 	"inventory": {requires: []string{"catalog"},
 		audience: "Businesses that stock what they sell or use.",
 		objects:  []string{"Stock item", "Location", "Stock movement"}, pages: []string{"Inventory"}},
@@ -198,7 +202,10 @@ const firstPartyVersion = "1"
 
 // bundleVersions are the bundles' manifest versions past the first, by catalog slug: a bundle whose apps or listing
 // change takes the next.
-var bundleVersions = map[string]string{}
+var bundleVersions = map[string]string{
+	// 2 brings the Field service app.
+	"field-service": "2",
+}
 
 // versionOr is v, or the first version when it's empty.
 func versionOr(v string) string {
@@ -464,6 +471,9 @@ func (s *Service) Publish(ctx context.Context, db service.Beginner) error {
 					return fmt.Errorf("apps: keeping %s current: %w", slug, err)
 				}
 			}
+		}
+		if err := publishListings(ctx, tx); err != nil {
+			return fmt.Errorf("apps: listing Harbinger's apps: %w", err)
 		}
 		return nil
 	})

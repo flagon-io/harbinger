@@ -1,0 +1,32 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(event)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendarView/delta?$skiptoken=R0usmcCM996atia_s",
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.event",
+      "@odata.etag": "W/\"EZ9r3czxY0m2jz8c45czkwAAFXcvIw==\"",
+      "id": "AAMkADNkNmAAA=",
+      "changeKey": "EZ9r3czxY0m2jz8c45czkwAAFXcvIw==",
+      "subject": "Planning",
+      "bodyPreview": "Agenda attached.",
+      "isAllDay": false,
+      "isCancelled": false,
+      "showAs": "busy",
+      "location": { "displayName": "Room 4", "locationType": "default" },
+      "start": { "dateTime": "2026-12-15T14:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-15T15:00:00.0000000", "timeZone": "UTC" }
+    },
+    {
+      "@odata.type": "#microsoft.graph.event",
+      "id": "AAMkADNkNmBBB=",
+      "changeKey": "EZ9r3czxY0m2jz8c45czkwAAFXcvJA==",
+      "subject": "Lunch",
+      "isAllDay": false,
+      "isCancelled": false,
+      "showAs": "free",
+      "location": { "displayName": "" },
+      "start": { "dateTime": "2026-12-15T17:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-15T18:00:00.0000000", "timeZone": "UTC" }
+    }
+  ]
+}

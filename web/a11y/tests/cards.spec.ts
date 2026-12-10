@@ -35,8 +35,11 @@ async function card(request: APIRequestContext, app: App, html: string, where: s
   return url.pathname;
 }
 
-// Every page a visitor sees, signed out, from the scan's list: the site's, its sign-in pages, and every docs page.
-const visits = pages().filter((p) => p.as === "visitor" && !p.state && !p.from && !p.path.includes("["));
+// Every page a visitor sees, signed out, from the scan's list: the site's, its sign-in pages, and every docs page. Not
+// the operators' console's: it's for its operators alone, never shared, so it has no card.
+const visits = pages().filter(
+  (p) => p.app !== "sudo" && p.as === "visitor" && !p.state && !p.from && !p.path.includes("["),
+);
 
 for (const page of visits) {
   test(`${page.app} ${page.path} has its card`, async ({ request }) => {

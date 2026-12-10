@@ -17,6 +17,10 @@
 //     of its write, in a table of the service's own, its rows the tenant's (migrations/00003_idempotency_keys.sql).
 //   - A list paginated by cursor (httpapi.Page, httpapi.Paginate) over a keyset query: a page at a time, the next
 //     page's URL in Link.
+//   - Custom fields (docs/engineering/objects-and-fields.md#how-a-service-defines-its-objects): it declares its
+//     object in its client package (client.Note), takes the workspace's fields on it from the objects service's client,
+//     and keeps their values in a jsonb column through internal/fields (Store.Write and Store.Read), validated on every
+//     write, with the index table and the periods as components in its schema: the way every app keeps them.
 //   - Tests against real Postgres, each with two tenants (example_test.go).
 //
 // It's never hosted or deployed: the API doesn't wire it, and no environment has its schema. Its tests run locally
@@ -26,6 +30,7 @@ package example
 import (
 	"context"
 	"embed"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -38,11 +43,15 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	exampleclient "github.com/flagon-io/harbinger/services/example/client"
 	"github.com/flagon-io/harbinger/services/example/internal/store"
+	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
 )
 
 // Name is the service's name and its schema's.
@@ -53,12 +62,38 @@ var migrations embed.FS
 
 // Service is the example service.
 type Service struct {
-	pool *pgxpool.Pool
-	keys *idempotency.Keys
+	pool    *pgxpool.Pool
+	keys    *idempotency.Keys
+	values  fields.Store
+	objects Objects
+	check   fields.Checker
 }
 
-// New returns the service, querying through pool as the app role.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempotency.New(pool, Name)} }
+// Objects is where an object's definitions in a workspace come from: the objects service's client.
+type Objects interface {
+	Schema(ctx context.Context, workspace uuid.UUID, object string) (objectsclient.Schema, error)
+}
+
+// New returns the service, querying through pool as the app role. With no objects (WithObjects), a note takes no
+// custom fields.
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, keys: idempotency.New(pool, Name), values: fields.NewStore(Name)}
+}
+
+// WithObjects sets where the workspace's fields on a note come from, and check what their values point at: the
+// objects service's client, and the records service's checker (services/records/client).
+func (s *Service) WithObjects(o Objects, check fields.Checker) *Service {
+	s.objects, s.check = o, check
+	return s
+}
+
+// Objects implements service.Objects: the objects it declares, owned by it.
+func (s *Service) Objects() (string, []fields.Object) {
+	return exampleclient.App, exampleclient.Objects()
+}
+
+// Components implements service.Components: internal/fields' index table and periods, for notes' custom values.
+func (s *Service) Components() []migrate.Source { return []migrate.Source{fields.Migrations(Name)} }
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }
@@ -96,6 +131,13 @@ func (s *Service) Register(api huma.API) {
 		Description: "One of the workspace's notes. Any other, another workspace's included, is 404.",
 	}, s.getNote)
 	huma.Register(api, huma.Operation{
+		OperationID: "update-note", Method: http.MethodPatch, Path: notes + "/{noteId}", Tags: tags,
+		Security: auth.SessionOnly(),
+		Summary:  "Update a note",
+		Description: "Changes a note's body and its custom values, as a merge patch: a custom field sent as null is " +
+			"cleared, one left out is left alone. A dated custom field changes from `as_of`, today unless it says.",
+	}, s.updateNote)
+	huma.Register(api, huma.Operation{
 		OperationID: "delete-note", Method: http.MethodDelete, Path: notes + "/{noteId}", Tags: tags,
 		Security: auth.SessionOnly(), DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a note",
@@ -110,22 +152,68 @@ const notes = "/workspaces/{" + httpapi.WorkspaceParam + "}/notes"
 // MaxBody is the longest a note can be, in characters; the table's notes_body_check holds it too.
 const MaxBody = 10000
 
-// Note is a note as the API shows it: snake_case fields, times in UTC.
+// Note is a note as the API shows it: snake_case fields, times in UTC, and the workspace's fields' values apart from
+// its own, where a key the workspace chooses never meets one the app adds later.
 type Note struct {
-	ID        typeid.NoteID `json:"id" doc:"The note's ID."`
-	Body      string        `json:"body" doc:"The note's text." example:"Gate code is 4412."`
-	CreatedAt time.Time     `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt time.Time     `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID           typeid.NoteID `json:"id" doc:"The note's ID."`
+	Body         string        `json:"body" doc:"The note's text." example:"Gate code is 4412."`
+	CustomFields fields.Values `json:"custom_fields" doc:"The workspace's fields' values, by key (GET /workspaces/{workspaceId}/objects/example.note)."`
+	CreatedAt    time.Time     `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt    time.Time     `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
-func toNote(n store.ExampleNote) Note {
-	return Note{ID: typeid.NoteID(n.ID), Body: n.Body, CreatedAt: n.CreatedAt.UTC(), UpdatedAt: n.UpdatedAt.UTC()}
+func toNote(n store.ExampleNote, custom fields.Values) Note {
+	if custom == nil {
+		custom = fields.Values{}
+	}
+	return Note{ID: typeid.NoteID(n.ID), Body: n.Body, CustomFields: custom, CreatedAt: n.CreatedAt.UTC(),
+		UpdatedAt: n.UpdatedAt.UTC()}
+}
+
+// schema is the note's definitions in the workspace: its built-in field and the workspace's.
+func (s *Service) schema(ctx context.Context, t uuid.UUID) (objectsclient.Schema, error) {
+	if s.objects == nil {
+		return objectsclient.Schema{Object: exampleclient.Note}, nil
+	}
+	return s.objects.Schema(ctx, t, exampleclient.Note.Key)
+}
+
+// show is notes as the API shows them, their dated custom fields as of today.
+func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, notes []store.ExampleNote) ([]Note,
+	error) {
+	rows := make(map[uuid.UUID]fields.Values, len(notes))
+	for _, n := range notes {
+		v, err := fields.Stored(n.CustomFields)
+		if err != nil {
+			return nil, err
+		}
+		rows[n.ID] = v
+	}
+	wire, err := s.values.Read(ctx, tx, exampleclient.Note.Key, sc.Object.Custom, rows,
+		time.Now().UTC().Format(time.DateOnly), nil, sc.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Note, 0, len(notes))
+	for _, n := range notes {
+		out = append(out, toNote(n, wire[n.ID]))
+	}
+	return out, nil
+}
+
+// problems is a write's fields.Problems as a 422, each at body.<path>.
+func problems(err error) error {
+	if ps, ok := errors.AsType[fields.Problems](err); ok {
+		return httpapi.NewError(http.StatusUnprocessableEntity, "validation failed", ps.Errors()...)
+	}
+	return err
 }
 
 type createNoteInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Body string `json:"body" minLength:"1" maxLength:"10000" doc:"The note's text, 1 to 10000 characters." example:"Gate code is 4412."`
+		Body         string        `json:"body" minLength:"1" maxLength:"10000" doc:"The note's text, 1 to 10000 characters." example:"Gate code is 4412."`
+		CustomFields fields.Values `json:"custom_fields,omitzero" doc:"Values of the workspace's fields on notes, by key: every required one."`
 	}
 }
 
@@ -144,7 +232,8 @@ type listNotesOutput struct {
 	Body []Note `nullable:"false"`
 }
 
-type noteInput struct {
+// InNote is the path of an operation on one note: exported, so Huma reads its parameters.
+type InNote struct {
 	httpapi.InWorkspace
 	NoteID typeid.NoteID `path:"noteId" doc:"The note's ID."`
 }
@@ -167,19 +256,44 @@ func (s *Service) inTenant(ctx context.Context, fn func(pgx.Tx) error) error {
 // createNote claims the request's Idempotency-Key in the transaction that writes the note, so the key is kept exactly
 // when the note is: a retry with it gets this answer again rather than a second note.
 func (s *Service) createNote(ctx context.Context, in *createNoteInput) (*noteOutput, error) {
-	tenant, _ := tenancy.FromContext(ctx) // the workspace, for Location; inTenant refuses a request without one
-	var note store.ExampleNote
-	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
-		if err := idempotency.Claim(ctx, tx); err != nil {
-			return err
-		}
-		note, err = store.New(tx).CreateNote(ctx, in.Body.Body)
-		return err
-	})
+	tenant, ok := tenancy.FromContext(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("Sign in to continue.")
+	}
+	sc, err := s.schema(ctx, tenant)
 	if err != nil {
 		return nil, err
 	}
-	return &noteOutput{Location: notePath(tenant, note.ID), Body: toNote(note)}, nil
+	var out Note
+	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
+		if err := idempotency.Claim(ctx, tx); err != nil {
+			return err
+		}
+		id := uuid.NewV7()
+		custom, err := s.values.Write(ctx, tx, fields.Env{Prefix: sc.Prefix, Check: s.check}, exampleclient.Note.Key,
+			id, sc.Object.Custom, "custom_fields", in.Body.CustomFields, nil, today(), actor(ctx))
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(custom, json.Deterministic(true))
+		if err != nil {
+			return err
+		}
+		note, err := store.New(tx).CreateNote(ctx, store.CreateNoteParams{ID: id, Body: in.Body.Body,
+			CustomFields: raw})
+		if err != nil {
+			return err
+		}
+		shown, err := s.show(ctx, tx, sc, []store.ExampleNote{note})
+		if err == nil {
+			out = shown[0]
+		}
+		return err
+	})
+	if err != nil {
+		return nil, problems(err)
+	}
+	return &noteOutput{Location: notePath(tenant, out.ID.UUID()), Body: out}, nil
 }
 
 // listNotes is a paginated list (httpapi.Page): it fetches a row past the page, to know whether there's another, and
@@ -194,29 +308,47 @@ func (s *Service) listNotes(ctx context.Context, in *listNotesInput) (*listNotes
 	if ok {
 		params.After = &after
 	}
-	var notes []store.ExampleNote
-	err = s.run(ctx, func(q *store.Queries) (err error) {
-		notes, err = q.ListNotes(ctx, params)
+	tenant, _ := tenancy.FromContext(ctx)
+	sc, err := s.schema(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var out []Note
+	var link string
+	err = s.inTenant(ctx, func(tx pgx.Tx) error {
+		notes, err := store.New(tx).ListNotes(ctx, params)
+		if err != nil {
+			return err
+		}
+		notes, link, err = httpapi.Paginate(ctx, in.Page, notes, func(n store.ExampleNote) any { return n.ID })
+		if err != nil {
+			return err
+		}
+		out, err = s.show(ctx, tx, sc, notes)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	notes, link, err := httpapi.Paginate(ctx, in.Page, notes, func(n store.ExampleNote) any { return n.ID })
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Note, 0, len(notes))
-	for _, n := range notes {
-		out = append(out, toNote(n))
-	}
 	return &listNotesOutput{Link: link, Body: out}, nil
 }
 
-func (s *Service) getNote(ctx context.Context, in *noteInput) (*noteOutput, error) {
-	var note store.ExampleNote
-	err := s.run(ctx, func(q *store.Queries) (err error) {
-		note, err = q.GetNote(ctx, in.NoteID.UUID())
+func (s *Service) getNote(ctx context.Context, in *InNote) (*noteOutput, error) {
+	tenant, _ := tenancy.FromContext(ctx)
+	sc, err := s.schema(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var out Note
+	err = s.inTenant(ctx, func(tx pgx.Tx) error {
+		note, err := store.New(tx).GetNote(ctx, in.NoteID.UUID())
+		if err != nil {
+			return err
+		}
+		shown, err := s.show(ctx, tx, sc, []store.ExampleNote{note})
+		if err == nil {
+			out = shown[0]
+		}
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -225,10 +357,89 @@ func (s *Service) getNote(ctx context.Context, in *noteInput) (*noteOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	return &noteOutput{Body: toNote(note)}, nil
+	return &noteOutput{Body: out}, nil
 }
 
-func (s *Service) deleteNote(ctx context.Context, in *noteInput) (*struct{}, error) {
+type updateNoteInput struct {
+	InNote
+	AsOf string `query:"as_of" format:"date" doc:"The day a dated custom field's new value holds from: today unless given." example:"2027-01-04"`
+	Body struct {
+		Body         httpapi.Patch[string] `json:"body" required:"false" minLength:"1" maxLength:"10000" doc:"The note's text, 1 to 10000 characters." example:"Gate code is 4413."`
+		CustomFields fields.Values         `json:"custom_fields,omitzero" doc:"The custom values to change, by key: null clears one, one left out is left alone."`
+	} `contentType:"application/merge-patch+json"`
+}
+
+// updateNote changes a note with its row locked, so a change to its custom values and their periods never
+// interleaves with another's.
+func (s *Service) updateNote(ctx context.Context, in *updateNoteInput) (*noteOutput, error) {
+	tenant, _ := tenancy.FromContext(ctx)
+	sc, err := s.schema(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	if in.Body.Body.Sent && in.Body.Body.Null {
+		return nil, httpapi.NewError(http.StatusUnprocessableEntity, "validation failed",
+			&huma.ErrorDetail{Location: "body.body", Message: "is required"})
+	}
+	day := in.AsOf
+	if day == "" {
+		day = today()
+	}
+	var out Note
+	err = s.inTenant(ctx, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		note, err := q.LockNote(ctx, in.NoteID.UUID())
+		if err != nil {
+			return err
+		}
+		before, err := fields.Stored(note.CustomFields)
+		if err != nil {
+			return err
+		}
+		custom, err := s.values.Write(ctx, tx, fields.Env{Prefix: sc.Prefix, Check: s.check}, exampleclient.Note.Key,
+			note.ID, sc.Object.Custom, "custom_fields", in.Body.CustomFields, before, day, actor(ctx))
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(custom, json.Deterministic(true))
+		if err != nil {
+			return err
+		}
+		body := note.Body
+		if in.Body.Body.Set() {
+			body = in.Body.Body.Value
+		}
+		note, err = q.UpdateNote(ctx, store.UpdateNoteParams{ID: note.ID, Body: body, CustomFields: raw})
+		if err != nil {
+			return err
+		}
+		shown, err := s.show(ctx, tx, sc, []store.ExampleNote{note})
+		if err == nil {
+			out = shown[0]
+		}
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNotFound
+	}
+	if err != nil {
+		return nil, problems(err)
+	}
+	return &noteOutput{Body: out}, nil
+}
+
+// today is the day it is, in UTC: the day a dated value changes from unless a request says.
+func today() string { return time.Now().UTC().Format(time.DateOnly) }
+
+// actor is who's acting: a person, or nil for a workspace's token.
+func actor(ctx context.Context) *uuid.UUID {
+	if u, ok := auth.UserFrom(ctx); ok {
+		return &u
+	}
+	return nil
+}
+
+func (s *Service) deleteNote(ctx context.Context, in *InNote) (*struct{}, error) {
 	// Idempotent: a note already gone, never there, or another tenant's (which row-level security hides) is 204 all
 	// the same. What the caller asked for, no such note, is so; a retry after a dropped connection mustn't read as a
 	// failure of the delete that worked.
