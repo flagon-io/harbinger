@@ -212,6 +212,8 @@ come, with the platform pieces they need:
   needs a map tile provider behind a connector.
 - **Re-planning a started day.** Planning again re-orders every scheduled visit; once a technician starts, keep the
   visits behind them and plan only what's left, from where they are.
+- **Export and import.** Territories and route plans as Routing's part of a workspace's export, through
+  [`internal/export`](../../internal/export/export.go), as Agreements' part.
 
 **Waits on:** the map needs a tile provider; the rest can start now.
 
