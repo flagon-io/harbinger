@@ -74,13 +74,17 @@ type Principal struct {
 	Resource      string                    `json:"resource"`
 	AllWorkspaces bool                      `json:"all_workspaces"`
 	Workspaces    []typeid.WorkspaceID      `json:"workspaces"`
+	// CreatedAt is when the token's family began, and ExpiresAt when the token stops working (auth.Principal).
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
 	return Principal{User: typeid.UserID(p.User), CredentialID: typeid.OAuthAccessTokenID(p.CredentialID), Scopes: p.Scopes, App: typeid.AppID(p.App),
 		Authorization: typeid.AuthorizationID(p.Authorization), Resource: string(p.Resource), AllWorkspaces: p.AllWorkspaces,
-		Workspaces: typeid.IDs[typeid.WorkspaceID](p.Workspaces)}
+		Workspaces: typeid.IDs[typeid.WorkspaceID](p.Workspaces), CreatedAt: p.CredentialCreatedAt,
+		ExpiresAt: p.CredentialExpiresAt}
 }
 
 // Client calls the apps service.
@@ -104,7 +108,8 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	}
 	return auth.Principal{User: p.User.UUID(), Kind: credential.OAuthAccessToken, CredentialID: p.CredentialID.UUID(),
 		Scopes: p.Scopes, App: p.App.UUID(), Authorization: p.Authorization.UUID(), Resource: auth.Resource(p.Resource),
-		AllWorkspaces: p.AllWorkspaces, Workspaces: typeid.UUIDs(p.Workspaces)}, nil
+		AllWorkspaces: p.AllWorkspaces, Workspaces: typeid.UUIDs(p.Workspaces), CredentialCreatedAt: p.CreatedAt,
+		CredentialExpiresAt: p.ExpiresAt}, nil
 }
 
 // Depart tells apps that d.User is no longer in d.Workspace, so no grant of theirs reaches it again.

@@ -124,7 +124,10 @@ Every client is an app, even one we only know from its metadata document:
 
 Owners and admins manage the workspace's apps at Workspace settings › Developer settings › Apps (`/<slug>/settings/apps`). A
 member of the workspace is 403 there, and anyone outside it 404. Each action is written to the workspace's security
-log.
+log. A script or an app calls these with a token holding `apps:read` or `apps:write`, a workspace scope, so an app's
+token reaches only the apps of workspaces its grant does. Client secrets and deleting an app stay a signed-in
+session's (`auth.SessionOnly()`): a secret signs in as the app, and deleting one ends it for every workspace, so
+neither is a token's. Each new client secret emails the workspace's owners and admins.
 
 | Operation                                                      | Does                                                                                                                                             |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -307,7 +310,9 @@ recognize each kind.
 never expires. Leaving it out is 422, so nobody gets a token that never expires by omission. The forms offer 7, 30, 60
 and 90 days and a year, then "No expiration" last, warning that a token that never expires is a risk; a personal
 token starts at 30 days, a workspace's at 90. One that never expires is marked "Never expires" wherever it's listed or
-shown, and the email saying it was made says so.
+shown, and the email saying it was made says so. A workspace's [maximum token
+lifetime](workspaces.md#maximum-token-lifetime) refuses, in that workspace alone, a token made to work longer or
+forever, an app's line of `hba_` tokens by how long ago the person last authorized it.
 
 A user-to-server token is an `hba_` with an installation attached, not a kind of its own: it acts as a person, within
 the installation's reach as well.
@@ -783,7 +788,13 @@ public one is listed, found and installed from a listing, and how Harbinger's ow
   or its own (404 otherwise). Members see the workspace's installed apps at `/<slug>/settings/installed-apps`, and may ask
   for one (`POST /workspaces/{workspaceId}/installation-requests`), which an owner or admin approves, installing it, or
   declines. Owners and admins suspend, resume and uninstall. Installations and requests are tenant-owned, under
-  row-level security.
+  row-level security. The install screen names the workspace that owns the app (`workspace_name`, which apps asks
+  tenants for, `POST /workspace-names`). A token holding `installations:read` or `installations:write` does what the
+  person's session would, as their role allows.
+- **Owners and admins hear of it** (built). An install, a member's request (once, however often they ask), and a new
+  version asking for more each email the workspace's owners and admins, whom tenants' roster names (`POST /rosters`'
+  `manager_ids`), through identity, once the change commits: security mail, which always goes. So no admin, nor
+  anyone in an owner's or admin's account, lets an app in unnoticed.
 - **Its own identity.** The app proves itself with a JWT signed by one of its private keys: RFC 7523's assertion, at
   most 10 minutes, `iss` its client ID, `aud` the token endpoint, a `jti` used once. We hold only the public keys,
   several at once for rotation. With it, the app lists its installations (`GET /installations`) and mints installation
@@ -880,6 +891,9 @@ What each does:
   `selected` over the other workspaces the person is in now (`POST /user-workspaces`, through tenants' client), so
   the workspace's choice never spreads to the rest of theirs, and their future workspaces wait for them to grant
   again. A grant left reaching nothing has its token families revoked, as a departure's does. The member is emailed.
+- **A departure** (`POST /departures`, from tenants, as a person leaves a workspace or is removed from it) takes the
+  workspace from every grant of theirs that reached it, and once that commits emails them once per grant changed,
+  naming the workspace as tenants' roster does, and saying whether they left or were removed.
 - **A workspace sees every scope** a member's grant holds, the user-level ones too: what the app can do as them is
   what decides whether it belongs there. Last used is the grant's, in any workspace: a token isn't tied to one.
 - **Last used** is written as the edge proves a token, at most once a minute.
@@ -893,17 +907,17 @@ who acted (the person, the app, or a workspace access token, with no person; the
 the action, the subjects' IDs, the request's `Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
 policies let a row be read and added, never changed or removed.
 
-| Action                                                                                                                                                 | Written when                                                                                                      | Log                               | Email                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------- |
-| `oauth.authorization.created`                                                                                                                          | A person grants an app.                                                                                           | The person's; each workspace's    | The person                                     |
-| `oauth.authorization.expanded`                                                                                                                         | A grant gains scopes or workspaces.                                                                               | The person's; new workspaces'     | The person                                     |
-| `oauth.authorization.narrowed`                                                                                                                         | The person removes a scope or workspace.                                                                          | The person's; removed workspaces' | —                                              |
-| `oauth.authorization.revoked`                                                                                                                          | The person revokes it, or it expires unused.                                                                      | The person's; each workspace's    | When it expires                                |
-| `oauth.authorization.workspace_removed`                                                                                                                | An admin removes their workspace from a member's grant, or the person leaves the workspace or is removed from it. | The workspace's; the person's     | The person                                     |
-| `oauth.refresh_token.reused`                                                                                                                           | A retired refresh token comes back, and its family is revoked.                                                    | The person's                      | The person                                     |
-| `oauth.token.revoked`                                                                                                                                  | A client revokes a token (RFC 7009).                                                                              | The person's                      | —                                              |
-| `app.registered`, `app.version.published`, `app.deleted`, `app.key.added`, `app.key.revoked`, `app.client_secret.created`, `app.client_secret.revoked` | Developer surface (phase 2; keys later).                                                                          | The owning workspace's            | Later: owners and admins, for keys and secrets |
-| `installation.created`, `.requested`, `.request_declined`, `.upgrade_requested`, `.upgraded`, `.suspended`, `.resumed`, `.removed`                     | Installed apps (phase 2).                                                                                         | The workspace's                   | Later: owners and admins                       |
+| Action                                                                                                                                                 | Written when                                                                                                      | Log                               | Email                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------ |
+| `oauth.authorization.created`                                                                                                                          | A person grants an app.                                                                                           | The person's; each workspace's    | The person                                                               |
+| `oauth.authorization.expanded`                                                                                                                         | A grant gains scopes or workspaces.                                                                               | The person's; new workspaces'     | The person                                                               |
+| `oauth.authorization.narrowed`                                                                                                                         | The person removes a scope or workspace.                                                                          | The person's; removed workspaces' | —                                                                        |
+| `oauth.authorization.revoked`                                                                                                                          | The person revokes it, or it expires unused.                                                                      | The person's; each workspace's    | When it expires                                                          |
+| `oauth.authorization.workspace_removed`                                                                                                                | An admin removes their workspace from a member's grant, or the person leaves the workspace or is removed from it. | The workspace's; the person's     | The person                                                               |
+| `oauth.refresh_token.reused`                                                                                                                           | A retired refresh token comes back, and its family is revoked.                                                    | The person's                      | The person                                                               |
+| `oauth.token.revoked`                                                                                                                                  | A client revokes a token (RFC 7009).                                                                              | The person's                      | —                                                                        |
+| `app.registered`, `app.version.published`, `app.deleted`, `app.key.added`, `app.key.revoked`, `app.client_secret.created`, `app.client_secret.revoked` | Developer surface (phase 2; keys later).                                                                          | The owning workspace's            | Owners and admins, for a new client secret (keys too, when they come)    |
+| `installation.created`, `.requested`, `.request_declined`, `.upgrade_requested`, `.upgraded`, `.suspended`, `.resumed`, `.removed`                     | Installed apps (phase 2).                                                                                         | The workspace's                   | Owners and admins, for `.created`, `.requested` and `.upgrade_requested` |
 
 Tokens minted and tool calls aren't logged here: they're routine, counted in "last used", and in the access log.
 

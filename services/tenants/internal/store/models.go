@@ -119,14 +119,15 @@ type TenantsTeamMember struct {
 }
 
 type TenantsWorkspace struct {
-	ID            uuid.UUID
-	Slug          string
-	Name          string
-	CreatedAt     time.Time
-	Plan          string
-	PlanStatus    string
-	Complimentary *string
-	SsoRequired   bool
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Plan             string
+	PlanStatus       string
+	Complimentary    *string
+	SsoRequired      bool
+	MaxTokenLifetime pgtype.Interval
 }
 
 type TenantsWorkspaceAccessToken struct {

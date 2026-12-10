@@ -61,6 +61,13 @@ const (
 	SecurityEventsRead = "security-events:read"
 	WebhooksRead       = "webhooks:read"
 	WebhooksWrite      = "webhooks:write"
+	// AppsRead and AppsWrite are the apps a workspace owns (services/apps' registered apps): never their client
+	// secrets, which a signed-in session alone makes, lists and revokes.
+	AppsRead  = "apps:read"
+	AppsWrite = "apps:write"
+	// InstallationsRead and InstallationsWrite are the apps installed on a workspace, and the requests for them.
+	InstallationsRead  = "installations:read"
+	InstallationsWrite = "installations:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -97,6 +104,15 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: tokens},
 	{Name: WebhooksWrite, Description: "Add, change and remove a workspace's webhooks, send them pings, redeliver, " +
 		"and rotate their secrets, if your role manages them.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: AppsRead, Description: "Read the apps a workspace owns and their versions, if you own or administer it.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: AppsWrite, Description: "Register apps a workspace owns, change them and publish their versions, if you " +
+		"own or administer it. Never their client secrets.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: InstallationsRead, Description: "List the apps installed on a workspace and the requests for more, and " +
+		"the apps it may install.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: InstallationsWrite, Description: "Install, suspend and uninstall apps on a workspace and answer requests " +
+		"for them, if you own or administer it, or ask for an app to be installed.", Level: LevelWorkspace,
+		Kinds: tokens},
 }
 
 // All is every scope, by name.

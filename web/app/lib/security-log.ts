@@ -110,6 +110,7 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.sso.connection_tested": () => "Tested single sign-on",
   "workspace.sso.connection_removed": () => "Removed single sign-on",
   "workspace.sso.required": () => "Required single sign-on",
+  "workspace.token_lifetime_changed": () => "Changed the maximum token lifetime",
   "workspace.sso.unrequired": () => "Stopped requiring single sign-on",
   "workspace.sso.recovery_codes_generated": () => "Made recovery codes",
   "workspace.sso.recovery_code_used": () => "Used a recovery code",

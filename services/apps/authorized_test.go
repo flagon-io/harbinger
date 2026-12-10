@@ -149,9 +149,15 @@ func TestNarrowingAppliesToLiveTokens(t *testing.T) {
 	// A refresh, after, gets no more than the grant holds now, and growing the grant again doesn't widen the tokens
 	// issued before it narrowed.
 	refreshed := c.pair(c.token(refreshing(tokens.refresh, nil)))
-	if p, err := c.svc.authenticate(t.Context(), refreshed.access); err != nil ||
-		!slices.Equal(p.Scopes, []string{"user:read"}) {
-		t.Errorf("a refreshed token: %v %v, want user:read alone", p.Scopes, err)
+	if r, err := c.svc.authenticate(t.Context(), refreshed.access); err != nil ||
+		!slices.Equal(r.Scopes, []string{"user:read"}) {
+		t.Errorf("a refreshed token: %v %v, want user:read alone", r.Scopes, err)
+	} else if p.CredentialCreatedAt.IsZero() || !r.CredentialCreatedAt.Equal(p.CredentialCreatedAt) ||
+		r.CredentialExpiresAt.Before(p.CredentialExpiresAt) ||
+		time.Until(r.CredentialExpiresAt) > AccessTokenLifetime {
+		// A workspace's maximum token lifetime holds the line's age to it: made is when the family began.
+		t.Errorf("a refreshed token's times: made %v, expires %v; first made %v, expires %v",
+			r.CredentialCreatedAt, r.CredentialExpiresAt, p.CredentialCreatedAt, p.CredentialExpiresAt)
 	}
 	c.code(aliceID, nil, globex) // she grants workspaces:read again
 	if p, err := c.svc.authenticate(t.Context(), refreshed.access); err != nil ||
@@ -283,9 +289,12 @@ func (r roster) Roster(_ context.Context, workspace uuid.UUID) (tenantsclient.Ro
 	if !ok {
 		return tenantsclient.Roster{}, auth.ErrNoWorkspace
 	}
-	out := tenantsclient.Roster{Name: r.names[workspace], Members: []typeid.UserID{}}
-	for u := range members {
+	out := tenantsclient.Roster{Name: r.names[workspace], Members: []typeid.UserID{}, Managers: []typeid.UserID{}}
+	for u, role := range members {
 		out.Members = append(out.Members, typeid.UserID(u))
+		if role == auth.RoleOwner || role == auth.RoleAdmin {
+			out.Managers = append(out.Managers, typeid.UserID(u))
+		}
 	}
 	return out, nil
 }
@@ -295,6 +304,16 @@ func (r roster) UserWorkspaces(_ context.Context, user uuid.UUID) ([]uuid.UUID, 
 	for w, members := range r.roles {
 		if _, ok := members[user]; ok {
 			out = append(out, w)
+		}
+	}
+	return out, nil
+}
+
+func (r roster) WorkspaceNames(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	for _, id := range ids {
+		if name, ok := r.names[id]; ok {
+			out[id] = name
 		}
 	}
 	return out, nil

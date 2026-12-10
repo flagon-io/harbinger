@@ -66,6 +66,8 @@ export type InstallableApp = {
   homepage_url: string;
   /** the workspace that owns it */
   workspace_id: string;
+  /** that workspace's name: who's behind the app */
+  workspace_name: string;
   visibility: Visibility;
   verified: boolean;
   version: AppVersionRef;

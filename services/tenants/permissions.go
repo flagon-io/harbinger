@@ -31,13 +31,16 @@ const (
 	manageTeams permission = "teams:manage"
 	// manageAccessTokens is making, listing and revoking the workspace's own access tokens.
 	manageAccessTokens permission = "access-tokens:manage"
+	// manageApps is managing the apps that reach the workspace, members' grants and installations, and hearing of
+	// them: who the roster names as its managers (apps' emails of an install, a request for more, a new secret).
+	manageApps permission = "apps:manage"
 )
 
 // roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
 var roles = map[auth.Role][]permission{
 	auth.RoleOwner: {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains, manageTeams,
-		manageAccessTokens},
-	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams, manageAccessTokens},
+		manageAccessTokens, manageApps},
+	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams, manageAccessTokens, manageApps},
 	auth.RoleMember: {},
 }
 

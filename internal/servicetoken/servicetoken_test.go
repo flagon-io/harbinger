@@ -91,6 +91,8 @@ func TestEveryPrincipalFieldTravels(t *testing.T) {
 			f.Set(reflect.ValueOf([]uuid.UUID{uuid.NewV7()}))
 		case time.Time:
 			f.Set(reflect.ValueOf(time.Unix(1_800_000_000, 0)))
+		case time.Duration:
+			f.Set(reflect.ValueOf(90 * 24 * time.Hour))
 		default:
 			t.Fatalf("auth.Principal.%s is a %s, which this test doesn't set: carry it in claims, and set it here",
 				rv.Type().Field(i).Name, f.Type())

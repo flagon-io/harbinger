@@ -14,7 +14,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { errorFor, formMessage } from "@/lib/forms";
-import { DEFAULT_EXPIRATION, EXPIRATIONS, expiresAt, type NewPersonalAccessToken, type Scope } from "@/lib/tokens";
+import {
+  DEFAULT_EXPIRATION,
+  EXPIRATIONS,
+  expiresAt,
+  type LifetimePolicy,
+  type NewPersonalAccessToken,
+  type Scope,
+  unreached,
+} from "@/lib/tokens";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { useStepUp } from "../../_settings/step-up";
@@ -29,7 +37,14 @@ const dateOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { da
 // time zone; none, last, warned against), and its scopes. Making one needs a recent sign-in: the API's answer opens "Confirm access", and once
 // you have, it's made with a fresh Idempotency-Key. The token is then shown here, once, in place of the form; stored,
 // it's back to the list.
-export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
+export function NewTokenForm({
+  scopes,
+  policies,
+}: {
+  scopes: readonly Scope[];
+  /** the person's workspaces with a maximum token lifetime: a longer-lived token won't reach them */
+  policies: readonly (LifetimePolicy & { id: string })[];
+}) {
   const router = useRouter();
   const withStepUp = useStepUp();
   const [stamp, renew] = useIdempotencyKey();
@@ -141,6 +156,7 @@ export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
           )}
         </FormField>
         {ends === null && <NeverExpiresAlert />}
+        <UnreachedAlert workspaces={unreached(policies, expiration)} />
         <ScopeFields scopes={scopes} chosen={chosen} onChange={setChosen} error={errorFor(errors, "scopes")} />
       </FieldGroup>
       <div className="flex justify-end gap-2 border-t pt-6">
@@ -158,6 +174,31 @@ export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
 
 // The token, made: shown once. A replay of a lost answer (the same Idempotency-Key) can't show it again, so then it
 // says where the token is, to revoke if it was never copied.
+// The workspaces whose maximum token lifetime the expiration chosen is past: the token won't reach them, and works
+// everywhere else.
+function UnreachedAlert({ workspaces }: { workspaces: readonly (LifetimePolicy & { id: string })[] }) {
+  if (workspaces.length === 0) {
+    return null;
+  }
+  return (
+    <Alert>
+      <AlertTitle>
+        {workspaces.length === 1 ? "One of your workspaces won't take it" : "Some of your workspaces won't take it"}
+      </AlertTitle>
+      <AlertDescription>
+        <p>Their owners limit how long a token may be made to work. Choose a shorter expiration to reach them.</p>
+        <ul className="list-disc ps-5">
+          {workspaces.map((w) => (
+            <li key={w.id}>
+              {w.name}: within {w.max_token_lifetime_days === 1 ? "1 day" : `${w.max_token_lifetime_days} days`}
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 function Made({ token, onDone }: { token: NewPersonalAccessToken; onDone: () => void }) {
   if (token.token) {
     return (

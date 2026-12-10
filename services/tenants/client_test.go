@@ -3,6 +3,8 @@ package tenants_test
 import (
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -18,9 +21,12 @@ import (
 func TestClient(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	alice, bob := uuid.NewV7(), uuid.NewV7()
-	acme := a.create(alice, "Acme Supply", slug("acme")).ID.UUID()
+	alice, bob, carol, dave := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	acmeWorkspace := a.create(alice, "Acme Supply", slug("acme"))
+	acme := acmeWorkspace.ID.UUID()
 	globex := a.create(bob, "Globex", slug("globex")).ID.UUID()
+	a.join(acmeWorkspace, carol, "admin")
+	a.join(acmeWorkspace, dave, "member")
 
 	keys := servicetoken.Ephemeral()
 	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"tenants": a.svc.Internal()})
@@ -36,9 +42,19 @@ func TestClient(t *testing.T) {
 				t.Errorf("%s: %v in %v: %v, want ErrNoWorkspace", name, tc.user, tc.workspace, err)
 			}
 		}
-		if r, err := c.Roster(t.Context(), acme); err != nil || r.Name != "Acme Supply" ||
-			len(r.Members) != 1 || r.Members[0].UUID() != alice {
-			t.Errorf("%s: acme's roster: %+v %v, want alice alone", name, r, err)
+		r, err := c.Roster(t.Context(), acme)
+		managers := typeid.UUIDs(r.Managers)
+		slices.SortFunc(managers, func(x, y uuid.UUID) int { return strings.Compare(x.String(), y.String()) })
+		want := []uuid.UUID{alice, carol}
+		slices.SortFunc(want, func(x, y uuid.UUID) int { return strings.Compare(x.String(), y.String()) })
+		if err != nil || r.Name != "Acme Supply" || r.Slug != acmeWorkspace.Slug || len(r.Members) != 3 ||
+			!slices.Equal(managers, want) {
+			t.Errorf("%s: acme's roster: %+v %v, want its three members, alice and carol managing its apps", name,
+				r, err)
+		}
+		names, err := c.WorkspaceNames(t.Context(), []uuid.UUID{acme, globex, uuid.NewV7()})
+		if err != nil || len(names) != 2 || names[acme] != "Acme Supply" || names[globex] != "Globex" {
+			t.Errorf("%s: workspaces' names: %v %v, want acme's and globex's alone", name, names, err)
 		}
 		if _, err := c.Roster(t.Context(), uuid.NewV7()); !errors.Is(err, auth.ErrNoWorkspace) {
 			t.Errorf("%s: no workspace's roster: %v, want ErrNoWorkspace", name, err)

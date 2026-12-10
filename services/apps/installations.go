@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -34,7 +35,7 @@ func (s *Service) registerInstallations(api huma.API) {
 	tags := []string{"Installations"}
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installable-apps", Method: http.MethodGet, Path: "/installable-apps", Tags: tags,
-		Security: auth.SessionOnly(),
+		Security: auth.User(scope.InstallationsRead),
 		Summary:  "List installable apps",
 		Description: "Apps a workspace may install, with what each asks of it. With `slug`, the one app with that " +
 			"slug, if you may see it: any public app, and a private one of a workspace you belong to; " +
@@ -42,14 +43,14 @@ func (s *Service) registerInstallations(api huma.API) {
 	}, s.listInstallableApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installations", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/installations",
-		Tags: tags, Security: auth.SessionOnly(),
+		Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List a workspace's installed apps",
 		Description: "The apps installed on the workspace, the newest first, each with the version accepted and " +
 			"what it may do. Every member may see them. A page at a time, as every list.",
 	}, s.listInstallations)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-installation", Method: http.MethodPost, Path: "/workspaces/{workspaceId}/installations",
-		Tags: tags, Security: auth.SessionOnly(), DefaultStatus: http.StatusCreated,
+		Tags: tags, Security: auth.User(scope.InstallationsWrite), DefaultStatus: http.StatusCreated,
 		Summary: "Install an app",
 		Description: "Installs an app on the workspace, accepting `app_version_id`: the version reviewed, which " +
 			"must be its current one (409 when it has moved on: review it again). For the workspace's owners and " +
@@ -59,20 +60,20 @@ func (s *Service) registerInstallations(api huma.API) {
 	}), s.createInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-installation", Method: http.MethodGet,
-		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.SessionOnly(),
+		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary:     "Get an installed app",
 		Description: "One of the workspace's installations. Another workspace's is 404.",
 	}, s.getInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-installation", Method: http.MethodPatch,
-		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.SessionOnly(),
+		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.User(scope.InstallationsWrite),
 		Summary: "Suspend or resume an installed app",
 		Description: "Suspends an installation (`status: suspended`), which stops the app acting in the " +
 			"workspace while keeping what it was granted, or resumes it (`active`). For owners and admins.",
 	}, s.updateInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-installation", Method: http.MethodDelete,
-		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.SessionOnly(),
+		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.User(scope.InstallationsWrite),
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Uninstall an app",
 		Description: "Uninstalls the app from the workspace: it can no longer act there. For owners and admins. " +
@@ -80,7 +81,7 @@ func (s *Service) registerInstallations(api huma.API) {
 	}, s.deleteInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installation-requests", Method: http.MethodGet,
-		Path: "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.SessionOnly(),
+		Path: "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List requests waiting for an owner or admin",
 		Description: "The workspace's pending requests, the newest first: members asking for an app, and newer " +
 			"versions of installed apps asking for more than was accepted. Every member may see them. A page at " +
@@ -88,7 +89,7 @@ func (s *Service) registerInstallations(api huma.API) {
 	}, s.listInstallationRequests)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-installation-request", Method: http.MethodPost,
-		Path: "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.SessionOnly(),
+		Path: "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.User(scope.InstallationsWrite),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Ask for an app to be installed",
 		Description: "Asks the workspace's owners and admins to install an app, at its current version. Asking " +
@@ -98,7 +99,7 @@ func (s *Service) registerInstallations(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "update-installation-request", Method: http.MethodPatch,
 		Path: "/workspaces/{workspaceId}/installation-requests/{installationRequestId}", Tags: tags,
-		Security: auth.SessionOnly(),
+		Security: auth.User(scope.InstallationsWrite),
 		Summary:  "Answer a request",
 		Description: "Approves a pending request (`status: approved`), installing the app or upgrading its " +
 			"installation to the version asked for, or declines it (`declined`). For owners and admins. One " +
@@ -115,18 +116,19 @@ type InstallScope struct {
 
 // InstallableApp is an app as someone deciding whether to install it sees it.
 type InstallableApp struct {
-	ID          typeid.AppID       `json:"id" doc:"The app's ID."`
-	Slug        string             `json:"slug" doc:"Its handle." example:"field-scheduler"`
-	Name        string             `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
-	Description string             `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
-	HomepageURL string             `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
-	WorkspaceID typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it."`
-	Visibility  string             `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
-	Verified    bool               `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	Version     AppVersionRef      `json:"version" doc:"Its current version: what installing it accepts."`
-	Scopes      []InstallScope     `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
-	Events      []string           `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
-	WebhookURL  string             `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	ID            typeid.AppID       `json:"id" doc:"The app's ID."`
+	Slug          string             `json:"slug" doc:"Its handle." example:"field-scheduler"`
+	Name          string             `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
+	Description   string             `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
+	HomepageURL   string             `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
+	WorkspaceID   typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it."`
+	WorkspaceName string             `json:"workspace_name" doc:"That workspace's name, as the install screen shows who's behind the app." example:"Acme Supply"`
+	Visibility    string             `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
+	Verified      bool               `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	Version       AppVersionRef      `json:"version" doc:"Its current version: what installing it accepts."`
+	Scopes        []InstallScope     `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
+	Events        []string           `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
+	WebhookURL    string             `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
 }
 
 // InstalledApp is the app an installation is of.
@@ -308,9 +310,9 @@ func (s *Service) installableByID(ctx context.Context, q *store.Queries, id uuid
 	return readInstallable(store.InstallableAppRow(row))
 }
 
-func toInstallable(a installable) InstallableApp {
+func toInstallable(a installable, owners map[uuid.UUID]string) InstallableApp {
 	out := InstallableApp{ID: typeid.AppID(a.ID), Slug: a.Slug, Name: a.Name, Description: a.m.Description,
-		HomepageURL: a.m.HomepageURL, WorkspaceID: typeid.WorkspaceID(a.workspace()),
+		HomepageURL: a.m.HomepageURL, WorkspaceID: typeid.WorkspaceID(a.workspace()), WorkspaceName: owners[a.workspace()],
 		Visibility: a.Visibility, Verified: a.Verified, Version: AppVersionRef{ID: typeid.AppVersionID(a.VersionID),
 			Version: a.Version}, Scopes: []InstallScope{}, Events: []string{}}
 	if in := a.m.Installation; in != nil {
@@ -359,7 +361,7 @@ func (s *Service) listInstallableApps(ctx context.Context, in *installableAppsIn
 		} else if !seen {
 			return &installableAppsOutput{Body: []InstallableApp{}}, nil
 		}
-		return &installableAppsOutput{Body: []InstallableApp{toInstallable(a)}}, nil
+		return s.installables(ctx, "", a)
 	}
 	var after *uuid.UUID
 	var key uuid.UUID
@@ -376,13 +378,37 @@ func (s *Service) listInstallableApps(ctx context.Context, in *installableAppsIn
 	if err != nil {
 		return nil, err
 	}
-	out := make([]InstallableApp, 0, len(rows))
+	found := make([]installable, 0, len(rows))
 	for _, r := range rows {
 		a, err := readInstallable(store.InstallableAppRow(r))
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, toInstallable(a))
+		found = append(found, a)
+	}
+	return s.installables(ctx, link, found...)
+}
+
+// installables is the apps as the install screen shows them, each with the name of the workspace that owns it, as
+// tenants has it.
+func (s *Service) installables(ctx context.Context, link string, found ...installable) (*installableAppsOutput,
+	error) {
+	if s.members == nil {
+		return nil, errNoPeople
+	}
+	ids := make([]uuid.UUID, 0, len(found))
+	for _, a := range found {
+		if !slices.Contains(ids, a.workspace()) {
+			ids = append(ids, a.workspace())
+		}
+	}
+	owners, err := s.members.WorkspaceNames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]InstallableApp, 0, len(found))
+	for _, a := range found {
+		out = append(out, toInstallable(a, owners))
 	}
 	return &installableAppsOutput{Link: link, Body: out}, nil
 }
@@ -511,6 +537,7 @@ func (s *Service) createInstallation(ctx context.Context, in *createInstallation
 	if err != nil {
 		return nil, err
 	}
+	s.tellManagers(ctx, ws, p.User, managerNote{Kind: noteInstalled, App: a.Name, Scopes: scopes})
 	return &installationOutput{Location: "/workspaces/" + typeid.WorkspaceID(ws).String() + "/installations/" + out.ID.String(), Body: out}, nil
 }
 
@@ -682,6 +709,7 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 		return nil, invalid("body.app_id", "asks nothing of a workspace: there's nothing to install")
 	}
 	var out InstallationRequest
+	fresh := false
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -692,19 +720,24 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 		} else if installed {
 			return huma.Error409Conflict("The app is installed on this workspace already.")
 		}
-		id, err := q.RequestInstall(ctx, store.RequestInstallParams{AppID: a.ID, AppVersionID: a.VersionID,
+		r, err := q.RequestInstall(ctx, store.RequestInstallParams{AppID: a.ID, AppVersionID: a.VersionID,
 			RequestedBy: &p.User})
 		if err != nil {
 			return err
 		}
-		if out, err = request(ctx, q, id); err != nil {
+		fresh = r.Fresh
+		if out, err = request(ctx, q, r.ID); err != nil {
 			return err
 		}
 		return securitylog.ForWorkspace(ctx, tx, ws, securitylog.Event{Action: securitylog.InstallationRequested,
-			User: p.User, Subjects: map[string]uuid.UUID{"installation_request_id": id, "app_id": a.ID}})
+			User: p.User, Subjects: map[string]uuid.UUID{"installation_request_id": r.ID, "app_id": a.ID}})
 	})
 	if err != nil {
 		return nil, err
+	}
+	if fresh { // asking again for one pending tells nobody twice
+		scopes, _ := asks(a.m)
+		s.tellManagers(ctx, ws, p.User, managerNote{Kind: noteRequested, App: a.Name, Scopes: scopes})
 	}
 	return &requestOutput{Location: "/workspaces/" + typeid.WorkspaceID(ws).String() + "/installation-requests/" + out.ID.String(),
 		Body: out}, nil
@@ -720,6 +753,7 @@ func (s *Service) decideInstallationRequest(ctx context.Context, in *decideReque
 	id := in.InstallationRequestID.UUID()
 	approve := in.Body.Status == "approved"
 	var out InstallationRequest
+	installed := false
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		r, err := q.LockInstallationRequest(ctx, id)
@@ -742,10 +776,18 @@ func (s *Service) decideInstallationRequest(ctx context.Context, in *decideReque
 		if out, err = request(ctx, q, id); err != nil {
 			return err
 		}
+		installed = e.Action == securitylog.InstallationCreated
 		return securitylog.ForWorkspace(ctx, tx, ws, e)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if installed {
+		scopes := make([]string, 0, len(out.Scopes))
+		for _, sc := range out.Scopes {
+			scopes = append(scopes, sc.Name)
+		}
+		s.tellManagers(ctx, ws, p.User, managerNote{Kind: noteInstalled, App: out.App.Name, Scopes: scopes})
 	}
 	return &requestBodyOutput{Body: out}, nil
 }
@@ -798,16 +840,18 @@ func (s *Service) approveRequest(ctx context.Context, q *store.Queries, p auth.P
 // reachInstallations brings a newly published version to every workspace the app is installed on, in tx, acting as
 // the app: an installation whose accepted version asked for at least as much takes it at once; one it asks more of
 // gets a request, for an owner or admin to accept, replacing any older version's. Each is written to its workspace's
-// security log.
+// security log. It returns the workspaces asked to accept more, for their owners and admins to be told once it
+// commits.
 func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, version uuid.UUID,
-	m *manifest.Manifest) error {
+	m *manifest.Manifest) ([]uuid.UUID, error) {
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.app_id', $1, true)`, app.String()); err != nil {
-		return err
+		return nil, err
 	}
 	installs, err := store.New(tx).AppInstallations(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	asked := []uuid.UUID{}
 	scopes, events := asks(m)
 	for _, i := range installs {
 		more := slices.ContainsFunc(scopes, func(n string) bool { return !slices.Contains(i.Scopes, n) }) ||
@@ -835,9 +879,12 @@ func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, versio
 			return securitylog.ForWorkspace(ctx, tx, i.TenantID, e)
 		})
 		if err != nil {
-			return err
+			return nil, err
+		}
+		if more {
+			asked = append(asked, i.TenantID)
 		}
 	}
 	_, err = tx.Exec(ctx, `SELECT set_config('app.app_id', '', true)`)
-	return err
+	return asked, err
 }

@@ -58,7 +58,7 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 -- finds where it went. Given reach, only those of them: the workspaces an app's grant reaches (auth.Principal.Reach),
 -- so a page is never cut short by filtering after it.
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary, w.sso_required
+       w.complimentary, w.sso_required, w.max_token_lifetime
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = @user_id
@@ -74,7 +74,8 @@ LIMIT @row_limit;
 
 -- name: MemberWorkspace :one
 -- One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
-SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required,
+       w.max_token_lifetime
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = @id AND m.user_id = @user_id;
@@ -245,6 +246,17 @@ FROM tenants.invitation_limits WHERE key = sqlc.arg(key);
 UPDATE tenants.workspaces SET name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug)
 WHERE id = tenants.current_tenant()
 RETURNING *;
+
+-- name: SetMaxTokenLifetime :exec
+-- The transaction's workspace's maximum token lifetime, in whole days, or none (null).
+UPDATE tenants.workspaces
+SET max_token_lifetime = CASE WHEN sqlc.narg(days)::int IS NULL THEN NULL
+                              ELSE make_interval(days => sqlc.narg(days)::int) END
+WHERE id = tenants.current_tenant();
+
+-- name: MaxTokenLifetime :one
+-- The transaction's workspace's maximum token lifetime, or null for none.
+SELECT max_token_lifetime FROM tenants.workspaces WHERE id = current_setting('app.tenant_id')::uuid;
 
 -- name: KeepSlug :exec
 -- A slug the transaction's workspace had, finding it for its members for 90 days from now; and the slugs it had more
@@ -545,7 +557,7 @@ SELECT set_config('app.token_hash', encode(sqlc.arg(token_hash)::bytea, 'hex'), 
 
 -- name: LiveAccessToken :one
 -- A token by its hash, while it works: neither revoked nor expired. Run holding it (HoldToken).
-SELECT id, tenant_id, scopes FROM tenants.workspace_access_tokens
+SELECT id, tenant_id, scopes, created_at, expires_at FROM tenants.workspace_access_tokens
 WHERE token_hash = @token_hash AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
 
 -- name: ActInTenant :exec

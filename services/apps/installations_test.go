@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,6 +76,11 @@ func TestClientSecrets(t *testing.T) {
 	}
 	if rec := d.do(session(d.bob, time.Minute), http.MethodPost, path, nil, nil); rec.Code != 404 {
 		t.Errorf("another workspace's owner: %d, want 404", rec.Code)
+	}
+	// Each secret made is told to acme's owners and admins, and to nobody else.
+	if a, c, b := d.told(d.alice, "A new client secret for"), d.told(d.carol, "client secret"),
+		d.told(d.bob, "client secret"); a != 3 || c != 0 || b != 0 {
+		t.Errorf("told of a new secret: alice %d, carol %d, bob %d, want 3, 0 and 0", a, c, b)
 	}
 }
 
@@ -189,8 +195,15 @@ func TestInstalling(t *testing.T) {
 	var found []InstallableApp
 	d.do(bob, http.MethodGet, "/installable-apps?slug="+app.Slug, nil, &found)
 	if len(found) != 1 || found[0].Version.ID != v1.ID || len(found[0].Scopes) != 1 ||
-		found[0].Scopes[0].Reason != "Assigns visits." || found[0].Scopes[0].Description == "" {
+		found[0].Scopes[0].Reason != "Assigns visits." || found[0].Scopes[0].Description == "" ||
+		found[0].WorkspaceName != "Acme Supply" {
 		t.Fatalf("finding it: %+v", found)
+	}
+	var listed []InstallableApp
+	d.do(bob, http.MethodGet, "/installable-apps", nil, &listed)
+	if i := slices.IndexFunc(listed, func(a InstallableApp) bool { return a.ID == app.ID }); i < 0 ||
+		listed[i].WorkspaceName != "Acme Supply" {
+		t.Errorf("listing public apps, with who owns each: %+v", listed)
 	}
 	d.do(bob, http.MethodGet, "/installable-apps?slug="+private.Slug, nil, &found)
 	if len(found) != 0 {
@@ -260,6 +273,11 @@ func TestInstalling(t *testing.T) {
 	if n := d.logged(d.globex, securitylog.InstallationCreated); n != 1 {
 		t.Errorf("globex's log has %d installation.created, want 1", n)
 	}
+	// Each install is told to its workspace's owners and admins, never its members, nor another workspace's.
+	if b, v, a := d.told(d.bob, "An app was installed on Globex"), d.told(d.dave, "installed"),
+		d.told(d.alice, "An app was installed on Acme Supply"); b != 1 || v != 0 || a != 1 {
+		t.Errorf("told of installs: bob %d, dave %d, alice %d, want 1, 0 and 1", b, v, a)
+	}
 
 	if rec := d.do(bob, http.MethodGet, ws(d.globex)+"/installations/"+i.ID.String(), nil, nil); rec.Code != 200 {
 		t.Errorf("getting: %d %s", rec.Code, rec.Body)
@@ -319,6 +337,9 @@ func TestRequests(t *testing.T) {
 	if again.ID != asked.ID {
 		t.Errorf("asking again made another request")
 	}
+	if b, v := d.told(d.bob, "Someone asked for an app on Globex"), d.told(d.dave, "asked"); b != 1 || v != 0 {
+		t.Errorf("told of the request: bob %d, dave %d, want 1 (asking again tells nobody twice) and 0", b, v)
+	}
 	var pending []InstallationRequest
 	d.do(alice, http.MethodGet, ws(d.acme)+"/installation-requests", nil, &pending)
 	if len(pending) != 0 {
@@ -361,6 +382,10 @@ func TestRequests(t *testing.T) {
 	}
 	if n := d.logged(d.globex, securitylog.InstallationUpgradeRequested); n != 1 {
 		t.Errorf("globex's log has %d upgrade_requested, want 1", n)
+	}
+	if i, u, a := d.told(d.bob, "An app was installed on Globex"), d.told(d.bob, "An installed app asks Globex for more"),
+		d.told(d.alice, "asks"); i != 1 || u != 1 || a != 0 {
+		t.Errorf("bob told of %d installs and %d asks for more, alice of %d, want 1, 1 and 0", i, u, a)
 	}
 	if rec := decide(bob, pending[0].ID.String(), "approved"); rec.Code != 200 {
 		t.Fatalf("accepting: %d %s", rec.Code, rec.Body)

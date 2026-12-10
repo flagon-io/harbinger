@@ -10,6 +10,11 @@ Hosted by the API (`cmd/harbinger`). Its tables are in `migrations/`, with our f
 `harbinger-local`, for tools on a person's own computer. It grows the way [services/example](../example/README.md)
 shows.
 
+What it tells people goes through identity (`Teller`), and what it asks of workspaces through tenants' client
+(`Members`): who belongs where, a workspace's roster and its owners and admins, and workspaces' names. When a person
+leaves a workspace, tenants tells this service (`/departures`), which takes the workspace from their grants and emails
+them once per grant changed (`managers.go` and `notify.go` hold the emails).
+
 When a person deletes their account, identity asks this service, through its client, to revoke every app they've let
 in (`/closures`): each grant is kept, revoked, and its tokens with it, and their pending authorization requests go.
 Their grants are part of their account's export (`/person-exports`).

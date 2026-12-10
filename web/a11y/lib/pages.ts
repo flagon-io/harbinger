@@ -160,6 +160,8 @@ export const productRoutes: Record<string, Say> = {
     "member",
     { from: `/${workspace}/settings/access-tokens` },
   ),
+  // Its maximum token lifetime, for its owner, the member: none set, the form to set one.
+  "/[workspace]/settings/token-lifetime": visit(`/${workspace}/settings/token-lifetime`, "member"),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -51,6 +52,11 @@ import (
 //     auth.RecoveryWindow (auth.Principal.SignedInThrough); a token of theirs only while they have such a session
 //     (SignOns). Anything else is 403 there, naming where to sign in: they know the workspace exists, as its member.
 //     Their other workspaces are as they were. A workspace's own access token has no person to ask about.
+//
+//   - Token lifetime: a workspace with a maximum token lifetime (auth.Membership.MaxTokenLifetime, or a workspace
+//     access token's own auth.Principal.MaxTokenLifetime) refuses a token made to work longer than it, or forever
+//     (auth.Principal.WithinLifetime): 403 there, naming the policy. Elsewhere the token works as it did. A session
+//     isn't a token, and is never held to it.
 //
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
@@ -291,7 +297,11 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 		return ctx, http.StatusNotFound, ""
 	}
 	if p.AsWorkspace() {
-		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: p.Role}), id), 0, ""
+		if !p.WithinLifetime(p.MaxTokenLifetime) {
+			return ctx, http.StatusForbidden, pastLifetime(p.MaxTokenLifetime)
+		}
+		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: p.Role,
+			MaxTokenLifetime: p.MaxTokenLifetime}), id), 0, ""
 	}
 	if p.User == uuid.Nil() { // no one InWorkspace should have let by: fail closed
 		return ctx, http.StatusNotFound, ""
@@ -302,6 +312,9 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 	}
 	if err != nil {
 		return ctx, http.StatusServiceUnavailable, ""
+	}
+	if !p.WithinLifetime(m.MaxTokenLifetime) {
+		return ctx, http.StatusForbidden, pastLifetime(m.MaxTokenLifetime)
 	}
 	if m.SSORequired {
 		signedIn, err := e.signedInThrough(ctx, p, m.Workspace)
@@ -314,6 +327,18 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 		}
 	}
 	return tenancy.WithTenant(auth.WithMembership(ctx, m), m.Workspace), 0, ""
+}
+
+// pastLifetime is the refusal of a token that doesn't keep to its workspace's maximum token lifetime of limit: the
+// policy named, and what to do. The token keeps working everywhere else it reaches.
+func pastLifetime(limit time.Duration) string {
+	days := auth.LifetimeDays(limit)
+	unit := "days"
+	if days == 1 {
+		unit = "day"
+	}
+	return fmt.Sprintf("This workspace's policy allows only tokens that expire within %d %s of being made, and "+
+		"this one doesn't: it can't reach this workspace. Use a token that keeps to the policy.", days, unit)
 }
 
 // signedInThrough reports whether p satisfies a workspace's requirement of single sign-on: a session by how it signed

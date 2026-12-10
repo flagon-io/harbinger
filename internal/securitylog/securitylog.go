@@ -65,6 +65,8 @@ const (
 	WorkspaceRenamed   = "workspace.renamed"
 	SlugChanged        = "workspace.slug_changed"
 	WorkspaceDeleted   = "workspace.deleted"
+	// TokenLifetimeChanged is a workspace's owner setting, changing or lifting its maximum token lifetime.
+	TokenLifetimeChanged = "workspace.token_lifetime_changed"
 	// PlanChanged is a workspace's plan moving, or where it stands: by an owner, or by the payment provider's word.
 	PlanChanged = "workspace.plan_changed"
 	// ComplimentaryGranted and ComplimentaryRemoved are an installation's operator granting a workspace capacity

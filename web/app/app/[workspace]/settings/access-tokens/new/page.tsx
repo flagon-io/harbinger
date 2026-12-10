@@ -13,7 +13,8 @@ import { NewAccessTokenHeader } from "./new-access-token-header";
 export const metadata: Metadata = { title: "New access token" };
 
 // Generating one of the workspace's tokens, for its owners and admins: a name, an expiration, and the scopes a
-// workspace token may hold (GET /scopes), workspace scopes alone. Anyone else in the workspace is told who to ask.
+// workspace token may hold (GET /scopes), workspace scopes alone. Its expirations are those the workspace's maximum
+// token lifetime allows. Anyone else in the workspace is told who to ask.
 export default function NewAccessTokenPage({ params }: PageProps<"/[workspace]/settings/access-tokens/new">) {
   const slug = params.then((p) => p.workspace);
   return (
@@ -28,7 +29,7 @@ async function NewAccessToken({ slug }: { slug: Promise<string> }) {
   if (!workspace.ok) {
     return null;
   }
-  const { id, slug: at, role } = workspace.data;
+  const { id, slug: at, role, max_token_lifetime_days: maxDays } = workspace.data;
   if (!can(role, "manageAccessTokens")) {
     return (
       <>
@@ -42,7 +43,7 @@ async function NewAccessToken({ slug }: { slug: Promise<string> }) {
     <>
       <NewAccessTokenHeader />
       {catalog.ok ? (
-        <NewAccessTokenForm workspaceId={id} slug={at} scopes={workspaceTokenScopes(catalog.data)} />
+        <NewAccessTokenForm workspaceId={id} slug={at} scopes={workspaceTokenScopes(catalog.data)} maxDays={maxDays} />
       ) : (
         <LoadError title="The scopes can't be loaded just now" requestId={catalog.requestId} />
       )}

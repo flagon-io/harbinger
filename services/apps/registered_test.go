@@ -16,11 +16,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -31,6 +33,7 @@ import (
 type devRoster struct {
 	mu    sync.Mutex
 	roles map[[2]uuid.UUID]auth.Role
+	names map[uuid.UUID]string
 }
 
 func (r *devRoster) set(user, workspace uuid.UUID, role auth.Role) {
@@ -49,14 +52,30 @@ func (r *devRoster) Membership(_ context.Context, user, workspace uuid.UUID) (au
 	return auth.Membership{Workspace: workspace, Role: role}, nil
 }
 
-// Roster is a workspace's members, unnamed: what removing a workspace from a grant asks of tenants.
+// Roster is a workspace's name and members, its owners and admins among them.
 func (r *devRoster) Roster(_ context.Context, workspace uuid.UUID) (tenantsclient.Roster, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := tenantsclient.Roster{Members: []typeid.UserID{}}
-	for k := range r.roles {
+	out := tenantsclient.Roster{Name: r.names[workspace], Members: []typeid.UserID{}, Managers: []typeid.UserID{}}
+	for k, role := range r.roles {
 		if k[1] == workspace {
 			out.Members = append(out.Members, typeid.UserID(k[0]))
+			if role == auth.RoleOwner || role == auth.RoleAdmin {
+				out.Managers = append(out.Managers, typeid.UserID(k[0]))
+			}
+		}
+	}
+	return out, nil
+}
+
+// WorkspaceNames is each named workspace's name.
+func (r *devRoster) WorkspaceNames(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[uuid.UUID]string{}
+	for _, id := range ids {
+		if name, ok := r.names[id]; ok {
+			out[id] = name
 		}
 	}
 	return out, nil
@@ -82,6 +101,8 @@ type devs struct {
 	mux    *http.ServeMux
 	pool   *pgxpool.Pool
 	roster *devRoster
+	// letters is what each person was emailed.
+	letters *letters
 	// Two workspaces: alice owns acme, carol is a member there; bob owns globex, dave is a member there.
 	acme, globex            uuid.UUID
 	alice, bob, carol, dave uuid.UUID
@@ -91,21 +112,33 @@ func newDevs(t *testing.T) *devs {
 	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
 	r := &devRoster{roles: map[[2]uuid.UUID]auth.Role{}}
-	d := &devs{t: t, mux: http.NewServeMux(), pool: pool, roster: r, acme: databasetest.NewTenant(),
-		globex: databasetest.NewTenant(), alice: uuid.NewV7(), bob: uuid.NewV7(), carol: uuid.NewV7(),
-		dave: uuid.NewV7()}
+	d := &devs{t: t, mux: http.NewServeMux(), pool: pool, roster: r, letters: &letters{},
+		acme: databasetest.NewTenant(), globex: databasetest.NewTenant(), alice: uuid.NewV7(), bob: uuid.NewV7(),
+		carol: uuid.NewV7(), dave: uuid.NewV7()}
+	r.names = map[uuid.UUID]string{d.acme: "Acme Supply", d.globex: "Globex"}
 	r.set(d.alice, d.acme, auth.RoleOwner)
 	r.set(d.carol, d.acme, auth.RoleMember)
 	r.set(d.bob, d.globex, auth.RoleOwner)
 	r.set(d.dave, d.globex, auth.RoleMember)
 	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP, testSites).
-		WithPeople(r, &letters{}).WithLayout(mail.PreviewLayout)
+		WithPeople(r, d.letters).WithLayout(mail.PreviewLayout)
 	svc.Register(httpapi.New(d.mux, testAPI, testSites))
 	svc.Routes(d.mux)
 	return d
 }
 
 // do sends method path with body (JSON, unless it's url.Values), as p, decoding the answer into out.
+// told counts the emails to user whose subject has this in it.
+func (d *devs) told(user uuid.UUID, subject string) int {
+	n := 0
+	for _, s := range d.letters.to(user) {
+		if strings.Contains(s, subject) {
+			n++
+		}
+	}
+	return n
+}
+
 func (d *devs) do(p auth.Principal, method, path string, body, out any, headers ...string) *httptest.ResponseRecorder {
 	d.t.Helper()
 	var raw []byte
@@ -166,6 +199,32 @@ func (d *devs) register(owner auth.Principal, workspace uuid.UUID, with map[stri
 		d.t.Fatalf("registering: %d %s", rec.Code, rec.Body)
 	}
 	return app
+}
+
+// A person's token with apps:write and installations:write does what their session would: registers, publishes and
+// installs. An app's token reaches an app only in a workspace its grant does: another workspace's app is 404, as if
+// it weren't there, though its person owns that workspace.
+func TestTokensRegisterAndInstall(t *testing.T) {
+	t.Parallel()
+	d := newDevs(t)
+	pat := auth.Principal{User: d.alice, Kind: credential.PersonalAccessToken, CredentialID: uuid.NewV7(),
+		Scopes: []string{scope.AppsRead, scope.AppsWrite, scope.InstallationsRead, scope.InstallationsWrite}}
+	app := d.register(pat, d.acme, nil)
+	v := d.publish(pat, app)
+	if rec := d.do(pat, http.MethodPost, ws(d.acme)+"/installations", map[string]string{"app_id": app.ID.String(),
+		"app_version_id": v.ID.String()}, nil); rec.Code != http.StatusCreated {
+		t.Errorf("installing by a token: %d %s", rec.Code, rec.Body)
+	}
+	elsewhere := auth.Principal{User: d.alice, Kind: credential.OAuthAccessToken, CredentialID: uuid.NewV7(),
+		Scopes: []string{scope.AppsRead}, Resource: auth.ResourceAPI, Workspaces: []uuid.UUID{d.globex}}
+	if rec := d.do(elsewhere, http.MethodGet, "/apps/"+app.ID.String(), nil, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("an app's token whose grant doesn't reach acme: %d, want 404", rec.Code)
+	}
+	within := elsewhere
+	within.Workspaces = []uuid.UUID{d.acme}
+	if rec := d.do(within, http.MethodGet, "/apps/"+app.ID.String(), nil, nil); rec.Code != http.StatusOK {
+		t.Errorf("an app's token whose grant reaches acme: %d %s", rec.Code, rec.Body)
+	}
 }
 
 // publish publishes the app's draft, failing the test unless it's 200.

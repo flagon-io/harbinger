@@ -123,6 +123,7 @@ func (a Assertion) validate() error {
 
 func isZero(p auth.Principal) bool {
 	return p.User == uuid.Nil() && p.CredentialID == uuid.Nil() && len(p.Scopes) == 0 && p.SignedInAt.IsZero() &&
+		p.CredentialCreatedAt.IsZero() && p.CredentialExpiresAt.IsZero() && p.MaxTokenLifetime == 0 &&
 		p.SignInMethod == "" && p.SignInWorkspace == uuid.Nil() && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
 		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == ""
 }
@@ -135,6 +136,9 @@ type claims struct {
 	Kind       credential.Kind `json:"kind,omitempty"`
 	Credential string          `json:"cid,omitempty"`
 	Scopes     []string        `json:"scp,omitempty"`
+	// CredentialIssuedAt and CredentialExpires are when the token was made and stops working (Unix seconds).
+	CredentialIssuedAt int64 `json:"ciat,omitzero"`
+	CredentialExpires  int64 `json:"cexp,omitzero"`
 	// AuthTime is when the session signed in (OpenID Connect's auth_time, Unix seconds), and SignInMethod how.
 	AuthTime     int64  `json:"auth_time,omitzero"`
 	SignInMethod string `json:"sign_in_method,omitempty"`
@@ -149,6 +153,8 @@ type claims struct {
 	// A principal's with no user: the one workspace it acts in as itself, and the role it acts with there.
 	ActsIn     string `json:"acts_in,omitempty"`
 	ActsAsRole string `json:"acts_as_role,omitempty"`
+	// MaxTokenLifetime is its workspace's maximum token lifetime, in seconds.
+	MaxTokenLifetime int64 `json:"max_token_lifetime,omitzero"`
 	// The membership: the workspace, which is the tenant, and the role in it.
 	Workspace string `json:"workspace,omitempty"`
 	Role      string `json:"role,omitempty"`
@@ -169,6 +175,13 @@ func toClaims(a Assertion) claims {
 	if !p.SignedInAt.IsZero() {
 		c.AuthTime = p.SignedInAt.Unix()
 	}
+	if !p.CredentialCreatedAt.IsZero() {
+		c.CredentialIssuedAt = p.CredentialCreatedAt.Unix()
+	}
+	if !p.CredentialExpiresAt.IsZero() {
+		c.CredentialExpires = p.CredentialExpiresAt.Unix()
+	}
+	c.MaxTokenLifetime = int64(p.MaxTokenLifetime / time.Second)
 	for _, w := range p.Workspaces {
 		c.Workspaces = append(c.Workspaces, w.String())
 	}
@@ -203,6 +216,13 @@ func (c claims) assertion() (Assertion, error) {
 	if c.AuthTime != 0 {
 		p.SignedInAt = time.Unix(c.AuthTime, 0)
 	}
+	if c.CredentialIssuedAt != 0 {
+		p.CredentialCreatedAt = time.Unix(c.CredentialIssuedAt, 0)
+	}
+	if c.CredentialExpires != 0 {
+		p.CredentialExpiresAt = time.Unix(c.CredentialExpires, 0)
+	}
+	p.MaxTokenLifetime = time.Duration(c.MaxTokenLifetime) * time.Second
 	a.Membership.Role = auth.Role(c.Role)
 	p.Role = auth.Role(c.ActsAsRole)
 	if c.ClientIP != "" {

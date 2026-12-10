@@ -17,12 +17,13 @@ import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import { ScopeFields } from "@/app/(account)/settings/tokens/new/scope-fields";
 import { NeverExpiresAlert } from "@/app/(account)/settings/tokens/token-status";
 import { errorFor, formMessage } from "@/lib/forms";
-import { EXPIRATIONS, expiresAt, type Scope } from "@/lib/tokens";
+import { expirationsWithin, expiresAt, type Scope, startingExpiration } from "@/lib/tokens";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import {
   accessTokenHref,
   accessTokensHref,
   DEFAULT_WORKSPACE_TOKEN_EXPIRATION,
+  lifetimePolicy,
   type NewWorkspaceAccessToken,
   WORKSPACE_SCOPES_DESCRIPTION,
 } from "@/lib/workspace-tokens";
@@ -40,11 +41,15 @@ export function NewAccessTokenForm({
   workspaceId,
   slug,
   scopes,
+  maxDays,
 }: {
   workspaceId: string;
   slug: string;
   scopes: readonly Scope[];
+  /** the workspace's maximum token lifetime, in days, or null for none: only what it allows is offered */
+  maxDays: number | null;
 }) {
+  const offered = expirationsWithin(maxDays);
   const router = useRouter();
   const withStepUp = useStepUp();
   const [stamp, renew] = useIdempotencyKey();
@@ -55,7 +60,9 @@ export function NewAccessTokenForm({
   );
   const [now] = useState(() => Date.now());
   const [name, setName] = useState("");
-  const [expiration, setExpiration] = useState<string>(DEFAULT_WORKSPACE_TOKEN_EXPIRATION);
+  const [expiration, setExpiration] = useState<string>(() =>
+    startingExpiration(offered, DEFAULT_WORKSPACE_TOKEN_EXPIRATION),
+  );
   const [chosen, setChosen] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<CreateAccessTokenResult>();
@@ -89,7 +96,7 @@ export function NewAccessTokenForm({
 
   const errors = failed?.errors;
   const message = failed && formMessage(failed, ["name", "scopes", "expires_at"]);
-  const items = EXPIRATIONS.map((e) => ({
+  const items = offered.map((e) => ({
     value: e.value,
     label: e.days === null || !browser ? e.label : `${e.label} (${dateOf(expiresAt(e.value, now)!)})`,
   }));
@@ -137,11 +144,14 @@ export function NewAccessTokenForm({
           id="access-token-expiration"
           label="Expiration"
           description={
-            ends === null
-              ? "It works until it's revoked."
-              : browser && ends
-                ? `It stops working on ${dateOf(ends)}.`
-                : `It stops working ${EXPIRATIONS.find((e) => e.value === expiration)?.label ?? ""} from now.`
+            <>
+              {ends === null
+                ? "It works until it's revoked."
+                : browser && ends
+                  ? `It stops working on ${dateOf(ends)}.`
+                  : `It stops working ${offered.find((e) => e.value === expiration)?.label ?? ""} from now.`}
+              {maxDays !== null && ` ${lifetimePolicy(maxDays)}`}
+            </>
           }
           error={errorFor(errors, "expires_at")}
         >

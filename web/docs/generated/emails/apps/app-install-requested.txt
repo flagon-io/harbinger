@@ -1,0 +1,14 @@
+A member asked for "Acme Supply assistant" to be installed on "Acme Supply". It waits for an owner or admin to approve or decline it.
+
+App: Acme Supply assistant
+Workspace: Acme Supply
+By: Alex Doe (alex@example.com)
+Asks for: members:read
+When: Saturday 14 March 2026 at 09:30 UTC
+
+Nothing is installed until one of you approves it.
+
+Review the request: https://app.useharbinger.com/acme/settings/installed-apps
+
+-- 
+You got this email because you're an owner or admin of a Harbinger workspace, and it's about an app that reaches it.

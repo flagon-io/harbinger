@@ -31,6 +31,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.PersonExportsPath, s.personExportsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.AuthenticatePath, s.authenticateEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.AccessTokenNamesPath, s.accessTokenNamesEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.WorkspaceNamesPath, s.workspaceNamesEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SSOAuthorizationsPath, s.ssoAuthorizationEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SSOExchangesPath, s.ssoExchangeEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SSOTestsPath, s.ssoTestsEndpoint)
@@ -40,8 +41,9 @@ func (s *Service) Internal() http.Handler {
 	return mux
 }
 
-// rosterEndpoint names a workspace and its members: apps', to find the grants to every workspace of a member's that
-// reach it, for its owners and admins to see.
+// rosterEndpoint names a workspace and its members, and those of them who manage its apps: apps', to find the grants
+// to every workspace of a member's that reach it, for its owners and admins to see, to name the workspace in what it
+// tells people, and to tell its owners and admins what's installed on it.
 func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.RosterRequest
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
@@ -50,17 +52,20 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	out := tenantsclient.Roster{Members: []typeid.UserID{}}
+	out := tenantsclient.Roster{Members: []typeid.UserID{}, Managers: []typeid.UserID{}}
 	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		ws, err := q.CurrentWorkspace(ctx)
 		if err != nil {
 			return err
 		}
-		out.Name = ws.Name
+		out.Name, out.Slug = ws.Name, ws.Slug
 		rows, err := q.Members(ctx, store.MembersParams{RowLimit: math.MaxInt32})
 		for _, m := range rows {
 			out.Members = append(out.Members, typeid.UserID(m.UserID))
+			if can(auth.Role(m.Role), manageApps) {
+				out.Managers = append(out.Managers, typeid.UserID(m.UserID))
+			}
 		}
 		return err
 	})
@@ -124,7 +129,8 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Principal{Workspace: typeid.WorkspaceID(p.Workspace), CredentialID: typeid.WorkspaceAccessTokenID(p.CredentialID),
-		Scopes: p.Scopes, Role: string(p.Role)})
+		Scopes: p.Scopes, Role: string(p.Role), CreatedAt: p.CredentialCreatedAt, ExpiresAt: p.CredentialExpiresAt,
+		MaxTokenLifetimeDays: auth.LifetimeDays(p.MaxTokenLifetime)})
 }
 
 // accessTokenNamesEndpoint names a workspace's access tokens, for the security log.
@@ -147,6 +153,34 @@ func (s *Service) accessTokenNamesEndpoint(w http.ResponseWriter, r *http.Reques
 		out[typeid.WorkspaceAccessTokenID(id)] = name
 	}
 	_ = json.MarshalWrite(w, tenantsclient.AccessTokenNames{Names: out})
+}
+
+// workspaceNamesEndpoint names workspaces by ID: apps', to show the workspace that owns an app on its install screen.
+// A name alone, never who's in it. One that isn't there is left out.
+func (s *Service) workspaceNamesEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.WorkspaceNamesRequest
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 16<<10), &in); err != nil || len(in.IDs) > 100 {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	out := tenantsclient.WorkspaceNames{Names: make(map[typeid.WorkspaceID]string, len(in.IDs))}
+	for _, id := range in.IDs {
+		err := database.InTenant(ctx, s.pool, id.UUID(), func(tx pgx.Tx) error {
+			ws, err := store.New(tx).CurrentWorkspace(ctx)
+			if err == nil {
+				out.Names[id] = ws.Name
+			}
+			return err
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			slog.ErrorContext(ctx, "naming workspaces", "error", err.Error())
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, out)
 }
 
 // planEndpoint moves a workspace's plan: billing's, when a payment method goes on file or comes off. Idempotent: the
@@ -234,5 +268,5 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
-		SSORequired: m.SSORequired, Slug: m.Slug})
+		SSORequired: m.SSORequired, Slug: m.Slug, MaxTokenLifetimeDays: auth.LifetimeDays(m.MaxTokenLifetime)})
 }

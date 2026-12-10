@@ -32,12 +32,13 @@ type Person struct {
 	AvatarURL *string
 }
 
-// Members is what apps asks tenants: whether a person belongs to a workspace, a workspace's name and members, and the
-// workspaces a person is in. The tenants client, wired in cmd/harbinger.
+// Members is what apps asks tenants: whether a person belongs to a workspace, a workspace's name, members, and owners
+// and admins, the workspaces a person is in, and workspaces' names alone. The tenants client, wired in cmd/harbinger.
 type Members interface {
 	auth.Workspaces
 	Roster(ctx context.Context, workspace uuid.UUID) (tenantsclient.Roster, error)
 	UserWorkspaces(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error)
+	WorkspaceNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // WithPeople returns the service asking members whether a person belongs to a workspace they pick, and who a
@@ -144,6 +145,26 @@ func removedEmail(l mail.Layout, name, workspace string, at time.Time) mail.Mess
 			mail.Details(mail.Row{Label: "App", Value: name}, mail.Row{Label: "Workspace", Value: workspace},
 				mail.Row{Label: "When", Value: when(at)}),
 			mail.Paragraph("If you need the app in that workspace, ask its owners and admins why it was removed."),
+			mail.Button("Review your apps", "/settings/applications"),
+		},
+		Reason: appReason,
+	})
+}
+
+// departedEmail tells a person that the app named name no longer reaches the workspace named workspace as them, since
+// they're no longer in it, at at: they left it (left), or were removed from it.
+func departedEmail(l mail.Layout, name, workspace string, left bool, at time.Time) mail.Message {
+	why := "You were removed from \"" + workspace + "\", so \"" + name + "\" can no longer reach it as you."
+	if left {
+		why = "You left \"" + workspace + "\", so \"" + name + "\" can no longer reach it as you."
+	}
+	return l.Compose("", "An app no longer reaches a workspace you were in", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("An app lost access to a workspace"),
+			mail.Paragraph(why + " Whatever else you authorized it to do stays as it was, and if you join the " +
+				"workspace again, the app won't reach it until you authorize it there."),
+			mail.Details(mail.Row{Label: "App", Value: name}, mail.Row{Label: "Workspace", Value: workspace},
+				mail.Row{Label: "When", Value: when(at)}),
 			mail.Button("Review your apps", "/settings/applications"),
 		},
 		Reason: appReason,

@@ -28,9 +28,15 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}", Tags: tags,
 		Summary: "Change a workspace's name or slug",
 		Description: "Changes what's sent, as a JSON merge patch: `name` (owners and admins), 1 to 100 characters, " +
-			"and `slug` (owners), by the rules a new workspace's follows (422 if it's taken). For 90 days, the old " +
+			"`slug` (owners), by the rules a new workspace's follows (422 if it's taken), and " +
+			"`max_token_lifetime_days` (owners). For 90 days, the old " +
 			"slug still finds the workspace for its members (`GET /workspaces?slug=`), so their links keep working; " +
-			"no other workspace may take it meanwhile, and this one may take it back. Answers with the workspace.",
+			"no other workspace may take it meanwhile, and this one may take it back. " +
+			"`max_token_lifetime_days`, 1 to 366, or null for none, is the workspace's maximum token lifetime: a " +
+			"token made to work longer, or forever, is 403 in this workspace, whether it's the workspace's own " +
+			"access token, a member's personal access token or an app's, and keeps working everywhere else. It " +
+			"revokes nothing: a token that keeps to it, or a shorter policy later, works again. An app's tokens are " +
+			"held by how long ago the person last authorized it. Answers with the workspace.",
 	}, s.updateWorkspace)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
 		OperationID: "delete-workspace", Security: auth.SessionOnly(),
@@ -48,8 +54,9 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 type updateWorkspaceInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Name httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Acme Supply"`
-		Slug httpapi.Patch[string] `json:"slug" required:"false" minLength:"3" maxLength:"40" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" patternDescription:"lowercase letters, digits and hyphens, starting and ending with a letter or digit" doc:"Its new address: 3 to 40 lowercase letters, digits and single hyphens." example:"acme-supply"`
+		Name                 httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Acme Supply"`
+		Slug                 httpapi.Patch[string] `json:"slug" required:"false" minLength:"3" maxLength:"40" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" patternDescription:"lowercase letters, digits and hyphens, starting and ending with a letter or digit" doc:"Its new address: 3 to 40 lowercase letters, digits and single hyphens." example:"acme-supply"`
+		MaxTokenLifetimeDays httpapi.Patch[int]    `json:"max_token_lifetime_days" required:"false" minimum:"1" maximum:"366" doc:"Its maximum token lifetime, in days, 1 to 366, or null for none." example:"90"`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -88,6 +95,19 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		}
 		params.Slug = &slug
 	}
+	var lifetimeDays *int32
+	if in.Body.MaxTokenLifetimeDays.Sent {
+		if !can(m.Role, administer) {
+			return nil, errForbidden("set its maximum token lifetime")
+		}
+		if days := in.Body.MaxTokenLifetimeDays; !days.Null {
+			if days.Value < 1 || days.Value > MaxTokenLifetimeDays {
+				return nil, invalid("body.max_token_lifetime_days", "must be 1 to 366 days, or null for none")
+			}
+			n := int32(days.Value)
+			lifetimeDays = &n
+		}
+	}
 	var before, after store.TenantsWorkspace
 	err := database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
@@ -100,8 +120,19 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 				return err
 			}
 		}
+		if in.Body.MaxTokenLifetimeDays.Sent {
+			if err := q.SetMaxTokenLifetime(ctx, lifetimeDays); err != nil {
+				return err
+			}
+		}
 		if after, err = q.UpdateWorkspace(ctx, params); err != nil {
 			return err
+		}
+		if lifetime(after.MaxTokenLifetime) != lifetime(before.MaxTokenLifetime) {
+			if err := record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TokenLifetimeChanged,
+				User: user}); err != nil {
+				return err
+			}
 		}
 		if after.Slug != before.Slug {
 			if err := q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug,
@@ -129,7 +160,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 	}
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(after.ID), Slug: after.Slug, Name: after.Name, Role: m.Role,
 		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary),
-		SSORequired: after.SsoRequired}}, nil
+		SSORequired: after.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(after.MaxTokenLifetime)}}, nil
 }
 
 func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput) (*struct{}, error) {

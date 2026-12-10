@@ -391,6 +391,10 @@ func (s *Service) authenticateToken(ctx context.Context, secret string) (auth.Pr
 	if err != nil {
 		return auth.Principal{}, err
 	}
-	return auth.Principal{User: t.UserID, Kind: credential.PersonalAccessToken, CredentialID: t.ID,
-		Scopes: t.Scopes}, nil
+	p := auth.Principal{User: t.UserID, Kind: credential.PersonalAccessToken, CredentialID: t.ID,
+		Scopes: t.Scopes, CredentialCreatedAt: t.CreatedAt}
+	if t.ExpiresAt != nil {
+		p.CredentialExpiresAt = *t.ExpiresAt
+	}
+	return p, nil
 }

@@ -59,7 +59,8 @@ func (s *Service) registerAccessTokens(api huma.API) {
 			"`credentials` naming `workspace_access_token`), reaches this workspace alone, and works until " +
 			"`expires_at`, at most 366 days ahead, or until it's revoked, whoever leaves meanwhile, you included. " +
 			"`expires_at` is required: send null, explicitly, for a token that never expires, which is a risk " +
-			"best avoided. " +
+			"best avoided. Where the workspace has a maximum token lifetime (`max_token_lifetime_days`), it must " +
+			"be within that many days, and null is refused (422). " +
 			"Where a member's role matters, it acts as an admin would, never as an owner. Only what needs no " +
 			"person takes it: anything about a person, or that only a session may do, is 403. The token is in " +
 			"`token`, shown this once: send it as `Authorization: Bearer <token>`. It starts hbw_ and ends in a " +
@@ -205,7 +206,7 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		expires = pgtype.Timestamptz{Time: *e, Valid: true}
 	}
 	var t store.TenantsWorkspaceAccessToken
-	full := false
+	full, pastDays := false, 0
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -215,6 +216,16 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		// both count under the limit, and both make one.
 		if err := q.LockAccessTokens(ctx); err != nil {
 			return err
+		}
+		// One past the workspace's own maximum token lifetime would be refused wherever it went: it's never made.
+		// Read here, by tenants, which keeps it, wherever the request was proved.
+		policy, err := q.MaxTokenLifetime(ctx)
+		if err != nil {
+			return err
+		}
+		if limit := lifetime(policy); limit > 0 && (in.Body.ExpiresAt == nil || in.Body.ExpiresAt.After(now.Add(limit))) {
+			pastDays = auth.LifetimeDays(limit)
+			return errPastLifetime
 		}
 		working, err := q.WorkingAccessTokenCount(ctx)
 		if err != nil {
@@ -232,6 +243,10 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceTokenCreated,
 			User: user, Subjects: map[string]uuid.UUID{"access_token_id": t.ID}})
 	})
+	if pastDays > 0 {
+		return nil, invalid("body.expires_at", fmt.Sprintf("must be at most %d days ahead: the workspace's maximum "+
+			"token lifetime", pastDays))
+	}
 	if full {
 		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("This workspace has %d access tokens that work, "+
 			"the most a workspace may have. Revoke one to make another.", AccessTokensPerWorkspace))
@@ -255,7 +270,10 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	return out, nil
 }
 
-var errFullTokens = errors.New("too many access tokens")
+var (
+	errFullTokens   = errors.New("too many access tokens")
+	errPastLifetime = errors.New("past the workspace's maximum token lifetime")
+)
 
 // listAccessTokens is a paginated list (httpapi.Page): the next page starts after the last token's ID, the key the
 // list is sorted by.
@@ -392,6 +410,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, secret string) (a
 	}
 	h := tokenHash(secret)
 	var t store.LiveAccessTokenRow
+	var limit pgtype.Interval
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
 		if err := q.HoldToken(ctx, h); err != nil {
@@ -403,6 +422,9 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, secret string) (a
 		if err := q.ActInTenant(ctx, t.TenantID); err != nil {
 			return err
 		}
+		if limit, err = q.MaxTokenLifetime(ctx); err != nil { // the edge holds the token to it
+			return err
+		}
 		return q.TouchAccessToken(ctx, h)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -411,8 +433,13 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, secret string) (a
 	if err != nil {
 		return auth.Principal{}, err
 	}
-	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: t.ID, Scopes: t.Scopes,
-		Workspace: t.TenantID, Role: AccessTokenRole}, nil
+	p := auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: t.ID, Scopes: t.Scopes,
+		Workspace: t.TenantID, Role: AccessTokenRole, CredentialCreatedAt: t.CreatedAt,
+		MaxTokenLifetime: lifetime(limit)}
+	if t.ExpiresAt.Valid {
+		p.CredentialExpiresAt = t.ExpiresAt.Time
+	}
+	return p, nil
 }
 
 // AccessTokenNames is the names of the workspace's access tokens with these IDs, revoked ones included, by ID: for
