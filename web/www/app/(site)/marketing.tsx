@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
+import { ModuleCorners, Scythe, Signal } from "@harbinger/ui/components/brand-graphics";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { cn } from "@harbinger/ui/lib/utils";
@@ -28,8 +28,9 @@ export function MarketingPage({ children }: { children: React.ReactNode }) {
 
 // A page's opening, as a grid: the words on the left; on the right, the streak sweeping in from the screen's edge,
 // and under it what the page shows (a product's mock, a price). On a phone, the streak first, then the words, then the
-// rest. Framed (the home page), the brand's module in each corner and its signal behind the right side: the top's
-// padding clears the corners, and the words' column is narrower, so the signal has room.
+// rest. Framed (the home page), the brand's module in each corner and, in the streak's place, the scythe on the streak's
+// arc, rising from the signal behind the right side (on a narrower screen, the scythe alone in the streak's cell): the
+// top's padding clears the corners, and the words' column is narrower, so the signal has room.
 const heroGrid =
   "mx-auto grid max-w-page gap-x-12 gap-y-10 px-4 pb-20 md:px-6 md:pb-28 lg:grid-rows-[auto_1fr] lg:gap-y-4";
 const heroPlain = "pt-6 md:pt-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
@@ -66,12 +67,19 @@ export function PageHero({
       {corners && <ModuleCorners />}
       <div className={cn(heroGrid, corners ? heroFramed : heroPlain)}>
         {corners && (
-          // In the streak's cell, behind everything: the streak goes up from the signal's middle.
+          // In the streak's cell, behind everything: the scythe rises from the signal's middle, on the streak's arc.
           <div className="relative -z-10 max-xl:hidden lg:col-start-2 lg:row-start-1 lg:-ms-10">
-            <Signal className="absolute bottom-0 left-0 w-108 -translate-x-1/2 translate-y-1/2" />
+            <Signal scythe className="absolute bottom-0 left-0 w-96 -translate-x-1/2 translate-y-1/2 2xl:w-108" />
           </div>
         )}
-        <Streak className={heroStreak} />
+        {corners ? (
+          // Narrower, where the signal has no room: the scythe alone, in the streak's cell.
+          <div className={heroStreak}>
+            <Scythe className="size-full xl:hidden" />
+          </div>
+        ) : (
+          <Streak className={heroStreak} />
+        )}
         <div className={heroWords}>
           {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
           <h1 className={display.hero}>{title}</h1>

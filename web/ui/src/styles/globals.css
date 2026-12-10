@@ -4,7 +4,7 @@
    shadcn's: the brand's signal (`brand`), the agents' color (`agent`), success (`success`), warning (`warning`), the
    band (`band`), the mark's color beside the name (`mark`), the faces (`font-sans` for text, `font-display` for
    marketing's headlines, `font-heading` for a reading surface's titles, `font-mono` for code and IDs, `font-wordmark`
-   for the wordmark), the two kinds of title (`type-heading`, `type-display`), and the marketing site's streak. An app
+   for the wordmark), the two kinds of title (`type-heading`, `type-display`), and the marketing site's streak and scythe. An app
    imports this file once (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, loads the faces
    with next/font (lib/fonts) and puts the brand on <html> (lib/brands).
 
@@ -161,6 +161,52 @@
   mask-image: var(--streak);
   mask-size: 100% 100%;
   mask-repeat: no-repeat;
+}
+
+/* Ours: the scythe's motion (Signal, raised: components/brand-graphics). Each element turns about its foot, the
+   module's middle, the origin of the drawing's units. It swings up once as the page opens, from lying toward the right
+   to just past upright and back; its blade catches the light as it lands, a strip of light run across the blade; and
+   it dips as the page scrolls on, where the browser ties animation to scrolling. Each runs only motion-safe: someone
+   who asks for less motion sees it at rest, and the blade without its light. */
+@theme {
+  --animate-swing: swing 1.2s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  --animate-glint: glint 0.8s ease-in-out 0.85s both;
+
+  @keyframes swing {
+    from {
+      rotate: 36deg;
+    }
+    70% {
+      rotate: -3deg;
+    }
+    to {
+      rotate: 0deg;
+    }
+  }
+  @keyframes glint {
+    from {
+      clip-path: polygon(-24% 0, -12% 0, -18% 100%, -30% 100%) fill-box;
+    }
+    to {
+      clip-path: polygon(118% 0, 130% 0, 124% 100%, 112% 100%) fill-box;
+    }
+  }
+  @keyframes reap {
+    to {
+      rotate: 10deg;
+    }
+  }
+}
+/* The light's strip off the blade, where it rests. */
+@utility glint {
+  clip-path: polygon(118% 0, 130% 0, 124% 100%, 112% 100%) fill-box;
+}
+@utility animate-reap {
+  @supports (animation-timeline: scroll()) {
+    animation: reap linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 80vh;
+  }
 }
 
 /* Ours: the band, the one solid field of the brand's band color a page may have, with its text, in both themes. Focus

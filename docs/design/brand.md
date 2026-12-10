@@ -95,10 +95,34 @@ The marketing site frames its hero with pieces measured from the mark, so the pa
   mark's own stroke.
 - **The corners** are four modules inset from the hero's edges, and nothing between them: the frame, with no
   information of its own.
-- **The signal** is a module with four rings spreading and fading out from it, the streak sweeping up from its middle:
-  the flare going up, drawn as geometry.
+- **The signal** is a module with four rings spreading and fading out from it: the flare going up, drawn as geometry.
+- **The scythe** rises from the signal's module on the home page, in the streak's place: the streak's gesture, up from
+  the lower left to a crest and a hook at the upper right, with a handle.
 
 They're for marketing and print; the signed-in app stays plain. The module and the innermost ring take `--mark`, so
 they meet a graphic's 3:1 on every surface (Acid's deep shade on bone); the outer rings fade from the quiet text's color
 and are decoration, behind the content and hidden from assistive technology. One signal a page, and none where it would
 crowd the headline.
+
+### The scythe
+
+The streak is the blade let loose; the home page's hero gives it back its handle, so the omen is the whole tool, raised.
+It's built from the mark rather than drawn beside it, so it can only be ours:
+
+- **The blade** is the mark's blade, the path itself (heel, crescent, nick and hook) cut where it leaves the left stem,
+  at two and a quarter times the mark.
+- **The snath** is one module thick: two thirds of the blade's stem at that size, as a handle is slighter than the
+  blade's root. It rises from the signal's module on the streak's diagonal and bends a little toward the blade near its
+  top, as a real snath does, so the snath and the blade together trace the streak's arc.
+- **The elbow** is what makes it a scythe and not a longer streak. A real blade is hafted at the snath's top and juts
+  off at about a right angle, so the blade's heel lies along the snath a half module short of its end, and the blade
+  leaves at 72 degrees: the mark's own angle between stem and blade, about 63, opened toward a scythe's.
+- **The nibs**, its two grips, stand off the snath's back, half a module thick.
+
+It's flat, in `--mark`, and drawn on the server as SVG: no script, and no layout of its own, so nothing shifts. Its
+motion is CSS: as the page opens it swings up once about the module, from lying toward the right to just past its rest
+(the streak's sweep, now an arc); the blade catches the light as it lands, a strip of light (bone on Acid, Acid on the
+deep shade) run across it once; and as the page scrolls on it dips a little, where the browser ties animation to
+scrolling. Each motion runs only when nobody asked for less: with reduced motion it's drawn at rest, without the light.
+On a wide screen it rises from the signal behind the words' right; where the signal has no room it stands alone, with
+its module, in the streak's place above the headline. The other pages keep the plain streak.

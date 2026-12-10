@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
-import { Module, ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
+import { Module, ModuleCorners, Scythe, Signal } from "@harbinger/ui/components/brand-graphics";
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
 import { ProductLockup } from "@harbinger/ui/components/product-lockup";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
@@ -269,6 +269,19 @@ export function ModuleFromMark() {
     >
       <LogoMark size={164} title="" className="text-mark" />
       <Module className="size-9" />
+    </Themed>
+  );
+}
+
+/** The scythe beside the mark its blade is cut from: the same heel, crescent, nick and hook, on a handle. */
+export function ScytheFromMark() {
+  return (
+    <Themed
+      caption="The mark at 164 pixels, and the scythe the home page raises from its module: the mark's own blade, hafted to the snath at an elbow."
+      className="flex items-end gap-10"
+    >
+      <LogoMark size={164} title="" className="shrink-0 text-mark" />
+      <Scythe className="h-56 max-w-full" />
     </Themed>
   );
 }
