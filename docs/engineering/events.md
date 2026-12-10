@@ -640,7 +640,8 @@ holds today ([data](architecture.md#data)) holds for all of this:
 
 - **`DATABASE_DIRECT_URL`** (built) is the app role at the database's own host, used for `LISTEN` alone (and, for a
   service with a database of its own, its `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's
-  required outside `APP_ENV=local` wherever a service runs, and `harbinger serve` refuses to start if it names the
+  optional while nothing listens, and required outside `APP_ENV=local` wherever a service runs from step 5, which
+  listens: a setting is required when the code that needs it ships. `harbinger serve` refuses to start if it names the
   pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop hearing behind a pooler. Locally it defaults
   to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
 - **When it drops,** nothing waits on it: the relay polls every 500 milliseconds and a waiting feed read looks again
@@ -844,7 +845,7 @@ Each is one pull request, with its tests.
    membership and workspace events.
 5. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
    halting, backfill, volatile following, and `harbinger events` (status, reset, dead letters); `LISTEN` on the direct
-   connection.
+   connection, making `DATABASE_DIRECT_URL` required outside local.
 6. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
 7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.

@@ -487,9 +487,10 @@ func openPools(ctx context.Context, getenv func(string) string, env config.Env, 
 type directs map[string]string
 
 // loadDirects reads, for each of names with a database of its own, <NAME>_DATABASE_DIRECT_URL, and for the shared
-// database, when any of them has none, DATABASE_DIRECT_URL. Each is required outside local, and none
-// may name the pooler's host: a LISTEN there would stop hearing without a word. Locally the shared one defaults to
-// compose.yml's Postgres, and a service's own may be left unset, its events then heard by polling alone.
+// database, when any of them has none, DATABASE_DIRECT_URL. None may name the pooler's host: a LISTEN there would
+// stop hearing without a word. Each is optional while nothing listens, and becomes required outside local with the
+// event followers that do (docs/engineering/events.md#delivery-plan): a setting is required when the code that needs
+// it ships. Locally the shared one defaults to compose.yml's Postgres.
 func loadDirects(getenv func(string) string, env config.Env, names []string) (directs, error) {
 	shared := false
 	settings := map[string]string{}
@@ -513,9 +514,9 @@ func loadDirects(getenv func(string) string, env config.Env, names []string) (di
 		if pool == "" {
 			local = localDirectURL
 		}
-		u, err := config.LocalDefault(getenv, env, setting, local)
-		if err != nil {
-			return nil, err
+		u := getenv(setting)
+		if u == "" && env == config.EnvLocal {
+			u = local
 		}
 		if u == "" {
 			continue
