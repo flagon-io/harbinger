@@ -1,12 +1,12 @@
 /* Harbinger's design system's structure: shadcn/ui's token names, and ours, mapped to Tailwind's utilities, with the
    layout's measures and the rules that fix what shadcn leaves. No values of a brand's: each brand is a file in themes/
    that sets every token this file reads, for light and dark, under its name on <html> (data-brand). Ours, beside
-   shadcn's: the brand's signal (`brand`), the agents' color (`agent`), success (`success`), the band (`band`), the
-   mark's color beside the name (`mark`), the faces (`font-sans` for text, `font-display` for marketing's headlines,
-   `font-heading` for a reading surface's titles, `font-mono` for code and IDs, `font-wordmark` for the wordmark), the
-   two kinds of title (`type-heading`, `type-display`), and the marketing site's streak. An app imports this file once
-   (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, loads the faces with next/font (lib/fonts)
-   and puts the brand on <html> (lib/brands).
+   shadcn's: the brand's signal (`brand`), the agents' color (`agent`), success (`success`), warning (`warning`), the
+   band (`band`), the mark's color beside the name (`mark`), the faces (`font-sans` for text, `font-display` for
+   marketing's headlines, `font-heading` for a reading surface's titles, `font-mono` for code and IDs, `font-wordmark`
+   for the wordmark), the two kinds of title (`type-heading`, `type-display`), and the marketing site's streak. An app
+   imports this file once (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, loads the faces
+   with next/font (lib/fonts) and puts the brand on <html> (lib/brands).
 
    Components read only variables, so a theme is a selector that sets some of them: dark mode is the `dark` variant,
    below. An explicit choice is `.light` or `.dark` on <html>, from the server (the theme's cookie) and next-themes
@@ -99,6 +99,8 @@
   --color-agent-foreground: var(--agent-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-mark: var(--mark);
 
   --radius-sm: calc(var(--radius) * 0.6);

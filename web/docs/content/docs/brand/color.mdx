@@ -1,6 +1,6 @@
 ---
 title: Color
-description: Flare with Acid. Void and bone, one signal color, and a color each for agents, success and danger.
+description: Flare with Acid. Void and bone, one signal color, and a color each for agents, success, warning and danger.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -10,7 +10,7 @@ import { LogoMark, Specimen, Swatches, Wordmark } from "@/components/brand/speci
 
 The brand is **Flare with Acid**: **void**, a black with a little violet in it, and **bone**, a warm off-white, for the
 grounds; and one signal, **Acid**, a hi-vis chartreuse, the color of things made to be seen first. A few warm neutrals
-fill in between. Ice marks what an agent did, verd says something worked, and danger is a plain red, far from the
+fill in between. Ice marks what an agent did, verd says something worked, amber that something works but not well, and danger is a plain red, far from the
 signal. The contrast figures are against void unless they say otherwise.
 
 <Swatches />
@@ -20,19 +20,20 @@ brand. The product's interface reads them through the design system's tokens (`g
 
 ## In the interface
 
-| Role                                | Dark           | Light            | Token              |
-| ----------------------------------- | -------------- | ---------------- | ------------------ |
-| Background                          | Void `#0b0a0c` | Bone `#f4f0e8`   | `background`       |
-| Surface                             | Char `#171518` | White `#ffffff`  | `card`, `popover`  |
-| Text                                | Bone `#ece6da` | Void `#0b0a0c`   | `foreground`       |
-| Quiet text                          | Ash `#a39b91`  | `#655f58`        | `muted-foreground` |
-| The signal, void text on it in dark | Acid `#c6ff3d` | `#4e7300`, white | `brand`, `primary` |
-| What an agent did                   | Ice `#a9d3f0`  | `#1f4e9a`        | `agent`            |
-| Success                             | Verd `#7fd7a0` | `#17703e`        | `success`          |
-| Danger                              | `#ff6b62`      | `#a41e16`        | `destructive`      |
-| A control's edge                    | `#7a737d`      | `#8c857c`        | `input`            |
-| The mark in a header or lockup      | Acid `#c6ff3d` | `#4e7300`        | `mark`             |
-| The band, the same in both          | Acid `#c6ff3d` | Acid, void text  | `band`             |
+| Role                                | Dark            | Light            | Token              |
+| ----------------------------------- | --------------- | ---------------- | ------------------ |
+| Background                          | Void `#0b0a0c`  | Bone `#f4f0e8`   | `background`       |
+| Surface                             | Char `#171518`  | White `#ffffff`  | `card`, `popover`  |
+| Text                                | Bone `#ece6da`  | Void `#0b0a0c`   | `foreground`       |
+| Quiet text                          | Ash `#a39b91`   | `#655f58`        | `muted-foreground` |
+| The signal, void text on it in dark | Acid `#c6ff3d`  | `#4e7300`, white | `brand`, `primary` |
+| What an agent did                   | Ice `#a9d3f0`   | `#1f4e9a`        | `agent`            |
+| Success                             | Verd `#7fd7a0`  | `#17703e`        | `success`          |
+| Warning                             | Amber `#f8bc49` | `#985e07`        | `warning`          |
+| Danger                              | `#ff6b62`       | `#a41e16`        | `destructive`      |
+| A control's edge                    | `#7a737d`       | `#8c857c`        | `input`            |
+| The mark in a header or lockup      | Acid `#c6ff3d`  | `#4e7300`        | `mark`             |
+| The band, the same in both          | Acid `#c6ff3d`  | Acid, void text  | `band`             |
 
 Every pairing passes WCAG AA: 4.5:1 for text, 3:1 for a control's edge, the focus ring and the mark. The design
 system's tests compute each ratio from the tokens themselves, so a color that slips under fails before it ships.
@@ -46,6 +47,9 @@ system's tests compute each ratio from the tokens themselves, so a color that sl
 - **The band** is one solid field of Acid a page, with void text, in either theme: the loudest thing on the page, so
   there's only ever one.
 - **Ice** is anything an agent did, so a person can always tell an agent's work from a person's.
+- **Success, warning and danger** are how a status reads at a glance, green, amber and red as a status page draws
+  them: the sidebars' Status dot is solid success, warning or danger, and a hollow ring while the status is unknown.
+  Always beside the status in words, so the color is never the only signal.
 - **Danger** always comes with a warning icon and a word, and is never a band or a field: it should never be mistaken
   for the brand, nor the brand for an alarm.
 

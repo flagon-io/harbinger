@@ -43,7 +43,6 @@ import { Separator } from "@harbinger/ui/components/ui/separator";
 import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -58,6 +57,7 @@ import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { CollapseButton } from "@/app/_shell/collapse-button";
 import { SidebarResources } from "@/app/_shell/resources";
+import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
@@ -182,11 +182,11 @@ export function SettingsSidebar({
           ))}
         </nav>
       </SidebarScroll>
-      <SidebarFooter>
+      <SidebarFoot>
         <SidebarResources links={resources} status={status} />
         <CollapseButton />
         {footer}
-      </SidebarFooter>
+      </SidebarFoot>
       <SidebarResizeHandle />
     </Sidebar>
   );

@@ -1,7 +1,6 @@
 import {
   AppWindowIcon,
   BotIcon,
-  BracesIcon,
   FolderSyncIcon,
   HistoryIcon,
   LayoutDashboardIcon,
@@ -20,8 +19,9 @@ import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 // platform's own words. A module adds a group of its own, in its words, between the workspace's page and its people;
 // until one does, that group says so (ModulesEmpty). An entry with somewhere to go links there; one without isn't built
 // yet, and is listed with Soon so the whole shape is plain before its pages (docs/engineering/workspaces.md and
-// apps.md say what each will be). Every entry is the workspace's own, under its address, or the docs: never a person's
-// own settings, which aren't one workspace's (lib/nav's NavDestination has no way to say one).
+// apps.md say what each will be). Every entry is the workspace's own, under its address: never a person's own settings,
+// which aren't one workspace's (lib/nav's NavDestination has no way to say one), nor the docs, which the sidebar's
+// resources link to.
 export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
   {
     id: "workspace",
@@ -37,8 +37,8 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "teams", label: "Teams", icon: UsersRoundIcon },
     ],
   },
-  // What else reaches it, and how you build on it: apps members have let in, AI agents over MCP, the events it sends,
-  // your tokens for its API, and the API's reference in the docs.
+  // What else reaches it, and how you build on it: apps members have let in, AI agents over MCP, and the events it
+  // sends.
   {
     id: "build",
     label: "Apps and API",
@@ -46,7 +46,6 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "apps", label: "Apps", icon: AppWindowIcon },
       { id: "agents", label: "Agents and MCP", icon: BotIcon },
       { id: "webhooks", label: "Webhooks", icon: WebhookIcon },
-      { id: "api", label: "API reference", icon: BracesIcon, to: { docs: "/api/reference" } },
     ],
   },
   // Who did what in it, and who may sign in to it: free on every plan.

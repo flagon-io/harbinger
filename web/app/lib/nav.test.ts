@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import {
   activeNavItem,
-  entryHref,
   navHref,
   sidebarOpen,
   workspacePages,
@@ -47,18 +46,6 @@ test("the sidebar starts open until someone collapses it", () => {
   assert.equal(sidebarOpen("false"), false);
 });
 
-test("an entry goes under its workspace, or to the docs", () => {
-  const docs = "https://docs.example.test";
-  assert.equal(entryHref({ path: "" }, "acme", docs), "/acme");
-  assert.equal(entryHref({ path: "members" }, "acme", docs), "/acme/members");
-  assert.equal(entryHref({ docs: "/api/reference" }, "acme", `${docs}/`), `${docs}/api/reference`);
-});
-
-test("an install without docs leaves out the entries that lead there, and only those", () => {
-  assert.equal(entryHref({ docs: "/api/reference" }, "acme", null), null);
-  assert.equal(entryHref({ path: "members" }, "acme", null), "/acme/members");
-});
-
 test("only entries under the workspace can be the page you're on; one not built yet is none", () => {
   const groups: NavGroup[] = [
     { id: "workspace", entries: [{ id: "overview", label: "Overview", icon: null, to: { path: "" } }] },
@@ -66,7 +53,6 @@ test("only entries under the workspace can be the page you're on; one not built 
       id: "more",
       label: "More",
       entries: [
-        { id: "api", label: "API", icon: null, to: { docs: "/api/reference" } },
         { id: "later", label: "Later", icon: null },
         { id: "members", label: "Members", icon: null, to: { path: "members" } },
       ],

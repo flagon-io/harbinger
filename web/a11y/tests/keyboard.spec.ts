@@ -371,7 +371,7 @@ test.describe("signed in", () => {
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Members", "Invitations", "API reference, in the docs"]) {
+    for (const name of ["Overview", "Members", "Invitations"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
     const soon = nav.locator("[data-soon]");
@@ -442,24 +442,19 @@ test.describe("signed in", () => {
   });
 
   // A workspace and a person's own settings never mix: the workspace's sidebar and its settings' link only under the
-  // workspace's address, or to the docs, never to anyone's own settings (/settings) or elsewhere in the app; and your
+  // workspace's address, never to anyone's own settings (/settings) or elsewhere in the app; and your
   // settings link only to your own, never into a workspace. The account menu is the way between them.
   test("the workspace's navs stay in the workspace, and your settings stay yours", async ({ page }) => {
-    // Each link's address, resolved, and whether it says it's in the docs (the docs' origin is the environment's).
+    // Each link's address, resolved.
     const links = (nav: string) =>
       page
         .getByRole("navigation", { name: nav, exact: true })
         .locator("a[href]")
-        .evaluateAll((as) =>
-          as.map((a) => ({
-            href: (a as HTMLAnchorElement).href,
-            docs: (a.getAttribute("aria-label") ?? "").endsWith(", in the docs"),
-          })),
-        );
+        .evaluateAll((as) => as.map((a) => ({ href: (a as HTMLAnchorElement).href })));
     const app = (href: string) => new URL(href).origin === origins.app;
-    const inWorkspace = ({ href, docs }: { href: string; docs: boolean }) => {
+    const inWorkspace = ({ href }: { href: string }) => {
       if (!app(href)) {
-        return docs;
+        return false;
       }
       const { pathname } = new URL(href);
       return pathname === `/${workspace}` || pathname.startsWith(`/${workspace}/`);
