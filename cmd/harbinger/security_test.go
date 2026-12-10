@@ -35,7 +35,7 @@ func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"}) // never reached: no body passes
 	log := slog.New(slog.DiscardHandler)
-	h := server.New(log, config.Config{Env: config.EnvTest}, p.edge(), p.services()...)
+	h := server.New(log, config.Config{Env: config.EnvTest}, p.edge(), p.hosts()...)
 	for path, item := range h.OpenAPI().Paths {
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
 			if op == nil || op.Hidden {

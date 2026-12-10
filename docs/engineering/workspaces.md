@@ -194,7 +194,7 @@ None of this is built but verified domains. The model leaves room for each:
 | Domain verification     | Built ([verified domains](single-sign-on.md#verified-domains)): addresses at a verified domain are invited without the 5-a-day limit. Joining without an invitation, and requiring single sign-on of them, come later.                   |
 | Billing managers        | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                                          |
 | Outside collaborators   | Someone with access to some of a workspace's records without being a member: a grant on the records a module owns, never a membership, so the edge's rule stays "members only" for the workspace itself.                                 |
-| Audit log access        | The workspace's security log (`internal/securitylog`, [the security log](apps.md#the-security-log)), shown in settings to owners, and later to anyone given its permission.                                                              |
+| Audit log access        | Anyone given its permission reads the workspace's [security log](#the-security-log), which its owners alone read now.                                                                                                                    |
 | Custom and module roles | [Roles](#roles): permissions are already what's asked for.                                                                                                                                                                               |
 
 ## The API
@@ -225,6 +225,7 @@ Huma operation with a summary, a description and examples.
 | `DELETE /workspaces/{workspaceId}/domains/{domainId}`                | session only                 | Owners                               | No              |
 | `PATCH /workspaces/{workspaceId}`                                    | session only                 | Owners, admins (slug: owners)        | No              |
 | `DELETE /workspaces/{workspaceId}`                                   | session only, recent sign-in | Owners                               | No              |
+| `GET /workspaces/{workspaceId}/security-events`                      | `security-events:read`       | Owners                               | Yes             |
 
 And the invited person's, outside any workspace, since they aren't in it yet:
 
@@ -235,8 +236,8 @@ And the invited person's, outside any workspace, since they aren't in it yet:
 | `POST /invitations/{invitationId}/acceptances` | session only | Accepts: the caller becomes a member, with the invitation's role.         |
 | `DELETE /invitations/{invitationId}`           | session only | Declines it.                                                              |
 
-**Scopes.** `members:read`, `members:write`, `invitations:read`, `invitations:write`, `teams:read` and `teams:write`
-are workspace-level
+**Scopes.** `members:read`, `members:write`, `invitations:read`, `invitations:write`, `teams:read`, `teams:write` and
+`security-events:read` are workspace-level
 (`<resource>:<action>`, the resource as its collection is named in the path), so an app's token holding one reaches
 only the workspaces its grant does. A person's own invitations and a workspace's settings take a session alone: an
 app shouldn't join workspaces, rename them or delete them as someone, whatever it was granted. A member without the
@@ -271,17 +272,23 @@ Each entry holds who acted and the IDs of what they acted on: never an address o
 removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
 apps logs as `oauth.authorization.workspace_removed`.
 
+The workspace's owners read its log (`GET /workspaces/{workspaceId}/security-events`), newest first and filtered by
+action and time, with who acted and the members it was done to named; admins and members are 403, since what it shows
+includes what was done to owners. Each person reads their own (`GET /users/me/security-events`). How both are read:
+[the security log](apps.md#the-security-log).
+
 ## The app's surface
 
 A workspace's people are its own pages, in its sidebar and header, beside its other places: who's in a workspace is
-something its members work with, not something they configure.
+something its members work with, not something they configure. So is its security log, under Security.
 
-| Page        | Path                          | Who            | Shows                                                                                                                                                                              |
-| ----------- | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Members     | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                                                                                                                       |
-| Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask.                                                                                                    |
-| Teams       | `/<slug>/teams`               | Any member     | Every team, by name, with a filter; making one, for owners and admins.                                                                                                             |
-| A team      | `/<slug>/teams/<team>`        | Any member     | Who's in it, with their role in it; adding, changing, removing and leaving; its name, address and description; deleting it, for owners and admins. Others are told who changes it. |
+| Page         | Path                          | Who            | Shows                                                                                                                                                                              |
+| ------------ | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Members      | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                                                                                                                       |
+| Invitations  | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask.                                                                                                    |
+| Teams        | `/<slug>/teams`               | Any member     | Every team, by name, with a filter; making one, for owners and admins.                                                                                                             |
+| A team       | `/<slug>/teams/<team>`        | Any member     | Who's in it, with their role in it; adding, changing, removing and leaving; its name, address and description; deleting it, for owners and admins. Others are told who changes it. |
+| Security log | `/<slug>/security-log`        | Owners         | Who did what, newest first, filtered by action and days; exporting it as JSON or CSV. Others are told who can.                                                                     |
 
 `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them, permanently, with anything under
 them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
@@ -289,12 +296,11 @@ them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/%28account%29/layout.tsx) are, with
 a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
 
-| Page             | Path                            | Who            | Shows                                                                                                                                                                        |
-| ---------------- | ------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| General          | `/<slug>/settings`              | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                          |
-| Apps with access | `/<slug>/settings/apps`         | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it.                                                                                                   |
-| Security log     | `/<slug>/settings/security-log` | Owners         | Listed, Soon, until the log's page is built.                                                                                                                                 |
-| Billing          | `/<slug>/settings/billing`      | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere it isn't listed, and is a 404. |
+| Page             | Path                       | Who            | Shows                                                                                                                                                                        |
+| ---------------- | -------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General          | `/<slug>/settings`         | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                          |
+| Apps with access | `/<slug>/settings/apps`    | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it.                                                                                                   |
+| Billing          | `/<slug>/settings/billing` | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere it isn't listed, and is a 404. |
 
 The danger zone holds transferring ownership, leaving, and deleting, which asks for the slug typed out and, if the
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.

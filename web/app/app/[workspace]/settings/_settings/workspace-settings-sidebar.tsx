@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  AppWindowIcon,
-  ArrowLeftIcon,
-  CreditCardIcon,
-  HistoryIcon,
-  SlidersHorizontalIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { AppWindowIcon, ArrowLeftIcon, CreditCardIcon, SlidersHorizontalIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -47,10 +40,7 @@ export function workspaceSettingsGroups(slug: string): SectionGroup<LucideIcon>[
     },
     {
       title: "Access",
-      sections: [
-        { label: "Apps with access", icon: AppWindowIcon },
-        { label: "Security log", icon: HistoryIcon },
-      ],
+      sections: [{ label: "Apps with access", icon: AppWindowIcon }],
     },
   ];
 }

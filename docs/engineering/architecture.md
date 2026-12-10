@@ -123,6 +123,11 @@ a service does once, the way every service does it, and is never deployed.
 | `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)). | Cards; off unless configured     |
 | `example`  | Notes: the reference, never deployed.                                                                    | Complete, tested                 |
 
+The platform serves one collection of its own beside them: the security log's (`securitylog.Reader`, in
+[`internal/securitylog`](../../internal/securitylog/read.go)), a person's and a workspace's. It has a service's shape
+and reads only its own schema. The names it shows come from identity, through identity's client, which `cmd/harbinger`
+hands it as `securitylog.People`: the platform still imports no service.
+
 ## How services talk to each other
 
 **A service calls another only over RPC: HTTP, against that service's own contract. Never as an in-process Go

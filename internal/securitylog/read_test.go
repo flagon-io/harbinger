@@ -1,0 +1,40 @@
+package securitylog
+
+import (
+	"testing"
+	"time"
+	"uuid"
+)
+
+// An entry as the API shows it: who acted named where they can be, a member it was done to named the same way, every
+// other subject by its ID alone, in order of type, and nothing named for an account that's gone or for no one.
+func TestEntriesNameWhoTheyCan(t *testing.T) {
+	t.Parallel()
+	alice, dan, gone, app := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	name := "Alice"
+	people := map[uuid.UUID]Person{alice: {Name: &name, Email: "alice@example.test"}, dan: {Email: "dan@example.test"}}
+	at := time.Date(2026, 12, 8, 9, 30, 0, 0, time.FixedZone("x", 3600))
+
+	b := toBody(row{ID: uuid.NewV7(), Action: MemberRoleChanged, User: &alice, CreatedAt: at,
+		Subjects: map[string]string{"member_id": dan.String(), "invitation_id": gone.String()}}, people)
+	if b.Actor.Name == nil || *b.Actor.Name != "Alice" || b.Actor.AppID != nil || !b.CreatedAt.Equal(at) ||
+		b.CreatedAt.Location() != time.UTC {
+		t.Errorf("the actor: %+v at %v", b.Actor, b.CreatedAt)
+	}
+	if len(b.Subjects) != 2 || b.Subjects[0].Type != "invitation" || b.Subjects[0].Name != nil ||
+		b.Subjects[1].Type != "member" || b.Subjects[1].Name == nil || *b.Subjects[1].Name != "dan@example.test" {
+		t.Errorf("the subjects: %+v", b.Subjects)
+	}
+
+	for _, tc := range []struct {
+		what      string
+		user, app *uuid.UUID
+	}{{"no one", nil, nil}, {"an app alone", nil, &app}, {"a person whose account is gone", &gone, nil}} {
+		b := toBody(row{ID: uuid.NewV7(), Action: PlanChanged, User: tc.user, App: tc.app,
+			Subjects: map[string]string{"member_id": gone.String()}}, people)
+		if b.Actor.Name != nil || b.Actor.AvatarURL != nil || (tc.app == nil) != (b.Actor.AppID == nil) ||
+			(tc.user == nil) != (b.Actor.UserID == nil) || b.Subjects[0].Name != nil {
+			t.Errorf("%s: %+v %+v", tc.what, b.Actor, b.Subjects)
+		}
+	}
+}

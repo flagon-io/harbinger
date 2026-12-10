@@ -55,7 +55,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "security",
     label: "Security",
     entries: [
-      { id: "security-log", label: "Security log", icon: HistoryIcon },
+      { id: "security-log", label: "Security log", icon: HistoryIcon, to: { path: "security-log" } },
       { id: "domains", label: "Verified domains", icon: GlobeIcon, to: { path: "domains" } },
       { id: "sso", label: "Single sign-on", icon: ShieldCheckIcon, to: { path: "sso" } },
       { id: "directory-sync", label: "Directory sync", icon: FolderSyncIcon },

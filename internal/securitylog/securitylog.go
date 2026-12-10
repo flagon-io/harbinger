@@ -1,5 +1,5 @@
 // Package securitylog is the security log (docs/engineering/apps.md#the-security-log): what happened to a person's
-// account, and what happened in a workspace, for the person and the workspace's owners and admins to read. It's the
+// account, and what happened in a workspace, for the person and the workspace's owners to read (Reader). It's the
 // platform's, in its own schema, the way the rate limiter's counts are: what it records comes from every service.
 //
 // A person's log is read and written as them (database.AsUser), a workspace's in its tenant (database.InTenant), each

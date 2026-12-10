@@ -76,6 +76,8 @@ type platform struct {
 	apps     *apps.Service
 	billing  *billing.Service
 	limits   *ratelimit.Limiter
+	// log serves the security log to those it belongs to, naming people through identity's client.
+	log *securitylog.Reader
 	// appsClient is the edge's way to the apps service: in process, unless APPS_URL says where it runs.
 	appsClient *appsclient.Client
 	// tenantsClient and identityClient are the edge's ways to the tenants and identity services, the same way.
@@ -87,7 +89,8 @@ type platform struct {
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
 	p := platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
-		apps: apps.New(pool), billing: billing.New(pool), limits: ratelimit.New(pool, ratelimit.Default)}
+		apps: apps.New(pool), billing: billing.New(pool), limits: ratelimit.New(pool, ratelimit.Default),
+		log: securitylog.NewReader(pool)}
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
 	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
@@ -101,10 +104,30 @@ func (p platform) wire() {
 	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.billing.WithTenants(p.tenantsClient)
+	p.log.WithPeople(people{p.identityClient})
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing}
+}
+
+// hosts is everything the API serves operations from: its services, and the platform's own (the security log's
+// reader), which has a service's shape but is no service: its migrations are the platform's (sources).
+func (p platform) hosts() []service.Service { return append(p.services(), p.log) }
+
+// people is how the security log names who acted and whom it was done to (securitylog.People): the identity client.
+type people struct{ identity *identityclient.Client }
+
+func (p people) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]securitylog.Person, error) {
+	found, err := p.identity.People(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]securitylog.Person, len(found))
+	for id, person := range found {
+		out[id] = securitylog.Person{Name: person.Name, Email: person.Email, AvatarURL: person.AvatarURL}
+	}
+	return out, nil
 }
 
 // edge wires the services that answer the edge's questions into it, each through its client: who a credential is,
@@ -413,7 +436,7 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	// The kind of host the pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "services", names, "database_host", database.HostKind(dbURL),
 		"billing", string(bill.Provider))
-	return run(ctx, log, cfg, in, p, tracker, services)
+	return run(ctx, log, cfg, in, p, tracker, p.hosts())
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside
