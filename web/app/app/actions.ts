@@ -16,6 +16,7 @@ import {
   sessionCookie,
 } from "@/lib/session";
 import { track } from "@/lib/track";
+import { singleWorkspace } from "@/lib/workspace-mode";
 
 // The forms' server side: each calls the API and answers the form, or redirects once it's done. A failed submit
 // answers with what was typed (values), so nobody types it twice; a password is never sent back.
@@ -69,8 +70,9 @@ export async function signInWithCode(_: FormState, form: FormData): Promise<Form
 
 /**
  * Starts a session, kept in the cookie, and goes back to the page that sent them to sign in (returnTo, a path on the
- * app, checked again here: the form's field is the browser's to change), or else home: the person's workspace, or
- * making their first. fromSignUp says it's the sign-up form's code, for analytics.
+ * app, checked again here: the form's field is the browser's to change), or else where they land (landing): making
+ * their first workspace, their only one, or choosing among several. fromSignUp says it's the sign-up form's code, for
+ * analytics.
  */
 async function startSession(
   body: { email: string; password?: string; code?: string },
@@ -101,7 +103,7 @@ async function startSession(
   // Straight to where they land, asked with the new session: a redirect to / would be followed on the server, and
   // leave / in the address bar over their workspace. Should the list fail, home decides instead.
   const workspaces = await apiAs<Workspace[]>(res.data.token, "GET", "/workspaces?limit=100");
-  redirect(workspaces.ok ? landing(workspaces.data) : "/");
+  redirect(workspaces.ok ? landing(workspaces.data, singleWorkspace()) : "/");
 }
 
 /**
