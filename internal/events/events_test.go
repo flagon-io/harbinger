@@ -389,9 +389,15 @@ func TestEventsAreTheirWorkspaces(t *testing.T) {
 		}
 		return nil
 	})
+	// Another test's relay may move them meanwhile: from the outbox to the log, in one transaction.
 	_ = database.AsWorker(ctx, pool, schema, func(tx pgx.Tx) error {
-		if n := count(tx, "event_outbox"); n != 2 {
-			t.Errorf("the worker sees %d outbox rows, want both", n)
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM events_test.event_outbox WHERE subject_id = $1) +
+			(SELECT count(*) FROM events_test.events WHERE subject_id = $1)`, team.UUID()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 2 {
+			t.Errorf("the worker sees %d of the events, outboxed or logged, want both", n)
 		}
 		return nil
 	})
