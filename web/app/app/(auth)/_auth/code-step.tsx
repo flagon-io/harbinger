@@ -59,13 +59,13 @@ export function CodeStep({
               {/* The slots only paint the code; the input behind them is what's marked invalid. */}
               <InputOTPGroup>
                 {[0, 1, 2].map((i) => (
-                  <InputOTPSlot key={i} index={i} className={tapHeight} aria-invalid={control["aria-invalid"]} />
+                  <InputOTPSlot key={i} index={i} aria-invalid={control["aria-invalid"]} />
                 ))}
               </InputOTPGroup>
               <InputOTPSeparator />
               <InputOTPGroup>
                 {[3, 4, 5].map((i) => (
-                  <InputOTPSlot key={i} index={i} className={tapHeight} aria-invalid={control["aria-invalid"]} />
+                  <InputOTPSlot key={i} index={i} aria-invalid={control["aria-invalid"]} />
                 ))}
               </InputOTPGroup>
             </InputOTP>
