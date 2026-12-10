@@ -48,7 +48,7 @@ func newActionsWorld(t *testing.T, turns ...ai.Turn) *actionsWorld {
 }
 
 // ask starts a conversation in ws as p, says text, and answers its path and the reply's stream.
-func (w *actionsWorld) ask(t *testing.T, p person, ws seed.Workspace, text string) (string, string) {
+func (w *actionsWorld) ask(t *testing.T, p person, ws seed.Workspace, text string) (path, stream string) {
 	t.Helper()
 	base := "/workspaces/" + ws.ID.String()
 	rec := w.a.do(p.Token, http.MethodPost, base+"/conversations", `{}`)
@@ -57,7 +57,7 @@ func (w *actionsWorld) ask(t *testing.T, p person, ws seed.Workspace, text strin
 	}
 	var c ai.Conversation
 	decodeJSON(t, rec, &c)
-	path := base + "/conversations/" + c.ID.String()
+	path = base + "/conversations/" + c.ID.String()
 	body, err := json.Marshal(map[string]string{"text": text, "page": "teams"})
 	if err != nil {
 		t.Fatal(err)
@@ -276,7 +276,7 @@ func TestAssistantActsOnlyInItsWorkspace(t *testing.T) {
 			t.Fatalf("%s: %d tools", tc.op, len(tools))
 		}
 		if httpapi.ForAssistant(tools[0].Operation()) != (tc.want == http.StatusOK) {
-			t.Errorf("ForAssistant(%s) = %t", tc.op, !(tc.want == http.StatusOK))
+			t.Errorf("ForAssistant(%s) = %t", tc.op, tc.want != http.StatusOK)
 		}
 		for _, ws := range []seed.Workspace{w.acme, w.globex} {
 			r, err := tools[0].Request(t.Context(), map[string]any{"workspace_id": ws.ID.String()})

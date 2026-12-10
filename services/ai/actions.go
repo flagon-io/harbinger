@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -126,10 +127,7 @@ func findActions(_ context.Context, s *Service, _ call, input any) (result, show
 
 // describe is an action as the model is told of it: its input without the workspace, which is always the person's.
 func describe(t mcp.Tool) foundAction {
-	input := map[string]any{}
-	for k, v := range t.InputSchema {
-		input[k] = v
-	}
+	input := maps.Clone(t.InputSchema)
 	if props, ok := t.InputSchema["properties"].(map[string]any); ok {
 		trimmed := map[string]any{}
 		for k, v := range props {

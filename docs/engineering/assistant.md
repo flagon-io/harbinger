@@ -209,14 +209,14 @@ conversation carries back to the model, are the model's alone.
 `POST .../conversations/{conversationId}/messages` sends the person's message and answers with the assistant's reply as
 a stream of server-sent events (`text/event-stream`):
 
-| Event      | Data                                                                              |
-| ---------- | --------------------------------------------------------------------------------- |
-| `text`     | A piece of the reply's text, as it's written.                                     |
-| `tool`     | A tool the assistant is running, by its name and a line saying what for.          |
-| `link`     | A settings page to open: its title, whose it is, and its path.                    |
-| `proposal` | A change waiting for the person: its ID, what it would do in words, and the plan. |
-| `done`     | The turn finished: the stored message's ID.                                       |
-| `error`    | It couldn't finish: a message for the person. The turn so far is kept.            |
+| Event      | Data                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| `text`     | A piece of the reply's text, as it's written.                                               |
+| `tool`     | A tool the assistant is running, by its name and a line saying what for.                    |
+| `link`     | A page to open: a settings page, or the page showing what a read answered.                  |
+| `proposal` | A change waiting for the person: its ID, what it would do in words, the plan or the action. |
+| `done`     | The turn finished: the stored message's ID.                                                 |
+| `error`    | It couldn't finish: a message for the person. The turn so far is kept.                      |
 
 The service runs the loop: it asks the provider with the conversation so far, runs any tools the reply asks for,
 hands their results back, and asks again, up to eight times a turn. Each tool's input is checked against its schema
@@ -237,7 +237,7 @@ forwards a stream to a service in another process the same way, flushing each ev
 
 ### Tools
 
-A small, explicit set, each acting as the person:
+Its own tools, and the actions (every operation the person may call), each acting as the person:
 
 | Tool                 | Does                                                                                                                                                                                                                                                      | Changes anything |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -246,12 +246,67 @@ A small, explicit set, each acting as the person:
 | `list_catalog`       | Reads the official catalog: every area, app and bundle, who each bundle is for and the activities that point to it, and the interview's questions with their answers. The `apps` service answers it.                                                      | No               |
 | `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason. The `apps` service answers it, as it answers the form.                                                                                      | No               |
 | `propose_setup_plan` | Proposes saving the workspace's setup plan: the bundles and apps chosen, or the core alone. Owners and admins.                                                                                                                                            | Waits            |
+| `find_actions`       | Finds the [actions](#actions) for what the person wants: the API's operations they may call, by the words of their names, summaries, tags and descriptions, each with its input.                                                                          | No               |
+| `call_action`        | Calls an action as the person: a read runs at once, with a link to its page; a change or a delete is proposed.                                                                                                                                            | Waits            |
+| `brief`              | Reads every [briefing](#the-briefing) read the person may: what needs them, and what changed since they were last here.                                                                                                                                   | No               |
 
 A tool that changes anything never changes it: it records a **proposal** and the panel shows it, with Confirm and
 Decline. `POST .../proposals/{proposalId}/decisions` is the person's answer, from the panel, by their own session. A
 confirmed proposal is carried out then, as the person, by the service that owns what changes, through its client, and
 that service checks the person's role again; it's recorded as the assistant acting for the person. A proposal is
 decided once; the first answer uses it up.
+
+### Actions
+
+The assistant runs the workspace through the API itself: every operation a person may call through it is an action,
+whichever service registered it, so an app is usable from the assistant the moment it lands, with no code of the
+assistant's for it. Which operations those are follows from what each already declares (`httpapi.ForAssistant`): what
+an app's OAuth access token may do as a person (`auth.User`), in a workspace, in the document, and asking nothing the
+assistant can't give (a recent sign-in, an operator's session). The assistant's own operations, and everything for
+sessions alone, aren't among them. The MCP server derives its tools from the same document, by the same code
+(`internal/mcp`).
+
+- **As the person.** An action is served through the API's own router, edge included (`server.Handler.Act`), with the
+  principal the person's own request proved, marked as through the assistant (`auth.ViaAssistant`). The edge takes such
+  a request only for an action, then checks it as any of theirs: their membership, their role, single sign-on, and an
+  app the workspace hasn't installed is 404. The model never chooses the workspace: the person's is filled in, and
+  another's is refused before anything is asked.
+- **Reads run; changes wait.** A read runs as it's asked for, its answer cut to 16 KB, with the next page's cursor
+  when there's one. A change or a delete is a proposal (`kind: action`), shown with the model's summary of exactly what
+  confirming does, and made only when the person confirms. Its body is checked against the operation's schema first,
+  so what's wrong is said before anyone is asked. An action that deletes, sends, invites, charges, installs, revokes or
+  rotates carries a caution, and its Confirm is the destructive button. What the API refuses at confirming (403 for a
+  role that doesn't allow it, 404, 409, 422) is the decision's answer, in the API's words, and the proposal stays
+  undecided.
+- **Recorded as theirs.** Every entry an action's operation writes to the security log says it came through the
+  assistant (`via`), whoever the operation names as the actor, and each confirmed change adds
+  `workspace.assistant.action_taken`, naming the operation. The log shows "Ada Lovelace, through the assistant".
+- **Links.** An operation answering about a record, or a list, the app shows on a page declares that page
+  (`httpapi.AppPage("settings/webhooks/{webhookId}")`, its path parameters and `{id}` from the answer). A read's link
+  is shown below the reply, and a confirmed change's with what it did.
+- **The page.** The panel sends the page the person is on, after the workspace's slug, with each message: "this"
+  means what's on it, and its record's ID goes in the action's arguments.
+- **What the model is told.** The conversation's latest proposals and what came of them are in each request's
+  context, beside the person's role, the page and when they were last here: data, never instructions.
+
+Actions need the API's process: the assistant calls the API's handler. A process running the `ai` service without the
+API has no actions, and the assistant answers and sets up without them. An action served by a service in another
+process is forwarded as any request; that service's own log entries don't carry `via` yet.
+
+### The briefing
+
+"What's up" is a tool (`brief`) over every read that tells a member what needs them, which marks itself
+(`httpapi.Briefing()`): invitations waiting, requests to approve, the security log's latest for owners, and whatever
+each installed app marks, such as today's schedule or overdue items. It reads each as the person, all at once, and
+leaves out what their role can't see or the workspace hasn't installed. A read that takes `since` is asked for what
+changed since the person last used the assistant. A briefing read needs nothing but the workspace, or the API doesn't
+start.
+
+### Models for setup and for work
+
+Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice, and aren't
+metered. Once a turn acts in the workspace (an action's tool), the rest of it is the workspace's own work: it runs on
+the model its owners chose, or its plan's default, and is metered.
 
 ### Who's asking
 

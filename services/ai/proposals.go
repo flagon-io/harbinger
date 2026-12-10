@@ -202,6 +202,9 @@ func (s *Service) registerProposals(api huma.API, tags []string) {
 			"`confirm` makes it, as them, through the service that owns what it changes, which checks their role " +
 			"again; `decline` leaves things as they are. A setup plan is saved by the workspace's owners and admins " +
 			"only (403 for anyone else), and recorded in the workspace's security log as saved with the assistant. " +
+			"An action is the API's own operation, called as the person through the API's edge, with their role: " +
+			"what it refuses (403, 404, 409, 422) is the answer, and the proposal stays undecided; what it did is the " +
+			"proposal's `outcome`, and the security log records it as theirs, through the assistant. " +
 			"A proposal is decided once: deciding it again is 409. Another person's, or another workspace's, is " +
 			"404. Send an `Idempotency-Key` to retry safely.",
 	}), s.decide)

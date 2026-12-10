@@ -70,7 +70,7 @@ func (s *Service) registerConversations(api huma.API, tags []string) {
 		Summary: "Send a message",
 		Description: "Sends the person's message and answers with the assistant's reply as it's written, a stream " +
 			"of server-sent events (`text/event-stream`): `text`, a piece of the reply; `tool`, a tool it's " +
-			"running; `link`, a settings page it points to; `proposal`, a change it proposes, for the person to confirm or " +
+			"running; `link`, a page it points to; `proposal`, a change it proposes, for the person to confirm or " +
 			"decline (create-proposal-decision); `done`, the reply finished, with the stored message's " +
 			"ID; or `error`, it couldn't finish, with a message for the person. Everything is stored as it " +
 			"happens. Each message counts against two limits, " + strconv.Itoa(MessagesPerPerson) + " an hour for the " +
