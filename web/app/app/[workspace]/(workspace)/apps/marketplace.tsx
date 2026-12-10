@@ -139,13 +139,7 @@ export function SearchForm({ slug, query }: { slug: string; query: MarketplaceQu
   const any = narrowed(query) || query.sort !== "";
   return (
     <div className="flex flex-col gap-3">
-      <form
-        role="search"
-        aria-label="Marketplace"
-        action={marketplaceHref(slug)}
-        method="get"
-        className="flex flex-col gap-3"
-      >
+      <form role="search" aria-label="Apps" action={marketplaceHref(slug)} method="get" className="flex flex-col gap-3">
         {query.category && <input type="hidden" name="category" value={query.category} />}
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
