@@ -60,6 +60,9 @@ type (
 	agreement     struct{}
 	visit         struct{}
 	visitEvent    struct{}
+	item          struct{}
+	appRecord     struct{}
+	jurisdiction  struct{}
 	territory     struct{}
 	routePlan     struct{}
 )
@@ -120,6 +123,9 @@ func (jobLine) prefix() string       { return "jobline" }
 func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
+func (item) prefix() string          { return "item" }
+func (appRecord) prefix() string     { return "apprecord" }
+func (jurisdiction) prefix() string  { return "jurisdiction" }
 
 // The ID types, one for each kind.
 type (
@@ -231,6 +237,12 @@ type (
 	VisitID = ID[visit]
 	// VisitEventID is an ID starting visitevent_.
 	VisitEventID = ID[visitEvent]
+	// ItemID is an ID starting item_.
+	ItemID = ID[item]
+	// ApplicationRecordID is an ID starting apprecord_.
+	ApplicationRecordID = ID[appRecord]
+	// JurisdictionID is an ID starting jurisdiction_.
+	JurisdictionID = ID[jurisdiction]
 	// TerritoryID is an ID starting territory_.
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
@@ -301,4 +313,7 @@ var Types = []Type{
 	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
+	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
+	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
+	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
 }

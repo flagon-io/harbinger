@@ -61,6 +61,10 @@ const (
 	// (services/agreements).
 	AgreementsRead  = "agreements:read"
 	AgreementsWrite = "agreements:write"
+	// ApplicationRecordsRead and ApplicationRecordsWrite are a workspace's application records and its jurisdictions
+	// (services/applicationrecords).
+	ApplicationRecordsRead  = "application-records:read"
+	ApplicationRecordsWrite = "application-records:write"
 	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
 	RoutesRead  = "routes:read"
 	RoutesWrite = "routes:write"
@@ -192,6 +196,10 @@ var catalog = []Scope{
 		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +
 		"their visits, and record visits' starts, completions and notes.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ApplicationRecordsRead, Description: "Read a workspace's application records, their reports, and its " +
+		"jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ApplicationRecordsWrite, Description: "Make and correct a workspace's application records, and add, " +
+		"change and remove its jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: RoutesRead, Description: "Read a workspace's territories and route plans.", Level: LevelWorkspace,
 		Kinds: tokens},
 	{Name: RoutesWrite, Description: "Make, change and delete a workspace's territories, and plan its days' " +

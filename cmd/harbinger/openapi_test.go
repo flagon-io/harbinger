@@ -242,6 +242,12 @@ var (
 	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
 	// session a request carries (/sessions/current), a person's one password (/users/me/password), a workspace's
 	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), its one AI policy
+	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
+	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,
+	// last in their paths: a jurisdiction's application records as CSV (/application-records/report.csv).
+	files = []string{"report.csv"}
 	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
 	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
 	// (/operator/people), which are its namespace, not a collection.
@@ -256,6 +262,10 @@ func checkPath(t *testing.T, path string) {
 	}
 	for seg := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
 		switch {
+		case slices.Contains(files, seg):
+			if !strings.HasSuffix(path, "/"+seg) {
+				t.Errorf("%s: file %q is last in its path", path, seg)
+			}
 		case strings.HasPrefix(seg, "{"):
 			if !placeholder.MatchString(seg) {
 				t.Errorf("%s: placeholder %s isn't the resource's name plus Id, in camelCase ({noteId})", path, seg)

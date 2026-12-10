@@ -92,6 +92,7 @@ import (
 	"github.com/flagon-io/harbinger/services/agreements"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
+	"github.com/flagon-io/harbinger/services/applicationrecords"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
@@ -139,6 +140,9 @@ type platform struct {
 	exports *exports.Service
 	// agreements is the Agreements foundation app: service agreements and the visits they make.
 	agreements *agreements.Service
+	// applicationRecords keeps regulated application records, a core record type.
+	applicationRecords *applicationrecords.Service
+	limits             *ratelimit.Limiter
 	// routing is the Routing app: territories, and days planned into each technician's route.
 	routing *routing.Service
 	limits  *ratelimit.Limiter
@@ -220,6 +224,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
+		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
+		limits:             ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		routing: routing.New(ps.of("routing")),
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
 		fieldservice: fieldservice.New(ps.of("fieldservice")),
@@ -307,6 +313,7 @@ var calls = map[string][]string{
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
+		p.sales, p.exports, p.agreements, p.applicationRecords}
 		p.sales, p.exports, p.agreements, p.routing}
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling}
