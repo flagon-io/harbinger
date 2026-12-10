@@ -188,6 +188,7 @@ type TenantsWorkspace struct {
 	Complimentary    *string
 	SsoRequired      bool
 	MaxTokenLifetime pgtype.Interval
+	SampleData       bool
 }
 
 type TenantsWorkspaceAccessToken struct {
