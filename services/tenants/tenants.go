@@ -144,6 +144,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "What a workspace may do, and how much: its plan, where the installation bills, and its " +
 			"entitlements, which every check asks."})
 	s.registerPlans(api, []string{"Plans"})
+	s.registerAccessTokens(api)
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.

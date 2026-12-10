@@ -1,6 +1,9 @@
 // Package scope is the catalog of what a credential may be allowed to do: each scope's name, what it allows, and
 // which kinds of credential may hold one. A session holds every scope; a personal access token holds those its maker
-// chose, from those a token may hold; an OAuth access token those its person granted, from the same.
+// chose, from those a token may hold; an OAuth access token those its person granted, from the same. A workspace
+// access token, which acts as its workspace rather than as a person, holds only workspace scopes, and of those only
+// what makes sense without a person: never a user scope, nor one whose operations name who did it (an invitation's
+// sender).
 //
 // Every scope has a level: a user scope acts on the person (their account, the list of their workspaces), and a
 // workspace scope acts inside a workspace, so an OAuth token holding one reaches only the workspaces its grant does.
@@ -64,6 +67,9 @@ const (
 // tokens acting as the person, made by them or granted to an app.
 var tokens = []credential.Kind{credential.Session, credential.PersonalAccessToken, credential.OAuthAccessToken}
 
+// workspaceTokens are those, and a workspace's own token too: for a workspace scope that needs no person behind it.
+var workspaceTokens = append(slices.Clone(tokens), credential.WorkspaceAccessToken)
+
 var catalog = []Scope{
 	{Name: UserRead, Description: "Read your own account: your name and your addresses.", Level: LevelUser,
 		Kinds: tokens},
@@ -73,11 +79,11 @@ var catalog = []Scope{
 		Level: LevelUser, Kinds: tokens},
 	{Name: WorkspacesWrite, Description: "Create workspaces, which you then own.", Level: LevelUser, Kinds: tokens},
 	{Name: MembersRead, Description: "List a workspace's members, with their names, addresses and roles.",
-		Level: LevelWorkspace, Kinds: tokens},
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: MembersWrite, Description: "Change members' roles and remove members, as your role allows, or leave.",
-		Level: LevelWorkspace, Kinds: tokens},
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: InvitationsRead, Description: "List a workspace's pending invitations, if your role manages its members.",
-		Level: LevelWorkspace, Kinds: tokens},
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: InvitationsWrite, Description: "Invite people to a workspace, and resend or revoke invitations, if your " +
 		"role manages its members.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: TeamsRead, Description: "List a workspace's teams and who's in each.", Level: LevelWorkspace,

@@ -13,6 +13,111 @@ import (
 	"uuid"
 )
 
+const accessToken = `-- name: AccessToken :one
+SELECT tenant_id, id, name, token_hash, token_hint, scopes, created_by, created_at, expires_at, last_used_at, revoked_at FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND id = $1 AND revoked_at IS NULL
+`
+
+// One of the transaction's workspace's access tokens, by its ID, unless it's revoked.
+func (q *Queries) AccessToken(ctx context.Context, id uuid.UUID) (TenantsWorkspaceAccessToken, error) {
+	row := q.db.QueryRow(ctx, accessToken, id)
+	var i TenantsWorkspaceAccessToken
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.TokenHash,
+		&i.TokenHint,
+		&i.Scopes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const accessTokenNames = `-- name: AccessTokenNames :many
+SELECT id, name FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND id = ANY($1::uuid[])
+ORDER BY id
+`
+
+type AccessTokenNamesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// The names of the transaction's workspace's access tokens with these IDs, revoked ones included: for the security
+// log, which names who acted.
+func (q *Queries) AccessTokenNames(ctx context.Context, ids []uuid.UUID) ([]AccessTokenNamesRow, error) {
+	rows, err := q.db.Query(ctx, accessTokenNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccessTokenNamesRow
+	for rows.Next() {
+		var i AccessTokenNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const accessTokens = `-- name: AccessTokens :many
+SELECT tenant_id, id, name, token_hash, token_hint, scopes, created_by, created_at, expires_at, last_used_at, revoked_at FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL
+  AND ($1::uuid IS NULL OR id < $1::uuid)
+ORDER BY id DESC
+LIMIT $2
+`
+
+type AccessTokensParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// The transaction's workspace's access tokens that haven't been revoked, expired ones included, the newest first, a
+// page at a time: those after the cursor's token (keyset pagination), LIMIT one past the page.
+func (q *Queries) AccessTokens(ctx context.Context, arg AccessTokensParams) ([]TenantsWorkspaceAccessToken, error) {
+	rows, err := q.db.Query(ctx, accessTokens, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsWorkspaceAccessToken
+	for rows.Next() {
+		var i TenantsWorkspaceAccessToken
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.TokenHash,
+			&i.TokenHint,
+			&i.Scopes,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actAsUser = `-- name: ActAsUser :exec
 SELECT set_config('app.user_id', $1::uuid::text, true)
 `
@@ -21,6 +126,16 @@ SELECT set_config('app.user_id', $1::uuid::text, true)
 // workspace, as database.AsUser does.
 func (q *Queries) ActAsUser(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, actAsUser, userID)
+	return err
+}
+
+const actInTenant = `-- name: ActInTenant :exec
+SELECT set_config('app.tenant_id', $1::uuid::text, true)
+`
+
+// The workspace the transaction acts in from here on: what a write to a tenant's row needs.
+func (q *Queries) ActInTenant(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, actInTenant, tenantID)
 	return err
 }
 
@@ -125,6 +240,48 @@ func (q *Queries) ChargeInvitationLimit(ctx context.Context, arg ChargeInvitatio
 	var full_at time.Time
 	err := row.Scan(&full_at)
 	return full_at, err
+}
+
+const createAccessToken = `-- name: CreateAccessToken :one
+INSERT INTO tenants.workspace_access_tokens (name, token_hash, token_hint, scopes, created_by, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING tenant_id, id, name, token_hash, token_hint, scopes, created_by, created_at, expires_at, last_used_at, revoked_at
+`
+
+type CreateAccessTokenParams struct {
+	Name      string
+	TokenHash []byte
+	TokenHint string
+	Scopes    []string
+	CreatedBy uuid.UUID
+	ExpiresAt time.Time
+}
+
+// One of the transaction's workspace's access tokens, kept as its hash.
+func (q *Queries) CreateAccessToken(ctx context.Context, arg CreateAccessTokenParams) (TenantsWorkspaceAccessToken, error) {
+	row := q.db.QueryRow(ctx, createAccessToken,
+		arg.Name,
+		arg.TokenHash,
+		arg.TokenHint,
+		arg.Scopes,
+		arg.CreatedBy,
+		arg.ExpiresAt,
+	)
+	var i TenantsWorkspaceAccessToken
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.TokenHash,
+		&i.TokenHint,
+		&i.Scopes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
 }
 
 const createDomain = `-- name: CreateDomain :one
@@ -535,6 +692,17 @@ func (q *Queries) HoldSlug(ctx context.Context, slug string) error {
 	return err
 }
 
+const holdToken = `-- name: HoldToken :exec
+SELECT set_config('app.token_hash', encode($1::bytea, 'hex'), true)
+`
+
+// The token the transaction holds, by its hash: what lets it see that token's row alone, whatever its workspace, before
+// anyone knows whose it is (the table's policy).
+func (q *Queries) HoldToken(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, holdToken, tokenHash)
+	return err
+}
+
 const invitation = `-- name: Invitation :one
 SELECT id, tenant_id, email, user_id, role, invited_by, created_at, sent_at, expires_at FROM tenants.invitations WHERE tenant_id = tenants.current_tenant() AND id = $1
 FOR UPDATE
@@ -729,6 +897,36 @@ type LeaveWorkspacesExceptParams struct {
 // A person out of every workspace but those kept: run as that person (database.AsUser), whose memberships they are.
 func (q *Queries) LeaveWorkspacesExcept(ctx context.Context, arg LeaveWorkspacesExceptParams) error {
 	_, err := q.db.Exec(ctx, leaveWorkspacesExcept, arg.UserID, arg.Keep)
+	return err
+}
+
+const liveAccessToken = `-- name: LiveAccessToken :one
+SELECT id, tenant_id, scopes FROM tenants.workspace_access_tokens
+WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+`
+
+type LiveAccessTokenRow struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	Scopes   []string
+}
+
+// A token by its hash, while it works: neither revoked nor expired. Run holding it (HoldToken).
+func (q *Queries) LiveAccessToken(ctx context.Context, tokenHash []byte) (LiveAccessTokenRow, error) {
+	row := q.db.QueryRow(ctx, liveAccessToken, tokenHash)
+	var i LiveAccessTokenRow
+	err := row.Scan(&i.ID, &i.TenantID, &i.Scopes)
+	return i, err
+}
+
+const lockAccessTokens = `-- name: LockAccessTokens :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.access_tokens:' || tenants.current_tenant()::text, 0))
+`
+
+// Holds the transaction's workspace's access tokens until it ends: making one takes it first, so two at once can't
+// both count under the limit and both make one.
+func (q *Queries) LockAccessTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAccessTokens)
 	return err
 }
 
@@ -1203,6 +1401,21 @@ func (q *Queries) ResendInvitation(ctx context.Context, id uuid.UUID) (TenantsIn
 	return i, err
 }
 
+const revokeAccessToken = `-- name: RevokeAccessToken :execrows
+UPDATE tenants.workspace_access_tokens SET revoked_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = $1 AND revoked_at IS NULL
+`
+
+// Revokes one of the transaction's workspace's access tokens: no row when it's revoked already, or isn't the
+// workspace's.
+func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAccessToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setComplimentary = `-- name: SetComplimentary :one
 UPDATE tenants.workspaces SET complimentary = $1
 WHERE id = tenants.current_tenant()
@@ -1514,6 +1727,18 @@ func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error
 	return items, nil
 }
 
+const touchAccessToken = `-- name: TouchAccessToken :exec
+UPDATE tenants.workspace_access_tokens SET last_used_at = now()
+WHERE token_hash = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
+`
+
+// Marks a token used, at most once a minute: every request reads the token, few need to write it. Run holding it, in
+// its workspace's tenant (HoldToken, then ActInTenant).
+func (q *Queries) TouchAccessToken(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, touchAccessToken, tokenHash)
+	return err
+}
+
 const unverifyDomain = `-- name: UnverifyDomain :one
 UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now()
 WHERE tenant_id = tenants.current_tenant() AND id = $1 AND verified_at IS NOT NULL
@@ -1625,4 +1850,17 @@ func (q *Queries) VerifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain
 		&i.FailingSince,
 	)
 	return i, err
+}
+
+const workingAccessTokenCount = `-- name: WorkingAccessTokenCount :one
+SELECT count(*) FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL AND expires_at > now()
+`
+
+// How many of the transaction's workspace's access tokens work: neither revoked nor expired.
+func (q *Queries) WorkingAccessTokenCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, workingAccessTokenCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }

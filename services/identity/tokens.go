@@ -85,7 +85,8 @@ func (s *Service) registerTokens(api huma.API) {
 		Summary: "List the scopes",
 		Description: "Every scope a credential can hold: what each allows, and which kinds of credential may hold " +
 			"it, and its level: what it acts on. A session holds every one; a personal access token, those it was " +
-			"made with; an app's OAuth access token, those its person granted it. Each operation that " +
+			"made with; an app's OAuth access token, those its person granted it; a workspace access token, those " +
+			"it was made with, from the workspace scopes it may hold. Each operation that " +
 			"takes a token lists the scopes it needs. Anyone may ask. A page at a time, by name: `limit` of them " +
 			"(25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
 			"(rel=\"next\").",
@@ -332,7 +333,7 @@ type Scope struct {
 	Name        string   `json:"name" doc:"The scope's name, as an operation's security and a token name it." example:"workspaces:read"`
 	Description string   `json:"description" doc:"What it allows, for a person choosing a token's scopes." example:"List the workspaces you belong to, and read each, with your role in it."`
 	Level       string   `json:"level" enum:"user,workspace" doc:"What it acts on: user, the person themselves (their account, the list of their workspaces), or workspace, inside a workspace, so an app's token holding it reaches only the workspaces it was granted." example:"user"`
-	Credentials []string `json:"credentials" nullable:"false" enum:"session,personal_access_token,oauth_access_token" doc:"The kinds of credential that may hold it." example:"[\"session\",\"personal_access_token\",\"oauth_access_token\"]"`
+	Credentials []string `json:"credentials" nullable:"false" enum:"session,personal_access_token,oauth_access_token,workspace_access_token" doc:"The kinds of credential that may hold it." example:"[\"session\",\"personal_access_token\",\"oauth_access_token\"]"`
 }
 
 type listScopesInput struct {

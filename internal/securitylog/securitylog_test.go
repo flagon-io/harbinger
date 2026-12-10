@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/securitylog"
@@ -95,5 +96,35 @@ func TestLogsAreTheirOwnersAlone(t *testing.T) {
 		}); err == nil {
 			t.Error("a person's log, read as no person: no error")
 		}
+	}
+}
+
+// A workspace's own access token acting is recorded by its ID, as who acted, with no person: By takes it from the
+// principal, and the person from any other.
+func TestWorkspaceAccessTokenActs(t *testing.T) {
+	t.Parallel()
+	pool := databasetest.Open(t, securitylog.Source())
+	ctx := t.Context()
+	acme, token, alice := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	p := auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: token, Workspace: acme,
+		Role: auth.RoleAdmin}
+	e := securitylog.Event{Action: securitylog.MemberRemoved}.By(p)
+	if e.User != uuid.Nil() || e.WorkspaceAccessToken != token {
+		t.Fatalf("By a workspace access token: %+v", e)
+	}
+	if e := (securitylog.Event{}).By(auth.Principal{Kind: credential.Session, User: alice,
+		CredentialID: uuid.NewV7()}); e.User != alice || e.WorkspaceAccessToken != uuid.Nil() {
+		t.Errorf("By a session: %+v, want alice alone", e)
+	}
+	if err := securitylog.ForWorkspace(ctx, pool, acme, e); err != nil {
+		t.Fatal(err)
+	}
+	var user, byToken *uuid.UUID
+	err := database.InTenant(ctx, pool, acme, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT actor_user_id, actor_workspace_access_token_id
+			FROM securitylog.workspace_events`).Scan(&user, &byToken)
+	})
+	if err != nil || user != nil || byToken == nil || *byToken != token {
+		t.Errorf("acme's entry: by %v and %v (%v), want the token alone", user, byToken, err)
 	}
 }

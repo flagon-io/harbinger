@@ -291,15 +291,16 @@ Every token is made by `credential.New` with its own prefix: random base62, a CR
 the last four characters kept as its hint. The edge refuses a mistyped one without a lookup, and secret scanners can
 recognize each kind.
 
-| Prefix | Kind (`credential.Kind`) | What it is                                               | Lifetime                        | Phase |
-| ------ | ------------------------ | -------------------------------------------------------- | ------------------------------- | ----- |
-| `hbs_` | `session`                | A signed-in session (exists).                            | As today                        | —     |
-| `hbp_` | `personal_access_token`  | A person's token for a script (exists).                  | Up to 366 days                  | —     |
-| `hba_` | `oauth_access_token`     | An app's access token, acting as a person.               | 1 hour                          | 1     |
-| `hbr_` | (not a bearer)           | A refresh token: only the token endpoint takes it.       | 30 days idle, rotated every use | 1     |
-| `hbc_` | (not a bearer)           | An authorization code: only the token endpoint takes it. | 60 seconds, once                | 1     |
-| `hbk_` | (not a bearer)           | A confidential client's secret.                          | Until rotated                   | 2     |
-| `hbi_` | `installation_token`     | An installation's token, acting as the app itself.       | 1 hour, not refreshable         | 2     |
+| Prefix | Kind (`credential.Kind`) | What it is                                                 | Lifetime                        | Phase |
+| ------ | ------------------------ | ---------------------------------------------------------- | ------------------------------- | ----- |
+| `hbs_` | `session`                | A signed-in session (exists).                              | As today                        | —     |
+| `hbp_` | `personal_access_token`  | A person's token for a script (exists).                    | Up to 366 days                  | —     |
+| `hbw_` | `workspace_access_token` | A workspace's own token, acting as it, no person (exists). | Up to 366 days, always expires  | —     |
+| `hba_` | `oauth_access_token`     | An app's access token, acting as a person.                 | 1 hour                          | 1     |
+| `hbr_` | (not a bearer)           | A refresh token: only the token endpoint takes it.         | 30 days idle, rotated every use | 1     |
+| `hbc_` | (not a bearer)           | An authorization code: only the token endpoint takes it.   | 60 seconds, once                | 1     |
+| `hbk_` | (not a bearer)           | A confidential client's secret.                            | Until rotated                   | 2     |
+| `hbi_` | `installation_token`     | An installation's token, acting as the app itself.         | 1 hour, not refreshable         | 2     |
 
 A user-to-server token is an `hba_` with an installation attached, not a kind of its own: it acts as a person, within
 the installation's reach as well.
@@ -574,7 +575,7 @@ otherwise requires the server to account for.
 | Change                   | What                                                                                                                                                                                                                         | Phase |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | A level on every scope   | `user` (acts on the person: `user:read`) or `workspace` (acts inside a workspace, so it's bounded by the grant's workspaces). `workspaces:read` and `workspaces:write` are user-level: listing and creating your workspaces. | 1     |
-| New kinds that hold them | `oauth_access_token` may hold whatever a personal access token may. `installation_token` may hold workspace scopes only.                                                                                                     | 1, 2  |
+| New kinds that hold them | `oauth_access_token` may hold whatever a personal access token may. `installation_token` may hold workspace scopes only, as `workspace_access_token` already does.                                                           | 1, 2  |
 | A registry, not a list   | `scope.Register` at startup, from each service's `Register`. A module adds its own scopes, named `<module>.<resource>:<action>` (`crm.deals:read`). The core checks the shape and uniqueness, never the words.               | 3     |
 | Required and listed      | The house rules keep checking that every scope an operation names is registered, and `GET /scopes` keeps serving the catalog, module scopes included.                                                                        | —     |
 
@@ -599,15 +600,15 @@ another app, whatever its scopes.
 The edge ([`internal/server/edge.go`](../../internal/server/edge.go)) keeps its order: who, how much, what, where.
 What changes:
 
-| Step       | Change                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hba_` (later `hbi_`) to apps' client, which proves it over HTTP and returns the principal, its grant included, so the edge's later checks ask nothing more. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.                          |
-| Principal  | `auth.Principal` gains `App`, `Authorization`, `Resource` and the grant's workspaces, and later `Installation`. Its new `InWorkspace(id)` is true for a session or personal access token, the grant's answer for an OAuth token, and false for a kind it doesn't know, so it fails closed. `PrincipalFrom` stops requiring a user once installation tokens arrive, and `UserFrom` keeps requiring one.     |
-| Resource   | A token's resource must be the route's: the MCP server and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                            |
-| What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`. |
-| Where      | `inWorkspaceAs` asks for the membership, as today, **and** `p.InWorkspace(id)`. Either missing is the same 404. The tenant is still the membership's workspace, set by `tenancy.WithTenant`, and all work still runs in `database.InTenant`. Lists across workspaces (`GET /workspaces`) filter by `InWorkspace`, and the two-workspace test proves it.                                                    |
-| Challenges | Every 401 adds `resource_metadata` pointing at its resource's metadata (RFC 9728 §5.1), so an MCP client finds the authorization server, and a REST client can too.                                                                                                                                                                                                                                        |
-| How much   | Unchanged: 5,000 requests an hour per person, whichever their credential, apps and MCP included, so authorizing apps buys no more. A per-app share of that budget waits until it's needed ([decided](#decided-and-when-to-revisit)). Installations get budgets of their own in phase 2.                                                                                                                    |
+| Step       | Change                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hbw_` to tenants' client, and `hba_` (later `hbi_`) to apps' client, which proves it over HTTP and returns the principal, its grant included, so the edge's later checks ask nothing more. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.      |
+| Principal  | `auth.Principal` gains `App`, `Authorization`, `Resource` and the grant's workspaces, and later `Installation`. Its new `InWorkspace(id)` is true for a session or personal access token, the grant's answer for an OAuth token, and false for a kind it doesn't know, so it fails closed. `PrincipalFrom` takes a principal with no user ([below](#the-principal-with-no-user)), and `UserFrom` keeps requiring one. |
+| Resource   | A token's resource must be the route's: the MCP server and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                                       |
+| What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`.            |
+| Where      | `inWorkspaceAs` asks for the membership, as today, **and** `p.InWorkspace(id)`. Either missing is the same 404. The tenant is still the membership's workspace, set by `tenancy.WithTenant`, and all work still runs in `database.InTenant`. Lists across workspaces (`GET /workspaces`) filter by `InWorkspace`, and the two-workspace test proves it.                                                               |
+| Challenges | Every 401 adds `resource_metadata` pointing at its resource's metadata (RFC 9728 §5.1), so an MCP client finds the authorization server, and a REST client can too.                                                                                                                                                                                                                                                   |
+| How much   | Unchanged: 5,000 requests an hour per person, whichever their credential, apps and MCP included, so authorizing apps buys no more. A per-app share of that budget waits until it's needed ([decided](#decided-and-when-to-revisit)). Installations get budgets of their own in phase 2.                                                                                                                               |
 
 The router is `credentials` in `cmd/harbinger`. The apps client calls `POST /authenticate`, apps' one internal
 endpoint, in process unless `APPS_URL` says where apps runs. It answers the principal, with the scopes the token was
@@ -616,6 +617,27 @@ expired, or whose family or grant is revoked.
 
 A token's grant is consulted only to **narrow**: it can remove a workspace the person belongs to, never add one they
 don't. Tenancy is decided by Postgres-backed membership, every time.
+
+### The principal with no user
+
+Built with workspace access tokens ([workspaces](workspaces.md#access-tokens)), so an installation token is one more
+case of it rather than a new path through the edge:
+
+- **The principal.** `auth.Principal` has no `User`, and names its one `Workspace` and the `Role` whose permissions it
+  acts with there, at most. `AsWorkspace` is true only for a kind that acts so (today `workspace_access_token`) with
+  both set: anything else without a user is no one. `PrincipalFrom` answers it; `UserFrom` answers false, so code
+  that needs a person never mistakes it for one.
+- **Where.** `InWorkspace` reaches its own workspace alone. The edge asks for no membership, since the credential's
+  issuer found the token in its workspace's tenant; it puts the workspace in the context as the tenant, with the
+  principal's role, and every other workspace is 404.
+- **What.** Only an operation declaring `auth.Workspace(scopes...)` takes it: `auth.User`'s alternatives plus one for
+  the kind. Every scope there must be one the kind may hold, and the operation must be under a workspace, or the API
+  doesn't start. Anything about a person (`auth.User`) or a session (`auth.SessionOnly`) is 403.
+- **How much.** Counted per workspace (`workspace:<id>`), its tokens together. An installation's budget, when it
+  comes, is decided then.
+- **The record.** The security log has a column for who acted when it was no person
+  (`actor_workspace_access_token_id`); `securitylog.Event.By(principal)` fills the person or the token. An
+  installation adds its own column beside it.
 
 ## The MCP server
 
@@ -741,8 +763,9 @@ Phase 2. An installable app is registered by its team, with a manifest that has 
 - **Installation tokens.** `POST /workspaces/{workspaceId}/installations/{installationId}/access-tokens`, with the
   app's JWT, returns an `hbi_` for an hour. It may ask for fewer scopes than the installation's. The edge proves it
   through the installation's row, read in that workspace's tenant, and checks the path's workspace is the
-  installation's. Anything else is 404. The principal has no user; `auth.User` gains an `{installation_token:
-scopes}` alternative, and operations that make sense only for a person don't take it.
+  installation's. Anything else is 404. Its principal has no user, like a workspace access token's
+  ([the principal with no user](#the-principal-with-no-user)): `auth.Workspace` gains an `{installation_token:
+scopes}` alternative, and operations that make sense only for a person, which declare `auth.User`, don't take it.
 - **User-to-server.** The app's OAuth client runs the same authorization code flow. The `hba_` it gets carries the
   installation, and the edge allows an operation only within **the person's grant ∩ the installation's scopes**, in
   workspaces where **the person is a member ∩ the app is installed**.
@@ -838,8 +861,8 @@ What each does:
 A platform package, `internal/securitylog`, with its own schema, the way the rate limiter has: what it records comes
 from every service and belongs to none. It has two tables. `user_events` is a person's, read and written under
 `database.AsUser`. `workspace_events` is a workspace's, tenant-owned, read and written in its tenant. Each row holds
-who acted (the person, the app; the installation arrives with phase 2), the action, the subjects' IDs, the request's
-`Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
+who acted (the person, the app, or a workspace access token, with no person; the installation arrives with phase 2),
+the action, the subjects' IDs, the request's `Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
 policies let a row be read and added, never changed or removed.
 
 | Action                                                                                                                                                 | Written when                                                                                                      | Log                               | Email                                          |
@@ -912,6 +935,7 @@ So installable apps and hosted UI extensions arrive as additions:
 | One vocabulary, with levels and kinds             | Scope levels, and `Kinds` per scope, with `oauth_access_token` added.                                                                 | Installation permissions are scopes held by `installation_token`.         |
 | Credentials route by prefix                       | The `auth.Credentials` router in `cmd/harbinger`.                                                                                     | `hbi_` is one more route.                                                 |
 | The principal says how it reaches workspaces      | `Principal.InWorkspace`, failing closed for unknown kinds; access tokens with a nullable `installation_id`.                           | Installation and user-to-server reach are new cases, not a new check.     |
+| A principal with no user                          | Laid by workspace access tokens: `Principal.Workspace` and `Role`, `AsWorkspace`, `auth.Workspace(scopes...)`, the log's token actor. | An installation token is one more kind of it, not a new check.            |
 | Tools are operations, dispatched through the edge | `httpapi.Tool()` and the in-process dispatcher.                                                                                       | App tools and the hosted UI bridge reuse the same dispatch and checks.    |
 | Registries for module contributions               | The scope catalog becomes a registry with namespaced names; the guarded fetcher; the security log.                                    | Module scopes, events and extension points; webhooks and JWKS fetching.   |
 

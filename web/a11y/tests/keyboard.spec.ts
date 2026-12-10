@@ -390,6 +390,7 @@ test.describe("signed in", () => {
       "Webhooks",
       "Verified domains",
       "Installed apps",
+      "Access tokens",
       "Security log",
     ]) {
       await expect(settings.getByRole("link", { name, exact: true })).toBeVisible();
@@ -397,7 +398,7 @@ test.describe("signed in", () => {
     // Apps twice: those reaching the workspace, under Third-party access, and those it builds, under Developer settings.
     await expect(settings.getByRole("link", { name: "Apps", exact: true })).toHaveCount(2);
     const soon = settings.locator("[data-soon]");
-    expect(await soon.count()).toBeGreaterThan(2);
+    expect(await soon.count()).toBeGreaterThan(1);
     for (const item of await soon.all()) {
       await expect(item).toContainText(/, coming soon/);
       await expect(item.locator("a, button, [tabindex]")).toHaveCount(0);

@@ -3,7 +3,8 @@
 // platform's, in its own schema, the way the rate limiter's counts are: what it records comes from every service.
 //
 // A person's log is read and written as them (database.AsUser), a workspace's in its tenant (database.InTenant), each
-// under row-level security, and neither is ever changed: it's append-only. An entry holds who acted, what they did,
+// under row-level security, and neither is ever changed: it's append-only. An entry holds who acted (a person, an app
+// acting as one, or a workspace's own access token, acting as the workspace), what they did,
 // the IDs of what they did it to, the request's ID and a hash of the client's network: never an address, a token or
 // personal data.
 package securitylog
@@ -118,6 +119,9 @@ const (
 	InstallationSuspended        = "installation.suspended"
 	InstallationResumed          = "installation.resumed"
 	InstallationRemoved          = "installation.removed"
+	// WorkspaceTokenCreated and WorkspaceTokenRevoked are a workspace access token being made, or revoked.
+	WorkspaceTokenCreated = "workspace.access_token.created"
+	WorkspaceTokenRevoked = "workspace.access_token.revoked"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).
@@ -125,7 +129,19 @@ type Event struct {
 	Action string
 	// User and App are who acted: a person, an app acting as one, or both. Zero for none.
 	User, App uuid.UUID
-	Subjects  map[string]uuid.UUID
+	// WorkspaceAccessToken is who acted when no person did: a workspace's own access token, acting as the workspace
+	// itself. Zero for none.
+	WorkspaceAccessToken uuid.UUID
+	Subjects             map[string]uuid.UUID
+}
+
+// By returns e with who acted from p: the person, or, for a principal with no user, the workspace access token it is.
+func (e Event) By(p auth.Principal) Event {
+	e.User = p.User
+	if p.AsWorkspace() {
+		e.WorkspaceAccessToken = p.CredentialID
+	}
+	return e
 }
 
 // ForUser records e in user's log, in its own transaction as them.
@@ -156,9 +172,10 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 		sum := sha256.Sum256([]byte(auth.ClientNetwork(addr)))
 		network = sum[:]
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id, subjects, request_id,
-		client_network) VALUES ($1, $2, $3, $4, $5, $6)`, e.Action, nilIfZero(e.User), nilIfZero(e.App), raw,
-		server.RequestID(ctx), network)
+	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
+		actor_workspace_access_token_id, subjects, request_id, client_network) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), raw, server.RequestID(ctx),
+		network)
 	return err
 }
 

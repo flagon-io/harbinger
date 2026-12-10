@@ -98,3 +98,17 @@ type TenantsWorkspace struct {
 	PlanStatus    string
 	Complimentary *string
 }
+
+type TenantsWorkspaceAccessToken struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	Name       string
+	TokenHash  []byte
+	TokenHint  string
+	Scopes     []string
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}

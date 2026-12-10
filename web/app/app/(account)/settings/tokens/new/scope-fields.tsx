@@ -6,7 +6,7 @@ import { Label } from "@harbinger/ui/components/ui/label";
 
 import { scopeAreas, type Scope } from "@/lib/tokens";
 
-import { descriptionClass, rowClass } from "./new-token-form-skeleton";
+import { descriptionClass, rowClass, SCOPES_DESCRIPTION } from "./new-token-form-skeleton";
 
 // The scopes a token is granted, as a bordered table grouped by area (the part of a name before its first colon):
 // each scope a checkbox with what it allows beside it. An area of more than one scope gets a row of its own choosing
@@ -17,18 +17,21 @@ export function ScopeFields({
   chosen,
   onChange,
   error,
+  description = SCOPES_DESCRIPTION,
 }: {
   scopes: readonly Scope[];
   chosen: readonly string[];
   onChange: (chosen: string[]) => void;
   error?: string;
+  /** what the scopes are, above them: a personal token's act as you, a workspace's as the workspace */
+  description?: string;
 }) {
   const toggle = (names: readonly string[], on: boolean) =>
     onChange(on ? [...new Set([...chosen, ...names])] : chosen.filter((name) => !names.includes(name)));
   return (
     <FieldSet data-invalid={error ? true : undefined}>
       <FieldLegend variant="label">Scopes</FieldLegend>
-      <FieldDescription>What this token may do as you. Choose only what it needs.</FieldDescription>
+      <FieldDescription>{description}</FieldDescription>
       <div className="flex flex-col divide-y rounded-lg border">
         {scopeAreas(scopes).map(({ area, scopes: inArea }) => {
           const names = inArea.map((s) => s.name);

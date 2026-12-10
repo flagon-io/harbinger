@@ -300,8 +300,8 @@ func (a storedAnswer) replay(ctx huma.Context) {
 	_, _ = ctx.BodyWriter().Write(a.body)
 }
 
-// scope is who a key belongs to: the caller's workspace and user, or, for a caller who hasn't signed in, their
-// client network.
+// scope is who a key belongs to: the caller's workspace and user, or the workspace's own access token, or, for a
+// caller who hasn't signed in, their client network.
 func scope(ctx context.Context) string {
 	s := ""
 	if t, ok := tenancy.FromContext(ctx); ok {
@@ -309,6 +309,9 @@ func scope(ctx context.Context) string {
 	}
 	if u, ok := auth.UserFrom(ctx); ok {
 		return s + "user:" + u.String()
+	}
+	if p, ok := auth.PrincipalFrom(ctx); ok && p.AsWorkspace() {
+		return s + "workspace_access_token:" + p.CredentialID.String()
 	}
 	addr, _ := auth.ClientIPFrom(ctx)
 	return s + "network:" + auth.ClientNetwork(addr)

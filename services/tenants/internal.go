@@ -28,6 +28,8 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.ClosurePlansPath, s.closurePlansEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.ClosuresPath, s.closuresEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.PersonExportsPath, s.personExportsEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.AuthenticatePath, s.authenticateEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.AccessTokenNamesPath, s.accessTokenNamesEndpoint)
 	return mux
 }
 
@@ -94,6 +96,46 @@ func (s *Service) userWorkspacesEndpoint(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// authenticateEndpoint proves a workspace access token for the edge. The token is never logged, whatever happens.
+func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.AuthenticateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	p, err := s.AuthenticateAccessToken(r.Context(), in.Token)
+	switch {
+	case errors.Is(err, auth.ErrNoCredential):
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	case err != nil:
+		slog.ErrorContext(r.Context(), "authenticating a workspace access token", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(tenantsclient.Principal{Workspace: p.Workspace, CredentialID: p.CredentialID,
+		Scopes: p.Scopes, Role: string(p.Role)})
+}
+
+// accessTokenNamesEndpoint names a workspace's access tokens, for the security log.
+func (s *Service) accessTokenNamesEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.AccessTokenNamesRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil ||
+		in.Workspace == uuid.Nil() || len(in.IDs) > 1000 {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	names, err := s.AccessTokenNames(r.Context(), in.Workspace, in.IDs)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "naming access tokens", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(tenantsclient.AccessTokenNames{Names: names})
 }
 
 // planEndpoint moves a workspace's plan: billing's, when a payment method goes on file or comes off. Idempotent: the

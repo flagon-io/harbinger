@@ -44,6 +44,11 @@ var fakeTokens = map[string]auth.Principal{
 	"hba_mcp_acme": {User: alice, Kind: credential.OAuthAccessToken, Scopes: []string{scope.WorkspacesRead},
 		Resource: auth.ResourceMCP, Workspaces: []uuid.UUID{acme}},
 	"hbi_bot": {User: alice, Kind: "installation_token", Scopes: []string{scope.WorkspacesRead}},
+	// Acme's own access token, acting as acme itself, with no user; and one with no role to act with, which reaches
+	// nothing.
+	"hbw_acme": {Kind: credential.WorkspaceAccessToken, Workspace: acme, Role: auth.RoleAdmin,
+		Scopes: []string{scope.MembersRead}},
+	"hbw_norole": {Kind: credential.WorkspaceAccessToken, Workspace: acme, Scopes: []string{scope.MembersRead}},
 }
 
 func (f fakeSessions) Authenticate(_ context.Context, token string) (auth.Principal, error) {
@@ -114,6 +119,10 @@ func (whoService) Register(api huma.API) {
 		Path: "/workspaces/{workspaceId}/who", Security: auth.User(scope.WorkspacesRead), Summary: "Who, in a workspace",
 		Description: "For a test.", Extensions: httpapi.Tool()},
 		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
+	huma.Register(api, huma.Operation{OperationID: "get-workspace-member-who", Method: http.MethodGet,
+		Path: "/workspaces/{workspaceId}/members/who", Security: auth.Workspace(scope.MembersRead),
+		Summary: "Who, in a workspace, or the workspace itself", Description: "For a test."},
+		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
 }
 
 func TestEdge(t *testing.T) {
@@ -152,6 +161,18 @@ func TestEdge(t *testing.T) {
 			404, uuid.Nil(), uuid.Nil(), ""},
 		{"her ID, in braces: 404", "/workspaces/%7B" + acme.String() + "%7D/who", "alice-token", 404, uuid.Nil(),
 			uuid.Nil(), ""},
+		// A workspace's own token: acme itself, no user, with an admin's role, in acme alone.
+		{"acme's token, in acme: acme, no user", members(acme), "hbw_acme", 200, uuid.Nil(), acme, "admin"},
+		{"alice, in acme, where it takes both", members(acme), "alice-token", 200, alice, acme, "owner"},
+		{"acme's token, in globex: 404", members(globex), "hbw_acme", 404, uuid.Nil(), uuid.Nil(), ""},
+		{"acme's token, in a workspace that isn't: 404", members(uuid.NewV7()), "hbw_acme", 404, uuid.Nil(),
+			uuid.Nil(), ""},
+		{"acme's token, where a person acts: 403", ws(acme), "hbw_acme", 403, uuid.Nil(), uuid.Nil(), ""},
+		{"acme's token, a session's: 403", "/me/who", "hbw_acme", 403, uuid.Nil(), uuid.Nil(), ""},
+		{"acme's token, a person's scopes: 403", "/scoped/who", "hbw_acme", 403, uuid.Nil(), uuid.Nil(), ""},
+		{"acme's token, open to anyone: no user", "/who", "hbw_acme", 200, uuid.Nil(), uuid.Nil(), ""},
+		{"a workspace token with no role proves no one", members(acme), "hbw_norole", 401, uuid.Nil(), uuid.Nil(),
+			""},
 	} {
 		rec := get(h, tc.path, as(tc.token))
 		if rec.Code != tc.status {
@@ -170,6 +191,9 @@ func TestEdge(t *testing.T) {
 		}
 	}
 }
+
+// members is the path of the test's operation a workspace's own token may call, in the workspace with this ID.
+func members(id uuid.UUID) string { return "/workspaces/" + id.String() + "/members/who" }
 
 // Every 401 says how to authenticate, and, when the request sent a token that isn't a live session's, that it's no
 // good; nothing but a 401 carries a challenge.
@@ -397,4 +421,26 @@ func TestBearer(t *testing.T) {
 			t.Errorf("bearer(%q) = %q, want %q", header, got, want)
 		}
 	}
+}
+
+// An operation taking a workspace access token outside a workspace has no workspace for it to act in: the API refuses
+// to start.
+func TestWorkspaceTokensActInAWorkspace(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if recover() == nil {
+			t.Error("an operation taking a workspace access token outside a workspace was registered")
+		}
+	}()
+	New(discard(), testConfig, Edge{}, outsideService{})
+}
+
+type outsideService struct{}
+
+func (outsideService) Name() string      { return "outside" }
+func (outsideService) Migrations() fs.FS { return nil }
+func (outsideService) Register(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "get-outside", Method: http.MethodGet, Path: "/outside",
+		Security: auth.Workspace(scope.MembersRead), Summary: "Outside", Description: "For a test."},
+		func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
 }

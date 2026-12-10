@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/rpc"
 )
 
@@ -76,6 +77,39 @@ type PlanMove struct {
 type Plan struct {
 	Plan   string `json:"plan"`
 	Status string `json:"status"`
+}
+
+// AuthenticatePath is the endpoint proving a workspace access token (hbw_), for the edge: AuthenticateRequest in;
+// Principal out, 200, or 401 for a token that proves no one: unknown, mistyped, expired or revoked.
+const AuthenticatePath = "/authenticate"
+
+// AuthenticateRequest is the token to prove.
+type AuthenticateRequest struct {
+	Token string `json:"token"`
+}
+
+// Principal is who a workspace access token acts as, on the wire: its workspace itself, with no user.
+type Principal struct {
+	Workspace    uuid.UUID `json:"workspace_id"`
+	CredentialID uuid.UUID `json:"credential_id"`
+	Scopes       []string  `json:"scopes"`
+	// Role is the role whose permissions it acts with, at most.
+	Role string `json:"role"`
+}
+
+// AccessTokenNamesPath is the endpoint naming a workspace's access tokens, for the security log, which names who
+// acted: AccessTokenNamesRequest in; AccessTokenNames out, 200. An ID that isn't one of the workspace's is left out.
+const AccessTokenNamesPath = "/access-token-names"
+
+// AccessTokenNamesRequest names the workspace and its tokens' IDs.
+type AccessTokenNamesRequest struct {
+	Workspace uuid.UUID   `json:"workspace_id"`
+	IDs       []uuid.UUID `json:"ids"`
+}
+
+// AccessTokenNames is each token's name, by its ID.
+type AccessTokenNames struct {
+	Names map[uuid.UUID]string `json:"names"`
 }
 
 // ErrFreeTaken is a move to Free refused: an owner has a Free workspace already.
@@ -213,6 +247,41 @@ func (c *Client) UserWorkspaces(ctx context.Context, user uuid.UUID) ([]uuid.UUI
 		return nil, fmt.Errorf("tenants: user workspaces: %d", status)
 	}
 	return ids, nil
+}
+
+// Authenticate implements auth.Credentials for workspace access tokens (hbw_): the principal is the workspace itself,
+// with no user.
+func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
+	var p Principal
+	status, err := c.rpc.Post(ctx, AuthenticatePath, AuthenticateRequest{Token: secret}, &p)
+	switch {
+	case err != nil:
+		return auth.Principal{}, err
+	case status == http.StatusUnauthorized:
+		return auth.Principal{}, auth.ErrNoCredential
+	case status != http.StatusOK:
+		return auth.Principal{}, fmt.Errorf("tenants: authenticating: %d", status)
+	}
+	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: p.CredentialID, Scopes: p.Scopes,
+		Workspace: p.Workspace, Role: auth.Role(p.Role)}, nil
+}
+
+// AccessTokenNames is the names of the workspace's access tokens with these IDs, by ID.
+func (c *Client) AccessTokenNames(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (
+	map[uuid.UUID]string, error) {
+	var out AccessTokenNames
+	status, err := c.rpc.Post(ctx, AccessTokenNamesPath, AccessTokenNamesRequest{Workspace: workspace, IDs: ids},
+		&out)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("tenants: access token names: %d", status)
+	}
+	if out.Names == nil {
+		out.Names = map[uuid.UUID]string{}
+	}
+	return out.Names, nil
 }
 
 // MovePlan moves a workspace's plan.

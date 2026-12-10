@@ -49,11 +49,13 @@ type ExportedGrant struct {
 	RevokedAt     *time.Time  `json:"revoked_at"`
 }
 
-// Departure is who left which workspace, and who removed them: themselves, when they left.
+// Departure is who left which workspace, and who removed them: themselves, when they left, or the workspace itself,
+// by its access token (ByWorkspaceAccessToken), with no person (By zero).
 type Departure struct {
-	User      uuid.UUID `json:"user_id"`
-	Workspace uuid.UUID `json:"workspace_id"`
-	By        uuid.UUID `json:"by_user_id"`
+	User                   uuid.UUID `json:"user_id"`
+	Workspace              uuid.UUID `json:"workspace_id"`
+	By                     uuid.UUID `json:"by_user_id"`
+	ByWorkspaceAccessToken uuid.UUID `json:"by_workspace_access_token_id"`
 }
 
 // AuthenticateRequest is the token to prove.

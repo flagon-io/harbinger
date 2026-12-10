@@ -18,6 +18,7 @@ here is in the workspace's settings, at `app.useharbinger.com/<workspace>/settin
 | Invite admins and members, resend and revoke invitations |   ✓   |   ✓   |        |
 | Change someone between admin and member, or remove them  |   ✓   |   ✓   |        |
 | Rename the workspace                                     |   ✓   |   ✓   |        |
+| Make, see and revoke the workspace's access tokens       |   ✓   |   ✓   |        |
 | Invite or make owners, and demote or remove them         |   ✓   |       |        |
 | Change the workspace's address                           |   ✓   |       |        |
 | Delete the workspace                                     |   ✓   |       |        |
@@ -47,6 +48,22 @@ Anyone can leave a workspace, from **General**, under the danger zone; owners an
 **Members**. Either takes effect immediately: from that moment the person can't reach the workspace, and neither can any
 app or AI client they connected to it. Their account and their other workspaces are untouched. To come back, someone
 invites them again.
+
+## Access tokens
+
+A workspace access token lets a script or a service call the [API](/api) as the workspace itself, not as any person.
+Owners and admins make them in the workspace's settings, under **Developers**, then **Access tokens**:
+
+- **It's the workspace's, not yours.** It keeps working when whoever made it leaves the workspace, and it never acts
+  as them. Who made it is shown for the record.
+- **It reaches this workspace alone**, and only does what its scopes allow there: listing members, changing their
+  roles or removing them, listing invitations. Where a role matters, it acts as an admin would, never as an owner.
+  Anything about a person, or that only someone signed in may do, it can't do.
+- **It expires.** Choose when, up to a year ahead; revoke it sooner whenever you like, and it stops working at once.
+- **It's shown once**, when it's made. Keep it somewhere safe; if you lose it, revoke it and make another.
+
+Making and revoking a token are recorded in the workspace's security log. For a token that acts as you, across your
+workspaces, make a personal access token in your own settings instead.
 
 ## Renaming and changing the address
 

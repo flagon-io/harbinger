@@ -177,6 +177,16 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 				Scopes:           oauthScopes(),
 			}},
 		},
+		auth.WorkspaceTokenScheme: {
+			Type: "http", Scheme: "bearer", BearerFormat: "hbw_…",
+			Description: "A workspace access token, from `POST /workspaces/{workspaceId}/access-tokens`, made by the " +
+				"workspace's owners and admins, sent as `Authorization: Bearer <token>`. It acts as the workspace " +
+				"itself, not as any person, so it keeps working when whoever made it leaves. It reaches its own " +
+				"workspace alone (any other is 404), holds only the workspace scopes it was made with " +
+				"(`GET /scopes`), and only operations that need no person take it: anything about a person, or " +
+				"that only a session may do, is 403. It works until it expires or is revoked; one that doesn't is " +
+				"401, on any operation.",
+		},
 	}
 	// A query parameter the operation doesn't take is 422, naming it, as an unknown body field is: never ignored.
 	cfg.RejectUnknownQueryParameters = true

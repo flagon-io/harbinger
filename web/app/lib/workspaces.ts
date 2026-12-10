@@ -128,11 +128,27 @@ export function roleLabel(role: string): string {
  * or disables what the API would refuse; the API is the one that refuses.
  */
 export type Permission =
-  "manageMembers" | "manageOwners" | "rename" | "administer" | "seeDomains" | "manageDomains" | "manageTeams";
+  | "manageMembers"
+  | "manageOwners"
+  | "rename"
+  | "administer"
+  | "seeDomains"
+  | "manageDomains"
+  | "manageTeams"
+  | "manageAccessTokens";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
-  owner: ["manageMembers", "manageOwners", "rename", "administer", "seeDomains", "manageDomains", "manageTeams"],
-  admin: ["manageMembers", "rename", "seeDomains", "manageTeams"],
+  owner: [
+    "manageMembers",
+    "manageOwners",
+    "rename",
+    "administer",
+    "seeDomains",
+    "manageDomains",
+    "manageTeams",
+    "manageAccessTokens",
+  ],
+  admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageAccessTokens"],
   member: [],
 };
 

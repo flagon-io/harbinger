@@ -13,6 +13,8 @@ const (
 	SessionScheme = string(credential.Session)
 	TokenScheme   = string(credential.PersonalAccessToken)
 	OAuthScheme   = string(credential.OAuthAccessToken)
+	// WorkspaceTokenScheme is a workspace access token's: the workspace itself, with no person behind it.
+	WorkspaceTokenScheme = string(credential.WorkspaceAccessToken)
 )
 
 // User is the Security of an operation a signed-in person may call by a session, or by a personal access token or an
@@ -32,6 +34,21 @@ func User(scopes ...string) []map[string][]string {
 	}
 	return []map[string][]string{{SessionScheme: {}}, {TokenScheme: slices.Clone(scopes)},
 		{OAuthScheme: slices.Clone(scopes)}}
+}
+
+// Workspace is the Security of an operation in a workspace that a person may call as User says, or the workspace
+// itself may, by its own access token holding every one of scopes: what makes sense with no person behind it. An
+// operation that acts on or as a person (anything about "me", or naming who did it) declares User instead, and a
+// workspace access token is 403 there. Every scope must be one a workspace access token can hold (internal/scope), and
+// the operation must be under a workspace ({workspaceId} in its path, which the edge checks), or the API doesn't start.
+func Workspace(scopes ...string) []map[string][]string {
+	security := User(scopes...)
+	for _, name := range scopes {
+		if !scope.Holds(credential.WorkspaceAccessToken, name) {
+			panic("auth: " + name + " isn't a scope a workspace access token can hold (internal/scope)")
+		}
+	}
+	return append(security, map[string][]string{WorkspaceTokenScheme: slices.Clone(scopes)})
 }
 
 // SessionOnly is the Security of an operation only a signed-in person's session may call: managing the account
