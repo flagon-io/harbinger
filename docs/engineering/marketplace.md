@@ -328,9 +328,13 @@ it, from the principal's request.
 
 ### Uninstalling a first-party app
 
-Its operations answer 404 at once, its pages leave the sidebar, and its data is kept for 30 days, untouched, so
-reinstalling within them brings it all back. The owners are emailed on the day it's uninstalled and a week before it's
-deleted, with an export offered. After 30 days its rows are deleted, in the workspace's tenant, by the app's own job.
+Its operations answer 404 at once, its pages leave the sidebar, and its data is kept untouched for the retention window
+[core and apps](../product/core-and-apps.md) sets: 90 days by default, longer under the workspace's retention policy or
+a legal hold. Reinstalling within it brings everything back. Throughout the window the owners can export the app's data
+whole, in the same formats as any export, without installing it again: export reads it from the schemas its objects
+registered, never from the app's code. The owners are emailed on the day it's uninstalled and a week before it's
+deleted, with the export offered. When the window ends its rows are deleted, in the workspace's tenant, by a platform
+job that doesn't need the app.
 
 ## The self-hosted catalog
 
@@ -512,6 +516,6 @@ Each with what's recommended.
 | A self-hosted install's catalog                         | **Its own only**, an opt-in feed later ([the self-hosted catalog](#the-self-hosted-catalog)).                                                                                       | A feed from day one, or browsing Cloud's live.                                                     |
 | Who publishes first-party apps on a self-hosted install | **The operator's own workspace**, once they name it; the install until then.                                                                                                        | Always the install; or the first workspace made, which surprises whoever made it.                  |
 | What a new workspace starts with                        | **No apps installed**; the step after making a workspace offers them.                                                                                                               | A default set, which every workspace then has to remove what it doesn't use from.                  |
-| Uninstalling a first-party app                          | **Data kept 30 days, export offered, then deleted.**                                                                                                                                | Kept until an owner deletes it: safer for an accident, and data nobody remembers is there.         |
+| Uninstalling a first-party app                          | **Data kept 90 days by default (longer under a policy or hold), exportable whole without the app, then deleted.**                                                                   | Kept until an owner deletes it: safer for an accident, and data nobody remembers is there.         |
 | The marketplace's service                               | **`apps`.**                                                                                                                                                                         | A `marketplace` service, reading apps over HTTP for every listing.                                 |
 | When the Harbinger workspace is made on Cloud           | **Before launch**, with `useharbinger.com` verified on it, and `harbinger` taken by it before anyone else can.                                                                      | Later, with the slug reserved until then.                                                          |
