@@ -3,7 +3,7 @@
 INSERT INTO customers.customers (id, contact_id, kind, name, currency, owner_id, create_digest, created_by, updated_by)
 VALUES (@id, @contact_id, @kind, @name, sqlc.narg(currency), sqlc.narg(owner_id), @create_digest,
   sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetCustomer :one
@@ -58,7 +58,7 @@ INSERT INTO customers.places (id, customer_id, label, country, lines, dependent_
 VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(dependent_locality), sqlc.narg(locality),
   sqlc.narg(region), sqlc.narg(postal_code), sqlc.narg(sorting_code), sqlc.narg(notes), @create_digest,
   sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetPlace :one
@@ -104,7 +104,7 @@ LIMIT @row_limit;
 -- A contact holding the role already (another row, not trashed) is the unique index's to refuse.
 INSERT INTO customers.roles (id, customer_id, contact_id, role, create_digest, created_by, updated_by)
 VALUES (@id, @customer_id, @contact_id, @role, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetRole :one

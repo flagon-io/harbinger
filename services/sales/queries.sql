@@ -1,7 +1,7 @@
 -- name: CreatePipeline :one
 INSERT INTO sales.pipelines (id, name, stages, create_digest, created_by, updated_by)
 VALUES (@id, @name, @stages, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetPipeline :one
@@ -52,7 +52,7 @@ INSERT INTO sales.deals (id, name, pipeline_id, stage, value_amount, value_curre
 VALUES (@id, @name, @pipeline_id, @stage, sqlc.narg(value_amount), sqlc.narg(value_currency),
   sqlc.narg(expected_close_on), sqlc.narg(customer_id), sqlc.narg(owner_id), sqlc.narg(description), @create_digest,
   sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetDeal :one
