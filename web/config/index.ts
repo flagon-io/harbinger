@@ -109,6 +109,8 @@ const siteFiles = [
   "/manifest.webmanifest",
   "/icon.svg",
   "/apple-icon.png",
+  "/apple-touch-icon.png",
+  "/apple-touch-icon-precomposed.png",
   "/opengraph-image",
   "/.well-known/security.txt",
 ];
