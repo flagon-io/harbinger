@@ -4,12 +4,12 @@ What a workspace sells: the services it performs and the products it supplies, e
 foundation app, always present: jobs, quotes and invoices price their lines from it, and copy the price they used, so
 changing an item never changes what already priced it. Hosted by the API (`cmd/harbinger`).
 
-| What                                   | Where                                                                            |
-| -------------------------------------- | -------------------------------------------------------------------------------- |
-| The service, its operations            | [`catalog.go`](catalog.go)                                                       |
-| Lookups for other services             | [`internal.go`](internal.go), called through [`client`](client/client.go)        |
-| Items, under forced row-level security | [`migrations/00001_items.sql`](migrations/00001_items.sql)                       |
-| Idempotency keys                       | [`migrations/00002_idempotency_keys.sql`](migrations/00002_idempotency_keys.sql) |
+| What                                   | Where                                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| The service, its operations            | [`catalog.go`](catalog.go)                                                                         |
+| Lookups for other services             | [`internal.go`](internal.go), called through [`client`](client/client.go)                          |
+| Items, under forced row-level security | [`migrations/20261210190338_items.sql`](migrations/20261210190338_items.sql)                       |
+| Idempotency keys                       | [`migrations/20261210190339_idempotency_keys.sql`](migrations/20261210190339_idempotency_keys.sql) |
 
 ## The API
 
