@@ -288,6 +288,9 @@ its Users resource served by a maintained library.
   configuration, its schemas and a page of users, then says whether anyone could be provisioned (a verified domain).
   It uses a credential of its own, never a token of the workspace's: kept as a hash, for a minute, and refused
   anything but reading (403). Ten tests an hour for each workspace.
+- **The page.** It's the workspace's settings' Directory sync (`/<slug>/settings/directory-sync`), for owners and
+  admins: the endpoint to copy, what it syncs, the tokens, the test and the recent activity
+  ([the app's surface](workspaces.md#the-apps-surface)).
 - **Recent activity.** The endpoint keeps each request it answered (`tenants.scim_requests`, at `GET
 /workspaces/{workspaceId}/scim-requests` for owners and admins): when, the operation (create, replace, patch,
   deactivate, delete, list, get), the resource type, the status, and which token, or the test. Never a name, an

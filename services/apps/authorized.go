@@ -78,9 +78,11 @@ func (s *Service) registerAuthorizedApps(api huma.API) {
 		Description: "The apps the workspace's members have authorized to act as them in it, one entry per member " +
 			"and app, by app name: who authorized it (`member`), what it may do (`scopes`), whether it reaches " +
 			"every workspace of theirs or this one among those they picked (`workspace_mode`), and when it was " +
-			"last used. Never another workspace's. For owners and admins; anyone else is 403. A page at a time: " +
-			"`limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL in " +
-			"`Link` (rel=\"next\"). Only a session can list them, never a token.",
+			"last used, and which servers it has signed in to (`resources`: `api`, the REST API; `mcp`, the MCP " +
+			"server). `resource` lists only those that have signed in to one: `mcp` for the AI agents and other MCP " +
+			"clients reaching the workspace. Never another workspace's. For owners and admins; anyone else is 403. " +
+			"A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next " +
+			"page's URL in `Link` (rel=\"next\"). Only a session can list them, never a token.",
 	}, s.listWorkspaceAuthorizedApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-authorized-app", Security: auth.SessionOnly(),
@@ -134,6 +136,7 @@ type WorkspaceAuthorizedApp struct {
 	WorkspaceMode string                 `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of theirs, this one included (all), or this one among those they picked (selected)." example:"selected"`
 	CreatedAt     time.Time              `json:"created_at" doc:"When they first authorized it, in UTC." example:"2026-12-08T09:30:00Z"`
 	LastUsedAt    *time.Time             `json:"last_used_at" nullable:"true" doc:"When it last acted as them, in any workspace, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	Resources     []string               `json:"resources" nullable:"false" doc:"The servers it has signed in to as them, A to Z: api, the REST API; mcp, the MCP server. Empty until it first does." example:"[\"mcp\"]"`
 }
 
 type authorizedAppPath struct {
@@ -165,6 +168,7 @@ type narrowAuthorizedAppInput struct {
 type workspaceAuthorizedAppsInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
+	Resource string `query:"resource" required:"false" enum:"api,mcp" doc:"Only the apps that have signed in to this server: api, the REST API; mcp, the MCP server. Leave it out for every app." example:"mcp"`
 }
 
 type workspaceAuthorizedAppsOutput struct {
@@ -412,6 +416,9 @@ func (s *Service) listWorkspaceAuthorizedApps(ctx context.Context, in *workspace
 		return nil, err
 	}
 	params := store.WorkspaceAuthorizedAppsParams{RowLimit: in.Fetch()}
+	if in.Resource != "" {
+		params.Resource = &in.Resource
+	}
 	var after workspaceKey
 	if ok, err := in.After(ctx, &after); err != nil {
 		return nil, err
@@ -447,7 +454,7 @@ func (s *Service) listWorkspaceAuthorizedApps(ctx context.Context, in *workspace
 			Member: AuthorizingMember{ID: typeid.UserID(r.UserID), Name: who.Name, Email: who.Email,
 				AvatarURL: who.AvatarURL},
 			Scopes: r.Scopes, WorkspaceMode: r.WorkspaceMode, CreatedAt: r.CreatedAt.UTC(),
-			LastUsedAt: utc(r.LastUsedAt)})
+			LastUsedAt: utc(r.LastUsedAt), Resources: r.Resources})
 	}
 	return &workspaceAuthorizedAppsOutput{Link: link, Body: out}, nil
 }

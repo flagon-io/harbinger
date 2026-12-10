@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
-import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewSecret } from "@harbinger/ui/components/new-secret";
@@ -42,48 +41,28 @@ import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { Announce, ConnectionSteps } from "../_settings/connection-steps";
 import { type CreateSCIMTokenResult, createSCIMToken, revokeSCIMToken, testDirectorySync } from "./actions";
-import { directorySyncSection } from "./sso-header";
+import { tokensSection } from "./directory-sync-header";
 
-// Directory sync (SCIM 2.0): the workspace's identity provider adds and removes its members by itself, at the
-// workspace's SCIM endpoint (its base URL), with one of its tokens. Owners make tokens (a recent sign-in first; each
-// shown once, as it's made: MakeSCIMToken, the section's action) and revoke them; admins see them. At most five at
-// once. Owners and admins test it (TestDirectorySync), and see its recent requests (RecentRequests). The page draws
-// the section (directorySyncSection) around it.
-export function DirectorySync({
+// Directory sync's parts that act (SCIM 2.0), each drawn in its section by the page: the workspace's tokens (SCIMTokens),
+// made by owners (a recent sign-in first; each shown once, as it's made: MakeSCIMToken, the section's action) and
+// revoked by them, and seen by admins too, five at most; its test, by owners and admins (TestDirectorySync); and its
+// recent requests (RecentRequests).
+export function SCIMTokens({
   workspaceId,
-  baseUrl,
   tokens,
   makers,
-  requests,
   now,
   manage,
 }: {
   workspaceId: string;
-  baseUrl: string;
   tokens: readonly SCIMToken[];
   /** who made each token, by name ("an owner" when the members' list can't say), by user ID */
   makers: Readonly<Record<string, string>>;
-  /** the endpoint's recent requests, newest first; undefined when they can't be loaded */
-  requests: readonly SCIMRequest[] | undefined;
   now: number;
   manage: boolean;
 }) {
-  const full = tokens.length >= MAX_SCIM_TOKENS;
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        Your identity provider adds a member for each person it provisions: at once for someone with an account, and at
-        their first single sign-on for anyone else. Deactivating or deleting someone there removes them from the
-        workspace, unless they&apos;re its last owner.
-      </p>
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium">SCIM base URL</p>
-        <p className="text-sm text-muted-foreground">Enter it at your identity provider, with a token from below.</p>
-        <div className="flex items-center gap-2 sm:max-w-xl">
-          <code className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 font-mono text-sm break-all">{baseUrl}</code>
-          <CopyButton value={baseUrl} label="Copy the SCIM base URL" />
-        </div>
-      </div>
       {tokens.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -116,36 +95,25 @@ export function DirectorySync({
           ))}
         </SettingsList>
       )}
-      {manage && full && (
+      {manage && tokens.length >= MAX_SCIM_TOKENS && (
         <p className="text-sm text-muted-foreground">
           A workspace has five tokens at most: revoke one to make another.
         </p>
       )}
-      <TestDirectorySync workspaceId={workspaceId} />
-      <RecentRequests requests={requests} tokens={Object.fromEntries(tokens.map((t) => [t.id, t.name]))} />
     </>
   );
 }
 
 // Testing directory sync: Harbinger calls the workspace's SCIM endpoint as its provider would, and the result is
 // shown step by step, and announced.
-function TestDirectorySync({ workspaceId }: { workspaceId: string }) {
+export function TestDirectorySync({ workspaceId }: { workspaceId: string }) {
   const [pending, setPending] = useState(false);
   const [test, setTest] = useState<SCIMTest>();
   const [failed, setFailed] = useState<{ message: string; requestId?: string }>();
   const steps = test ? scimSteps(test) : [];
   return (
-    <section aria-labelledby="scim-test" className="flex flex-col gap-3 rounded-lg border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <h3 id="scim-test" className="text-sm font-medium">
-            Test directory sync
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Harbinger calls your SCIM endpoint as your identity provider would, with a credential of its own that only
-            reads.
-          </p>
-        </div>
+    <div className="flex flex-col gap-3">
+      <div>
         <Button
           size="sm"
           variant="outline"
@@ -180,13 +148,13 @@ function TestDirectorySync({ workspaceId }: { workspaceId: string }) {
           <Announce text={resultSentence("Directory sync", steps)} />
         </>
       )}
-    </section>
+    </div>
   );
 }
 
 // The endpoint's recent requests, newest first: when, what, how it ended and who sent it. Never what a request
 // carried: the API keeps none of it.
-function RecentRequests({
+export function RecentRequests({
   requests,
   tokens,
 }: {
@@ -194,40 +162,31 @@ function RecentRequests({
   /** the tokens' names, by ID */
   tokens: Readonly<Record<string, string>>;
 }) {
+  if (requests === undefined) {
+    return <p className="text-sm text-muted-foreground">The recent requests can&apos;t be loaded just now.</p>;
+  }
+  if (requests.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No requests yet: they&apos;re listed here once your identity provider sends one, or you test it.
+      </p>
+    );
+  }
   return (
-    <section aria-labelledby="scim-requests" className="flex flex-col gap-2">
-      <h3 id="scim-requests" className="text-sm font-medium">
-        Recent activity
-      </h3>
-      {requests === undefined ? (
-        <p className="text-sm text-muted-foreground">The recent requests can&apos;t be loaded just now.</p>
-      ) : requests.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No requests yet: they&apos;re listed here once your identity provider sends one, the last 50 from the last 30
-          days.
-        </p>
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">The last 50 requests from the last 30 days.</p>
-          <ul aria-label="Recent directory sync requests" className="flex flex-col divide-y rounded-lg border">
-            {requests.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                <span className="min-w-40 text-muted-foreground">
-                  <LocalTime value={r.received_at} />
-                </span>
-                <span className="font-medium">{scimRequestName(r)}</span>
-                <Badge
-                  variant={r.outcome === "succeeded" ? "secondary" : r.outcome === "failed" ? "destructive" : "outline"}
-                >
-                  {r.outcome === "succeeded" ? "Succeeded" : r.outcome === "failed" ? "Failed" : "Refused"} · {r.status}
-                </Badge>
-                <span className="text-muted-foreground">{scimRequestSender(r, tokens)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+    <ul aria-label="Recent directory sync requests" className="flex flex-col divide-y rounded-lg border">
+      {requests.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+          <span className="min-w-40 text-muted-foreground">
+            <LocalTime value={r.received_at} />
+          </span>
+          <span className="font-medium">{scimRequestName(r)}</span>
+          <Badge variant={r.outcome === "succeeded" ? "secondary" : r.outcome === "failed" ? "destructive" : "outline"}>
+            {r.outcome === "succeeded" ? "Succeeded" : r.outcome === "failed" ? "Failed" : "Refused"} · {r.status}
+          </Badge>
+          <span className="text-muted-foreground">{scimRequestSender(r, tokens)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -405,7 +364,7 @@ function RevokeSCIMToken({ workspaceId, token }: { workspaceId: string; token: S
       }}
       onConfirmed={() => {
         toast.add({ title: `“${token.name}” revoked`, type: "success" });
-        document.getElementById(directorySyncSection.id)?.focus();
+        document.getElementById(tokensSection.id)?.focus();
       }}
     />
   );

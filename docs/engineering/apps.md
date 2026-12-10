@@ -885,18 +885,22 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
 | Surface                                                          | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
 | ---------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
 | Settings › Applications                                          | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used. Sorted by granted, last used or name. | Revoke one, or all; remove a workspace or a scope (narrowing applies to live tokens at once).              | 1     |
-| A workspace's Apps (`/<slug>/settings/installations`)            | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used. Never another workspace's grants.                                 | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
+| A workspace's Apps (`/<slug>/settings/installations`)            | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used, whether through MCP. Never another workspace's grants.            | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
+| A workspace's Agents and MCP (`/<slug>/settings/agents`)         | Its members       | The MCP server's address and how to connect a client; for owners and admins, the grants reaching the workspace that signed in to the MCP server, by app.  | Owners and admins: remove this workspace from a member's grant, as on Apps.                                | 1     |
 | A workspace's Installed apps (`/<slug>/settings/installed-apps`) | Its members       | Installations: app, version, scopes, who installed it, pending requests.                                                                                  | Owners and admins: install, accept an upgrade, suspend, uninstall. Members: ask for an app.                | 2     |
 | Developer settings › Apps (`/<slug>/settings/apps`)              | Owners and admins | The workspace's apps, versions, client, redirect URIs, client secrets; later keys and webhook deliveries.                                                 | Register, publish a version, make and revoke secrets; later add keys, redeliver a webhook.                 | 2     |
 
 Settings › Applications is in the Integrations group of a person's settings: what's connected to their account. A
-workspace's Apps and Installed apps are in its settings' Third-party access group; on Apps, members who aren't owners
-or admins are told who to ask, and where their own apps are. A workspace's own registered apps are its settings'
+workspace's Apps, Installed apps and Agents and MCP are in its settings' Third-party access group; on Apps and Agents
+and MCP, members who aren't owners or admins are told who to ask, and where their own apps are. Agents and MCP is the
+MCP clients alone: every member sees where to connect one, since any of them may. A workspace's own registered apps are its settings'
 Developer settings, as a person's tokens are theirs.
 
 Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized-apps/{authorizedAppId}`;
 `GET /workspaces/{workspaceId}/authorized-apps` and `DELETE /workspaces/{workspaceId}/authorized-apps/{authorizedAppId}`
-(owner or admin, else 403; another workspace is 404). Every one is `auth.SessionOnly()`: deciding which apps reach an
+(owner or admin, else 403; another workspace is 404). Each of a workspace's entries says which servers the grant's
+tokens were issued for (`resources`: `api`, `mcp`, from `apps.token_families`), and `?resource=mcp` lists only those
+that signed in to the MCP server: the workspace's agents. Every one is `auth.SessionOnly()`: deciding which apps reach an
 account or a workspace is a person's, never an app's. An authorized app's ID is its grant's. Then
 `/workspaces/{workspaceId}/installations` and `/workspaces/{workspaceId}/installation-requests`;
 [registered apps](#registered-apps)' operations; later `/apps/{appId}/keys`.

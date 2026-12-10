@@ -15,6 +15,7 @@ import {
   sortOf,
   type GrantedApp,
   type WorkspaceAuthorizedApp,
+  workspaceAppsPath,
 } from "./authorized-apps.ts";
 
 const agent: GrantedApp = {
@@ -94,6 +95,7 @@ const grant = (id: string, app: GrantedApp, member: string, used: string | null)
   workspace_mode: "selected",
   created_at: "2026-12-01T00:00:00Z",
   last_used_at: used,
+  resources: ["mcp"],
 });
 
 test("a workspace's authorizations are grouped by app, in the API's order, with when any was last used", () => {
@@ -115,4 +117,16 @@ test("a workspace's authorizations are grouped by app, in the API's order, with 
   assert.equal(lastUsedOf(groups[1].grants), null);
   assert.equal(memberName(list[0].member), "Member m1");
   assert.equal(memberName(list[1].member), "m2@example.com");
+});
+
+test("a workspace's apps are asked for a page of 100, every one or those through a server, at a page's cursor", () => {
+  const id = "workspace_01kc54x3swfmn9p7jcbnq7z2mw";
+  assert.equal(workspaceAppsPath(id, undefined), `/workspaces/${id}/authorized-apps?limit=100`);
+  assert.equal(workspaceAppsPath(id, undefined, "mcp"), `/workspaces/${id}/authorized-apps?limit=100&resource=mcp`);
+  assert.equal(
+    workspaceAppsPath(id, "abc+/=", "mcp"),
+    `/workspaces/${id}/authorized-apps?limit=100&resource=mcp&cursor=abc%2B%2F%3D`,
+  );
+  assert.equal(workspaceAppsPath(id, ["a", "b"], "api"), `/workspaces/${id}/authorized-apps?limit=100&resource=api`);
+  assert.equal(workspaceAppsPath(id, ""), `/workspaces/${id}/authorized-apps?limit=100`);
 });
