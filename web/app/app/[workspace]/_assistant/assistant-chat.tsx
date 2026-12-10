@@ -4,6 +4,7 @@ import { CheckIcon, SendIcon, SquarePenIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, type Ref, useEffect, useId, useReducer, useRef, useState } from "react";
 
+import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
 import { Bubble, BubbleContent } from "@harbinger/ui/components/ui/bubble";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Message, MessageContent } from "@harbinger/ui/components/ui/message";
@@ -64,6 +65,7 @@ export function AssistantChat({
   const [state, dispatch] = useReducer(chatReducer, emptyChat);
   const [draft, setDraft] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const label = useId();
 
@@ -76,7 +78,12 @@ export function AssistantChat({
           setLoaded(true);
         }
       },
-      () => current && setLoaded(true),
+      () => {
+        if (current) {
+          setLoadFailed(true);
+          setLoaded(true);
+        }
+      },
     );
     return () => {
       current = false;
@@ -170,6 +177,17 @@ export function AssistantChat({
         <h2 id={label} className="sr-only">
           Conversation with Ask
         </h2>
+        {!loaded && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner aria-hidden="true" />
+            Loading your conversation
+          </p>
+        )}
+        {loadFailed && state.messages.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Your earlier conversation couldn&apos;t be loaded just now. You can start a new one below.
+          </p>
+        )}
         {loaded && state.messages.length === 0 && (
           <div className="flex flex-col gap-3">
             <p className="text-muted-foreground">
@@ -210,7 +228,14 @@ export function AssistantChat({
             Thinking
           </p>
         )}
-        {state.error && <p className="text-sm text-destructive">{state.error}</p>}
+        {state.error && (
+          <Alert variant="destructive">
+            <AlertTitle>Ask couldn&apos;t finish that</AlertTitle>
+            <AlertDescription>
+              <p>{state.error}</p>
+            </AlertDescription>
+          </Alert>
+        )}
         <div ref={end} />
       </div>
       <form
@@ -326,9 +351,9 @@ function ProposalCard({
         ))}
       </ul>
       {proposal.status === "pending" ? (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy} onClick={() => decide("confirm")}>
-            <CheckIcon aria-hidden="true" />
+            {busy ? <Spinner aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
             Confirm
           </Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => decide("decline")}>
