@@ -53,6 +53,8 @@ type (
 	importJob     struct{}
 	legalHold     struct{}
 	item          struct{}
+	resource      struct{}
+	booking       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -102,6 +104,8 @@ func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
 func (item) prefix() string          { return "item" }
+func (resource) prefix() string      { return "resource" }
+func (booking) prefix() string       { return "booking" }
 
 // The ID types, one for each kind.
 type (
@@ -199,6 +203,10 @@ type (
 	LegalHoldID = ID[legalHold]
 	// ItemID is an ID starting item_.
 	ItemID = ID[item]
+	// ResourceID is an ID starting resource_.
+	ResourceID = ID[resource]
+	// BookingID is an ID starting booking_.
+	BookingID = ID[booking]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -256,4 +264,6 @@ var Types = []Type{
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
 	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
+	{"resource", "Something a workspace books: a member, such as a technician, or equipment or a room."},
+	{"booking", "Time booked on a resource, from a local start to a local end in a zone."},
 }
