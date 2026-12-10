@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# The web apps, a target each: www (the public site), app (the signed-in product) and docs (the documentation site).
+# The web apps, a target each: www (the public site), app (the signed-in product), docs (the documentation site) and
+# sudo (the operators' console).
 # Each is Next.js's standalone server on distroless Node, running as nonroot, with no shell or package manager. Base
 # images are pinned to Node's major version, so patches arrive on their own and Dependabot proposes only version
 # changes. Built from the repository's root:
@@ -7,6 +8,7 @@
 #   docker build -f .docker/web.Dockerfile --target www -t harbinger-www .
 #   docker build -f .docker/web.Dockerfile --target app -t harbinger-app .
 #   docker build -f .docker/web.Dockerfile --target docs -t harbinger-docs .
+#   docker build -f .docker/web.Dockerfile --target sudo -t harbinger-sudo .
 #
 # Nothing about the environment is built in: APP_ENV and the rest are read when the server starts, so one image runs
 # anywhere.
@@ -19,6 +21,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/www/package.json web/www/
 COPY web/app/package.json web/app/
 COPY web/docs/package.json web/docs/
+COPY web/sudo/package.json web/sudo/
 COPY web/config/package.json web/config/
 COPY web/ui/package.json web/ui/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
@@ -43,6 +46,9 @@ RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION
 FROM deps AS build-docs
 ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
 RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/build.sh docs
+
+FROM deps AS build-sudo
+RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY web/config/build.sh sudo
 
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runtime
 ARG VERSION=dev
@@ -74,3 +80,9 @@ COPY --from=build-docs --chown=nonroot:nonroot /src/web/docs/.next/static ./web/
 # Its manifest's icons, as the others' (public/ isn't copied into standalone).
 COPY --from=build-docs --chown=nonroot:nonroot /src/web/docs/public ./web/docs/public
 CMD ["web/docs/server.js"]
+
+FROM runtime AS sudo
+COPY --from=build-sudo --chown=nonroot:nonroot /src/web/sudo/.next/standalone ./
+COPY --from=build-sudo --chown=nonroot:nonroot /src/web/sudo/.next/static ./web/sudo/.next/static
+# No public/: its icons are app/'s, served by the route, and it has no manifest.
+CMD ["web/sudo/server.js"]

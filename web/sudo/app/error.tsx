@@ -1,0 +1,9 @@
+"use client";
+
+import { ErrorBoundaryPage } from "@harbinger/ui/components/error-state";
+
+// Any page that fails as it renders: never a blank page, always a way to try again, and the error's ID, the same ID as
+// on the server's log line. The console starts no error tracking, so nothing it catches leaves the install.
+export default function ErrorPage(props: { error: unknown; retry: () => void }) {
+  return <ErrorBoundaryPage {...props} />;
+}

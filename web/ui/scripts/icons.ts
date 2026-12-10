@@ -106,6 +106,12 @@ for (const app of ["www", "app", "docs"]) {
     [`web/${app}/public/icons/maskable-512.png`]: appPng(512, "maskable"),
   });
 }
+// The operators' console: a tab's and a bookmark's icons, and no manifest's, since it's nothing to install.
+Object.assign(files, {
+  "web/sudo/app/icon.svg": () => favicon(),
+  "web/sudo/app/favicon.ico": faviconIco,
+  "web/sudo/app/apple-icon.png": appPng(180, "square"),
+});
 
 const check = process.argv.includes("--check");
 const stale: string[] = [];

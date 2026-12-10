@@ -26,7 +26,7 @@ expect() {
   fi
 }
 
-every="go a11y api www app docs"
+every="go a11y api www app docs sudo"
 
 expect "the team's docs" "a11y docs" docs/engineering/architecture.md docs/engineering/infra.svg
 expect "Go code and its migrations" "go a11y api" internal/httpapi/etag.go services/apps/migrations/0001_apps.sql
@@ -35,10 +35,12 @@ expect "the public site" "a11y www" web/www/app/page.tsx
 expect "www's public files, which the docs show too" "a11y www docs" web/www/public/brand/email/wordmark.png
 expect "the product" "a11y app" web/app/app/settings/page.tsx
 expect "the docs site" "a11y docs" web/docs/content/docs/api/index.mdx
+expect "the operators' console" "a11y sudo" web/sudo/app/sign-in/page.tsx
+expect "the console's icon, which generate-check draws" "go a11y sudo" web/sudo/app/icon.svg
 expect "the accessibility checks" "a11y" web/a11y/tests/scan.spec.ts
-expect "a component" "a11y www app docs" web/ui/src/components/brand/wordmark.tsx
-expect "the design system's lib, which draws the icons" "go a11y www app docs" web/ui/src/lib/brand.ts
-expect "the shared config" "go a11y www app docs" web/config/index.ts
+expect "a component" "a11y www app docs sudo" web/ui/src/components/brand/wordmark.tsx
+expect "the design system's lib, which draws the icons" "go a11y www app docs sudo" web/ui/src/lib/brand.ts
+expect "the shared config" "go a11y www app docs sudo" web/config/index.ts
 expect "an icon generate-check draws" "go a11y app" web/app/app/icon.svg
 expect "the seeded accounts' copy" "go a11y app" web/app/lib/seeded-accounts.json
 expect "the email gallery" "go a11y docs" web/docs/generated/emails/index.json

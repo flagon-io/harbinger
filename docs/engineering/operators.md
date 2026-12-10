@@ -128,7 +128,11 @@ the person or workspace it touches told at the start, so even one person can't d
 
 The console is `web/sudo`, a Next.js app beside the others (App Router, TypeScript, Tailwind, `@harbinger/ui`), with
 its own target in `.docker/web.Dockerfile`, its own Fly app in each environment (`harbinger-<env>-sudo`), its own
-budgets and its own accessibility checks. It's at `sudo.` on each environment's domain, beside `app.`.
+budgets and its own accessibility checks. It's at `sudo.` on each environment's domain, beside `app.`, and locally at
+`http://localhost:3003` (`make dev-sudo`, or `make dev` with everything else). Its pages are search, a person, a
+workspace and the operator log, each shown only to the roles that may use it ([roles](#roles)); its README says how
+it's laid out (`web/sudo/README.md`). The accessibility checks scan its sign-in page and its gate's refusal; the pages
+past sign-in need a passkey, which WebAuthn won't make for the checks' `127.0.0.1`, so they're checked by hand for now.
 Like the docs and the public site, it's optional: an install that doesn't run it has the commands, and nothing in the
 product depends on it. A self-hosted install runs the same app on its own `sudo.` host; there's no second console for
 Cloud.
@@ -153,32 +157,42 @@ the headers.
 
 Checked at boot, as every web app's are; anything missing or unknown stops it:
 
-| Setting                                                        | What it takes                                                                                           |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                                                      | As everywhere.                                                                                          |
-| `API_ORIGIN`                                                   | The API, on the private network where there is one.                                                     |
-| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `PASSKEY_RP_ID`: the cookie's host.                     |
-| `SUDO_GATE`                                                    | `none`, `networks` or `proxy` ([the gate](#the-gate)). Required outside local.                          |
-| `SUDO_ALLOWED_NETWORKS`                                        | With `networks`: the addresses allowed, as CIDRs. Required with it, and refused when any doesn't parse. |
-| `SUDO_GATE_ISSUER`, `SUDO_GATE_AUDIENCE`, `SUDO_GATE_KEYS_URL` | With `proxy`: whose signed assertion to believe, for which application, and where its keys are.         |
+| Setting                                                        | What it takes                                                                                                     |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                                      | As everywhere.                                                                                                    |
+| `API_ORIGIN`                                                   | The API, on the private network where there is one.                                                               |
+| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `PASSKEY_RP_ID`: the cookie's host. Never `none` here.            |
+| `APP_PUBLIC_URL`                                               | The app, where someone without a key is sent to add one (its settings' Security).                                 |
+| `SUDO_GATE`                                                    | `none`, `networks` or `proxy` ([the gate](#the-gate)). Required outside local.                                    |
+| `SUDO_ALLOWED_NETWORKS`                                        | With `networks`: the networks allowed, as CIDRs. Required with it, and refused when any doesn't parse.            |
+| `SUDO_GATE_ISSUER`, `SUDO_GATE_AUDIENCE`, `SUDO_GATE_KEYS_URL` | With `proxy`: whose signed assertion to believe, for which application, and where its keys are.                   |
+| `SUDO_GATE_HEADER`                                             | With `proxy`: the header the proxy puts its assertion in. The console passes it on as `Harbinger-Gate-Assertion`. |
+| `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                          | Where the client's address comes from, as the app's: what `networks` checks, and what it forwards to the API.     |
+| `ORIGIN_LOCK`, `ORIGIN_SECRET`, `ORIGIN_SECRET_HEADER`         | The origin lock, as every web app's.                                                                              |
+| `INTERNAL_TOKEN`                                               | The token its calls carry the operator's address to the API with, as the app's. A secret.                         |
 
 The API takes `SUDO_PUBLIC_URL` and `SUDO_GATE` too (`none` where the install runs no console), and checks the gate
-again for every operator operation, so going around the console to the API meets the same gate.
+again for every operator operation, so going around the console to the API meets the same gate. Our environments run
+both with `networks` and one network reserved for documentation (`192.0.2.0/32`), which nobody connects from: the
+console answers its probes and nothing else until the identity-aware proxy is in front of it.
 
 ### The gate
 
 Who may even reach the console's sign-in, decided by each install, before anything of the console's runs:
 
-- `proxy`: an identity-aware proxy in front of the host signs each request with a short-lived assertion; the console
-  and the API check its signature, issuer, audience and expiry, and refuse a request without one, 403. Cloud runs this,
-  with our edge's access gate in front of `sudo.` on both environments.
+- `proxy`: an identity-aware proxy in front of the host signs each request with a short-lived assertion, in the header
+  `SUDO_GATE_HEADER` names; the console checks its signature against the keys at `SUDO_GATE_KEYS_URL`, its issuer,
+  audience and expiry, refuses a request without one, 403, and passes it on to the API as `Harbinger-Gate-Assertion`,
+  where it's checked again. Cloud is to run this, with our edge's access gate in front of `sudo.` on both environments.
 - `networks`: only requests from the allowed networks, by the client address the edge already finds
   ([the client's address](architecture.md#requests)), never by a header from anyone else.
 - `none`: anyone who reaches the host reaches the sign-in, which still needs an operator's key.
 
 It fails closed: unset outside local, a network that doesn't parse, `proxy` missing any of its three, or keys that
 can't be fetched, and the console doesn't start, or, for keys that stop answering later, refuses every request until
-they answer. Locally, unset is `none`.
+they answer. Locally, unset is `none`. Outside the gate, every page is the same plain one, with no script and nothing of
+the console's: 403, saying the console isn't open here, or 503 while the keys can't be checked. Only the probes
+(`/livez`, `/readyz`) answer past it, for the platform's health checks.
 
 ### Signing in
 
@@ -193,7 +207,8 @@ The console has its own sign-in, and its own session, apart from the product's:
    operation takes, and it's taken by nothing else. A personal access token, an app's token and the product's session
    are all refused by the console's operations, and the operator session is refused by every other operation.
 3. The cookie is `__Host-harbinger-sudo`: `Secure`, `HttpOnly`, `SameSite=Strict`, host-only, no `Domain`, so it never
-   reaches the product, the site or the docs.
+   reaches the product, the site or the docs. It expires when the session does. Only locally, over plain HTTP, is it
+   `harbinger-sudo`, since a `__Host-` cookie needs HTTPS.
 4. It ends after **15 minutes idle** and **8 hours** whatever happens, on the server, not by a timer in the browser;
    and at once when the operator is revoked, their account is locked, or they sign out.
 

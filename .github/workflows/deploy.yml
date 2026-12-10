@@ -28,6 +28,10 @@ on:
         description: The docs' image by digest, in staging's registry.
         type: string
         required: true
+      sudo-image:
+        description: The operators' console's image by digest, in staging's registry.
+        type: string
+        required: true
       production:
         description: Whether to promote to production once staging passes; false for the weekly rebuild.
         type: boolean
@@ -55,6 +59,7 @@ jobs:
           - { app: www, deploy-flags: --ha=false }
           - { app: app, deploy-flags: --ha=false }
           - { app: docs, deploy-flags: --ha=false }
+          - { app: sudo, deploy-flags: --ha=false }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,6 +102,7 @@ jobs:
           - { app: www, deploy-flags: "" }
           - { app: app, deploy-flags: "" }
           - { app: docs, deploy-flags: "" }
+          - { app: sudo, deploy-flags: "" }
     steps:
       - uses: actions/checkout@v7
         with:

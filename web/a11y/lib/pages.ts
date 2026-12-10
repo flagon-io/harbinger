@@ -2,10 +2,11 @@
 // pattern Next.js gives them (routes.ts): one or more visits, or why there's none. The docs' are their home, the API
 // reference, and every page of theirs: the site's own, from its meta.json files, the design system's gallery among
 // them, and the team's, from docs/. pages.test.ts fails when a route has no say, or a say has no route, so a new
-// page is either scanned or excused, never forgotten.
+// page is either scanned or excused, never forgotten. The operators' console's are its sign-in page and the page its
+// gate shows anyone outside it.
 import { docsPages, repoDocs } from "./routes.ts";
 
-export type App = "www" | "app" | "docs";
+export type App = "www" | "app" | "docs" | "sudo";
 
 /**
  * Who's looking: someone signed out; a seeded workspace owner, the member; the seeded account new to Harbinger, whom
@@ -31,6 +32,13 @@ export type Page = {
   open?: string;
   /** The status it answers with, when it isn't a success: a 404's. */
   status?: number;
+  /** Served by the console behind a gate that refuses this machine (servers.ts), not the open one. */
+  gated?: true;
+  /**
+   * Drawn without the app: no React and no theme, so there's nothing to wait for and no dark scheme to switch to. It's
+   * scanned as the browser draws it, light.
+   */
+  plain?: true;
 };
 
 /** The seeded workspace the member owns (internal/seed). */
@@ -267,6 +275,37 @@ export const notFoundPages: Page[] = [
   },
 ];
 
+// The console's pages past sign-in need an operator signed in, and signing in is a passkey: WebAuthn refuses an IP
+// address as the passkey's domain, and every server here is on 127.0.0.1, so no passkey can be made or used. They're
+// scanned where an operator can sign in, by hand, until the scan runs on a name a passkey takes.
+const operatorOnly = {
+  skip: "an operator's page, past a passkey sign-in, which WebAuthn refuses on 127.0.0.1 (see operatorOnly)",
+};
+
+/** The operators' console's routes: its sign-in page, and why the rest aren't scanned. */
+export const sudoRoutes: Record<string, Say> = {
+  "/": operatorOnly,
+  "/operator-log": operatorOnly,
+  "/people/[userId]": operatorOnly,
+  "/sign-in": visit("/sign-in", "visitor", { heading: /^Sign in to the console$/ }),
+  "/workspaces/[workspaceId]": operatorOnly,
+};
+
+/** The page the console's gate shows anyone outside it, whatever they asked for: plain, and a 403. */
+export const gatePages: Page[] = [
+  {
+    app: "sudo",
+    route: "/",
+    path: "/",
+    as: "visitor",
+    state: "outside the gate",
+    status: 403,
+    gated: true,
+    plain: true,
+    heading: /^This console isn't open to you here$/,
+  },
+];
+
 /** The docs' routes: each is scanned through the pages below, or says why not. */
 export const docsRoutes: Record<string, Say> = {
   // And with search open, as every page has it.
@@ -295,6 +334,7 @@ export function pages(): Page[] {
     ["www", wwwRoutes],
     ["app", productRoutes],
     ["docs", docsRoutes],
+    ["sudo", sudoRoutes],
   ] as const) {
     for (const [route, say] of Object.entries(routes)) {
       if (!Array.isArray(say)) continue;
@@ -304,7 +344,7 @@ export function pages(): Page[] {
   for (const path of docsSitePages) {
     out.push({ app: "docs", route: path, path, as: "visitor" });
   }
-  out.push(...notFoundPages);
+  out.push(...notFoundPages, ...gatePages);
   return out;
 }
 
