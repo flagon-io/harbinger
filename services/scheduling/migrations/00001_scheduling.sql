@@ -32,7 +32,8 @@ CREATE TABLE scheduling.resources (
   updated_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT resources_pkey PRIMARY KEY (id),
+  -- An ID is unique in its workspace, never across them.
+  CONSTRAINT resources_pkey PRIMARY KEY (tenant_id, id),
   CONSTRAINT resources_name_check CHECK (char_length(name) BETWEEN 1 AND 200),
   CONSTRAINT resources_calendar_check CHECK (jsonb_typeof(calendar) = 'object'),
   CONSTRAINT resources_version_check CHECK (version >= 1)
@@ -79,8 +80,8 @@ CREATE TABLE scheduling.bookings (
   updated_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT bookings_pkey PRIMARY KEY (id),
-  CONSTRAINT bookings_resource_id_fkey FOREIGN KEY (resource_id) REFERENCES scheduling.resources (id),
+  CONSTRAINT bookings_pkey PRIMARY KEY (tenant_id, id),
+  CONSTRAINT bookings_resource_id_fkey FOREIGN KEY (tenant_id, resource_id) REFERENCES scheduling.resources (tenant_id, id),
   CONSTRAINT bookings_order_check CHECK (end_at > start_at AND end_local > start_local),
   CONSTRAINT bookings_length_check CHECK (end_at - start_at <= interval '14 days'),
   CONSTRAINT bookings_title_check CHECK (char_length(title) <= 200),
