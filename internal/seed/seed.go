@@ -7,7 +7,9 @@
 // Their passwords are published, here and on that menu. Staging is publicly reachable, with no gate in front of it,
 // so anyone who reads this file or opens staging's sign-in page can sign in to staging as any of these people. That's
 // deliberate: staging holds only test data, never a real person's. Nothing real belongs in an environment that has
-// them, and production never has them: `harbinger seed` refuses to run there (Allowed).
+// them, and production never has them: `harbinger seed` refuses to run there (Allowed). The one real thing beside
+// them is the people working on Harbinger, as themselves: SEED_WORKSPACE_OWNERS makes their own accounts owners of
+// Harbinger's workspace, never touching the accounts (Owners).
 //
 // Each service seeds only its own tables, through a Seeder: identity makes the people, their passwords and their
 // verified addresses; tenants makes the workspaces, their verified domains and the memberships; apps makes the seeded

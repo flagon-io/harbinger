@@ -530,8 +530,9 @@ func logger(cfg config.Config) *slog.Logger {
 
 // runSeed makes the seeded accounts and apps (internal/seed) in this environment's database, as the app role, under
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
-// makes only what doesn't exist yet. It refuses production, and any environment it doesn't know, before reading
-// anything else or connecting to anything.
+// makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
+// Harbinger's workspace, or invites them (seed.Owners), logging how many, never who. It refuses production, and any
+// environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -554,13 +555,18 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	if !seed.Allowed(env) {
 		return fmt.Errorf("seeding is never done in %s: only local, test and staging have seeded accounts", env)
 	}
+	emails, err := seed.LoadOwners(getenv, env)
+	if err != nil {
+		return err
+	}
 	ps, err := openPools(ctx, getenv, env, names(), true, database.Open)
 	if err != nil {
 		return err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
-	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, p.tenants, p.apps.Seeder(seed.Apps)); err != nil {
+	owners := p.tenants.Seeder(seed.HarbingerOwners(emails))
+	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, owners, p.apps.Seeder(seed.Apps)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -568,7 +574,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		version = "dev"
 	}
 	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts), "apps", len(seed.Apps))
+		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts), "apps", len(seed.Apps),
+			"owners", owners.Owners, "owners_invited", owners.Invited)
 	return nil
 }
 
@@ -578,6 +585,13 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 // migrate anyway. A seeding that fails is logged and doesn't stop the release: the migrations the new code needs
 // are applied, and test accounts are no reason to keep it from starting.
 func release(ctx context.Context, getenv func(string) string) error {
+	// A setting the seed alone reads, set where nothing is seeded, or set wrong, stops the release before anything
+	// changes: it would stop the API starting anyway.
+	if env, err := config.LoadEnv(getenv); err != nil {
+		return err
+	} else if _, err := seed.LoadOwners(getenv, env); err != nil {
+		return err
+	}
 	if err := runMigrate(ctx, getenv); err != nil {
 		return err
 	}
@@ -605,6 +619,11 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	cfg, err := config.Load(getenv)
 	if err != nil {
+		return err
+	}
+	// Seeding reads SEED_WORKSPACE_OWNERS, not serving; but set where nothing is seeded, or set wrong, it stops the API
+	// here, at its start, rather than at a seeding nobody watches.
+	if _, err := seed.LoadOwners(getenv, cfg.Env); err != nil {
 		return err
 	}
 	// What this process runs, and where everything else does: it must reach each service it doesn't host.

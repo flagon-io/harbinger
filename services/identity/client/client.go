@@ -36,6 +36,10 @@ const (
 	// (an invitation), never to show anyone but them: VerifiedEmailsRequest in; []string out, 200, none for someone
 	// who doesn't exist.
 	VerifiedEmailsPath = "/verified-emails"
+	// PersonByEmailPath is whose proven address this is, for what makes someone a workspace's member by their
+	// address alone (the seed's real owners, internal/seed): PersonByEmailRequest in; PersonByEmail out, 200, or 404
+	// when no account has proven it.
+	PersonByEmailPath = "/person-by-email"
 )
 
 // AuthenticateRequest is the secret to prove.
@@ -144,6 +148,16 @@ type VerifiedEmailsRequest struct {
 	User uuid.UUID `json:"user_id"`
 }
 
+// PersonByEmailRequest names the address.
+type PersonByEmailRequest struct {
+	Email string `json:"email"`
+}
+
+// PersonByEmail is the account that has proven an address.
+type PersonByEmail struct {
+	ID uuid.UUID `json:"id"`
+}
+
 // People returns the people with these IDs, by ID; an ID that's nobody's is left out. Asked for in requests of up to
 // MaxPeople, each ID once.
 func (c *Client) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error) {
@@ -186,4 +200,20 @@ func (c *Client) VerifiedEmails(ctx context.Context, user uuid.UUID) ([]string, 
 		emails[i] = strings.ToLower(e)
 	}
 	return emails, nil
+}
+
+// PersonByEmail returns the ID of the account that has proven this address, however it's cased: ErrNoPerson when none
+// has, an address still waiting for its code included.
+func (c *Client) PersonByEmail(ctx context.Context, email string) (uuid.UUID, error) {
+	var p PersonByEmail
+	status, err := c.rpc.Post(ctx, PersonByEmailPath, PersonByEmailRequest{Email: email}, &p)
+	switch {
+	case err != nil:
+		return uuid.Nil(), err
+	case status == http.StatusNotFound:
+		return uuid.Nil(), ErrNoPerson
+	case status != http.StatusOK:
+		return uuid.Nil(), fmt.Errorf("identity: person by email: %d", status)
+	}
+	return p.ID, nil
 }

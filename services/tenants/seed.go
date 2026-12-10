@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -26,6 +28,87 @@ import (
 // Each workspace is seeded in a transaction of its own, in its own tenant, holding its lock, so two seedings at once
 // take turns; each person's other workspaces are left as that person.
 func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Account) error {
+	_, err := s.seed(ctx, mode, accounts, seed.Owners{})
+	return err
+}
+
+// Seeder returns the seed.Seeder that seeds as Seed does, and makes owners' people owners of their workspace, which
+// the seed makes too (seed.Owners): in both modes, a reset keeping them. Each is found by their address through
+// identity's client; one no account has proven yet gets a pending invitation to be an owner, from owners.InvitedBy,
+// made once and never sent again, and its person is made an owner by the first seeding after they've signed up. The
+// seed sends no mail: they find it among their invitations. Their accounts, and every other workspace, are left as
+// they are.
+func (s *Service) Seeder(owners seed.Owners) *OwnersSeeder {
+	return &OwnersSeeder{s: s, owners: owners}
+}
+
+// OwnersSeeder is Seeder's seed.Seeder. Once it has seeded, Owners is how many of its owners have an account, each
+// now an owner, and Invited how many addresses have a pending invitation instead: counts, never who.
+type OwnersSeeder struct {
+	s       *Service
+	owners  seed.Owners
+	Owners  int
+	Invited int
+}
+
+// Seed implements seed.Seeder.
+func (o *OwnersSeeder) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Account) error {
+	r, err := o.s.seed(ctx, mode, accounts, o.owners)
+	o.Owners, o.Invited = len(r.owners), len(r.invite)
+	return err
+}
+
+// realOwners are a seeded workspace's real owners (seed.Owners): those with an account, by ID, and the addresses
+// nobody's account has proven yet, to invite, from inviter.
+type realOwners struct {
+	owners  []uuid.UUID
+	emails  []string // the owners' own addresses, for their invitations, gone once they're in
+	invite  []string
+	inviter uuid.UUID
+}
+
+// findOwners finds owners' people through identity, refusing owners whose workspace isn't among workspaces, or whose
+// inviter isn't an owner the seed makes there.
+func (s *Service) findOwners(ctx context.Context, owners seed.Owners, accounts []seed.Account,
+	members map[uuid.UUID][]member) (realOwners, error) {
+	r := realOwners{inviter: owners.InvitedBy.ID}
+	if len(owners.Emails) == 0 {
+		return r, nil
+	}
+	if _, ok := members[owners.Workspace.ID]; !ok {
+		return r, fmt.Errorf("seeding %s's owners: it isn't a seeded workspace", owners.Workspace.Slug)
+	}
+	if !slices.Contains(members[owners.Workspace.ID], member{user: r.inviter, role: auth.RoleOwner}) {
+		return r, fmt.Errorf("seeding %s's owners: the inviter isn't a seeded owner of it", owners.Workspace.Slug)
+	}
+	if s.people == nil {
+		return r, errors.New("tenants: no identity client to find real owners with (WithPeople)")
+	}
+	seeded := map[uuid.UUID]bool{}
+	for _, a := range accounts {
+		seeded[a.ID] = true
+	}
+	for i, email := range owners.Emails {
+		id, err := s.people.PersonByEmail(ctx, email)
+		switch {
+		case errors.Is(err, client.ErrNoPerson):
+			r.invite = append(r.invite, email)
+		case err != nil:
+			return r, fmt.Errorf("seeding %s's owner %d: %w", owners.Workspace.Slug, i+1, err)
+		case seeded[id]:
+			return r, fmt.Errorf("seeding %s's owner %d: the address is a seeded account's", owners.Workspace.Slug, i+1)
+		case !slices.Contains(r.owners, id): // two addresses of one person: once
+			r.owners = append(r.owners, id)
+			r.emails = append(r.emails, email)
+		default:
+			r.emails = append(r.emails, email)
+		}
+	}
+	return r, nil
+}
+
+func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Account, owners seed.Owners) (realOwners,
+	error) {
 	var workspaces []seed.Workspace
 	members := map[uuid.UUID][]member{}
 	for _, a := range accounts {
@@ -36,9 +119,19 @@ func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 			members[m.Workspace.ID] = append(members[m.Workspace.ID], member{user: a.ID, role: m.Role})
 		}
 	}
+	found, err := s.findOwners(ctx, owners, accounts, members)
+	if err != nil {
+		return realOwners{}, err
+	}
 	for _, w := range workspaces {
 		err := database.InTenant(ctx, s.pool, w.ID, func(tx pgx.Tx) error {
-			return seedWorkspace(ctx, tx, mode, w, members[w.ID])
+			if err := seedWorkspace(ctx, tx, mode, w, members[w.ID], found.owners, w.ID == owners.Workspace.ID); err != nil {
+				return err
+			}
+			if w.ID != owners.Workspace.ID {
+				return nil
+			}
+			return seedOwners(ctx, store.New(tx), found)
 		})
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 			err = errors.New("the slug is another workspace's")
@@ -46,11 +139,11 @@ func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 			err = fmt.Errorf("%s is verified by another workspace", w.VerifiedDomain)
 		}
 		if err != nil {
-			return fmt.Errorf("seeding the workspace %s: %w", w.Slug, err)
+			return realOwners{}, fmt.Errorf("seeding the workspace %s: %w", w.Slug, err)
 		}
 	}
 	if mode != seed.Reset {
-		return nil
+		return found, nil
 	}
 	for _, a := range accounts {
 		keep := make([]uuid.UUID, 0, len(a.Memberships))
@@ -61,7 +154,35 @@ func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 			return store.New(tx).LeaveWorkspacesExcept(ctx, store.LeaveWorkspacesExceptParams{UserID: a.ID, Keep: keep})
 		})
 		if err != nil {
-			return fmt.Errorf("seeding %s's workspaces: %w", a.Email, err)
+			return realOwners{}, fmt.Errorf("seeding %s's workspaces: %w", a.Email, err)
+		}
+	}
+	return found, nil
+}
+
+// seedOwners makes found's people owners of the transaction's workspace, their invitations gone, and invites each
+// address nobody has proven yet to own it, unless it's invited already.
+func seedOwners(ctx context.Context, q *store.Queries, found realOwners) error {
+	if len(found.owners) == 0 && len(found.invite) == 0 {
+		return nil
+	}
+	if err := q.LockMembers(ctx); err != nil {
+		return err
+	}
+	for _, id := range found.owners {
+		if err := q.PutOwner(ctx, id); err != nil {
+			return err
+		}
+	}
+	for _, email := range found.emails {
+		if err := q.DeleteInvitationToAddress(ctx, email); err != nil {
+			return err
+		}
+	}
+	for _, email := range found.invite {
+		if _, err := q.AddOwnerInvitationIfMissing(ctx, store.AddOwnerInvitationIfMissingParams{Email: &email,
+			InvitedBy: found.inviter}); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -73,8 +194,10 @@ type member struct {
 	role auth.Role
 }
 
-// seedWorkspace seeds one workspace and its members, in its tenant.
-func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Workspace, members []member) error {
+// seedWorkspace seeds one workspace and its members, in its tenant. Resetting it keeps keep's memberships, its real
+// owners', when it's theirs.
+func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Workspace, members []member,
+	keep []uuid.UUID, theirs bool) error {
 	q := store.New(tx)
 	if err := q.LockSeededWorkspace(ctx, w.ID.String()); err != nil {
 		return err
@@ -118,7 +241,10 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 			return err
 		}
 	}
-	if err := q.DeleteMembers(ctx, w.ID); err != nil {
+	if !theirs {
+		keep = nil
+	}
+	if err := q.DeleteMembers(ctx, store.DeleteMembersParams{TenantID: w.ID, Keep: keep}); err != nil {
 		return err
 	}
 	for _, m := range members {

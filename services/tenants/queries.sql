@@ -115,8 +115,24 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role)
 ON CONFLICT (tenant_id, user_id) DO NOTHING;
 
 -- name: DeleteMembers :exec
--- Everyone in a workspace, out of it: in its own tenant (database.InTenant).
-DELETE FROM tenants.memberships WHERE tenant_id = @tenant_id;
+-- Everyone in a workspace but those kept, out of it: in its own tenant (database.InTenant).
+DELETE FROM tenants.memberships
+WHERE tenant_id = @tenant_id AND NOT (user_id = ANY (coalesce(@keep::uuid[], '{}')));
+
+-- name: PutOwner :exec
+-- An owner of the transaction's workspace, whether they were in it, in another role, or not at all.
+INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, 'owner')
+ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = 'owner';
+
+-- name: AddOwnerInvitationIfMissing :execrows
+-- An invitation to an address to own the transaction's workspace, unless it has one already, which is left as it is:
+-- never sent again, nor its seven days started over.
+INSERT INTO tenants.invitations (email, role, invited_by) VALUES (@email, 'owner', @invited_by)
+ON CONFLICT (tenant_id, lower(email)) DO NOTHING;
+
+-- name: DeleteInvitationToAddress :exec
+-- The transaction's workspace's invitation to an address, however it's cased: its person is in it.
+DELETE FROM tenants.invitations WHERE tenant_id = tenants.current_tenant() AND lower(email) = lower(@email);
 
 -- name: LeaveWorkspacesExcept :exec
 -- A person out of every workspace but those kept: run as that person (database.AsUser), whose memberships they are.
