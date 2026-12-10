@@ -1122,14 +1122,14 @@ func (f *Fake) googleWatch(w http.ResponseWriter, r *http.Request, g grant) {
 	ch := &channel{protocol: "google", account: g.Account, address: in.Address, token: in.Token,
 		resource: "res" + random(9), expires: expires}
 	f.channels[in.ID] = ch
-	var sync *http.Request
+	var first *http.Request
 	if f.Notifier != nil {
-		sync, _ = ch.notification(in.ID, "", "", 0)
+		first, _ = ch.notification(in.ID, "", "", 0)
 	}
 	f.mu.Unlock()
-	if sync != nil {
+	if first != nil {
 		f.sending.Go(func() { // the channel's first message, saying it's made
-			if res, err := f.Notifier.Do(sync); err == nil {
+			if res, err := f.Notifier.Do(first); err == nil {
 				_ = res.Body.Close()
 			}
 		})

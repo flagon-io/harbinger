@@ -68,6 +68,14 @@ Disconnecting revokes the connection's grant at Google, so it disappears from th
 Microsoft has no way for an app to revoke its own grant, so disconnecting forgets the connection's tokens, and the app
 asks the person to remove it from their account's apps too.
 
+## Calendar notifications
+
+A connected calendar is read every five minutes. Where the API's `PUBLIC_URL` is HTTPS, each calendar also asks its
+provider to say when it changes, so a change syncs within seconds: the provider calls
+`https://<PUBLIC_URL's host>/connection-notifications/<connection ID>`, a public address proven by a token each
+notification carries. Nothing else to register. Let providers reach that path through any proxy or firewall in front
+of the API; an install they can't reach (local development, a private network) still reads every five minutes.
+
 ## Test providers
 
 The test connectors, **Test calendar** and **Test contacts**, are backed by a built-in fake provider with made-up
@@ -84,8 +92,9 @@ real one; disconnecting either leaves the other alone.
 | Staging     | Off   | On (staging sets it)       |
 | Production  | Off   | Refuses to start: unset it |
 
-They speak the same protocol as Google's, in the API's own process, with no network: the same sign-in with PKCE, the
-same incremental sync, the same Test action. Nothing about them is real but the code that runs them.
+They speak the same protocol as Google's, in the API's own process: the same sign-in with PKCE, the same incremental
+sync, the same Test action, and the same calendar notifications, sent to the API's public address as Google sends
+them. Nothing about them is real but the code that runs them.
 
 ## Checking it works
 

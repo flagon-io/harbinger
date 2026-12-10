@@ -277,7 +277,7 @@ func (m *microsoft) Watch(ctx context.Context, access, address, token string, un
 	}
 	expires, err := time.Parse(time.RFC3339Nano, res.ExpirationDateTime)
 	if err != nil || res.ID == "" {
-		return Channel{}, fmt.Errorf("Microsoft Graph's subscription: %w", errMalformed)
+		return Channel{}, fmt.Errorf("the subscription Microsoft Graph answered: %w", errMalformed)
 	}
 	return Channel{ID: res.ID, Expires: expires.UTC()}, nil
 }

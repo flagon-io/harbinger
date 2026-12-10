@@ -55,6 +55,8 @@ export type Connection = {
   health: Health;
   last_success_at: string | null;
   last_synced_at: string | null;
+  /** For a calendar its provider tells us about as it changes: until when. */
+  notified_until: string | null;
   last_error: string | null;
   last_error_at: string | null;
   last_test: ConnectionTest | null;

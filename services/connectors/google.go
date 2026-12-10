@@ -323,7 +323,7 @@ func (g *google) Watch(ctx context.Context, access, address, token string, until
 	}
 	ms, err := strconv.ParseInt(res.Expiration, 10, 64)
 	if err != nil || res.ID != body.ID || res.ResourceID == "" {
-		return Channel{}, fmt.Errorf("Google Calendar's channel: %w", errMalformed)
+		return Channel{}, fmt.Errorf("the channel Google Calendar answered: %w", errMalformed)
 	}
 	return Channel{ID: res.ID, Resource: res.ResourceID, Expires: time.UnixMilli(ms).UTC()}, nil
 }

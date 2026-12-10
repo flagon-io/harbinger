@@ -153,6 +153,9 @@ function ConnectionRow({
           ) : (
             " · hasn't worked yet"
           )}
+          {c.capability === "calendar" &&
+            c.health === "working" &&
+            (c.notified_until ? " · syncs as it changes" : " · syncs every few minutes")}
           {connector?.test && <span className="block">Test data: a built-in provider, nothing real is connected.</span>}
         </>
       }
