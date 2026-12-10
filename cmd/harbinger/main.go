@@ -770,6 +770,11 @@ func logger(cfg config.Config) *slog.Logger {
 //   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps), and the installs.
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
 //     records from each app's own seeder after.
+//   - demo catalog: what the demo sells, four services and three products in US dollars (seed.DemoItems).
+//   - demo schedule: the demo's four technicians, bookable weekdays 8:00 to 17:00 (seed.DemoResources), and their
+//     jobs' visits.
+//   - demo jobs: a week of jobs around the day it's seeded (seed.DemoJobs), done, under way and scheduled, three a day
+//     for each technician, and six new ones for the dispatch board.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -803,8 +808,13 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
+	// The demo's jobs, around today: the same for Scheduling's visits and for Field service's jobs.
+	now := time.Now()
+	jobs := func() []seed.Job { return seed.DemoJobs(now) }
 	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
-		p.apps.Installs(seed.Installs)); err != nil {
+		p.apps.Installs(seed.Installs), p.catalog.Seeder(seed.Demo, seed.DemoItems),
+		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")

@@ -170,6 +170,29 @@ book, and open slots. Left for after its first use:
 
 **Waits on:** places, tenants' zone, objects and fields.
 
+### Field service's depth
+
+[Field service](../../services/fieldservice/README.md) has jobs for customers at their places, priced from the
+catalog, a technician and a visit booked through Scheduling, the status from new to done, a dispatch board and a
+week of demo jobs. Left for after its first use:
+
+- **Gated on installation**: it's registered as an installable app, but its operations and pages answer in every
+  workspace until the first-party apps' install gate (`httpapi.App`) lands; then its operations take
+  `httpapi.App("field-service")`, its nav entries show only where it's installed, and the demo installs it through
+  the normal install path.
+- **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
+- **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
+  feed entry carries the visit as it is when read.
+- **Several visits per job**, crews, and arrival windows; a job has one visit today.
+- **Routes**: the routing engine's order of a technician's day, and travel time between visits.
+- **What's used on site**: materials from inventory, photos, signatures, notes per visit, the on-site screens.
+- **The demo's week**: seeded jobs are dated from the first seeding and stay there; a reset brings the week back
+  around today.
+- **Recorded times on every write**: only status changes keep `Harbinger-Recorded-At` today.
+- **Permissions**: any member may change any job, until object permissions land.
+
+**Waits on:** the first-party apps' install gate, Invoicing, routing, inventory, objects and fields.
+
 ### The enterprise hooks
 
 What [Not now, never precluded](../product/core-and-apps.md#not-now-never-precluded) asks the foundation to keep:

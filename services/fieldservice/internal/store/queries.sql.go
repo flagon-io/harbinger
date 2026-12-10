@@ -60,6 +60,15 @@ func (q *Queries) AddLine(ctx context.Context, arg AddLineParams) (uuid.UUID, er
 	return id, err
 }
 
+const clearLines = `-- name: ClearLines :exec
+DELETE FROM fieldservice.job_lines WHERE job_id = $1
+`
+
+func (q *Queries) ClearLines(ctx context.Context, jobID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearLines, jobID)
+	return err
+}
+
 const createJob = `-- name: CreateJob :one
 
 INSERT INTO fieldservice.jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
@@ -491,6 +500,56 @@ func (q *Queries) ReserveBooking(ctx context.Context, arg ReserveBookingParams) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const seedJob = `-- name: SeedJob :execrows
+INSERT INTO fieldservice.jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
+  resource_id, booking_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+  $10, $11)
+ON CONFLICT ON CONSTRAINT jobs_pkey DO UPDATE
+SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
+    customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
+    address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,
+    deleted_at = NULL, version = fieldservice.jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE $12::boolean
+`
+
+type SeedJobParams struct {
+	ID           uuid.UUID
+	Summary      string
+	Notes        string
+	Status       string
+	CustomerID   uuid.UUID
+	CustomerName string
+	PlaceID      uuid.UUID
+	PlaceLabel   string
+	Address      []byte
+	ResourceID   *uuid.UUID
+	BookingID    *uuid.UUID
+	Reset        bool
+}
+
+// A seeded job (internal/seed), made if it isn't there; with reset, put back as written, out of the trash.
+func (q *Queries) SeedJob(ctx context.Context, arg SeedJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedJob,
+		arg.ID,
+		arg.Summary,
+		arg.Notes,
+		arg.Status,
+		arg.CustomerID,
+		arg.CustomerName,
+		arg.PlaceID,
+		arg.PlaceLabel,
+		arg.Address,
+		arg.ResourceID,
+		arg.BookingID,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setJobStatus = `-- name: SetJobStatus :one

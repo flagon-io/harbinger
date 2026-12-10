@@ -120,3 +120,19 @@ VALUES (@job_id, sqlc.narg(from_status), @to_status, sqlc.narg(recorded_at), sql
 
 -- name: StatusChanges :many
 SELECT * FROM fieldservice.job_status_changes WHERE job_id = @job_id ORDER BY changed_at, id;
+
+-- name: SeedJob :execrows
+-- A seeded job (internal/seed), made if it isn't there; with reset, put back as written, out of the trash.
+INSERT INTO fieldservice.jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
+  resource_id, booking_id)
+VALUES (@id, @summary, @notes, @status, @customer_id, @customer_name, @place_id, @place_label, @address,
+  sqlc.narg(resource_id), sqlc.narg(booking_id))
+ON CONFLICT ON CONSTRAINT jobs_pkey DO UPDATE
+SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
+    customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
+    address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,
+    deleted_at = NULL, version = fieldservice.jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE sqlc.arg(reset)::boolean;
+
+-- name: ClearLines :exec
+DELETE FROM fieldservice.job_lines WHERE job_id = @job_id;

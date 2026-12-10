@@ -685,6 +685,68 @@ func (q *Queries) LockResource(ctx context.Context, id uuid.UUID) (int32, error)
 	return version, err
 }
 
+const resetBooking = `-- name: ResetBooking :exec
+UPDATE scheduling.bookings b
+SET resource_id = $1, start_local = $2, end_local = $3, zone = $4,
+    start_at = $5, end_at = $6, title = $7, deleted_at = NULL, version = b.version + 1,
+    change_xid = pg_current_xact_id(), updated_at = now()
+WHERE b.id = $8 AND NOT EXISTS (
+  SELECT 1 FROM scheduling.bookings o
+  WHERE o.id <> b.id AND o.resource_id = $1 AND o.deleted_at IS NULL
+    AND o.period && tstzrange($5::timestamptz, $6::timestamptz, '[)'))
+`
+
+type ResetBookingParams struct {
+	ResourceID uuid.UUID
+	StartLocal time.Time
+	EndLocal   time.Time
+	Zone       string
+	StartAt    time.Time
+	EndAt      time.Time
+	Title      string
+	ID         uuid.UUID
+}
+
+func (q *Queries) ResetBooking(ctx context.Context, arg ResetBookingParams) error {
+	_, err := q.db.Exec(ctx, resetBooking,
+		arg.ResourceID,
+		arg.StartLocal,
+		arg.EndLocal,
+		arg.Zone,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Title,
+		arg.ID,
+	)
+	return err
+}
+
+const resetResource = `-- name: ResetResource :exec
+UPDATE scheduling.resources r
+SET name = $1, user_id = $2, calendar = $3, active = true, deleted_at = NULL,
+    version = r.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE r.id = $4 AND NOT EXISTS (
+  SELECT 1 FROM scheduling.resources o
+  WHERE o.id <> r.id AND o.user_id = $2 AND o.deleted_at IS NULL)
+`
+
+type ResetResourceParams struct {
+	Name     string
+	UserID   *uuid.UUID
+	Calendar []byte
+	ID       uuid.UUID
+}
+
+func (q *Queries) ResetResource(ctx context.Context, arg ResetResourceParams) error {
+	_, err := q.db.Exec(ctx, resetResource,
+		arg.Name,
+		arg.UserID,
+		arg.Calendar,
+		arg.ID,
+	)
+	return err
+}
+
 const resourceChanges = `-- name: ResourceChanges :many
 SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM scheduling.resources r
 WHERE r.change_xid < pg_snapshot_xmin(pg_current_snapshot())
@@ -746,6 +808,72 @@ func (q *Queries) ResourceDigest(ctx context.Context, id uuid.UUID) ([]byte, err
 	var create_digest []byte
 	err := row.Scan(&create_digest)
 	return create_digest, err
+}
+
+const seedBooking = `-- name: SeedBooking :exec
+INSERT INTO scheduling.bookings (id, resource_id, start_local, end_local, zone, start_at, end_at, title, subject_object,
+  subject_id, subject_prefix)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+  $10, $11)
+ON CONFLICT DO NOTHING
+`
+
+type SeedBookingParams struct {
+	ID            uuid.UUID
+	ResourceID    uuid.UUID
+	StartLocal    time.Time
+	EndLocal      time.Time
+	Zone          string
+	StartAt       time.Time
+	EndAt         time.Time
+	Title         string
+	SubjectObject *string
+	SubjectID     *uuid.UUID
+	SubjectPrefix *string
+}
+
+// A seeded booking (internal/seed), made if it isn't there and its time is free; with reset, put back as written
+// when its time is free.
+func (q *Queries) SeedBooking(ctx context.Context, arg SeedBookingParams) error {
+	_, err := q.db.Exec(ctx, seedBooking,
+		arg.ID,
+		arg.ResourceID,
+		arg.StartLocal,
+		arg.EndLocal,
+		arg.Zone,
+		arg.StartAt,
+		arg.EndAt,
+		arg.Title,
+		arg.SubjectObject,
+		arg.SubjectID,
+		arg.SubjectPrefix,
+	)
+	return err
+}
+
+const seedResource = `-- name: SeedResource :exec
+INSERT INTO scheduling.resources (id, name, user_id, calendar)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type SeedResourceParams struct {
+	ID       uuid.UUID
+	Name     string
+	UserID   *uuid.UUID
+	Calendar []byte
+}
+
+// A seeded resource (internal/seed), made if it isn't there, nor its member's another; with reset, put back as
+// written, out of the trash, unless its member has another meanwhile.
+func (q *Queries) SeedResource(ctx context.Context, arg SeedResourceParams) error {
+	_, err := q.db.Exec(ctx, seedResource,
+		arg.ID,
+		arg.Name,
+		arg.UserID,
+		arg.Calendar,
+	)
+	return err
 }
 
 const updateBooking = `-- name: UpdateBooking :one

@@ -131,3 +131,37 @@ SELECT create_digest FROM scheduling.bookings WHERE id = @id;
 SELECT id, tenant_id, resource_id, start_local, end_local, zone, start_at, end_at, title, subject_object, subject_id, subject_prefix,
   version, change_xid, deleted_at, created_at, updated_at
 FROM scheduling.bookings WHERE id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
+
+-- name: SeedResource :exec
+-- A seeded resource (internal/seed), made if it isn't there, nor its member's another; with reset, put back as
+-- written, out of the trash, unless its member has another meanwhile.
+INSERT INTO scheduling.resources (id, name, user_id, calendar)
+VALUES (@id, @name, sqlc.narg(user_id), @calendar)
+ON CONFLICT DO NOTHING;
+
+-- name: ResetResource :exec
+UPDATE scheduling.resources r
+SET name = @name, user_id = sqlc.narg(user_id), calendar = @calendar, active = true, deleted_at = NULL,
+    version = r.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE r.id = @id AND NOT EXISTS (
+  SELECT 1 FROM scheduling.resources o
+  WHERE o.id <> r.id AND o.user_id = sqlc.narg(user_id) AND o.deleted_at IS NULL);
+
+-- name: SeedBooking :exec
+-- A seeded booking (internal/seed), made if it isn't there and its time is free; with reset, put back as written
+-- when its time is free.
+INSERT INTO scheduling.bookings (id, resource_id, start_local, end_local, zone, start_at, end_at, title, subject_object,
+  subject_id, subject_prefix)
+VALUES (@id, @resource_id, @start_local, @end_local, @zone, @start_at, @end_at, @title, sqlc.narg(subject_object),
+  sqlc.narg(subject_id), sqlc.narg(subject_prefix))
+ON CONFLICT DO NOTHING;
+
+-- name: ResetBooking :exec
+UPDATE scheduling.bookings b
+SET resource_id = @resource_id, start_local = @start_local, end_local = @end_local, zone = @zone,
+    start_at = @start_at, end_at = @end_at, title = @title, deleted_at = NULL, version = b.version + 1,
+    change_xid = pg_current_xact_id(), updated_at = now()
+WHERE b.id = @id AND NOT EXISTS (
+  SELECT 1 FROM scheduling.bookings o
+  WHERE o.id <> b.id AND o.resource_id = @resource_id AND o.deleted_at IS NULL
+    AND o.period && tstzrange(@start_at::timestamptz, @end_at::timestamptz, '[)'));

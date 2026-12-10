@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -22,6 +23,7 @@ type api struct {
 	t        *testing.T
 	mux      *http.ServeMux
 	internal http.Handler
+	svc      *scheduling.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -31,7 +33,7 @@ func newAPI(t *testing.T) *api {
 	mux := http.NewServeMux()
 	s := scheduling.New(pool)
 	s.Register(httpapi.New(mux, "", config.Sites{}))
-	return &api{t: t, mux: mux, internal: s.Internal()}
+	return &api{t: t, mux: mux, internal: s.Internal(), svc: s}
 }
 
 func (a *api) serve(h http.Handler, tenant uuid.UUID, method, path, body string, headers ...string) *httptest.ResponseRecorder {
@@ -251,7 +253,14 @@ func TestBookingsOffline(t *testing.T) {
 	if rec := a.do(tenant, http.MethodDelete, "/bookings/"+id.String(), ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("cancel: %d", rec.Code)
 	}
-	feed := decode[[]scheduling.BookingChange](t, a.do(tenant, http.MethodGet, "/bookings/changes", ""))
+	// A change shows in a feed once every transaction older than it has finished: other tests' share the database.
+	var feed []scheduling.BookingChange
+	for range 50 {
+		if feed = decode[[]scheduling.BookingChange](t, a.do(tenant, http.MethodGet, "/bookings/changes", "")); len(feed) > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	if len(feed) != 1 || feed[0].ID != id || feed[0].DeletedAt == nil || feed[0].Version != 2 {
 		t.Errorf("the feed: %+v", feed)
 	}

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -20,6 +21,7 @@ import (
 type api struct {
 	t   *testing.T
 	mux *http.ServeMux
+	svc *catalog.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -27,8 +29,9 @@ func newAPI(t *testing.T) *api {
 	svc := catalog.New(nil)
 	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 	mux := http.NewServeMux()
-	catalog.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
-	return &api{t: t, mux: mux}
+	s := catalog.New(pool)
+	s.Register(httpapi.New(mux, "", config.Sites{}))
+	return &api{t: t, mux: mux, svc: s}
 }
 
 func workspace(tenant uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(tenant).String() }
@@ -230,8 +233,16 @@ func TestItemsOffline(t *testing.T) {
 	}
 
 	// The feed: every change in order, the deleted item's last as a tombstone, a page at a time.
-	rec := a.do(tenant, http.MethodGet, "/catalog-items/changes?limit=1", "")
-	page := decode[[]catalog.ItemChange](t, rec)
+	// A change shows in a feed once every transaction older than it has finished: other tests' share the database.
+	var rec *httptest.ResponseRecorder
+	var page []catalog.ItemChange
+	for range 50 {
+		rec = a.do(tenant, http.MethodGet, "/catalog-items/changes?limit=1", "")
+		if page = decode[[]catalog.ItemChange](t, rec); len(page) > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	if len(page) != 1 || page[0].DeletedAt != nil {
 		t.Fatalf("the first page: %+v", page)
 	}

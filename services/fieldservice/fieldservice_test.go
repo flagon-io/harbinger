@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -239,6 +240,7 @@ type api struct {
 	people   *customers
 	items    *catalog
 	schedule *scheduling
+	svc      *fieldservice.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -251,6 +253,7 @@ func newAPI(t *testing.T) *api {
 		schedule: &scheduling{resources: map[uuid.UUID]map[typeid.ResourceID]schedulingclient.Resource{},
 			bookings: map[uuid.UUID]map[typeid.BookingID]*booking{}}}
 	s := fieldservice.New(pool).Using(a.people, a.items, a.schedule)
+	a.svc = s
 	s.Register(httpapi.New(a.mux, "", config.Sites{}))
 	a.client = fieldserviceclient.New(rpc.InProcess("fieldservice", s.Internal(), servicetoken.Ephemeral()))
 	return a
@@ -549,5 +552,39 @@ func TestJobsOfflineAndApart(t *testing.T) {
 	if rec := a.do(w.tenant, http.MethodPost, "/jobs", `{"summary":"x","customer_id":"`+other.customer.ID.String()+
 		`","place_id":"`+other.place.ID.String()+`"}`); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("another workspace's place: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The demo's jobs seed, again and again: made once, put back by a reset, each with its lines, priced.
+func TestSeed(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	jobs := func() []seed.Job { return seed.DemoJobs(time.Date(2027, 1, 6, 15, 0, 0, 0, time.UTC)) }
+	sd := a.svc.Seeder(seed.Demo, seed.DemoResources, jobs)
+	for _, mode := range []seed.Mode{seed.Missing, seed.Missing, seed.Reset} {
+		if err := sd.Seed(t.Context(), mode, nil); err != nil {
+			t.Fatalf("seeding (%s): %v", mode, err)
+		}
+	}
+	ws := seed.Demo.ID.UUID()
+	var all []fieldservice.Job
+	for path := "/jobs?limit=100"; ; {
+		rec := a.do(ws, http.MethodGet, path, "")
+		all = append(all, decode[[]fieldservice.Job](t, rec)...)
+		link := rec.Header().Get("Link")
+		if link == "" {
+			break
+		}
+		path = strings.TrimPrefix(link[1:strings.Index(link, ">")], "/workspaces/"+seed.Demo.ID.String())
+	}
+	statuses := map[string]int{}
+	for _, j := range all {
+		statuses[j.Status]++
+		if len(j.Lines) == 0 || len(j.Totals) != 1 || j.Totals[0].Amount == 0 {
+			t.Errorf("a seeded job without its lines priced: %+v", j)
+		}
+	}
+	if len(all) != len(jobs()) || statuses["new"] != 6 || statuses["done"] == 0 || statuses["scheduled"] == 0 {
+		t.Errorf("seeded %d jobs, by status %v", len(all), statuses)
 	}
 }
