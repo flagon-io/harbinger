@@ -319,6 +319,26 @@ What registering and installing apps left for later, none blocking:
 **Waits on:** publishing, on [each service's own outbox](#each-services-own-outbox); moving an app, on someone asking
 for it.
 
+### The console's gate knows the person and the device
+
+The console's gate ([the gate](operators.md#the-gate)) decides who may reach its sign-in, and the operator then signs
+in with a passkey. Neither yet ties the two together, or says what device the operator is on. Both should, on every
+install, whatever stands in front of it:
+
+- **The person.** With `proxy`, the identity the proxy's assertion vouches for must be the signed-in operator's
+  (a verified address on their account), or the console and the API refuse. Any identity-aware proxy that signs a
+  standard assertion works; nothing assumes ours.
+- **The device, from the proxy when it can say.** A proxy that reports device facts (its device client, the device's
+  ID, posture checks) through an identity endpoint is read server-side by an adapter per proxy, and the facts are kept
+  with each operator operation in the operator log. Cloud's edge is the first adapter.
+- **The device, without a proxy.** An install with `networks` or `none` still gets a device check of its own: an
+  operator's key must be a hardware security key or platform authenticator from an allow list (by its attested
+  model), so an operator signs in only from a device the install trusts. This works with no proxy at all.
+- **Policy.** An install requires the device check for every operator request or for destructive actions only, and
+  it fails closed when the facts can't be had.
+
+**Waits on:** nothing; the console ships first without it.
+
 ## Engineering
 
 ### Published images for self-hosting
