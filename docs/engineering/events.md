@@ -385,7 +385,6 @@ CREATE TABLE <schema>.events (
 -- events_00 .. events_31, made once by the migration, each with its policy and:
 CREATE UNIQUE INDEX events_00_position_key ON <schema>.events_00 (position);
 CREATE INDEX events_00_tenant_id_position_idx ON <schema>.events_00 (tenant_id, position);
-GRANT TRUNCATE ON <schema>.events_00 TO harbinger_app;
 
 CREATE TABLE <schema>.event_head (only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row), position bigint NOT NULL);
 CREATE TABLE <schema>.event_horizon (only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
@@ -404,9 +403,11 @@ hourly, the relay's replica, in its own transaction, empties each partition whos
 records the newest position it held as the **horizon**, then `TRUNCATE`s it, with a 2-second `lock_timeout`, retried
 by the next batch if a slow reader holds it. The partition a day is about to be written to is always one of them, so a
 partition only ever holds one day. Truncating a partition costs no vacuum and returns its space at once, where
-deleting 7 days of rows a row at a time would cost a day's writes again. The app role may `TRUNCATE` those 32
-partitions and nothing else, and only `internal/events` does: `TRUNCATE` isn't subject to row-level security, which
-the boundaries test's check on who calls it makes up for.
+deleting 7 days of rows a row at a time would cost a day's writes again. The app role is granted nothing for it
+(on Fly it's a Managed Postgres Writer, which no one may grant to): the relay calls the schema's
+`empty_event_partition(ring)`, which runs as the migrations' role (`SECURITY DEFINER`), refuses all but that schema's
+worker and any partition outside the ring, and `TRUNCATE`s it. `TRUNCATE` isn't subject to row-level security, which
+the function's check on its caller, and the boundaries test's on who calls it, make up for.
 
 A read after a cursor behind the horizon would skip events that no longer exist, so the feed answers it as gone (410,
 `events.ErrGone`) rather than serving what follows as if nothing were missing. That follower halts until it's rebuilt

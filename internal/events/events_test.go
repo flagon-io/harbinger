@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -655,5 +656,36 @@ func TestRetentionEmptiesPastDaysAndReadsBehindAreGone(t *testing.T) {
 	})
 	if err != nil || left != 0 {
 		t.Errorf("%d events past retention kept (%v), want none", left, err)
+	}
+}
+
+// The app role empties a partition only through its schema's function, and only as that schema's worker: a
+// workspace's transaction, another schema's worker, or a partition outside the ring is refused.
+func TestOnlyTheWorkerEmptiesAPartition(t *testing.T) {
+	t.Parallel()
+	const own = "events_empty_test"
+	pool := databasetest.Open(t, events.Migrations(own), events.Migrations("events_empty_other_test"))
+	ctx := t.Context()
+	call := func(tx pgx.Tx, ring int) error {
+		_, err := tx.Exec(ctx, `SELECT events_empty_test.empty_event_partition($1)`, ring)
+		return err
+	}
+	refused := func(name, code string, err error) {
+		t.Helper()
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != code {
+			t.Errorf("%s: %v, want SQLSTATE %s", name, err, code)
+		}
+	}
+	refused("a workspace's transaction", "42501", database.InTenant(ctx, pool, databasetest.NewTenant(),
+		func(tx pgx.Tx) error { return call(tx, 0) }))
+	refused("another schema's worker", "42501", database.AsWorker(ctx, pool, "events_empty_other_test",
+		func(tx pgx.Tx) error { return call(tx, 0) }))
+	refused("a partition outside the ring", "22023", database.AsWorker(ctx, pool, own,
+		func(tx pgx.Tx) error { return call(tx, 32) }))
+	if err := database.AsWorker(ctx, pool, own, func(tx pgx.Tx) error { return call(tx, 0) }); err != nil {
+		t.Errorf("the schema's worker: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE events_empty_test.events_00`); err == nil {
+		t.Error("the app role truncated a partition itself")
 	}
 }
