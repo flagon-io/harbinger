@@ -80,8 +80,8 @@ that would otherwise each keep a customer list, a price list or a calendar of bo
 two copies. Then it's one foundation app, and both require it.
 
 We leave to third parties what's local or someone else's: connections to particular other systems (a shipping
-carrier, an ad platform, a bookkeeping system), rules that differ by country (payroll, tax filing, electronic
-invoicing in each place), and the narrow needs of one kind of business. We build the connector kinds they plug into
+carrier, an ad platform, a bookkeeping system), rules that differ by country (tax filing, electronic invoicing in
+each place, and payroll until we build it), and the narrow needs of one kind of business. We build the connector kinds they plug into
 (a tax provider, a payment provider, a sync), and one of each ourselves where every workspace needs it on day one.
 
 ### How apps depend on each other
@@ -246,8 +246,23 @@ a role or a party on a customer, not a new feature.
 | **Inspections**  | Checklists done on site or on a schedule, with photos, signatures and what they found.                             | —                           | Assets, Field service | 4    |
 | **Giving**       | Gifts and pledges from supporters, campaigns for them, and receipts.                                               | Contacts                    | Campaigns, Invoicing  | 6    |
 
-Payroll isn't here: what it computes is law that differs everywhere, and the marketplace is better placed to keep up
-with it. Time and Employees export to payroll systems, and a payroll connector is a connector kind.
+**Payroll** is a first-party app for later, not the first waves: what it computes is law that differs by country and
+region, and it moves money. Until it's built, Time and Employees export to payroll systems through a connector kind,
+and third parties' payroll apps work the same way after it is. So it stays possible, the core keeps what payroll will
+lean on:
+
+- **Effective dating:** a field's value as of a date, so a pay rate or a tax setting changes from a day without
+  rewriting the past, and a run can be computed again as of any day.
+- **Runs that are never edited:** a finalized run, like a posted ledger entry, is only ever reversed or corrected by
+  another, through the same immutable history as every record.
+- **Rules as versioned data:** each jurisdiction's tables and rules a package of configuration, versioned and dated,
+  updatable without a release and testable against published examples, so one engine serves every place we take on.
+- **Restricted and encrypted fields:** identifiers like a person's tax number encrypted at rest under the platform's
+  key ring, and seen only by those a field permission allows, every read in the audit trail.
+- **Money movement through the payment contract:** paying people goes through a payments provider behind the core's
+  payment contract; Harbinger never holds the money.
+- **A service of its own:** payroll's load comes in runs at period end, which is why it would be its own service,
+  split out when its runs call for it.
 
 Most of these apps are mostly configuration: objects, fields, pipelines, views, forms and workflows. Each is coded
 only where configuration can't say it: the dispatch board's route solver, the ledger's double entry, a journey's engine
@@ -390,6 +405,6 @@ The owner settled each of these on 2026-12-09; the page above is written to them
 | May third parties register their own scopes, events, objects and extension points? | **Yes**, under their app's slug, with hosted UI extensions in phase 3, so others can build on their apps.                                                                                                                                                                                                                                      | A namespace abused in a way review can't catch.                                                                    |
 | Do first-party apps keep native pages?                                             | **Yes, the one lasting difference**: everyone's objects draw natively from their schemas; third parties' custom screens stay in sandboxed frames.                                                                                                                                                                                              | A framework that lets third-party screens run natively without trusting their code.                                |
 | Do we run third parties' code?                                                     | **Later**, in one sandboxed runtime shared with a business's own code, so it's built once; until then, third parties run on their own servers.                                                                                                                                                                                                 | Businesses asking that an app's data never leave Harbinger, or residency requiring it.                             |
-| What we leave to the marketplace                                                   | **What's local or someone else's**: particular other systems, country-specific payroll, tax filing and electronic invoicing. We build the connector kinds, and one of each that every workspace needs.                                                                                                                                         | A gap the marketplace doesn't fill, that many workspaces need.                                                     |
+| What we leave to the marketplace                                                   | **What's local or someone else's**: particular other systems, tax filing and electronic invoicing by country, and payroll until our own; the core keeps what payroll needs (effective dating, immutable runs, rules as data, encrypted fields). We build the connector kinds, and one of each that every workspace needs.                      | A gap the marketplace doesn't fill, that many workspaces need.                                                     |
 | What removing an app does to its data                                              | **Turns it off and keeps it** for the trash's window, exportable, then purges it.                                                                                                                                                                                                                                                              | A business needing data gone at once: a purge on request, as erasure already is.                                   |
 | Versions of first-party apps                                                       | **They track the platform**: one version, the binary's, forward-only migrations.                                                                                                                                                                                                                                                               | A first-party app changing in a way some workspaces must opt into.                                                 |
