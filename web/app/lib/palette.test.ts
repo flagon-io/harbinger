@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { NavGroup } from "./nav.ts";
@@ -12,10 +13,13 @@ import {
   matchPages,
   matchRecords,
   MAX_RECORDS,
+  pageDescriptions,
+  pageLine,
   pageScore,
   palettePages,
   paletteView,
   type PaletteRecord,
+  recordLine,
   trailOf,
   typedCharacter,
 } from "./palette.ts";
@@ -135,6 +139,45 @@ test("each page says where it sits, a settings page's group only where its name 
   assert.equal(trail("settings/apps"), "Settings / Developer settings / Apps");
   assert.equal(all.find((p) => p.path === "settings/webhooks")?.icon, "icon:webhooks");
   assert.equal(all.find((p) => p.path === "teams")?.icon, "teams");
+});
+
+// The line under each row says where the page sits and what it's for, so no row's second line is a bare group's name.
+test("each page's line says where it sits, then what it's for", () => {
+  const all = pagesFor("owner", true);
+  const line = (path: string) => pageLine(all.find((p) => p.path === path)!);
+  assert.equal(line("settings/webhooks"), "Settings · Tell other systems when something happens here");
+  assert.equal(line("members"), "People · Who's in the workspace, and their roles");
+  assert.equal(line(""), "What's happening in the workspace, and where to start");
+  assert.equal(
+    line("settings/installations"),
+    "Settings / Third-party access · The apps that can reach the workspace, and what each may do",
+  );
+  assert.equal(pageLine({ path: "nowhere", trail: ["People"] }), "People");
+  assert.equal(pageLine({ path: "nowhere", trail: [] }), "");
+});
+
+// Read from the sidebars themselves: the workspace's (its nav.ts, as text, since it draws with icons node can't load)
+// and its settings'. A page added to either gets its line in the same change.
+test("every page the palette can offer says what it's for", () => {
+  const nav = readFileSync(new URL("../app/[workspace]/nav.ts", import.meta.url), "utf8");
+  const workspace = [...nav.matchAll(/to: \{ path: "([^"]*)" \}/g)].map((m) => m[1]);
+  assert.ok(workspace.length > 5, "nav.ts's paths aren't where this test looks: have they moved?");
+  const settings = workspaceSettingsGroups("acme", { billing: true })
+    .flatMap((g) => g.sections)
+    .flatMap((s) => (s.href?.startsWith("/acme/") ? [s.href.slice("/acme/".length)] : []));
+  const missing = [...workspace, ...settings].filter((path) => !pageDescriptions[path]);
+  assert.deepEqual(missing, []);
+  const offered = new Set([...workspace, ...settings]);
+  assert.deepEqual(
+    Object.keys(pageDescriptions).filter((path) => !offered.has(path)),
+    [],
+    "a description for a page that isn't there",
+  );
+});
+
+test("a record's line says what kind it is and what choosing it does", () => {
+  assert.equal(recordLine({ kind: "app" }), "App in use · Open its screen");
+  assert.equal(recordLine({ kind: "team" }), "Team · Open its page");
 });
 
 test("folding drops case, accents and runs of space", () => {
