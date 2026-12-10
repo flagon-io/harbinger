@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cleanAnswers, cleanPicks, MAX_DESCRIPTION, planWords } from "./setup-plan.ts";
+import { appNamed, bundleNamed } from "@harbinger/config/catalog";
+
+import { cleanAnswers, cleanPicks, MAX_DESCRIPTION, planItems, planWords } from "./setup-plan.ts";
 
 test("a form's answers keep the catalog's own, each once, and nothing else", () => {
   const got = cleanAnswers({
@@ -30,4 +32,27 @@ test("a plan reads as its bundles and apps by name, or the core alone", () => {
     "Connectors",
   ]);
   assert.deepEqual(planWords({ start: "core", bundles: [], apps: [] }), ["The core alone"]);
+});
+
+test("a plan's confirmation says what each bundle brings and what each app does, and the core adds nothing", () => {
+  const bundle = bundleNamed("field-service");
+  const app = appNamed("connectors");
+  assert.ok(bundle && app, "the catalog has the field service bundle and connectors");
+  const items = planItems({ start: "bundles", bundles: ["field-service", "nope"], apps: ["connectors", "nope"] });
+  assert.deepEqual(
+    items.map((i) => i.slug),
+    ["field-service", "connectors"],
+    "only the catalog's",
+  );
+  assert.equal(items[0].summary, bundle.for);
+  assert.deepEqual(
+    items[0].apps.map((a) => a.name),
+    bundle.apps.map((a) => appNamed(a)?.name),
+  );
+  assert.ok(
+    items[0].apps.every((a) => a.summary !== ""),
+    "every app says what it does",
+  );
+  assert.deepEqual(items[1], { slug: "connectors", name: app.name, summary: app.summary, apps: [] });
+  assert.deepEqual(planItems({ start: "core", bundles: ["field-service"], apps: [] }), []);
 });

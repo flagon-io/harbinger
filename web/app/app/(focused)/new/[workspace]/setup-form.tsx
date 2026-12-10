@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { type ReactNode, useId, useState, useTransition } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
@@ -11,7 +11,9 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
 import { catalog, type Choice } from "@harbinger/config/catalog";
 
-import { type Answers, MAX_DESCRIPTION, type Recommendation } from "@/lib/setup-plan";
+import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
+import { AppList } from "@/app/_setup/plan-items";
+import { type Answers, bundleApps, MAX_DESCRIPTION, type Recommendation } from "@/lib/setup-plan";
 
 import { recommendSetup, saveSetupPlan } from "./actions";
 
@@ -55,50 +57,50 @@ export function SetupForm({ slug }: { slug: string }) {
   }
 
   if (recommendation) {
-    // With no bundle that fits, every bundle is offered, so there's still a choice beside the core.
-    const bundles =
-      recommendation.bundles.length > 0
-        ? recommendation.bundles
-        : catalog.bundles.map((b) => ({ slug: b.slug, name: b.name, reason: b.for, apps: b.apps }));
+    // Only what fits: with nothing that does, nothing is offered but the core, and the answers can change.
+    const fits = recommendation.bundles.length + recommendation.apps.length > 0;
     const chosen = picked.bundles.length + picked.apps.length > 0;
     return (
       <div className="flex flex-col gap-6">
-        <FieldSet>
-          <FieldLegend>
-            {recommendation.bundles.length > 0 ? "What fits your business" : "Nothing fits closely yet: every bundle"}
-          </FieldLegend>
-          <div className="flex flex-col gap-3">
-            {bundles.map((b) => (
-              <Pick
-                key={b.slug}
-                id={`bundle-${b.slug}`}
-                label={`${b.name} bundle`}
-                reason={b.reason}
-                checked={picked.bundles.includes(b.slug)}
-                onChange={(on) => setPicked((p) => ({ ...p, bundles: toggle(p.bundles, b.slug, on) }))}
-              />
-            ))}
-            {recommendation.apps.map((a) => (
-              <Pick
-                key={a.slug}
-                id={`app-${a.slug}`}
-                label={a.name}
-                reason={a.reason}
-                checked={picked.apps.includes(a.slug)}
-                onChange={(on) => setPicked((p) => ({ ...p, apps: toggle(p.apps, a.slug, on) }))}
-              />
-            ))}
-          </div>
-        </FieldSet>
+        {fits ? (
+          <FieldSet>
+            <FieldLegend>What fits your business</FieldLegend>
+            <div className="flex flex-col gap-4">
+              {recommendation.bundles.map((b) => (
+                <Pick
+                  key={b.slug}
+                  id={`bundle-${b.slug}`}
+                  label={`${b.name} bundle`}
+                  reason={b.reason}
+                  checked={picked.bundles.includes(b.slug)}
+                  onChange={(on) => setPicked((p) => ({ ...p, bundles: toggle(p.bundles, b.slug, on) }))}
+                >
+                  <AppList apps={bundleApps(b.slug)} label={`What the ${b.name} bundle adds`} />
+                </Pick>
+              ))}
+              {recommendation.apps.map((a) => (
+                <Pick
+                  key={a.slug}
+                  id={`app-${a.slug}`}
+                  label={a.name}
+                  reason={a.reason}
+                  checked={picked.apps.includes(a.slug)}
+                  onChange={(on) => setPicked((p) => ({ ...p, apps: toggle(p.apps, a.slug, on) }))}
+                />
+              ))}
+            </div>
+          </FieldSet>
+        ) : (
+          <p>
+            Nothing in the catalog fits closely from what you told us. Start from the core and add apps as you need
+            them, or change your answers.
+          </p>
+        )}
         <p className="text-sm text-muted-foreground">
           Or start from the core: members, teams, domains, sign-in and apps, the same for every business. Either way, a
           plan installs nothing yet, and you can change it whenever you like.
         </p>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        <FailedAlert title="That didn't go through" message={error ?? undefined} />
         <div className="flex flex-wrap gap-2">
           <Button disabled={pending || !chosen} onClick={() => save(false)}>
             {pending && <Spinner aria-hidden="true" />}
@@ -171,11 +173,7 @@ export function SetupForm({ slug }: { slug: string }) {
           onChange={(description) => setAnswers((a) => ({ ...a, description }))}
         />
       </FieldGroup>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <FailedAlert title="That didn't go through" message={error ?? undefined} />
       <div>
         <Button type="submit" disabled={pending}>
           {pending && <Spinner aria-hidden="true" />}
@@ -197,12 +195,15 @@ function Pick({
   reason,
   checked,
   onChange,
+  children,
 }: {
   id: string;
   label: string;
   reason?: string;
   checked: boolean;
   onChange: (on: boolean) => void;
+  /** more about it, below its reason: what a bundle adds */
+  children?: ReactNode;
 }) {
   return (
     <div className="flex items-start gap-3">
@@ -222,6 +223,7 @@ function Pick({
             {reason}
           </p>
         )}
+        {children && <div className="mt-1 text-sm">{children}</div>}
       </div>
     </div>
   );

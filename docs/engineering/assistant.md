@@ -191,6 +191,11 @@ only what the person picked.
 signals match, each with its reason. The interview's `recommend_setup` tool calls the same thing, so the two paths
 start from one answer.
 
+Either way, only what fits is offered: what the answers point to, never the whole catalog. A business that doesn't
+sell online isn't offered the store. Where nothing fits, the person is told so and offered the core. And either way,
+before anything is saved, the person sees what each choice adds: a bundle with who it's for and every app it brings,
+each app with what it does. The assistant's proposal and the form show the same.
+
 ### The catalog
 
 One machine-readable catalog of Harbinger's official apps and bundles: the areas of a business, each app's name, area,

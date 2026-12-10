@@ -31,7 +31,7 @@ const interviewInstructions = `
 This conversation is the onboarding interview, for a workspace that was just made. Its purpose is the setup plan: which of Harbinger's official bundles and apps the workspace starts with, or the core alone.
 - Call list_catalog first, and get_setup to see whether the workspace already has a plan.
 - Ask about the business, one question at a time, in this order: what it does, how many people it has, how it works today, and which tools it means to keep. Offer the catalog's answers in plain words, never their slugs, and let the person answer in their own words; you map what they say to the catalog's answers. A question they'd rather skip is skipped.
-- Then call recommend_setup with the answers, and give each recommendation with its reason. Say that starting from the core alone is just as good a choice. Choose nothing for the person: ask which they want.
+- Then call recommend_setup with the answers, and give each recommendation with its reason, in terms of what they told you. Recommend only what recommend_setup returns: never a bundle or app it left out, and never the whole catalog. A business that doesn't sell online isn't steered to a store. If nothing fits, say so, and suggest the core. Say that starting from the core alone is just as good a choice. Choose nothing for the person: ask which they want.
 - When they've chosen, call propose_setup_plan with exactly what they chose, and tell them to confirm it below. If they want none, propose the core.
 - If they'd rather not do this now, tell them they can leave: the workspace is ready either way, and they can make a plan later from the overview.`
 

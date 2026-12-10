@@ -60,6 +60,37 @@ export function cleanPicks(bundles: unknown, apps: unknown): { bundles: string[]
   return { bundles: pick(bundles, bundleNamed), apps: pick(apps, appNamed) };
 }
 
+/** One thing a plan adds, as its confirmation shows it: its name, what it's for, and the apps it brings, each with what it does. */
+export type PlanItem = { slug: string; name: string; summary: string; apps: { name: string; summary: string }[] };
+
+/** The apps a bundle brings, each with what it does: what confirming it adds. */
+export function bundleApps(slug: string): { name: string; summary: string }[] {
+  return (bundleNamed(slug)?.apps ?? []).flatMap((a) => {
+    const app = appNamed(a);
+    return app ? [{ name: app.name, summary: app.summary }] : [];
+  });
+}
+
+/**
+ * What a plan adds, item by item, for its confirmation: each bundle with who it's for and every app it brings, and
+ * each app beside them with what it does. Nothing for the core alone, which adds no app.
+ */
+export function planItems(plan: Pick<SetupPlan, "start" | "bundles" | "apps">): PlanItem[] {
+  if (plan.start === "core") {
+    return [];
+  }
+  return [
+    ...plan.bundles.flatMap((b) => {
+      const bundle = bundleNamed(b);
+      return bundle ? [{ slug: b, name: `${bundle.name} bundle`, summary: bundle.for, apps: bundleApps(b) }] : [];
+    }),
+    ...plan.apps.flatMap((a) => {
+      const app = appNamed(a);
+      return app ? [{ slug: a, name: app.name, summary: app.summary, apps: [] }] : [];
+    }),
+  ];
+}
+
 /** What a plan starts with, in words: its bundles and apps by name, or the core alone. */
 export function planWords(plan: Pick<SetupPlan, "start" | "bundles" | "apps">): string[] {
   if (plan.start === "core") {

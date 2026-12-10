@@ -22,7 +22,8 @@ import {
   type Proposal,
   type Purpose,
 } from "@/lib/assistant";
-import { planWords } from "@/lib/setup-plan";
+import { PlanItems } from "@/app/_setup/plan-items";
+import { planItems } from "@/lib/setup-plan";
 
 import { decideProposal, latestConversation } from "./actions";
 
@@ -345,11 +346,14 @@ function ProposalCard({
         Save this setup plan?
       </h3>
       <p>{proposal.summary}</p>
-      <ul className="list-disc ps-5 text-muted-foreground">
-        {planWords(proposal.plan).map((w) => (
-          <li key={w}>{w}</li>
-        ))}
-      </ul>
+      {proposal.plan.start === "core" ? (
+        <p className="text-muted-foreground">
+          The core alone: members, teams, domains, sign-in and apps. No app is added.
+        </p>
+      ) : (
+        <PlanItems items={planItems(proposal.plan)} />
+      )}
+      <p className="text-muted-foreground">Confirming saves the plan; nothing is installed until you install it.</p>
       {proposal.status === "pending" ? (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy} onClick={() => decide("confirm")}>
