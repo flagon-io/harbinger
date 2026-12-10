@@ -52,6 +52,8 @@ type (
 	export        struct{}
 	importJob     struct{}
 	legalHold     struct{}
+	record        struct{}
+	cfgRevision   struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -100,6 +102,8 @@ func (proposal) prefix() string      { return "prop" }
 func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
+func (record) prefix() string        { return "rec" }
+func (cfgRevision) prefix() string   { return "cfgrev" }
 
 // The ID types, one for each kind.
 type (
@@ -195,6 +199,10 @@ type (
 	ImportID = ID[importJob]
 	// LegalHoldID is an ID starting hold_.
 	LegalHoldID = ID[legalHold]
+	// RecordID is an ID starting rec_: a record of a custom or configured app's object, whose key goes beside it.
+	RecordID = ID[record]
+	// ConfigurationRevisionID is an ID starting cfgrev_.
+	ConfigurationRevisionID = ID[cfgRevision]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -251,4 +259,6 @@ var Types = []Type{
 	{"export", "A workspace's export: everything it holds, built as an archive to download."},
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
+	{"rec", "A record of a workspace's custom object, or a configured app's: its object's key goes beside it."},
+	{"cfgrev", "A revision of a workspace's configuration: one change set to its objects and fields."},
 }

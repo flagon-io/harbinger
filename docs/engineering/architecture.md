@@ -132,6 +132,8 @@ a service does once, the way every service does it, and is never deployed.
 | `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                     | Cards; off unless configured          |
 | `ai`       | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)). | The assistant; off without a provider |
 | `exports`  | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                    | Export, import with dry run and undo  |
+| `objects`  | A workspace's objects and fields, and its configuration as versioned data ([objects and fields](objects-and-fields.md)).                     | Custom objects, versioned config      |
+| `records`  | The records of custom objects, their values, numbers and periods, the directory references check, and the feed offline apps sync from.       | Records, offline sync                 |
 | `example`  | Notes: the reference, never deployed.                                                                                                        | Complete, tested                      |
 
 The platform serves one collection of its own beside them: the security log's (`securitylog.Reader`, in
@@ -723,6 +725,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `export`     | A workspace's export: everything it holds, built as an archive to download.         |
 | `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be. |
 | `hold`       | A workspace's legal hold: what it keeps past its retention.                         |
+| `rec`        | A record of a workspace's custom object, or a configured app's.                     |
+| `cfgrev`     | A revision of a workspace's configuration: one change set.                          |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

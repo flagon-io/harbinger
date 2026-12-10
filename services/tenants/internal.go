@@ -28,6 +28,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.PlanPath, s.planEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.StandingsPath, s.standingEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.RosterPath, s.rosterEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.PresencePath, s.presenceEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.UserWorkspacesPath, s.userWorkspacesEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.ClosurePlansPath, s.closurePlansEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.ClosuresPath, s.closuresEndpoint)

@@ -96,6 +96,10 @@ import (
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/objects"
+	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
+	"github.com/flagon-io/harbinger/services/records"
+	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/sales"
 	"github.com/flagon-io/harbinger/services/tenants"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -119,6 +123,8 @@ type platform struct {
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
+	objects *objects.Service
+	records *records.Service
 	limits  *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
@@ -144,6 +150,10 @@ type platform struct {
 	// parts are the internal clients of the services with a part of a workspace's export (internal/export), by name:
 	// in process, or remote where <NAME>_URL says, as the clients above.
 	parts map[string]*rpc.Client
+	// objectsClient and recordsClient are how every service keeping records reaches the objects service, for an
+	// object's definitions, and the records service, to check references, the same way.
+	objectsClient *objectsclient.Client
+	recordsClient *recordsclient.Client
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
 	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
 	gate *sudogate.Gate
@@ -188,7 +198,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")),
-		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -202,8 +213,24 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(rpc.InProcess("contacts", p.contacts.Internal(), keys))
 	p.customersClient = customersclient.New(rpc.InProcess("customers", p.customers.Internal(), keys))
+	p.objectsClient = objectsclient.New(rpc.InProcess("objects", p.objects.Internal(), keys))
+	p.recordsClient = recordsclient.New(rpc.InProcess("records", p.records.Internal(), keys))
+	p.catalog()
 	p.wire()
 	return p
+}
+
+// catalog hands the objects service every object the services declare (service.Objects), each owned by its app:
+// the process won't start with one that doesn't conform (fields.Conform), as no app's objects get another way in.
+func (p platform) catalog() {
+	for _, svc := range p.services() {
+		if o, ok := svc.(service.Objects); ok {
+			owner, objs := o.Objects()
+			if _, err := p.objects.WithCatalog(owner, objs...); err != nil {
+				panic(err) // a declaration in code: wrong in every environment, so fixed before it ships
+			}
+		}
+	}
 }
 
 // wire hands each service the clients of those it calls.
@@ -215,6 +242,7 @@ func (p platform) wire() {
 	p.customers.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
+	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
@@ -244,11 +272,12 @@ var calls = map[string][]string{
 	"ai":        {"tenants", "apps"},
 	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
 	"webhooks":  {"tenants"},
+	"records":   {"objects", "tenants"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports}
+		p.sales, p.exports, p.objects, p.records}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -360,6 +389,12 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["customers"]; u != "" {
 		p.customersClient = customersclient.New(rpc.Remote("customers", u, p.keys.Signer))
 	}
+	if u := in.URLs["objects"]; u != "" {
+		p.objectsClient = objectsclient.New(rpc.Remote("objects", u, p.keys.Signer))
+	}
+	if u := in.URLs["records"]; u != "" {
+		p.recordsClient = recordsclient.New(rpc.Remote("records", u, p.keys.Signer))
+	}
 	p.wire()
 	return p
 }
@@ -369,7 +404,8 @@ func (p platform) connect(in config.Internal) platform {
 func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
-		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal()}
+		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
+		"objects": p.objects.Internal(), "records": p.records.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -768,7 +804,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails))
 	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, owners, p.apps.Seeder(seed.Apps),
-		p.apps.Installs(seed.Installs)); err != nil {
+		p.apps.Installs(seed.Installs), p.objects.Seeder()); err != nil {
 		return err
 	}
 	version := getenv("VERSION")

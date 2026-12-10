@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/migrate"
 )
 
@@ -46,6 +47,13 @@ type Publisher interface {
 // Beginner begins a transaction: a pool, or a connection.
 type Beginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// Objects is a service that keeps records of objects of its own (docs/engineering/objects-and-fields.md): it
+// declares them in its client package, and they're the objects service's catalog, owned by owner, its app's key. They
+// pass the same conformance (fields.Conform) every app's objects do.
+type Objects interface {
+	Objects() (owner string, objs []fields.Object)
 }
 
 // Background is a service with work of its own beside its requests: its job runner, over its own queue. Background

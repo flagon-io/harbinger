@@ -123,7 +123,7 @@ CREATE TABLE <schema>.field_values (
   object       text NOT NULL,             -- 'example.note'
   field        text NOT NULL,             -- the field's key
   record_id    uuid NOT NULL,
-  text_value   text COLLATE "und-x-icu",  -- text, email, phone, select and multi-select keys, status, IDs
+  text_value   text,                      -- text, email, phone, select and multi-select keys, status, IDs
   number_value numeric,                   -- number, decimal, percentage, duration, money and quantity amounts
   time_value   timestamptz,               -- date (as midnight UTC) and datetime
   unique_value boolean NOT NULL DEFAULT false
@@ -464,11 +464,19 @@ var Note = fields.Object{
 start; the process won't start with an object declared twice, outside its service's namespace, or with a field of a
 type that isn't definable. The owner then, on every write:
 
-1. asks `objects`' client for the object's definitions in the workspace, as of the revision it holds;
-2. validates the custom values in the request with `fields.Validate`, which normalizes them and returns every error by
-   its path (`custom_fields.gate_code`);
-3. writes the row, its `custom_fields`, its index rows and its periods in one transaction;
+1. asks `objects`' client for the object's definitions in the workspace (`objectsclient.Client.Schema`), cached by
+   the revision it holds;
+2. hands the custom values to `fields.Store.Write`, in its own transaction, with `recordsclient.Checker` to check what
+   they point at: it validates and normalizes them (`fields.Validate`, every error by its path,
+   `custom_fields.gate_code`), keeps the changed keys' index rows and a dated field's periods, and returns what the
+   row's `custom_fields` `jsonb` holds;
+3. writes the row with its `custom_fields` in that transaction, and reads values back for the API with
+   `fields.Store.Read`, as of a day;
 4. records its `record.*` event in the same transaction, once the event spine is there.
+
+Its own migrations add the `custom_fields jsonb NOT NULL DEFAULT '{}'` column, and its `Components` include
+`fields.Migrations(name)`, the index and periods tables in its own schema. `services/example`'s notes are the
+reference.
 
 An app's own built-in fields are its columns, and validated by Huma's schema and its own checks; `internal/fields`
 gives it each type's Go form (`fields.Money`, `fields.Address`…) so a built-in money field and a custom one have one
@@ -494,6 +502,17 @@ them. Scopes: `objects:read`, `objects:write`.
 | `GET`, `POST /workspaces/{workspaceId}/configuration-revisions`                   | Lists revisions; applies a change set, a set, or a revert.            |
 | `GET /workspaces/{workspaceId}/configuration-revisions/{configurationRevisionId}` | One revision and its changes.                                         |
 | `GET .../configuration-revisions/{configurationRevisionId}/definitions`           | The whole set as of it: the export.                                   |
+
+Records of custom objects (the `records` service). Scopes: `records:read`, `records:write`.
+
+| Operation                                                          | Does                                                                    |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `GET`, `POST /workspaces/{workspaceId}/objects/{objectId}/records` | Lists records out of the trash; makes one, with the client's ID or not. |
+| `GET`, `PATCH`, `DELETE .../records/{recordId}`                    | One record as of a day; a merge patch of its values; to the trash.      |
+| `POST .../records/{recordId}/restorations`                         | Brings one back from the trash.                                         |
+| `GET`, `POST .../records/{recordId}/fields/{fieldId}/periods`      | A dated field's periods; an update or a correction.                     |
+| `GET /workspaces/{workspaceId}/objects/{objectId}/record-changes`  | What changed since a client's cursor, trashed records as tombstones.    |
+| `POST /workspaces/{workspaceId}/record-batches`                    | Up to 100 writes in order, each one's result, for a client's queue.     |
 
 An object as the API shows it:
 
@@ -549,6 +568,32 @@ never mixed into the app's fields where a workspace's key could collide with one
 merge patch: a key with `null` clears it, a key left out is left alone. Every list takes the filter language once it
 lands, `as_of` where the object has dated fields, and pages by cursor.
 
+## Working offline
+
+An app may keep a copy of a workspace's records and write while it has no connection. The API gives it what it needs,
+on every record:
+
+- **Its own IDs.** A create takes an `id`, a `rec_` TypeID over a UUIDv7 the client made. The same create sent again
+  answers 200 with the record it made, making nothing; the ID on another object is 409; one that isn't a UUIDv7 is 422.
+  Workspaces' IDs are their own: the same ID in another workspace is its record.
+- **Keys on every write.** Every `POST` takes an `Idempotency-Key`; `PATCH` and `DELETE` are idempotent by their
+  nature and their `If-Match`.
+- **Versions.** Every record has a `version`, from 1, up one with each change. `If-Match: "3"` on a change, a delete
+  or a dated field's period refuses it with 412 when the record has changed since. The tag is the version, not a
+  GET's `ETag` (a hash of the body it answered, for revalidating), which never matches.
+- **A feed of changes.** Each write takes the object's next `change`, from a counter held until it commits, so the
+  feed's order is the order changes became visible and none is skipped. `GET .../record-changes?since=N` answers every
+  record changed after `N`, as it is now, a trashed one as a tombstone with `deleted_at`. A client keeps the highest
+  `change` it saw and sends it next time.
+- **The server's time.** `created_at` and `updated_at` are the server's, and the truth; a write may say when the
+  client made it, `recorded_at`, which the record keeps beside them.
+- **Batches.** `POST /record-batches` runs up to 100 writes (`create`, `update`, `delete`, `restore`) in order, each
+  in a savepoint of one transaction: one failing rolls back alone, with its status and error in its result, and the
+  batch's key commits with the rest.
+
+Deletes are soft: a record stays in the trash, and in the feed, until the trash's purge, which keeps it at least the
+sync window (30 days). A client whose cursor is older than the window starts afresh.
+
 ## Change events
 
 In the event spine's envelope ([the envelope](events.md#the-envelope)), declared in the producer's client package
@@ -591,35 +636,45 @@ fields are named without values. Restricted fields' values travel to the core's 
 (webhooks, installed apps) leave out the changes their subscriber may not see, as [the field level](permissions.md#the-field-level) decides. A
 public record event needs the object's read scope.
 
-## Proof
+## Invariants
 
-Every test against real Postgres, through the pooler in transaction mode, with two workspaces wherever there's one.
+What must always hold, and the test that holds it. Every test runs against real Postgres, through the pooler in
+transaction mode, with two workspaces wherever there's one.
 
-| Test                    | Shows                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Every type              | Each type's valid and invalid values, its normalization, its stored and wire forms round-tripping, and its settings' checks.                     |
-| Two workspaces          | One workspace's objects, fields, revisions, records, periods, index rows and numbers are invisible to the other, and its references can't reach. |
-| Versioned configuration | A change set applies whole or not at all; versions are never changed; the set as of any revision; import with prune; revert as a new revision.   |
-| Custom fields on an app | The reference service's notes take, validate, clear and return custom values, and refuse an unknown or archived key.                             |
-| Effective dating        | Updates and corrections, past and future, read as of any day and as known at any time; periods never overlap.                                    |
-| Numbering               | Gapless numbers under concurrent creates, with a rollback; non-gapless creates not waiting on each other.                                        |
+| Invariant                                                                                                 | Test                                                                  |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A workspace's objects, fields, revisions, records, feed and periods are invisible to another (404).       | `TestCustomObjects`, `TestRecords`, `TestOfflineSync`                 |
+| A reference never points into another workspace, at a record that isn't there, or at one in the trash.    | `TestRecords`, `TestAppObjectCustomFields`                            |
+| Every value is valid for its type, normalized, and round-trips between its stored and wire forms.         | `TestEveryType`, `TestValidate` (`internal/fields`)                   |
+| A unique value is one record's, under concurrent writes too (the index's unique constraint).              | `TestRecords`, `TestAppObjectCustomFields`                            |
+| A change set applies whole or not at all; a version, once written, never changes (a trigger refuses it).  | `TestVersionedConfiguration`                                          |
+| The set as of any revision is readable; a revert or an import is a new revision.                          | `TestVersionedConfiguration`                                          |
+| Every app's objects conform: namespace, prefix, display field, types, references.                         | `TestCatalogConforms` (`services/objects`), `fields.Conform` at start |
+| A dated value's periods never overlap; the past is never rewritten, and what was believed stays readable. | `TestApplyPeriods`, `TestRecords`, `TestAppObjectCustomFields`        |
+| Gapless numbers: every one taken once, none skipped, per workspace, under concurrent creates.             | `TestGaplessNumbers`                                                  |
+| A write against a stale version changes nothing; of racing writes against one version, exactly one lands. | `TestOfflineSync`                                                     |
+| A create sent twice with its ID, or a batch with its key, makes nothing twice.                            | `TestOfflineSync`                                                     |
+| The feed returns every change after a cursor, in the order they became visible, tombstones included.      | `TestOfflineSync`                                                     |
 
 ## Delivery plan
 
 Each is one pull request, with its tests.
 
-1. `docs(engineering)`: this page.
+1. `docs(engineering)`: this page. Done.
 2. `feat(fields)`: `internal/fields` (the types, validation, wire and stored forms, operators, sorting, the periods
    and the index table as components), `internal/sequence`, the `objects` service with versioned configuration, the
-   `records` service with custom objects, the directory of its own records and references checked against it, and
-   custom fields on the reference service's notes.
+   `records` service with custom objects, the directory of its own records and references checked against it, custom
+   fields on the reference service's notes, [working offline](#working-offline), and the app's pages for objects,
+   fields and records. Done, with these left for the steps below: a reference's targets are custom objects until the
+   directory is fed by every owner's events; `on_delete: restrict` waits on the same; `unique` and `filterable` are
+   set when a field is made, until a job can backfill and drop index rows; a configured app's install waits on the
+   marketplace.
 3. `feat(records)`: external IDs and upserts; associations and their types; link objects.
 4. With the event spine's producer side ([its plan](events.md#delivery-plan)): the `record.*` and definition events
    recorded, the directory fed by every owner's events, `on_delete`, the trash's purge and `record.period_started`.
 5. With [the filter language](open-work.md#the-foundations-designs): every list filtering and sorting by the index
    table.
-6. `If-Match` on records' writes, from their `version`.
-7. With the expression language and files: `formula`, `rollup` and `file` definable.
+6. With the expression language and files: `formula`, `rollup` and `file` definable.
 
 ## Decided, and when to revisit
 
