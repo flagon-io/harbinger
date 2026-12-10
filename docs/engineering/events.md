@@ -515,80 +515,71 @@ Each with a test that fails without it, against real Postgres through the pooler
 
 ### Subscriptions
 
-A follower declares a **subscription** to a producer: the types it wants, its handler, and what to do with an event it
-can't handle.
+Built. A follower declares a **subscription** to a producer: the types and versions it handles, its handler, and what
+to do with an event it can't handle. A service that follows events is a `service.Consumer`, and the process runs its
+follower beside its other background work, on every machine.
 
 ```go
 package events
-
-type Position int64
-
-// Event is one event as a follower reads it: the envelope, data still raw.
-type Event struct {
-    ID             uuid.UUID
-    Type           string
-    Version        int
-    Source         string
-    Position       Position
-    Workspace      uuid.UUID // zero for none
-    Actor          Actor
-    Subject        string
-    SubjectVersion int64
-    Subjects       map[string]uuid.UUID
-    OccurredAt     time.Time
-    RequestID      string
-    Traceparent    string
-    Data           jsontext.Value
-}
-
-// Decode reads e's data as t's payload, refusing another type or version.
-func Decode[T any](t Type[T], e Event) (T, error)
 
 // Handler applies one event in tx, the subscription's transaction, already in e's workspace (app.tenant_id is set
 // to it, or unset for none). Whatever it writes commits with the cursor's advance, or not at all.
 type Handler func(ctx context.Context, tx pgx.Tx, e Event) error
 
 type Subscription struct {
-    Name       string     // the consumer's name for it: 'webhooks.deliveries'
-    Source     Source     // the producer's, from its client: tenantsclient.Events(c)
-    Types      []string   // what it wants; nothing else is read
+    Name       string        // the follower's name for it, unique in its service: 'webhooks.deliveries'
+    Source     Source        // the producer's log, from its client: tenantsclient.Events()
+    Types      []Declaration // the types and versions it handles; nothing else is read
     Handle     Handler
-    OnPoison   Poison     // Park (the default) or Halt
-    Partitions int        // 1 unless it needs more: see below
-    Start      StartAt    // where a new one starts: Head (the default), or a backfill
+    OnPoison   Poison        // Park (the default) or Halt
+    Partitions int           // 1 unless it needs more: see below
+    Start      Start         // where a new one starts: FromHead (the default), or Backfill(fn)
+    Rebuild    func(ctx context.Context, tx pgx.Tx) error // empties what it keeps, for a rebuild
 }
 
-// Run follows every subscription of a service until ctx ends, on whichever replica holds each one's lease.
-func Run(ctx context.Context, pool *pgxpool.Pool, schema string, subs ...Subscription)
+// NewFollower is a service's follower of subs, in its schema; Run follows them until ctx ends, each partition on
+// whichever replica holds its lease.
+func NewFollower(pool *pgxpool.Pool, schema string, subs ...Subscription) *Follower
+func (f *Follower) Run(ctx context.Context) error
+
+// Decode reads e's data as t's payload, refusing another type or version.
+func Decode[T any](t Type[T], e Event) (T, error)
 ```
 
-The consumer's side keeps, in its own schema:
+The follower's side keeps, in its own schema (`internal/events/migrations`, with the producer's tables):
 
 ```sql
 CREATE TABLE <schema>.event_subscriptions (
-  name         text NOT NULL,
-  partition    smallint NOT NULL DEFAULT 0,
-  position     bigint NOT NULL,             -- the last event applied
-  state        text NOT NULL DEFAULT 'running',  -- running, halted, rebuilding
+  name          text NOT NULL,
+  partition     smallint NOT NULL DEFAULT 0,
+  source        text NOT NULL,                     -- the producer it follows
+  position      bigint NOT NULL,                   -- the last event applied
+  state         text NOT NULL DEFAULT 'running',   -- starting (backfilling), running, halted
   halted_reason text,
-  leased_by    text,                        -- the machine holding it
-  leased_until timestamptz,
-  updated_at   timestamptz NOT NULL DEFAULT now(),
+  leased_by     text,                              -- the process holding it
+  leased_until  timestamptz,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT event_subscriptions_pkey PRIMARY KEY (name, partition)
 );
 
 CREATE TABLE <schema>.event_dead_letters (
-  tenant_id   uuid,
-  id          uuid NOT NULL DEFAULT uuidv7(),
+  tenant_id    uuid,
+  id           uuid NOT NULL DEFAULT uuidv7(),
   subscription text NOT NULL,
-  event       jsonb NOT NULL,               -- the envelope, as read
-  error       text NOT NULL,
-  attempts    integer NOT NULL,
-  parked_at   timestamptz NOT NULL DEFAULT now(),
-  resolved_at timestamptz,                  -- replayed or discarded, by an operator
+  partition    smallint NOT NULL,
+  event        jsonb NOT NULL,                     -- the envelope, as read
+  error        text NOT NULL,
+  attempts     integer NOT NULL,
+  parked_at    timestamptz NOT NULL DEFAULT now(),
+  resolved_at  timestamptz,                        -- replayed or discarded, by an operator
+  resolution   text,
+  resolved_by  text,
   CONSTRAINT event_dead_letters_pkey PRIMARY KEY (id)
 );
 ```
+
+A subscription's cursor names no workspace, so it has no policy; dead letters are each their event's workspace's,
+under the platform tables' policy, and parked as the worker.
 
 How one runs:
 
@@ -633,17 +624,32 @@ An event a handler keeps failing on stops nothing else for long:
 
 ### Starting, replay and backfill
 
-- **A new subscription** starts at the producer's head: it hears what happens from now. One that needs what came before
+- **A new subscription** (built) starts at the producer's head: it hears what happens from now. One that needs what came before
   backfills from the producer's **current state**, not its history: `Start: events.Backfill(fn)`. The runner reads the
   head, then calls `fn`, which pages through the producer's state through its client (`GET /tenants/memberships?after=`,
   an internal endpoint every producer of state offers), writing its rows under `subject_version`; then it follows from
   the head it read first. An event that arrives during the backfill is applied again, harmlessly older or newer by
   `subject_version`. So history needn't be kept forever for a follower added years later.
-- **Replay** is resetting a cursor, by an operator, in one transaction with whatever rebuilds the
+- **Replay** (next, with `harbinger events`) is resetting a cursor, by an operator, in one transaction with whatever rebuilds the
   read model: `harbinger events reset --consumer webhooks --subscription webhooks.deliveries --to start|head|<position>|<time>`.
   A cursor is never set forward by hand to skip something: that's what parking is for.
 - **A halted subscription** (behind the horizon, or `Halt`ed) applies nothing until
   it's reset. Behind the horizon, the reset is a rebuild: empty the read model, then backfill.
+
+### What a follower is guaranteed
+
+Each with a test against real Postgres through the pooler in transaction mode
+([`follow_test.go`](../../internal/events/follow_test.go) unless named), two workspaces in each:
+
+| Guarantee                                                                                                                                                       | Enforced by                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Each event applied in its workspace,** in its own transaction's `app.tenant_id`, and a subject's events in order, across partitions splitting the workspaces. | `TestAFollowerAppliesEachWorkspacesEventsInOrder`                                    |
+| **Once in effect.** Two replicas share a subscription by its lease; when one stops, the other goes on from its cursor, each event committed once.               | `TestCompetingFollowersApplyEachEventOnce`                                           |
+| **Poison stops nothing else.** An event failing for good is parked in its workspace, which alone sees it, and the rest flow; `Halt` stops at it.                | `TestAPoisonEventIsParkedAndTheRestFlow`, `TestAHaltingSubscriptionStopsAtThePoison` |
+| **No version applied unknown.** A version the follower doesn't know halts it before that event; deployed knowing it, it resumes there.                          | `TestAnUnknownVersionHaltsUntilItsKnown`                                             |
+| **A backfill once, then from the head it read,** with what happened meanwhile applied too.                                                                      | `TestABackfillRunsOnceThenFollowsFromTheHeadItRead`                                  |
+| **Volatile following hears from the head,** in order.                                                                                                           | `TestFollowHearsFromTheHead`                                                         |
+| **Another process's relay heard as it commits,** through `LISTEN` on the direct connection, which comes back when it's killed.                                  | `TestAListenerWakesReadsOnAnotherProcesssRelay` (`listen_test.go`)                   |
 
 ### The transport
 
@@ -656,7 +662,8 @@ The runner reads through one interface, and a transport is anything that impleme
 type Source interface {
     // Read returns up to limit events of these types after from, waiting up to wait for one. ErrGone: from is behind
     // the horizon.
-    Read(ctx context.Context, from Position, f Filter, wait time.Duration) (Batch, error)
+    Read(ctx context.Context, from Position, f Filter, limit int, wait time.Duration) (Batch, error)
+    Name() string
 }
 
 type Filter struct {
@@ -667,13 +674,14 @@ type Filter struct {
 
 type Batch struct {
     Events  []Event
+    Through Position // where the follower goes on from: past the events it read, and any its filter passed over
     Head    Position // the newest position in the log: what lag is measured against
     Horizon Position
 }
 ```
 
-- **Today: pull, over the producer's client.** The feed is an internal endpoint of the producer,
-  `GET /<service>/events?after=&types=&partition=&limit=&wait=`, a long poll answering as soon as an event is there.
+- **Today: pull, over the producer's client** (built). The feed is an internal endpoint of the producer,
+  `POST /<service>/events` ([the feed](#the-feed)), a long poll answering as soon as an event is there.
   In one process the client hands it to the producer's handler, as every in-process call is; split, it goes over the
   private network, authenticated as every internal call is. The producer serves it from any replica: a read waits on
   its own process's relay, or on `LISTEN` where it has a direct connection, and otherwise looks again every second.
@@ -688,7 +696,7 @@ type Batch struct {
 - **Later, a broker, behind the same interface.** The relay publishes each batch to the broker instead of, or as well
   as, the log, and the broker's `Source` reads by its own sequence as the position. Producers' `Record`, followers'
   handlers and their cursors stay as they are ([the technology](#the-technology)).
-- **Volatile following.** A process that only needs to hear of changes, with nothing to keep (the edge's membership
+- **Volatile following** (built). A process that only needs to hear of changes, with nothing to keep (the edge's membership
   cache, below), follows from the head with no stored cursor: `events.Follow(ctx, source, filter, fn)`.
 
 ## Read models and replicas
@@ -769,8 +777,8 @@ holds today ([data](architecture.md#data)) holds for all of this:
 
 - **`DATABASE_DIRECT_URL`** (built) is the app role at the database's own host, used for `LISTEN` alone (and, for a
   service with a database of its own, its `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's
-  optional while nothing listens, and required outside `APP_ENV=local` wherever a service runs from step 5, which
-  listens: a setting is required when the code that needs it ships. `harbinger serve` refuses to start if it names the
+  required outside `APP_ENV=local` wherever a service runs, as every process listens on it (`events.Listen`, one session
+  a database, on the channels of the logs it hosts there). `harbinger serve` refuses to start without it, or if it names the
   pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop hearing behind a pooler. Locally it defaults
   to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
 - **When it drops,** nothing waits on it: the relay polls every 500 milliseconds and a waiting feed read looks again
@@ -975,9 +983,10 @@ Each is one pull request, with its tests.
 4. Built. `feat(events)`: `internal/events`' producer side: `Type`, `Record`, the event outbox, the relay, the ring-partitioned
    log, the horizon and truncation, the feed endpoint and `Source` over the client; the registry. tenants records its
    membership and workspace events.
-5. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
-   halting, backfill, volatile following, and `harbinger events` (status, reset, dead letters); `LISTEN` on the direct
-   connection, making `DATABASE_DIRECT_URL` required outside local.
+5. Built. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
+   halting, backfill, volatile following; `LISTEN` on the direct connection, making `DATABASE_DIRECT_URL` required
+   outside local. `harbinger events` (status, reset, dead letters) and the `events.stats` line follow
+   ([open work](open-work.md#the-event-spines-proof)).
 6. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
 7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.

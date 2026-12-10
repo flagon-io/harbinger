@@ -262,8 +262,10 @@ at-least-once delivery to idempotent followers, no loss across crashes and redep
 behind the transaction-mode pooler. The tests: a follower killed mid-batch, competing followers on one subscription,
 replay from an offset and from zero, behind the horizon, and the load benchmark. Then a conformance check that every
 service's events, foundation apps' included, are declared, typed, documented and versioned, failing the build
-otherwise, as `internal/service`'s boundaries test does. Each is a test or tool added beside what's built: none changes
-the envelope, the names, the versions, how an event is written, or the follower's contract.
+otherwise, as `internal/service`'s boundaries test does. Beside them, the operators' tooling the runbooks use:
+`harbinger events` (status, reset with a subscription's rebuild, dead letters listed, replayed and discarded) and the
+`events.stats` line each minute. Each is a test or tool added beside what's built: none changes the envelope, the
+names, the versions, how an event is written, or the follower's contract.
 
 **Waits on:** each step of [the delivery plan](events.md#delivery-plan) it proves.
 

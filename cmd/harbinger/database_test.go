@@ -25,15 +25,15 @@ func TestMigrateRefusesThePooler(t *testing.T) {
 // testDirectURL is a direct connection's URL, for what checks it without connecting.
 const testDirectURL = "postgres://harbinger_app:hunter2@direct.abc123.flympg.net/fly-db"
 
-// LISTEN needs a session of its own: DATABASE_DIRECT_URL, for each database a hosted service uses, optional until the
-// followers that listen ship, and refused on the pooler's host, naming the setting and never the URL. Locally, the
-// shared one defaults to compose.yml's Postgres.
+// LISTEN needs a session of its own: DATABASE_DIRECT_URL is required outside local, for each database a hosted service
+// uses, and refused on the pooler's host, naming the setting and never the URL. Locally, the shared one defaults to
+// compose.yml's Postgres.
 func TestDirectURLsFailClosed(t *testing.T) {
 	t.Parallel()
 	all := []string{"identity", "tenants"}
-	// Optional while nothing listens: unset is none.
-	if d, err := loadDirects(func(string) string { return "" }, "staging", all); err != nil || len(d) != 0 {
-		t.Errorf("unset in staging: %v (%v), want none", d.kinds(), err)
+	if _, err := loadDirects(func(string) string { return "" }, "staging", all); err == nil ||
+		!strings.Contains(err.Error(), "DATABASE_DIRECT_URL is not set") {
+		t.Errorf("unset in staging: %v, want it named", err)
 	}
 	pooled := map[string]string{"DATABASE_DIRECT_URL": "postgres://harbinger_app:hunter2@pgbouncer.abc123.flympg.net/fly-db"}
 	_, err := loadDirects(func(k string) string { return pooled[k] }, "staging", all)
@@ -45,10 +45,9 @@ func TestDirectURLsFailClosed(t *testing.T) {
 	own := map[string]string{"DATABASE_DIRECT_URL": testDirectURL,
 		"TENANTS_DATABASE_URL":       "postgres://app:hunter2@pgbouncer.tenants.flympg.net/tenants",
 		"TENANTS_DATABASE_OWNER_URL": "postgres://owner:hunter2@direct.tenants.flympg.net/tenants"}
-	own["TENANTS_DATABASE_DIRECT_URL"] = "postgres://app:hunter2@pgbouncer.tenants.flympg.net/tenants"
 	if _, err := loadDirects(func(k string) string { return own[k] }, "production", all); err == nil ||
 		!strings.Contains(err.Error(), "TENANTS_DATABASE_DIRECT_URL") {
-		t.Errorf("a service's own direct URL on the pooler: %v, want it named", err)
+		t.Errorf("a service's own database without its direct URL: %v, want it named", err)
 	}
 	own["TENANTS_DATABASE_DIRECT_URL"] = "postgres://app:hunter2@direct.tenants.flympg.net/tenants"
 	d, err := loadDirects(func(k string) string { return own[k] }, "production", all)

@@ -498,9 +498,8 @@ pgx), and the timeouts are `harbinger_app`'s own role defaults, which `database.
 pooler refuses settings sent as a connection starts. Migrations need a session (an advisory lock held across them,
 long DDL), so `DATABASE_OWNER_URL` is always the direct host, and `harbinger migrate` refuses the pooler's. So does
 `LISTEN`, which hears events the moment they're relayed ([events](events.md#behind-a-transaction-mode-pooler)):
-`DATABASE_DIRECT_URL` is `harbinger_app` on the direct host, and `harbinger serve` refuses the pooler's. It's optional
-until the event followers that listen ship ([delivery plan](events.md#delivery-plan), step 5), then required wherever
-a service runs: set it before that release. Until a cluster has the pooler, all three are the direct host. Locally and in CI, compose.yml's PgBouncer stands in for it, as
+`DATABASE_DIRECT_URL` is `harbinger_app` on the direct host, required wherever a service runs, and `harbinger serve`
+refuses the pooler's. Until a cluster has the pooler, all three are the direct host. Locally and in CI, compose.yml's PgBouncer stands in for it, as
 strictly configured, so a change that needs a session fails there first.
 
 The three secrets are set by [`scripts/database-secrets.sh`](../../scripts/database-secrets.sh), never by hand and never
