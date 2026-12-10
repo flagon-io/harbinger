@@ -111,7 +111,10 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   // Jobs are the Field service app's, which the owner installs from its page under Add apps, as they would.
   await visit(page, `${origins.app}/${workspace}/apps/field-service`);
   await page.getByRole("button", { name: "Install Field service" }).click();
-  await page.getByRole("alertdialog", { name: "Install Field service?" }).getByRole("button", { name: "Install" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Install Field service?" })
+    .getByRole("button", { name: "Install" })
+    .click();
   await expect(page.getByRole("button", { name: "Install Field service" })).toBeHidden();
   await visit(page, `${origins.app}/${workspace}/jobs`);
   await page.getByRole("button", { name: "New job" }).click();
