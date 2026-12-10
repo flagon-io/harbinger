@@ -11,6 +11,10 @@
 html {
   /* An anchor lands below the sticky header's two rows. */
   scroll-padding-top: calc(var(--header-row) + var(--tabs-row) + 1rem);
+  /* The page stops at its ends, without the bounce a touchpad or a touch screen draws past them: a bounce moves all
+     that's in the page, the sticky header too, so at the bottom it would slide the header's top row up out of view.
+     The header holds still at every scroll position. */
+  overscroll-behavior-y: none;
 }
 
 /* A Tailwind utility, so the lint knows it: `prose-docs` on a page's body. What's inside `not-prose` keeps none of it:
@@ -149,33 +153,4 @@ html {
 @utility not-prose {
   color: var(--foreground);
   line-height: 1.5;
-}
-
-/* The search dialog (components/site/search.tsx). The page behind it is dimmed, never blurred: shadcn's overlay blurs
-   whatever it covers, which turned the page to a smear around the dialog. The overlay is the popup's sibling, so it's
-   found from there. Plain CSS, outside any layer, outranks the overlay's utilities. */
-[data-slot="dialog-overlay"]:has(~ [data-docs-search]) {
-  background-color: oklch(0.2 0 0 / 0.35);
-  backdrop-filter: none;
-  @variant dark {
-    background-color: oklch(0 0 0 / 0.6);
-  }
-}
-
-/* Its search box spans the dialog, a row of its own above the results, rather than a field inside it: no padding
-   around it and no frame. Its height is important in the base layer, as the design system's own rule for the command
-   palette's box is, and more specific than it. */
-[data-docs-search] [data-slot="command-input-wrapper"] {
-  padding: 0;
-}
-[data-docs-search] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-@layer base {
-  [data-docs-search] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
-    height: --spacing(14) !important;
-    padding-inline-start: --spacing(2);
-  }
 }

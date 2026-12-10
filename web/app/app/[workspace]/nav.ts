@@ -23,8 +23,7 @@ import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 import { SALES_APP } from "@/lib/sales-app";
 
 // What every workspace's sidebar lists: the core's, which every business has, in the platform's own words: the
-// workspace's own page, its objects (the kinds of records it keeps) and the marketplace, where its apps are found and
-// added, then its people. Apps add groups of their own, in their words, between the two: the foundation apps every
+// workspace's own page and its objects (the kinds of records it keeps), then its people. Apps add groups of their own, in their words, between the two: the foundation apps every
 // workspace has (Service, Relationships and Operations), then each installed app's, listed only where the workspace
 // has it (its group's app). An entry with somewhere to go links there; one without isn't built yet, and is listed with
 // Soon. Only what members work with is here: what configures the workspace
@@ -37,7 +36,6 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
       { id: "objects", label: "Objects", icon: BoxesIcon, to: { path: "objects" } },
-      { id: "marketplace", label: "Marketplace", icon: StoreIcon, to: { path: "apps" } },
     ],
   },
   // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
@@ -107,8 +105,14 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
   },
 ];
 
+// The sidebar's foot, above the way into the settings: Apps, where the workspace's apps are found and added.
+export const footGroup: NavGroup<LucideIcon> = {
+  id: "foot",
+  entries: [{ id: "apps", label: "Apps", icon: StoreIcon, to: { path: "apps" } }],
+};
+
 // The workspace's pages under its own address: what the header's breadcrumb names, and what can be the page you're on.
-export const workspaceNav: readonly NavItem<LucideIcon>[] = workspacePages(workspaceGroups);
+export const workspaceNav: readonly NavItem<LucideIcon>[] = workspacePages([...workspaceGroups, footGroup]);
 
 // The way into the workspace's settings, below its pages: everything under path is the settings, where the sidebar
 // lists their pages instead; the link lands on their first page, home (lib/settings-nav.ts's workspaceSettingsHome).

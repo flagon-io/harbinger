@@ -38,7 +38,7 @@ import { SidebarEnter, SidebarSwap, useNoteAddress } from "@/app/_shell/sidebar-
 import { activeNavItem, navHref, type NavEntry, type NavGroup, shownGroups } from "@/lib/nav";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
-import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
+import { footGroup, settingsNav, workspaceGroups, workspaceNav } from "./nav";
 import { WorkspaceSettingsCrumbs, WorkspaceSettingsNav } from "./settings/_settings/workspace-settings-sidebar";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
@@ -122,8 +122,8 @@ export function WorkspaceSidebar({
   );
 }
 
-// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the way into
-// its settings below them, landing on their first page.
+// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; at the foot,
+// Apps, then the way into its settings, landing on their first page.
 // That's a step into the settings rather than a page, so on a phone the sheet stays open, the settings' pages coming
 // in it. data-swap-focus: what someone who came back out of the settings lands on. A group that's an app's (its app)
 // comes in once the workspace's apps are known, and only where it has the app.
@@ -157,6 +157,19 @@ function WorkspaceNav({
       })}
       <SidebarGroup className="mt-auto">
         <SidebarMenu>
+          {footGroup.entries.map(
+            (entry) =>
+              entry.to && (
+                <SidebarMenuItem key={entry.id}>
+                  <EntryLink
+                    entry={entry}
+                    href={navHref(slug, entry.to.path)}
+                    current={active?.id === entry.id}
+                    onClick={onNavigate}
+                  />
+                </SidebarMenuItem>
+              ),
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip={settingsNav.label}

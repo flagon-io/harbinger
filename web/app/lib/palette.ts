@@ -100,6 +100,58 @@ export function trailOf(page: Pick<PalettePage, "label" | "trail">): string {
   return [...page.trail, page.label].join(" / ");
 }
 
+/**
+ * What each page of the workspace's is for, in a few words, by its path: the line under its name in the palette. A page
+ * without one says only where it sits.
+ */
+export const pageDescriptions: Readonly<Record<string, string>> = {
+  "": "What's happening in the workspace, and where to start",
+  objects: "The kinds of records the workspace keeps, and their fields",
+  apps: "Find apps and add them to the workspace",
+  agreements: "Service promised again and again, and when it's due",
+  "my-day": "Your visits today, in order",
+  contacts: "The people and organizations you deal with",
+  customers: "Who you do the work for, and bill",
+  sales: "Deals on the board, moving from stage to stage",
+  "sales/deals": "Every deal, in a list",
+  catalog: "The services and products you sell, with their prices",
+  schedule: "Who and what is booked, and when",
+  jobs: "The work done for customers, at their places",
+  dispatch: "Put jobs on the technicians' day",
+  members: "Who's in the workspace, and their roles",
+  "members/invitations": "Invite people, and see who's yet to join",
+  teams: "Groups of members, to share work with",
+  "settings/profile": "The workspace's name and address",
+  "settings/ai": "Whether Ask is on for the workspace",
+  "settings/billing": "The workspace's plan and card",
+  "settings/webhooks": "Tell other systems when something happens here",
+  "settings/integrations": "Connect the systems the workspace uses",
+  "settings/security": "How members sign in",
+  "settings/domains": "The domains the workspace has proven it owns",
+  "settings/directory-sync": "Keep members in step with a directory",
+  "settings/installations": "The apps that can reach the workspace, and what each may do",
+  "settings/installed-apps": "Apps installed on the workspace",
+  "settings/access-tokens": "The workspace's own tokens, for its scripts and systems",
+  "settings/token-lifetime": "How long a token may be made to reach the workspace",
+  "settings/agents": "AI agents members connect through the MCP server",
+  "settings/security-log": "Who did what in the workspace, and when",
+  "settings/export": "Take everything out as an archive, or bring one in",
+  "settings/apps": "Apps the workspace builds for others to use",
+};
+
+/**
+ * The line under a page's name in the palette: where it sits, then what it's for. "Settings · Tell other systems when
+ * something happens here"; the overview, which sits nowhere, says only what it's for.
+ */
+export function pageLine(page: Pick<PalettePage, "path" | "trail">): string {
+  return [page.trail.join(" / "), pageDescriptions[page.path]].filter(Boolean).join(" · ");
+}
+
+/** The line under a record's name in the palette: what kind of thing it is, and what choosing it does. */
+export function recordLine(record: Pick<PaletteRecord, "kind">): string {
+  return record.kind === "app" ? "App in use · Open its screen" : "Team · Open its page";
+}
+
 /** Lowercased, accents and runs of space folded, so "Café  Ops" finds "cafe ops". */
 export function fold(text: string): string {
   return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();

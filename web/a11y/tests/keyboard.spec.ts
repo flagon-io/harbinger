@@ -590,7 +590,6 @@ test.describe("signed in", () => {
     for (const name of [
       "Overview",
       "Objects",
-      "Marketplace",
       "Agreements",
       "My day",
       "Contacts",
@@ -602,6 +601,7 @@ test.describe("signed in", () => {
       "Members",
       "Invitations",
       "Teams",
+      "Apps",
       "Settings",
     ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();

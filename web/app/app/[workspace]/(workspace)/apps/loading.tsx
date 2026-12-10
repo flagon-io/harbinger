@@ -10,7 +10,7 @@ import { homeSectionWords, marketplaceLine } from "./apps-sections";
 export default function Loading() {
   return (
     <LoadingRegion className="flex flex-col">
-      <SettingsHeader title="Marketplace">
+      <SettingsHeader title="Apps">
         <p>{marketplaceLine}</p>
       </SettingsHeader>
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)]">

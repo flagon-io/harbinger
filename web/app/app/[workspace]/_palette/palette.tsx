@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon, SearchIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@harbinger/ui/components/ui/dialog";
+import { SearchDialogContent, SearchFooter, SearchStandIn } from "@harbinger/ui/components/search-dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@harbinger/ui/components/ui/dialog";
 import { Kbd, KbdGroup } from "@harbinger/ui/components/ui/kbd";
-import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { type AskState, isApple, MAX_QUERY } from "@/lib/palette";
@@ -18,8 +18,9 @@ import { useWorkspacePages, type Viewer } from "./pages";
 import { useNoteRecents } from "./use-recents";
 
 // The workspace's command palette (docs/engineering/assistant.md#the-command-palette): the one way in to finding a
-// page, an app or a team, and to asking the assistant. Opened by the header's Search, the overview's field, or ⌘K
-// (Ctrl K) from any of the workspace's pages (CommandsProvider). Every page ships only this: the button, the dialog's frame and
+// page, an app or a team, and to asking the assistant, in the design system's search dialog, as the docs' search is.
+// Opened by the header's Search, the overview's field, or ⌘K (Ctrl K) from any of the workspace's pages
+// (CommandsProvider). Every page ships only this: the button, the dialog's frame (@harbinger/ui's search-dialog) and
 // the note of each page opened, for Recents. What's inside (palette-panel.tsx: the list, its results, the records'
 // calls) is fetched the first time it's wanted, and earlier when it's likely to be: the button hovered or focused, or
 // the palette opened. Until it's here, a stand-in with the same box holds its place, and what's typed carries over.
@@ -66,6 +67,9 @@ export function ShortcutHint({ apple, className }: { apple: boolean | null; clas
 
 /** aria-keyshortcuts for the palette's shortcut, as this platform has it. */
 export const shortcutKeys = (apple: boolean | null) => (apple ? "Meta+K" : "Control+K");
+
+/** The box's name, the stand-in's and the panel's alike. */
+export const label = "Search or ask";
 
 export const placeholder = (ask: AskState) =>
   ask.available ? "Search pages, apps and teams, or ask anything" : "Search pages, apps and teams";
@@ -154,18 +158,14 @@ export function CommandPalette({
           }
         }}
       >
-        <DialogContent
-          data-command-palette=""
-          showCloseButton={false}
-          finalFocus={commands.opener}
-          className="top-0 left-0 flex h-dvh max-w-none translate-0 flex-col gap-0 overflow-hidden rounded-none p-0 shadow-2xl sm:top-[12vh] sm:left-1/2 sm:h-[min(32rem,76vh)] sm:max-w-xl sm:-translate-x-1/2 sm:rounded-xl"
-        >
+        <SearchDialogContent data-command-palette="" finalFocus={commands.opener}>
           <DialogTitle className="sr-only">Search or ask</DialogTitle>
           <DialogDescription className="sr-only">
             {ask.available
               ? "Type to find a page, an app or a team, or to ask Ask. "
               : "Type to find a page, an app or a team. "}
-            Use the up and down arrow keys to move through the results, Enter to choose one, and Escape to close.
+            Use the up and down arrow keys to move through the results, Enter to open one,{" "}
+            {apple ? "Command" : "Control"} and Enter to open it in a new tab, and Escape to close.
           </DialogDescription>
           {PalettePanel ? (
             <PalettePanel
@@ -181,92 +181,19 @@ export function CommandPalette({
               onClose={close}
             />
           ) : (
-            <PaletteStandIn ask={ask} query={query} onQueryChange={setQuery} onClose={close} />
+            <SearchStandIn
+              value={query}
+              onValueChange={setQuery}
+              placeholder={placeholder(ask)}
+              label={label}
+              maxLength={MAX_QUERY}
+              loading="Loading"
+              onClose={close}
+            />
           )}
-          <PaletteFooter />
-        </DialogContent>
+          <SearchFooter mod={apple ? "⌘" : "Ctrl"} />
+        </SearchDialogContent>
       </Dialog>
     </>
-  );
-}
-
-/** The row the palette's box sits in: the box, then Cancel on a phone, which has no Escape, and Esc's hint elsewhere.
- */
-export function PaletteRow({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2 border-b pe-3 sm:pe-4">
-      <div className="min-w-0 flex-1">{children}</div>
-      <Button variant="ghost" className="h-11 sm:hidden" onClick={onClose}>
-        Cancel
-      </Button>
-      <Kbd aria-hidden className="hidden sm:inline-flex">
-        Esc
-      </Kbd>
-    </div>
-  );
-}
-
-/**
- * What the palette shows while its panel loads, the first time it opens: a box that takes what's typed (the panel picks
- * it up), and that it's loading.
- */
-function PaletteStandIn({
-  ask,
-  query,
-  onQueryChange,
-  onClose,
-}: {
-  ask: AskState;
-  query: string;
-  onQueryChange: (query: string) => void;
-  onClose: () => void;
-}) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PaletteRow onClose={onClose}>
-        {/* The same box as the panel's, drawn without it: its height, padding, icon and type. */}
-        <div className="flex h-14 items-center gap-2 ps-4">
-          <SearchIcon className="size-4 shrink-0 opacity-50" aria-hidden />
-          <input
-            value={query}
-            maxLength={MAX_QUERY}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder={placeholder(ask)}
-            aria-label="Search or ask"
-            className="w-full min-w-0 bg-transparent text-base outline-hidden placeholder:text-muted-foreground sm:text-sm"
-          />
-        </div>
-      </PaletteRow>
-      <p role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-        <Spinner aria-hidden="true" />
-        Loading
-      </p>
-    </div>
-  );
-}
-
-/** The keys, below the results, on screens that have a keyboard. */
-function PaletteFooter() {
-  return (
-    <footer className="hidden items-center gap-4 border-t px-4 py-2.5 text-xs text-muted-foreground sm:flex">
-      <Hint keys={[<ArrowUpIcon key="up" aria-label="Up" />, <ArrowDownIcon key="down" aria-label="Down" />]}>
-        to move
-      </Hint>
-      <Hint keys={[<CornerDownLeftIcon key="enter" aria-label="Enter" />]}>to choose</Hint>
-      <Hint keys={["Esc"]}>to close</Hint>
-    </footer>
-  );
-}
-
-function Hint({ keys, children }: { keys: ReactNode[]; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <KbdGroup>
-        {keys.map((k, i) => (
-          <Kbd key={i}>{k}</Kbd>
-        ))}
-      </KbdGroup>
-      {children}
-    </span>
   );
 }

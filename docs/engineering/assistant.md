@@ -425,12 +425,15 @@ icon alone on a phone. It, the overview's field, and ⌘K on Apple's platforms o
 both) open the command palette, the one way in to finding something and to asking
 (`web/app/app/[workspace]/_palette/`). It's a dialog over the page, the whole screen on a phone, holding a combobox
 over a listbox, the WAI-ARIA pattern: the box keeps focus, ↑ and ↓ move the selected row (wrapping), Enter chooses it,
-and Escape (Cancel, on a phone) closes it, focus going back to what opened it. A footer says the keys. Its rows, in
-groups each named for screen readers (`web/app/lib/palette.ts`):
+⌘ or Ctrl with Enter (or a click) opens a page or record in a new tab, and Escape (Cancel, on a phone) closes it, focus
+going back to what opened it. A footer says the keys. It's the design system's search dialog (`@harbinger/ui`'s
+`search-dialog` and `search-command`), the docs' search's too, so the two look alike: each row is its icon, its name,
+and a line under it saying where it sits and what it's for ("Settings · Tell other systems when something happens
+here"). Its rows, in groups each named for screen readers (`web/app/lib/palette.ts`):
 
 | Group   | What                                                                                                                                                                                                                                                                                                     |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recents | The pages this person opened lately in the workspace, newest first, each with its trail ("Settings / Webhooks").                                                                                                                                                                                         |
+| Recents | The pages this person opened lately in the workspace, newest first.                                                                                                                                                                                                                                      |
 | Pages   | Every page the workspace's sidebar and its settings' sidebar reach that this person may open. A page that only tells their role who to ask isn't listed: each page says whom it's for (`who`, in `web/app/app/[workspace]/nav.ts` and `web/app/lib/settings-nav.ts`), and a test reads it from the page. |
 | Records | Once there's text: the workspace's apps in use, matched by name, and its teams, by the teams list's own filter (`?q=`). Only what a list operation already finds; search across objects is [search](search.md)'s.                                                                                        |
 | Ask     | Whenever there's text, last: **Ask AI — "the text"**, and the first row, selected, when nothing else matches.                                                                                                                                                                                            |
