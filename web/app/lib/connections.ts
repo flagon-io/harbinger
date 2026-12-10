@@ -14,11 +14,21 @@ export type Connector = {
   description: string;
   publisher: string;
   asks: string[];
-  /** false: not configured on this server, so it can't be connected until its operator sets it up */
-  configured: boolean;
+  /** false: it can't be connected on this server until its operator sets it up; `unavailable` says why */
+  available: boolean;
+  /** why it can't be connected, and the settings that make it available (names, never values); null when available */
+  unavailable: Unavailable | null;
   /** a test connector: a built-in fake provider, everything it brings in made-up test data */
   test: boolean;
 };
+
+/** Why a connector can't be connected on this server, as the API says it for the app and the AI alike. */
+export type Unavailable = { reason: string; note: string; settings: string[] };
+
+/** A connector's unavailability in a sentence or two: "Not set up on this Harbinger yet. The server's operator sets…" */
+export function unavailableWords(u: Unavailable): string {
+  return `${u.reason}. ${u.note}`;
+}
 
 /** A connection's test, step by step (POST .../connections/{id}/tests, and a connection's last_test). */
 export type ConnectionTest = {

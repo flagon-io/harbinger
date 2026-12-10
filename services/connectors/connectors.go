@@ -2,8 +2,9 @@
 // connections to the systems it already uses, and what each connector does over one.
 //
 //   - Connectors (catalog.go): what the install offers, each one an app of Harbinger's, by its slug, with what it asks
-//     for at the other system and why. A connector whose OAuth app the install hasn't set up is listed, not configured,
-//     and can't be connected: optional integrations are off when unconfigured.
+//     for at the other system and why. A connector whose OAuth app the install hasn't set up is listed as not available,
+//     with why and the settings that make it available, and can't be connected: an optional integration is off, never
+//     hidden and never a reason not to start.
 //   - Connections (connections.go): one account at another system, connected by OAuth with PKCE, its tokens sealed
 //     (internal/secretbox) and refreshed as they're used (tokens.go); a member's own, or the workspace's. Disconnecting
 //     revokes them at the provider where it can, and leaves a tombstone.

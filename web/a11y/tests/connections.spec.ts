@@ -4,7 +4,7 @@ import { memberState, origins } from "../lib/servers.ts";
 import { visit } from "../lib/streamed.ts";
 
 // A calendar connected through the real UI, end to end: the member's Calendars page lists the connectors, the test
-// one labeled and the real ones not configured here (this run gives the API no OAuth apps); connecting the Test
+// one labeled and the real ones not available here (this run gives the API no OAuth apps); connecting the Test
 // calendar goes out through the API's connect flow (OAuth with PKCE against the built-in test provider) and back
 // through the app's /connections/callback, landing connected; its Test passes every step and says so to a screen
 // reader; and disconnecting it, confirmed, takes it away, ready to connect again.
@@ -15,19 +15,26 @@ test("a member connects, tests and disconnects the Test calendar", async ({ page
   const calendars = page.getByRole("list", { name: "Your calendars in Northwind Supply" });
   await expect(calendars).toBeVisible();
 
-  // The test connector, labeled; the real ones, not configured on this server, with the guide to setting them up.
+  // The test connector, labeled; the real ones listed all the same, not available on this server: why, the settings
+  // its operator sets, the guide to setting them up, and Connect there but disabled.
   const connect = calendars.getByRole("button", { name: "Connect Test calendar", exact: true });
   await expect(connect).toBeVisible();
   const testRow = calendars.getByRole("listitem").filter({ hasText: "Test calendar" });
   await expect(testRow.getByText("Test", { exact: true })).toBeVisible();
-  for (const name of ["Google Calendar", "Microsoft 365 calendar"]) {
+  for (const [name, setting] of [
+    ["Google Calendar", "GOOGLE_OAUTH_CLIENT_ID"],
+    ["Microsoft 365 calendar", "MICROSOFT_OAUTH_CLIENT_ID"],
+  ]) {
     const row = calendars.getByRole("listitem").filter({ hasText: name });
-    await expect(row.getByText(/Not configured on this server/)).toBeVisible();
+    await expect(row.getByText("Not available", { exact: true })).toBeVisible();
+    await expect(row.getByText(/Not set up on this Harbinger yet/)).toContainText(setting);
     await expect(row.getByRole("link", { name: /How to set it up/ })).toHaveAttribute(
       "href",
       `${origins.docs}/get-started/self-hosting/connectors`,
     );
-    await expect(row.getByRole("button", { name: /^Connect/ })).toHaveCount(0);
+    const unavailable = row.getByRole("button", { name: `Connect ${name}`, exact: true });
+    await expect(unavailable).toBeDisabled();
+    await expect(unavailable).toHaveAccessibleDescription(/Not set up on this Harbinger yet/);
   }
 
   // Connecting: out through the flow and back through the callback, connected.

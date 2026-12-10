@@ -136,7 +136,7 @@ func reasonOf(c Connector, err error) string {
 		return c.Name + " refused: the account hasn't granted what this connector needs. Connect it again and allow " +
 			"everything it asks for."
 	case errors.Is(err, ErrNotConfigured):
-		return c.Name + " isn't configured on this server: its operator needs to set up its OAuth app."
+		return c.Name + " isn't set up on this Harbinger: its operator needs to set up its OAuth app."
 	case errors.Is(err, errClient):
 		return c.Name + " refused this server's OAuth app: its client ID or secret is wrong. Its operator needs to " +
 			"check them."

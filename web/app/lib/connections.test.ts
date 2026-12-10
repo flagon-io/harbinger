@@ -13,8 +13,20 @@ import {
   readNotice,
   safeReturn,
   testSteps,
+  unavailableWords,
   workspaceOfState,
 } from "./connections.ts";
+
+test("a connector that isn't available says why and what its operator sets, as the API does", () => {
+  assert.equal(
+    unavailableWords({
+      reason: "Not set up on this Harbinger yet",
+      note: "The server's operator sets GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.",
+      settings: ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"],
+    }),
+    "Not set up on this Harbinger yet. The server's operator sets GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.",
+  );
+});
 
 test("the state names its workspace by its TypeID, and nothing else passes for one", () => {
   assert.equal(workspaceOfState("workspace_01kc54x3swfmn9p7jcbnq7z2mv.Zp1nQ"), "workspace_01kc54x3swfmn9p7jcbnq7z2mv");

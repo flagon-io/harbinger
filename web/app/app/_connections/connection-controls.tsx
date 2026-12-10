@@ -37,7 +37,8 @@ export function TestBadge() {
 
 /**
  * Connecting a connector, or reconnecting a connection: a form posting to the connect action, which sends the browser
- * to the provider. What went wrong before it leaves is said under it.
+ * to the provider. What went wrong before it leaves is said under it. A connector that isn't available on this server
+ * keeps its button, disabled and described by what says why (`unavailableBy`, that text's ID).
  */
 export function ConnectButton({
   workspaceId,
@@ -46,6 +47,7 @@ export function ConnectButton({
   connectionId,
   label,
   labelledBy,
+  unavailableBy,
 }: {
   workspaceId: string;
   connector: string;
@@ -53,6 +55,7 @@ export function ConnectButton({
   connectionId?: string;
   label: string;
   labelledBy?: string;
+  unavailableBy?: string;
 }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<Failed>();
@@ -83,7 +86,8 @@ export function ConnectButton({
         variant={connectionId ? "default" : "outline"}
         id={id}
         aria-labelledby={labelledBy ? `${id} ${labelledBy}` : undefined}
-        disabled={pending}
+        aria-describedby={unavailableBy}
+        disabled={pending || unavailableBy !== undefined}
       >
         {pending ? <Spinner aria-hidden /> : <PlugIcon aria-hidden data-icon="inline-start" />}
         {label}

@@ -26,8 +26,11 @@ app's manifest and a connection gains the installation it belongs to, added besi
 | Google Contacts, Microsoft 365 contacts | the workspace's     | workspace settings, Connections (owners and admins)              |
 | Test calendar, Test contacts            | as their real kinds | the same, labeled Test                                           |
 
-A connector whose provider's OAuth app the install lacks is listed with `configured: false` and can't be connected:
-it fails closed for that feature, never for the install ([Connectors](/get-started/self-hosting/connectors)).
+A connector whose provider's OAuth app the install lacks is still listed, with `available: false` and `unavailable`
+saying why ("Not set up on this Harbinger yet"), what its operator does, and the names of the settings that make it
+available, never their values. The app shows that beside a disabled Connect, the AI reads the same answer, and asking
+to connect it anyway is a 422 saying the same. It fails closed for that feature, never for the install: the API starts
+without any provider's app ([Connectors](/get-started/self-hosting/connectors)).
 
 ## A connection
 

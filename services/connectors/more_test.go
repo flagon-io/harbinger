@@ -54,7 +54,7 @@ func TestTestProvider(t *testing.T) {
 	}
 	a.svc.WithTestProviders(true)
 	got := slugs()
-	if c := got["test-calendar"]; !c.Test || !c.Configured || c.Provider != "test" || got["google-calendar"].Test {
+	if c := got["test-calendar"]; !c.Test || !c.Available || c.Unavailable != nil || c.Provider != "test" || got["google-calendar"].Test {
 		t.Fatalf("catalog: %+v", got)
 	}
 

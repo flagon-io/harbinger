@@ -9,8 +9,9 @@ reviewed: 2026-12-10
 A connector links a workspace, or one of its members, to an account at another system: a member's calendar, so their
 busy times block their availability and what's assigned to them appears on it; or the workspace's contacts, imported
 once, previewed first. Each connects through an OAuth app the install registers at that provider. Every app is
-optional: a connector whose app isn't set is listed as **not configured on this server**, and the rest of the install
-runs as before.
+optional, and the API starts without any of them. A connector whose app isn't set is still listed, marked **Not set up
+on this Harbinger yet** with the settings below that make it available, and its Connect is disabled; the API reports the
+same to the AI (`available: false`, and why). The rest of the install runs as before.
 
 | Connector              | Provider  | Settings                                                                               |
 | ---------------------- | --------- | -------------------------------------------------------------------------------------- |
@@ -89,6 +90,6 @@ same incremental sync, the same Test action. Nothing about them is real but the 
 ## Checking it works
 
 Every connection has a **Test** action: it runs what the connection does, step by step, and says in plain words which
-step failed and what to fix: the server's app (not configured, or its secret refused), the connection's access, the
+step failed and what to fix: the server's app (not set up, or its secret refused), the connection's access, the
 account, what was granted, reading, and for a calendar, writing. The connection's recent activity and when it last
 worked are beside it.

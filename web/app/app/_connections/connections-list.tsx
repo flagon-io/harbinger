@@ -6,7 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
-import { type Connection, type Connector, type Notice, healthLabel } from "@/lib/connections";
+import { type Connection, type Connector, type Notice, healthLabel, unavailableWords } from "@/lib/connections";
 
 import { ConnectButton, ConnectionChecks, DisconnectButton, TestBadge } from "./connection-controls";
 import { ContactsImport } from "./contacts-import";
@@ -73,6 +73,8 @@ function ConnectorRow({
   guide?: string;
 }) {
   const titleId = `connector-${workspaceId}-${c.slug}`;
+  const whyId = `${titleId}-unavailable`;
+  const why = c.available ? null : c.unavailable;
   return (
     <ListRow
       icon={icon(c.capability)}
@@ -80,18 +82,18 @@ function ConnectorRow({
         <>
           <span id={titleId}>{c.name}</span>
           {c.test && <TestBadge />}
-          {!c.configured && (
+          {why && (
             <Badge variant="outline" className="text-muted-foreground">
-              Not configured
+              Not available
             </Badge>
           )}
         </>
       }
       description={c.description}
       warning={
-        !c.configured && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            Not configured on this server: its operator needs to set up its OAuth app first.{" "}
+        why && (
+          <p id={whyId} className="mt-1 text-sm text-muted-foreground">
+            {unavailableWords(why)}{" "}
             {guide && (
               <NewTabLink href={guide} className="underline underline-offset-4">
                 How to set it up
@@ -101,15 +103,14 @@ function ConnectorRow({
         )
       }
       actions={
-        c.configured && (
-          <ConnectButton
-            workspaceId={workspaceId}
-            connector={c.slug}
-            returnTo={returnTo}
-            label="Connect"
-            labelledBy={titleId}
-          />
-        )
+        <ConnectButton
+          workspaceId={workspaceId}
+          connector={c.slug}
+          returnTo={returnTo}
+          label="Connect"
+          labelledBy={titleId}
+          unavailableBy={why ? whyId : undefined}
+        />
       }
     />
   );

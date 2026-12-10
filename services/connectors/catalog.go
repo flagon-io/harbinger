@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -49,8 +50,9 @@ type Connector struct {
 	Publisher string `json:"publisher" doc:"Who publishes it." example:"Harbinger"`
 	// Asks is what it asks for at the other system, in words, each with why.
 	Asks []string `json:"asks" nullable:"false" doc:"What it asks for at the other system, each with why, as the connect screen says it." example:"[\"See and change events on your calendars, to read when you're busy and add what's assigned to you\"]"`
-	// Configured says whether the install has the provider's OAuth app: without it, it can't be connected.
-	Configured bool `json:"configured" doc:"Whether this server has the provider's OAuth app: false is not configured on this server, and it can't be connected until its operator sets it up." example:"true"`
+	// Available says whether it can be connected on this server; Unavailable says why not, when it can't.
+	Available   bool          `json:"available" doc:"Whether it can be connected on this server. A connector whose provider's OAuth app the server's operator hasn't set up is still listed, with available false and why in unavailable." example:"true"`
+	Unavailable *Availability `json:"unavailable" doc:"Why it can't be connected, and what the server's operator sets to change that; null when it's available."`
 	// scopes are what it asks the provider for.
 	scopes []string
 }
@@ -107,10 +109,53 @@ func calendarConnectors() []string {
 	return out
 }
 
+// Availability is why a connector can't be connected on this server, for people and the AI alike.
+type Availability struct {
+	Reason string `json:"reason" doc:"Why, in a few words, as the app shows it." example:"Not set up on this Harbinger yet"`
+	Note   string `json:"note" doc:"What the server's operator does to make it available, in a sentence." example:"The server's operator sets GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET, from an OAuth app registered with Google (the self-hosting guide's Connectors page)."`
+	// Settings names the settings that make it available, never their values.
+	Settings []string `json:"settings" nullable:"false" doc:"The settings the server's operator sets to make it available: their names, never their values." example:"[\"GOOGLE_OAUTH_CLIENT_ID\",\"GOOGLE_OAUTH_CLIENT_SECRET\"]"`
+}
+
+// notSetUp is why a connector whose provider's OAuth app the server hasn't been given can't be connected.
+const notSetUp = "Not set up on this Harbinger yet"
+
+// providerSettings are the settings that give the server each provider's OAuth app (internal/config's
+// LoadConnectors).
+var providerSettings = map[string][]string{
+	providerGoogle:    {"GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"},
+	providerMicrosoft: {"MICROSOFT_OAUTH_CLIENT_ID", "MICROSOFT_OAUTH_CLIENT_SECRET"},
+}
+
 // configured says whether the install can connect c: it has c's provider's OAuth app.
 func (s *Service) configured(c Connector) bool {
 	p, ok := s.providers[c.Provider]
 	return ok && p.Configured()
+}
+
+// availability is why c can't be connected on this server, or nil when it can.
+func (s *Service) availability(c Connector) *Availability {
+	if s.configured(c) {
+		return nil
+	}
+	settings := slices.Clone(providerSettings[c.Provider])
+	if settings == nil {
+		settings = []string{}
+	}
+	note := "The server's operator sets up " + providerName(c) + "'s OAuth app (the self-hosting guide's " +
+		"Connectors page)."
+	if len(settings) > 0 {
+		note = "The server's operator sets " + strings.Join(settings, " and ") + ", from an OAuth app registered " +
+			"with " + providerName(c) + " (the self-hosting guide's Connectors page)."
+	}
+	return &Availability{Reason: notSetUp, Note: note, Settings: settings}
+}
+
+// notAvailable is the 422 for connecting c when it can't be connected: the catalog's reason and note.
+func notAvailable(c Connector, why *Availability) error {
+	return httpapi.NewError(http.StatusUnprocessableEntity, c.Name+" can't be connected: it's "+
+		strings.ToLower(why.Reason[:1])+why.Reason[1:]+". "+why.Note,
+		&huma.ErrorDetail{Location: "body.connector", Message: why.Reason + ".", Value: c.Slug})
 }
 
 // provider is c's provider.
@@ -133,8 +178,9 @@ func (s *Service) registerCatalog(api huma.API) {
 		Summary: "List the connectors",
 		Description: "Every connector this server has, for any member: what each connects to, what it does, whose " +
 			"its connections are (a member's own, or the workspace's), what it asks for at the other system and why, " +
-			"and whether it's `configured`: a connector whose provider's OAuth app the server hasn't been given is " +
-			"listed, and can't be connected until its operator sets it up.",
+			"and whether it's `available` on this server. A connector whose provider's OAuth app the server's operator " +
+			"hasn't set up is listed all the same, with `available` false and `unavailable` saying why and which " +
+			"settings make it available, so the app and the AI read the same answer before anyone tries to connect it.",
 	}, func(ctx context.Context, in *listConnectorsInput) (*listConnectorsOutput, error) {
 		if _, _, err := caller(ctx); err != nil {
 			return nil, err
@@ -150,7 +196,8 @@ func (s *Service) registerCatalog(api huma.API) {
 				has = c.Slug != after // the catalog's order is fixed: start after the cursor's
 				continue
 			}
-			c.Configured = s.configured(c)
+			c.Unavailable = s.availability(c)
+			c.Available = c.Unavailable == nil
 			c.Asks = slices.Clone(c.Asks)
 			out = append(out, c)
 		}

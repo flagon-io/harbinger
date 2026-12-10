@@ -24,18 +24,18 @@ Under `/workspaces/{workspaceId}`. A member's calendar connection is theirs alon
 owners' and admins'; another workspace's connection, or another member's, is 404. Reading needs `connections:read`,
 acting `connections:write`; busy times `calendar:read`, entries `calendar:write`.
 
-| Operation                                                                                     | Does                                                                              |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `GET /connectors`                                                                             | Lists the connectors, each `configured` or not on this server, test ones labeled. |
-| `POST /connection-requests`, `POST /connection-callbacks`                                     | Starts connecting (the provider's consent URL), and finishes it with the code.    |
-| `GET /connections[/{connectionId}]`, `GET /connections/changes`                               | Lists or reads connections, with their health; the changes feed, tombstones too.  |
-| `DELETE /connections/{connectionId}`                                                          | Disconnects, with `If-Match`: revokes where it can, and forgets its busy times.   |
-| `POST /connections/{connectionId}/tests`                                                      | Tests it, step by step, in plain words.                                           |
-| `POST /connections/{connectionId}/syncs`                                                      | Syncs a calendar now.                                                             |
-| `GET /connections/{connectionId}/activities`                                                  | Its recent activity, newest first.                                                |
-| `POST /connections/{connectionId}/contact-imports`                                            | Previews (`dry_run`) or runs a contacts import.                                   |
-| `GET /busy-times[/changes]`                                                                   | Members' busy times from their calendars; the changes feed.                       |
-| `GET`, `PUT`, `DELETE /calendar-entries/{calendarEntryId}`, `GET /calendar-entries[/changes]` | Entries on members' calendars, by IDs clients choose, with `If-Match`.            |
+| Operation                                                                                     | Does                                                                                       |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /connectors`                                                                             | Lists the connectors, each `available` or not on this server (and why), test ones labeled. |
+| `POST /connection-requests`, `POST /connection-callbacks`                                     | Starts connecting (the provider's consent URL), and finishes it with the code.             |
+| `GET /connections[/{connectionId}]`, `GET /connections/changes`                               | Lists or reads connections, with their health; the changes feed, tombstones too.           |
+| `DELETE /connections/{connectionId}`                                                          | Disconnects, with `If-Match`: revokes where it can, and forgets its busy times.            |
+| `POST /connections/{connectionId}/tests`                                                      | Tests it, step by step, in plain words.                                                    |
+| `POST /connections/{connectionId}/syncs`                                                      | Syncs a calendar now.                                                                      |
+| `GET /connections/{connectionId}/activities`                                                  | Its recent activity, newest first.                                                         |
+| `POST /connections/{connectionId}/contact-imports`                                            | Previews (`dry_run`) or runs a contacts import.                                            |
+| `GET /busy-times[/changes]`                                                                   | Members' busy times from their calendars; the changes feed.                                |
+| `GET`, `PUT`, `DELETE /calendar-entries/{calendarEntryId}`, `GET /calendar-entries[/changes]` | Entries on members' calendars, by IDs clients choose, with `If-Match`.                     |
 
 ## Tests
 
