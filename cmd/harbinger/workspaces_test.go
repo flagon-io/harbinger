@@ -65,8 +65,8 @@ func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Princip
 			scopes = append(scopes, s.Name)
 		}
 	}
-	return auth.Principal{User: id, Kind: credential.OAuthAccessToken, Scopes: scopes, Resource: auth.ResourceAPI,
-		AllWorkspaces: true}, nil
+	return auth.Principal{User: id, Kind: credential.OAuthAccessToken, CredentialID: uuid.NewV7(), Scopes: scopes,
+		Resource: auth.ResourceAPI, AllWorkspaces: true}, nil
 }
 
 // testAPIURL is the API's public URL in tests: the resource its OAuth access tokens are for.
@@ -79,9 +79,17 @@ type platformAPI struct {
 	p      platform
 	db     database.Beginner
 	inbox  *inbox
+	// processes are the servers of the services split out into processes of their own, by name (splitOut).
+	processes map[string]*httptest.Server
 }
 
 func newPlatformAPI(t *testing.T) *platformAPI {
+	t.Helper()
+	return newPlatformAPIWith(t, remoteServices(t))
+}
+
+// newPlatformAPIWith is newPlatformAPI with the services remote names, each in a process of its own (split).
+func newPlatformAPIWith(t *testing.T, remote []string) *platformAPI {
 	t.Helper()
 	pool := databasetest.Open(t, sources()...)
 	box := &inbox{}
@@ -89,11 +97,13 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p.identity.WithLayout(mail.PreviewLayout)
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test", config.Sites{App: "https://app.test", Docs: "https://docs.test"}).WithLayout(mail.PreviewLayout)
+	p, servers := splitOut(t, p, remote)
 	log := slog.New(slog.DiscardHandler)
-	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient,
-		tenants: p.tenantsClient}, Workspaces: p.tenants}
+	edge := p.edge()
+	edge.Credentials, edge.Limits = withApps{identity: p.identityClient, apps: p.appsClient,
+		tenants: p.tenantsClient}, nil
 	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...), p: p, db: pool,
-		inbox: box}
+		inbox: box, processes: servers}
 }
 
 // person is someone seeded as identity and tenants seed accounts, signed in by their password.

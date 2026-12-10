@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 )
 
 // The probes, as the Kubernetes API server answers them, so anything that reads one reads ours: a plain request
@@ -34,10 +35,11 @@ type healthCheck struct {
 	check func() error
 }
 
-func (h *Handler) registerProbes() {
+// registerProbes serves the probes on mux, readiness failing once draining is set.
+func registerProbes(mux *http.ServeMux, draining *atomic.Bool) {
 	ping := healthCheck{"ping", func() error { return nil }}
 	shutdown := healthCheck{"shutdown", func() error {
-		if h.draining.Load() {
+		if draining.Load() {
 			return errors.New("process is shutting down")
 		}
 		return nil
@@ -47,9 +49,9 @@ func (h *Handler) registerProbes() {
 		LivePath:   {ping},
 		ReadyPath:  {ping, shutdown},
 	} {
-		h.mux.HandleFunc("GET "+path, probe(strings.TrimPrefix(path, "/"), checks))
+		mux.HandleFunc("GET "+path, probe(strings.TrimPrefix(path, "/"), checks))
 		for _, c := range checks {
-			h.mux.HandleFunc("GET "+path+"/"+c.name, probeOne(c))
+			mux.HandleFunc("GET "+path+"/"+c.name, probeOne(c))
 		}
 	}
 }

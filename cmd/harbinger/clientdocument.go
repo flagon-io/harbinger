@@ -33,16 +33,12 @@ func importClientDocument(ctx context.Context, getenv func(string) string, args 
 	if err != nil {
 		return err
 	}
-	dbURL, err := config.LocalDefault(getenv, env, "DATABASE_URL", localDatabaseURL)
+	ps, err := openPools(ctx, getenv, env, []string{"apps"}, false, database.Open)
 	if err != nil {
 		return err
 	}
-	pool, err := database.Open(ctx, dbURL)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-	name, err := apps.New(pool).ImportDocument(ctx, clientID, body)
+	defer ps.close()
+	name, err := apps.New(ps.of("apps")).ImportDocument(ctx, clientID, body)
 	if err != nil {
 		return fmt.Errorf("%s: %w", clientID, err)
 	}

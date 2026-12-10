@@ -70,8 +70,11 @@ SET last_seen_at = now(),
                        created_at + make_interval(secs => @lifetime_seconds::float8))
 WHERE id = @id AND last_seen_at < now() - interval '1 minute';
 
--- name: DeleteSession :execrows
-DELETE FROM identity.sessions WHERE token_hash = @token_hash;
+-- name: CurrentSession :one
+-- A person's session by its ID, while it lives: the one a request acts under, which the edge proved by its token and
+-- hands on by its ID alone (auth.Principal.CredentialID), so the token never leaves the edge.
+SELECT * FROM identity.sessions
+WHERE id = @id AND user_id = @user_id AND expires_at > now() AND last_seen_at > @idle_since;
 
 -- name: PasswordHash :one
 -- A person's password's hash. Wrong tries are limited by address, before this is read (limits.go).
@@ -121,8 +124,8 @@ LIMIT @row_limit;
 DELETE FROM identity.sessions WHERE id = @id AND user_id = @user_id;
 
 -- name: DeleteOtherSessions :exec
--- Every one of a person's sessions but one, by its token's hash.
-DELETE FROM identity.sessions WHERE user_id = @user_id AND token_hash <> @token_hash;
+-- Every one of a person's sessions but one, by its ID.
+DELETE FROM identity.sessions WHERE user_id = @user_id AND id <> @id;
 
 -- name: LockSeededUser :exec
 -- Holds a seeded person's lock until the transaction ends: two seedings at once (a deploy's and one by hand) take

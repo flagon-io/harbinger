@@ -53,9 +53,10 @@ var fakeTokens = map[string]auth.Principal{
 
 func (f fakeSessions) Authenticate(_ context.Context, token string) (auth.Principal, error) {
 	if user, ok := f[token]; ok {
-		return auth.Principal{User: user, Kind: credential.Session}, nil
+		return auth.Principal{User: user, Kind: credential.Session, CredentialID: uuid.NewV7()}, nil
 	}
 	if p, ok := fakeTokens[token]; ok {
+		p.CredentialID = uuid.NewV7()
 		return p, nil
 	}
 	if token == "down" {

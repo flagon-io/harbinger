@@ -20,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/service"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 )
 
 // Handler is the API: its routes behind the request ID, the response headers and the access log.
@@ -37,6 +38,9 @@ type Handler struct {
 	apiMetadata, mcpMetadata string
 	draining                 atomic.Bool
 	tracker                  *errortracking.Tracker // where a panic or a 5xx's cause is reported, or nil: nowhere
+	// forwarded is a service's process (NewService): every request comes from the API, proved by its service token
+	// (servicetoken.Guard), which says who the client is and gives the request its ID.
+	forwarded bool
 }
 
 // ReportTo sends each request's panic, and each 5xx's cause, to t (internal/errortracking), with its request's ID.
@@ -57,13 +61,39 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
 	for _, svc := range services {
+		if remote, ok := edge.Remotes[svc.Name()]; ok {
+			newForwarder(svc.Name(), remote, log).register(h.api, h.mux, svc)
+			continue
+		}
 		svc.Register(h.api)
 		if r, ok := svc.(service.Router); ok {
 			r.Routes(h.mux)
 		}
 	}
-	h.registerProbes()
+	registerProbes(h.mux, &h.draining)
 	h.registerMCP(cfg, edge)
+	return h
+}
+
+// NewService returns the handler of a process running services without the API: their operations and plain routes,
+// for requests the API forwards (forward.go), each behind servicetoken.Guard (Internal mounts it so). The edge here
+// takes each request as the API proved it: the principal and membership its token asserts, with no credential read
+// and nothing counted again; the operation's own Security is checked again, against the token. There's no MCP server,
+// no root's probes (Internal serves the process's), and no origin lock or coming-soon: the API is the only door, and
+// says so for every request before forwarding it.
+func NewService(log *slog.Logger, cfg config.Config, services ...service.Service) *Handler {
+	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), forwarded: true,
+		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
+	edge := Edge{Workspaces: servicetoken.Memberships{}, apiMetadata: h.apiMetadata, mcpMetadata: h.mcpMetadata}
+	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
+	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
+	h.api.UseMiddleware(edge.middleware(h.api))
+	for _, svc := range services {
+		svc.Register(h.api)
+		if r, ok := svc.(service.Router); ok {
+			r.Routes(h.mux)
+		}
+	}
 	return h
 }
 
@@ -77,6 +107,10 @@ func (h *Handler) Drain() { h.draining.Store(true) }
 // front (originLock), serves it, and logs it: one line per request, except the probes, which are asked every few
 // seconds and would bury everything else. A request the origin lock is about says so on its line (origin_lock), served or not.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.forwarded {
+		h.serveForwarded(w, r)
+		return
+	}
 	start := time.Now()
 	id := newRequestID()
 	for name, value := range h.headers {
@@ -119,6 +153,28 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		attrs = append(attrs, "origin_lock", string(h.origin.mode))
 	}
 	h.logRequest(r, rec.status, start, attrs...)
+}
+
+// serveForwarded answers a request the API forwarded, in a service's process: its ID, its client's address, who it's
+// from and where it acts are all in its context already (servicetoken.Guard). A 401 here gets no challenge of its own:
+// the API's statusRecorder gives it one, knowing what the caller sent, which this process never sees; one the
+// operation wrote itself (a step-up's) goes back as it is.
+func (h *Handler) serveForwarded(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	id := RequestID(r.Context())
+	if id == "" {
+		id = newRequestID()
+		r = r.WithContext(WithRequestID(r.Context(), id))
+	}
+	for name, value := range h.headers {
+		w.Header().Set(name, value)
+	}
+	w.Header().Set(RequestIDHeader, id)
+	w.Header().Set("Cache-Control", CacheDefault)
+	r = r.WithContext(errortracking.WithRequest(r.Context(), h.tracker, id, r.Method))
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, noChallenge: true}
+	h.serve(rec, r, h.mux, false, false, false)
+	h.logRequest(r, rec.status, start, "forwarded", true)
 }
 
 // serve answers the request with mux. A panic is recovered here, not by net/http, which would drop the connection
@@ -227,6 +283,7 @@ type statusRecorder struct {
 	rejectedToken    *bool
 	resourceMetadata string
 	wrote            bool // whether the response has begun: a panic after it can't be answered 500
+	noChallenge      bool // a service's process: the API challenges its 401s (serveForwarded)
 }
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
@@ -239,7 +296,7 @@ func (r *statusRecorder) WriteHeader(code int) {
 	if code >= http.StatusBadRequest {
 		r.Header().Set("Cache-Control", CacheError) // an error is about this request: never kept, never reused
 	}
-	if code == http.StatusUnauthorized && r.Header().Get("WWW-Authenticate") == "" {
+	if code == http.StatusUnauthorized && r.Header().Get("WWW-Authenticate") == "" && !r.noChallenge {
 		r.Header().Set("WWW-Authenticate", httpapi.Challenge(r.resourceMetadata, r.rejectedToken != nil && *r.rejectedToken))
 	}
 	r.ResponseWriter.WriteHeader(code)
@@ -250,14 +307,28 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter 
 // shutdownTimeout is how long requests in flight get to finish once the process is told to stop.
 const shutdownTimeout = 10 * time.Second
 
+// Drainer is a handler whose readiness can be failed: the API's (Handler) or a process's internal listener's
+// (Internal).
+type Drainer interface {
+	http.Handler
+	Drain()
+}
+
 // Run serves h at addr until ctx ends, then shuts down gracefully: readiness fails, the listener closes, and requests
-// in flight get up to shutdownTimeout to finish.
-func Run(ctx context.Context, log *slog.Logger, addr string, h *Handler) error {
+// in flight get up to shutdownTimeout to finish. It speaks HTTP/1.1, and HTTP/2 over TLS where a proxy in front
+// offers it; the internal listener, on the private network alone, speaks HTTP/2 without TLS too (internal/rpc).
+func Run(ctx context.Context, log *slog.Logger, addr string, h Drainer) error {
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
+	}
+	if _, ok := h.(*Internal); ok {
+		srv.Protocols = new(http.Protocols)
+		srv.Protocols.SetHTTP1(true)
+		srv.Protocols.SetUnencryptedHTTP2(true)
+		log = log.With("listener", "internal")
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {

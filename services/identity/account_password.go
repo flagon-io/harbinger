@@ -57,16 +57,15 @@ type setPasswordInput struct {
 }
 
 func (s *Service) setPassword(ctx context.Context, in *setPasswordInput) (*struct{}, error) {
-	p, ok := auth.PrincipalFrom(ctx)
-	token, signedIn := auth.SessionTokenFrom(ctx)
-	if !ok || !signedIn {
+	user, session, ok := sessionOf(ctx)
+	if !ok {
 		return nil, errSignIn
 	}
 	if problem := passwordProblem(in.Body.Password); problem != "" {
 		return nil, invalid(&huma.ErrorDetail{Location: "body.password", Message: problem})
 	}
 	q := store.New(s.pool)
-	u, err := q.UserByID(ctx, p.User)
+	u, err := q.UserByID(ctx, user)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errSignIn
 	}
@@ -100,7 +99,7 @@ func (s *Service) setPassword(ctx context.Context, in *setPasswordInput) (*struc
 		if err := q.SetPassword(ctx, store.SetPasswordParams{UserID: u.ID, Hash: h}); err != nil {
 			return err
 		}
-		return q.DeleteOtherSessions(ctx, store.DeleteOtherSessionsParams{UserID: u.ID, TokenHash: hash(token)})
+		return q.DeleteOtherSessions(ctx, store.DeleteOtherSessionsParams{UserID: u.ID, ID: session})
 	})
 	if err != nil {
 		return nil, err

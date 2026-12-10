@@ -20,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 )
 
@@ -69,7 +70,7 @@ func TestTheEdgeProvesAccessTokens(t *testing.T) {
 	c := newConsent(t)
 	alice := uuid.NewV7()
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
-	edge := server.Edge{Credentials: appsclient.New(rpc.InProcess(c.svc.Internal())),
+	edge := server.Edge{Credentials: appsclient.New(rpc.InProcess("apps", c.svc.Internal(), servicetoken.Ephemeral())),
 		Workspaces: members{user: alice, workspaces: []uuid.UUID{acme, globex}}}
 	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest,
 		PublicURL: testAPI}, edge, probe{})

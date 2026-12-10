@@ -3,18 +3,18 @@ package identity_test
 import (
 	"errors"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 )
 
-// The client proves sessions and tells people as the service does, in process and remotely behind the internal token:
+// The client proves sessions and tells people as the service does, in process and remotely behind its service token:
 // each of two people's sessions proves them alone, and a message to one reaches their primary address alone.
 func TestClient(t *testing.T) {
 	t.Parallel()
@@ -30,12 +30,11 @@ func TestClient(t *testing.T) {
 		people[email] = s
 	}
 
-	token := strings.Repeat("t", rpc.MinTokenLength)
-	srv := httptest.NewServer(rpc.Guard(token, a.svc.Internal()))
-	defer srv.Close()
+	keys := servicetoken.Ephemeral()
+	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"identity": a.svc.Internal()})
 	for name, c := range map[string]*identityclient.Client{
-		"in process": identityclient.New(rpc.InProcess(a.svc.Internal())),
-		"remote":     identityclient.New(rpc.Remote(srv.URL, token)),
+		"in process": identityclient.New(rpc.InProcess("identity", a.svc.Internal(), keys)),
+		"remote":     identityclient.New(rpc.Remote("identity", srv.URL, keys.Signer)),
 	} {
 		for email, s := range people {
 			p, err := c.Authenticate(t.Context(), s.Token)
@@ -69,8 +68,8 @@ func TestClient(t *testing.T) {
 			t.Errorf("%s: a category identity doesn't know: %v, want refused and nothing sent", name, err)
 		}
 	}
-	if _, err := identityclient.New(rpc.Remote(srv.URL, "")).Authenticate(t.Context(), people[ada].Token); err == nil ||
+	if _, err := identityclient.New(rpc.Remote("identity", srv.URL, nil)).Authenticate(t.Context(), people[ada].Token); err == nil ||
 		errors.Is(err, auth.ErrNoCredential) {
-		t.Errorf("without the internal token: %v, want a failure to tell", err)
+		t.Errorf("without a service token: %v, want a failure to tell", err)
 	}
 }

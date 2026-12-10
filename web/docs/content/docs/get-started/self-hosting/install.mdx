@@ -87,6 +87,7 @@ every one. For the API:
 
 ```sh
 APP_ENV=production
+SERVICES=all
 PORT=8080
 PUBLIC_URL=https://api.example.com
 MCP_PUBLIC_URL=https://api.example.com/mcp
@@ -127,7 +128,8 @@ POSTHOG_KEY=off
 `API_ORIGIN` is where the app's server reaches the API. Keep it on your private network if you can: on the same
 machine, `http://127.0.0.1:8080`; in containers, the API's on a network they share, such as `http://api:8080`. People's
 browsers never call it. `INTERNAL_TOKEN` is the same secret on both (`openssl rand -hex 32`): with it, the app forwards
-each person's address to the API, which counts sign-ins and codes per client.
+each person's address to the API, which counts sign-ins and codes per client. `SERVICES=all` runs the API and every
+service in one process, which is all an install needs.
 
 `TRUSTED_PROXIES=127.0.0.1,::1` is for processes your reverse proxy reaches over this machine's loopback, as binaries
 do. A container whose port Docker publishes (`docker run -p`) sees each connection from Docker's network instead, its

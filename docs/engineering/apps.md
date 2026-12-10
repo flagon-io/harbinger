@@ -262,7 +262,8 @@ learns who's calling from the principal (`internal/auth`). Services talk only ov
 contracts, even in one process: what apps needs of tenants (a person's membership) it asks through tenants' client,
 and what the edge needs of apps (proving an `hba_`, with its grant) it asks through apps' client, against an internal,
 unpublished endpoint. Each client hands its request straight to the service's handler in-process, with no network
-and no retries, or, when `APPS_URL` (or `TENANTS_URL`) is set, sends it over the network with timeouts and retries.
+and no retries, or, when `APPS_URL` (or `TENANTS_URL`) says another process runs it, sends it over the private
+network with deadlines and retries.
 Neither imports the other's Go package. The webhooks service learns of installations and their subscriptions from the
 apps service's events, never its tables.
 
@@ -320,8 +321,10 @@ lookup is a local query, which the edge already makes for every session and pers
 - nothing in a token that a client could read and come to depend on.
 
 The one JWT we verify is an installable app's own assertion, signed with its private key ([Installable
-apps](#installable-apps)). We never issue one. If a service is split out one day, it asks the API to introspect a
-token. It never verifies one itself.
+apps](#installable-apps)). We never issue one to anyone outside. A service in a process of its own never sees a
+caller's token at all: the API proves it, and passes what it proved on in a service token, a JWT only the API's
+processes sign and read, on the private network
+([service tokens](architecture.md#service-tokens)).
 
 ## The authorization server
 

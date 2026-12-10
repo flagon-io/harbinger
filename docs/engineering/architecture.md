@@ -7,8 +7,8 @@ reviewed: 2026-12-09
 ---
 
 Harbinger is a modular monolith: one Go API hosting every service, two Next.js apps in front of it, Postgres keeping
-tenants apart. Services talk to each other only over HTTP, so any one of them can move to its own deployment by a
-change of setting. The rules every change follows are in [AGENTS.md](../../AGENTS.md); this page says how the system is
+tenants apart. Services talk to each other only over HTTP, so any set of them can run as a process of its own by a
+change of setting, behind the API, which stays the only public door. The rules every change follows are in [AGENTS.md](../../AGENTS.md); this page says how the system is
 built and why.
 
 ## What it is
@@ -75,8 +75,9 @@ Each environment is one Cloudflare zone in front of four Fly apps in `iad`, and 
 
 ## A modular monolith
 
-The API is one Go module and one process. It hosts every service, each a package under `services/<name>` that
-implements `service.Service`: its name, its migrations and its operations.
+The API is one Go module and one binary. By default one process hosts every service, each a package under
+`services/<name>` that implements `service.Service`: its name, its migrations and its operations. Any set of them can
+run as a process of its own, behind the API ([splitting a service out](#splitting-a-service-out)).
 
 Each service owns its routes (its top-level collections), its schema (named after it) and its migrations, embedded in
 its package and recorded in its own version table. Services never import each other, read each other's tables or share
@@ -89,17 +90,15 @@ erode quietly.
 When one service needs another, even in the same process, it calls it over HTTP, through the callee's client package
 (`services/<name>/client`) and [`internal/rpc`](../../internal/rpc/rpc.go). The client is written against the callee's
 internal endpoints, which aren't on the public API, and has two transports. In process, the default, a request is
-handed straight to the service's internal handler, with no network and no retry. Remote, when `<NAME>_URL` is set, it
-goes to that URL, with a timeout on each attempt and retries when the service can't be reached. Internal endpoints are
-idempotent, so a retry is safe. A process serves its services' internal endpoints to others only on `INTERNAL_PORT`,
-each under its name (`/apps/authenticate`), meant for the private network and never routed publicly. Every call must
-carry the environment's `INTERNAL_TOKEN` as a bearer, compared in constant time, or it's 403 before the endpoint
-runs: never 401, which an endpoint answers about the credential it was asked to prove. A service imports nothing of
+handed straight to the service's internal handler, with no network and no retry. Remote, when `<NAME>_URL` names the
+process running the service, it goes there over HTTP/2, with a deadline on each attempt and retries when the service
+can't be reached. Internal endpoints are idempotent, so a retry is safe. A process serves its services' internal
+endpoints to others only on its internal listener (`INTERNAL_PORT`), each under its name (`/apps/authenticate`),
+meant for the private network and never routed publicly. Either way, every call carries a
+[service token](#service-tokens) saying who it's for, checked before the endpoint runs: without a valid one it's 403,
+never 401, which an endpoint answers about the credential it was asked to prove. A service imports nothing of
 another's but its client, and a client imports nothing from `services/`, so it can't reach past the contract: the same
 test checks both.
-The process won't start with a port or a service URL set and no token of at least 32 characters. It's a shared secret
-rather than mutual TLS: one Fly secret per environment, and the private network already encrypts traffic between
-machines.
 
 No service is called as Go, by the edge or another service. The edge proves a session's token or a
 personal access token through the identity client, an OAuth access token through the apps client, a workspace access
@@ -108,7 +107,7 @@ workspace through the tenants client (`POST /memberships`). identity also emails
 leaves it: the sender names the notification's category and the workspace it's about, and identity sends it where the
 person's notification settings say, or not at all when they've turned it off.
 
-That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
+That keeps every service movable. Any one can run as a process of its own (`harbinger serve --services=tenants`) or
 move to its own database, without changing the others. We split one out only for a concrete reason: a different
 scaling profile, a compliance boundary, its own deploy cadence. "It would be cleaner" isn't one.
 
@@ -138,16 +137,16 @@ hands it as `securitylog.People`: the platform still imports no service.
 function, even when both run in the same process.** So any service can move to its own deployment by setting a URL,
 and every contract stays honest, since nothing reaches past it.
 
-| Piece      | How it works                                                                                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The client | Each service has a client package, written against its HTTP contract (its operations, its request and response bodies). A caller uses the client, never the service's Go package.    |
-| In-process | The default transport. The client builds an HTTP request and hands it straight to the service's `http.Handler` in the same process: no network, no port, no serialization shortcuts. |
-| Remote     | Used when `<NAME>_URL` is set (`IDENTITY_URL`, `TENANTS_URL`). The client sends the same request over the network, to wherever that service runs.                                    |
-| Failures   | In-process calls aren't retried and have no circuit breaker: the callee can't be unreachable. Remote calls get timeouts, and retries with backoff, from the client.                  |
+| Piece      | How it works                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The client | Each service has a client package, written against its HTTP contract (its operations, its request and response bodies). A caller uses the client, never the service's Go package.        |
+| In-process | The default transport. The client builds an HTTP request and hands it straight to the service's `http.Handler` in the same process: no network, no port, no serialization shortcuts.     |
+| Remote     | Used when `<NAME>_URL` names the process running the service (`TENANTS_URL`). The client sends the same request over HTTP/2 on the private network, to that process's internal listener. |
+| Failures   | In-process calls aren't retried and have no circuit breaker: the callee can't be unreachable. Remote calls get a deadline per attempt, within the request's, and retries with backoff.   |
 
 Why HTTP even in one process:
 
-- **Moving a service is a setting.** A service split into its own deployable (a `cmd/` of its own) is reached by
+- **Moving a service is a setting.** A service moved to a process of its own (`serve --services=<name>`) is reached by
   setting its URL in its callers' environments. No caller changes its code.
 - **Contracts stay honest.** An in-process function call can pass anything: a pointer into the callee's state, a type
   only Go understands, a transaction. An HTTP request can pass only what the contract says, and the in-process
@@ -155,10 +154,137 @@ Why HTTP even in one process:
 - **One way to call.** A caller doesn't know or care where the callee runs; tests exercise the same path production
   does.
 
-**The gap.** The edge doesn't do this yet: it calls identity (`auth.Credentials`) and tenants (`auth.Workspaces`) as
-Go interfaces, wired in [`cmd/harbinger/main.go`](../../cmd/harbinger/main.go). Replacing those with identity's and
-tenants' clients is the next change to the boundaries; until it lands, those two services can't move out of the API's
-process.
+## Splitting a service out
+
+The modular monolith is the default, and a service moves out where the load is, for a concrete reason. Everything a
+split needs is built and tested on every change: `make test-split` runs the platform's tests again with every service
+in a process of its own, each forwarded to and called over HTTP/2 with service tokens. Moving one is a deploy, not a
+project ([deployment](deployment.md#a-service-in-a-process-of-its-own)).
+
+![A caller (the app, a script or an agent) reaches the API over HTTPS at api.useharbinger.com. Inside Fly's private network, the API process (serve --services=api) runs the edge on every request (the credential, its scopes, the membership, a recent sign-in, the rate limit), then hands a request for a service it hosts (apps, billing and more) on in process, and forwards one for a service another process runs, with a service token, over HTTP/2: to the tenants process and the identity process, each serving on its internal listener alone, which refuses anything without the token. The tenants service calls identity's process through its client. Each process uses Postgres: the shared database, or a service's own.](diagrams/service-processes.svg)
+
+### Processes
+
+One binary and one image run every process. `harbinger serve` runs what `SERVICES` names, or `--services`, which wins:
+`all`, or a list of `api` and services' names (`api,apps,billing,webhooks`, or `tenants` alone). Outside local it's
+required, and a name that isn't a service, or one named twice, stops the process before it starts; locally, unset is
+`all`. `api` is a role of its own: the process with it serves the public API and the MCP server on `PORT`, and it's the
+only one that does.
+
+A process reaches each service it doesn't run at that service's `<NAME>_URL`, the internal listener of the process
+that runs it, and checks as it starts that it can ([`config.Topology`](../../internal/config/internal.go)): the API
+needs a URL for every service it doesn't run, a service for every service it calls that isn't beside it, a service it
+runs mustn't have one, and a process without the API needs `INTERNAL_PORT`. Each process has its own probes: the
+API's on `PORT`, and every process's at the root of its internal listener, with no token, so the platform checks one
+that has no public listener (`harbinger healthcheck --internal`). Migrations stay in `harbinger migrate`, the release
+command, which migrates every service's schema, wherever it runs.
+
+### The API is the only door
+
+Every request from outside comes to the API. For a service another process runs, the API still registers its
+operations, so the OpenAPI document, and the reference rendered from it, is the same however the services are laid
+out. Each runs the edge as any other (the credential, its scopes, the membership, a recent sign-in, the rate limit),
+then, instead of the operation, the request is forwarded to the process's internal listener, under `/public`
+([`internal/server/forward.go`](../../internal/server/forward.go)): its method, path and query, its body as it streams
+in, and its headers, but never the caller's credential, its cookies, or the client-address and forwarding headers only
+the API may set. What the edge proved goes in a service token instead. The answer comes back as the service gave it:
+its status, its headers (`ETag`, `Link`, `Retry-After`) and its body. A GET or HEAD is sent again when the process
+can't be reached; a request with a body never is, since its body is spent. Unreachable, it's 503 with `Retry-After`. A
+service's plain routes (`service.Router`), which prove their own callers, are forwarded with `Authorization`.
+
+A service's process serves its public operations on its internal listener alone, behind the token: without the
+API's, it's 403 before anything reads the request. Its edge takes the request as the API proved it: the principal and
+membership the token asserts, with no credential read and nothing counted twice, and the operation's own scopes
+checked again against them. `database.InTenant` takes the tenant from the membership in the token, as it would from
+the API's own edge. Idempotency keys are claimed by the operation, in its own transaction and schema, so they hold
+wherever it runs.
+
+### Service tokens
+
+What the edge proved travels with every forwarded request and every internal call, as a short-lived JWT in
+`Harbinger-Service-Token` ([`internal/servicetoken`](../../internal/servicetoken/servicetoken.go)):
+
+- **Signed with Ed25519 (EdDSA).** Asymmetric, so a process that takes tokens can't make them, and fast both ways.
+- **For one service, for 30 seconds.** Exactly one audience, the service's name; the issuer `harbinger`; its own ID
+  (`jti`, a UUIDv7); and a `kid` naming its key. A token for another service, expired, signed by a key the process
+  doesn't trust, tampered with, unsigned, or living longer than a token may is refused, and a request without one.
+- **The principal, whole.** The user (`sub`, none for a credential acting for no one), the credential's kind and ID,
+  its scopes, how and when its session signed in, an OAuth access token's app, grant and resource and the workspaces it
+  reaches; under a workspace, the membership (the workspace and the role); and the client's address. The request's ID
+  goes beside it, as `Request-Id`, so every log line of a request carries one ID, in every process.
+- **Verified where it lands.** No call back to identity or tenants: the service builds from it the context its
+  handlers read in the API's process (`auth.Principal`, `auth.Membership`, the tenant).
+
+It's the fast path: signing and verifying each cost tens of microseconds, so each is done once. A token is reused for
+the same principal and service for half its life, and one verified is remembered until it expires: a couple of
+microseconds to sign again, and under 100ns, with no allocation, to verify again
+(`go test -bench . ./internal/servicetoken`).
+
+Keys rotate by `kid`. `SERVICE_TOKEN_PUBLIC_KEYS` lists every key a process trusts, so a new key is added there first,
+everywhere, then signed with (`SERVICE_TOKEN_SIGNING_KEY`), then the old one dropped. `harbinger service-token-key
+<file>` makes a pair, writing the signing key straight into a file only its owner reads. Outside local, a process that
+calls another process needs a signing key, and one that takes calls needs the public keys, or it doesn't start; the
+development key local uses with nothing set is refused everywhere else. A process running every service, which calls
+no one, signs with a key made as it starts. The credentials people and apps hold stay opaque: sessions, personal
+access tokens and OAuth access tokens are proved by identity and apps, and a JWT never leaves the private network.
+The JOSE library is go-jose: maintained, and it covers JWS, JWT and JWK sets, which OpenID Connect needs too, so one
+library serves both.
+
+The app's own calls to the API carry `INTERNAL_TOKEN`: the API believes the person's address the app
+forwards only with it, and the origin lock lets it through ([requests](#requests)). It's no part of the calls between
+processes, which service tokens prove.
+
+### The transport
+
+[`internal/rpc`](../../internal/rpc/rpc.go) is the only place that knows the wire. A call is a service, an endpoint,
+a body, a service token and a request ID; a `Transport` carries it, and a `Codec` encodes its body (JSON). In process,
+the call is handed to the service's handler; remote, it's HTTP/2 without TLS (h2c) on the private network, over a few
+connections kept open and shared, each attempt bounded by the request's own deadline. Without TLS because the private
+network already encrypts everything between machines: TLS on top would add certificates to issue and rotate, and
+protect nothing more. Forwarded requests travel the same way. A test swaps in a transport of its own.
+
+We move the calls between processes to gRPC when one of these is measured, and not before:
+
+- **Volume.** One path carries thousands of calls a second, and encoding JSON shows in its profile.
+- **Size.** An endpoint's bodies grow past what JSON carries cheaply: hundreds of kilobytes, or long arrays of numbers.
+- **Latency.** A call's budget at p99 is tighter than JSON over HTTP/2 meets on the private network.
+- **Streaming.** A service consumes a stream (events, once the event spine lands) or answers with one.
+
+Moving means protobuf contracts for the internal endpoints, generated clients behind the client packages (so no caller
+changes), the in-process transport kept as it is, and the service token and request ID carried as gRPC metadata.
+Nothing public changes: the API stays HTTP and JSON.
+
+### What a split costs
+
+Nothing about a credential or a membership is kept at the edge. Every request asks identity who its credential is,
+and tenants whether the person belongs, so signing out, revoking a token or removing someone cuts them off at the next
+request, in every process. In one process each answer is a query; with identity or tenants split out, it's a round
+trip on the private network as well. That's the price of revocation taking effect at once, and we pay it. A service
+token reuses what was proved for only as long as the request it was signed for; the next request is proved again.
+
+If those lookups come to cost too much, the options are to keep each answer at the edge for a few seconds, so a
+revoked credential or a removed member keeps working that long; or to keep them until identity or tenants says they've
+changed, which waits on the event spine. Neither is built.
+
+### A service's own database
+
+A service can have a database of its own: `<NAME>_DATABASE_URL`, as the app role, through the pooler or straight to
+Postgres, and `<NAME>_DATABASE_OWNER_URL`, as the owner, straight to Postgres, for migrations. Both, or neither, which
+leaves it on the shared one (`DATABASE_URL`, `DATABASE_OWNER_URL`). Each opens a pool of its own, the same pooler rules
+hold on every one ([data](#data)), and `harbinger migrate` migrates each database with what lives in it: the service's
+schema, and the platform's that its transactions write to. Every owner URL is checked before any database is touched.
+
+### What still couples them
+
+The platform's own tables. A service writes the security log (`internal/securitylog`) and its idempotency keys inside
+its own transaction, and so will the outbox and jobs to come; the rate limit counts in the API's database, at the edge.
+So:
+
+- A split service without a database of its own shares the install's database with the API: its schema is still its
+  alone, but it shares the connections, the capacity and any outage.
+- One with its own database gets its own copy of the platform's schemas there (`securitylog`, `ratelimit`), so a
+  workspace's security log is spread over the databases of the services that wrote it, until the log is read whole
+  from the event spine ([open work](open-work.md#the-platforms-tables-in-each-service)).
 
 ## Tenancy
 
@@ -215,7 +341,8 @@ A large or regulated tenant can then have a database of its own, and tenants can
   own account, with no one else writing it, and a merge patch sends only what it changes. It comes with the first
   resource more than one person changes, whose GET already has the ETag it needs.
 - **`Request-Id`.** Every response carries one, a UUIDv7 the API issues (never one a caller sends), and every log line written for that request carries it as
-  `request_id`. Someone reporting a problem quotes one value, and it finds everything.
+  `request_id`, in every process it reaches: a service's process takes the API's with its service token. Someone
+  reporting a problem quotes one value, and it finds everything.
 - **Access log.** One JSON line per request (the probes excepted): method, route template, status, duration. A 5xx is
   logged at ERROR, everything else at INFO. Never the
   raw path or query string, which are data.
@@ -246,8 +373,9 @@ A large or regulated tenant can then have a database of its own, and tenants can
   tokens, password and addresses), which no token may do. Declaring it is what enforces it: before the operation runs,
   the edge answers 401 to a request proving no one, and 403 to a credential of a kind it doesn't take or a token
   without its scopes, with `WWW-Authenticate` saying why (`error="insufficient_scope"`, and the scopes). A scope not in
-  the catalog stops the API from starting. When identity can't answer whether a credential is good (its database is
-  down), the answer is 503, never 401, which would tell the client to throw the credential away. Every 401, whatever
+  the catalog stops the API from starting. When identity can't answer whether a credential is good (its database or
+  its process is down), the answer is 503 with `Retry-After`, never 401, which would tell the client to throw the
+  credential away; so is it when tenants can't answer whether the caller belongs to the workspace. Every 401, whatever
   wrote it, carries `WWW-Authenticate: Bearer realm="harbinger"` and `resource_metadata`, the URL of its resource's OAuth
   metadata (RFC 9728; on the MCP server's host, its own), adding `error="invalid_token"` when the request sent
   a token that isn't live. One under a workspace that doesn't declare it stops the API from starting, and a test calls
@@ -265,7 +393,7 @@ A large or regulated tenant can then have a database of its own, and tenants can
   from a trusted proxy (`TRUSTED_PROXIES`); with `X-Forwarded-For`, the right-most address that isn't a trusted
   proxy's. From anyone else the header is ignored. The app calls the API for people, so the API sees the app's address:
   the app forwards the person's address in `Harbinger-Client-IP` with the internal token (`INTERNAL_TOKEN`), and the
-  API believes that header only with the token. Without an address, a request counts as "unknown", one client for all
+  API believes that header only with the token. A service's process takes the address from the service token. Without an address, a request counts as "unknown", one client for all
   of them. Every setting, with the setups it serves:
   [Proxies](../../web/docs/content/docs/get-started/self-hosting/proxies.mdx).
 - **The origin lock.** A deployment may take requests only through the proxy in front of it: the proxy adds a shared
@@ -428,7 +556,8 @@ The API reaches Postgres through a connection pooler in transaction mode (PgBoun
 Nothing it runs may need a session: what a request sets is the transaction's (`SET LOCAL`, `set_config(..., true)`),
 locks are transactions' (`pg_advisory_xact_lock`), and no statement is prepared by name. Never `SET` without `LOCAL`,
 `LISTEN`, a temporary table, a cursor `WITH HOLD` or `pg_advisory_lock` on the app's pool: through the pooler, each
-either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres. The tests
+either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres. A
+service's own database is the same: its app role's URL may be the pooler's, its owner's never. The tests
 run through the same pooler, and one checks that nothing a transaction sets reaches the next client
 ([deployment](deployment.md#behind-the-pooler)).
 

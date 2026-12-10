@@ -30,8 +30,8 @@ var casey = seed.Accounts[slices.IndexFunc(seed.Accounts, func(a seed.Account) b
 type mcpTokens struct{ auth.Credentials }
 
 func (m mcpTokens) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
-	p := auth.Principal{User: casey.ID, Kind: credential.OAuthAccessToken, Resource: auth.ResourceMCP,
-		Workspaces: []uuid.UUID{seed.Bluebird.ID}}
+	p := auth.Principal{User: casey.ID, Kind: credential.OAuthAccessToken, CredentialID: uuid.NewV7(),
+		Resource: auth.ResourceMCP, Workspaces: []uuid.UUID{seed.Bluebird.ID}}
 	switch secret {
 	case "hba_basic":
 		p.Scopes = []string{scope.UserRead, scope.WorkspacesRead}

@@ -378,6 +378,34 @@ func (q *Queries) CreateUser(ctx context.Context) (IdentityUser, error) {
 	return i, err
 }
 
+const currentSession = `-- name: CurrentSession :one
+SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at FROM identity.sessions
+WHERE id = $1 AND user_id = $2 AND expires_at > now() AND last_seen_at > $3
+`
+
+type CurrentSessionParams struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	IdleSince time.Time
+}
+
+// A person's session by its ID, while it lives: the one a request acts under, which the edge proved by its token and
+// hands on by its ID alone (auth.Principal.CredentialID), so the token never leaves the edge.
+func (q *Queries) CurrentSession(ctx context.Context, arg CurrentSessionParams) (IdentitySession, error) {
+	row := q.db.QueryRow(ctx, currentSession, arg.ID, arg.UserID, arg.IdleSince)
+	var i IdentitySession
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.UserID,
+		&i.Method,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const deleteAddressCodes = `-- name: DeleteAddressCodes :exec
 DELETE FROM identity.sign_in_codes c
 USING identity.emails e
@@ -431,17 +459,17 @@ func (q *Queries) DeleteNotificationRoute(ctx context.Context, arg DeleteNotific
 }
 
 const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
-DELETE FROM identity.sessions WHERE user_id = $1 AND token_hash <> $2
+DELETE FROM identity.sessions WHERE user_id = $1 AND id <> $2
 `
 
 type DeleteOtherSessionsParams struct {
-	UserID    uuid.UUID
-	TokenHash []byte
+	UserID uuid.UUID
+	ID     uuid.UUID
 }
 
-// Every one of a person's sessions but one, by its token's hash.
+// Every one of a person's sessions but one, by its ID.
 func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessionsParams) error {
-	_, err := q.db.Exec(ctx, deleteOtherSessions, arg.UserID, arg.TokenHash)
+	_, err := q.db.Exec(ctx, deleteOtherSessions, arg.UserID, arg.ID)
 	return err
 }
 
@@ -453,18 +481,6 @@ DELETE FROM identity.passwords WHERE user_id = $1
 func (q *Queries) DeletePassword(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePassword, userID)
 	return err
-}
-
-const deleteSession = `-- name: DeleteSession :execrows
-DELETE FROM identity.sessions WHERE token_hash = $1
-`
-
-func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSession, tokenHash)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const deleteSignInCodes = `-- name: DeleteSignInCodes :exec

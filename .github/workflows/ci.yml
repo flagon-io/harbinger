@@ -113,6 +113,9 @@ jobs:
       - run: make generate-check
       # Every test, with the race detector (it needs cgo, which Linux has).
       - run: make test-race
+      # The platform's tests again with every service split out, each in a process of its own that the API forwards
+      # to and the services call over the internal network, so a seam that only holds in one process fails here.
+      - run: make test-split
 
   web:
     name: Web

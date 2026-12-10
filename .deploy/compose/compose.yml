@@ -26,6 +26,8 @@ x-api: &api
   networks: [harbinger]
   environment: &api-environment
     APP_ENV: production
+    # The API and every service, in one process.
+    SERVICES: all
     PORT: "8080"
     PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
     MCP_PUBLIC_URL: ${API_PUBLIC_URL}/mcp

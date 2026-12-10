@@ -54,9 +54,13 @@ function settingsInCode(): Map<string, string> {
       const src = readFileSync(path, "utf8");
       for (const m of src.matchAll(/[Gg]etenv\("([A-Z][A-Z0-9_]*)"\)/g)) add(m[1]!, path);
       for (const m of src.matchAll(named)) add(m[1]!, path);
-      // The services another may call, each at <NAME>_URL when it runs elsewhere (internal/config/internal.go).
-      const services = /var Services = \[\]string\{([^}]*)\}/.exec(src);
-      for (const m of services?.[1]?.matchAll(/"([a-z]+)"/g) ?? []) add(`${m[1]!.toUpperCase()}_URL`, path);
+    }
+  }
+  // Every service, reached at <NAME>_URL when another process runs it (config.LoadInternal): each directory under
+  // services/ but the example, which no environment runs.
+  for (const entry of readdirSync(join(repo, "services"), { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name !== "example") {
+      add(`${entry.name.toUpperCase()}_URL`, `services/${entry.name}`);
     }
   }
   for (const app of ["www", "app", "docs", "config"]) {

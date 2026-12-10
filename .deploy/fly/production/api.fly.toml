@@ -18,6 +18,9 @@ kill_timeout = 15
 
 [env]
   APP_ENV = "production"
+  # What this app's Machines run: the API and every service, in one process (docs/engineering/architecture.md#processes).
+  # A service moved out runs in a process group or an app of its own (docs/engineering/deployment.md).
+  SERVICES = "all"
   # The rest of the install, which the API links to: emails' buttons and OAuth consent on the app, the wordmark
   # and home on the site, the reference on the docs (.env.example).
   APP_PUBLIC_URL = "https://app.useharbinger.com"

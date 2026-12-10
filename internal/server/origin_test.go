@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/service"
 )
 
 const (
@@ -57,10 +58,10 @@ func throughProxy(client string) http.Header {
 // token reached it.
 type echoService struct{}
 
-func (echoService) Name() string            { return "echo" }
-func (echoService) Migrations() fs.FS       { return nil }
-func (echoService) Register(huma.API)       {}
-func (echoService) Routes(m *http.ServeMux) { m.HandleFunc("GET /echo", echo) }
+func (echoService) Name() string         { return "echo" }
+func (echoService) Migrations() fs.FS    { return nil }
+func (echoService) Register(huma.API)    {}
+func (echoService) Routes(m service.Mux) { m.HandleFunc("GET /echo", echo) }
 
 func echo(w http.ResponseWriter, r *http.Request) {
 	addr, _ := auth.ClientIPFrom(r.Context())

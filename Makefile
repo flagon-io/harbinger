@@ -16,7 +16,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 .PHONY: help setup install up down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
-	test test-go test-race test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs actions-lock smoke
+	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs actions-lock smoke
 
 ## help: list the targets
 help:
@@ -101,6 +101,10 @@ test-go:
 # The race detector needs cgo: run it on Linux (CI does), not on Windows.
 test-race:
 	go test -race -shuffle=on ./...
+
+## test-split: the platform's tests again, every service in a process of its own behind the API's forwarding
+test-split:
+	HARBINGER_TEST_REMOTE=all go test -shuffle=on -count=1 ./cmd/harbinger
 
 # The web workspaces' tests and their type checks, side by side, every workspace at once: none waits on another's
 # (--no-sort), and node --test runs each workspace's test files in parallel already.

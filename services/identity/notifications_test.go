@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 )
@@ -136,7 +137,7 @@ func TestMessagesFollowSettings(t *testing.T) {
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	work := a.verifiedEmail(ada.Token, "ada-work")
-	c := identityclient.New(rpc.InProcess(a.svc.Internal()))
+	c := identityclient.New(rpc.InProcess("identity", a.svc.Internal(), servicetoken.Ephemeral()))
 	tell := func(who session, category, subject string) {
 		t.Helper()
 		if err := c.Tell(t.Context(), identityclient.Message{User: uuid.MustParse(who.User.ID), Category: category,

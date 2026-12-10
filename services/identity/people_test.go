@@ -2,17 +2,18 @@ package identity_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 )
 
-// Another service asks identity for people through its client, in process and remotely behind the internal token:
+// Another service asks identity for people through its client, in process and remotely behind its service token:
 // the people it names, by ID, leaving out an ID that's nobody's; and a person's verified addresses alone, lowercased,
 // never one still waiting for its code.
 func TestTheClientFindsPeople(t *testing.T) {
@@ -24,12 +25,11 @@ func TestTheClientFindsPeople(t *testing.T) {
 	}
 	adaID, beaID, nobody := uuid.MustParse(ada.User.ID), uuid.MustParse(bea.User.ID), uuid.NewV7()
 
-	token := strings.Repeat("t", rpc.MinTokenLength)
-	srv := httptest.NewServer(rpc.Guard(token, a.svc.Internal()))
-	defer srv.Close()
+	keys := servicetoken.Ephemeral()
+	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"identity": a.svc.Internal()})
 	for name, c := range map[string]*identityclient.Client{
-		"in process": identityclient.New(rpc.InProcess(a.svc.Internal())),
-		"remote":     identityclient.New(rpc.Remote(srv.URL, token)),
+		"in process": identityclient.New(rpc.InProcess("identity", a.svc.Internal(), keys)),
+		"remote":     identityclient.New(rpc.Remote("identity", srv.URL, keys.Signer)),
 	} {
 		people, err := c.People(t.Context(), []uuid.UUID{adaID, beaID, nobody})
 		if err != nil {
@@ -53,8 +53,8 @@ func TestTheClientFindsPeople(t *testing.T) {
 			t.Errorf("%s: nobody's addresses: %v %v, want none", name, emails, err)
 		}
 	}
-	if _, err := identityclient.New(rpc.Remote(srv.URL, "")).People(t.Context(), []uuid.UUID{adaID}); err == nil {
-		t.Error("without the internal token: no failure")
+	if _, err := identityclient.New(rpc.Remote("identity", srv.URL, nil)).People(t.Context(), []uuid.UUID{adaID}); err == nil {
+		t.Error("without a service token: no failure")
 	}
 
 	// The endpoints are never the API's: the public router doesn't have them.

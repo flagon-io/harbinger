@@ -45,6 +45,8 @@ const internalToken = "a11y-internal-token-0123456789abcdefghij";
 
 const apiEnv = {
   APP_ENV: "test",
+  // The API and every service, in one process.
+  SERVICES: "all",
   PORT: String(ports.api),
   PUBLIC_URL: origins.api,
   MCP_PUBLIC_URL: `${origins.api}/mcp`,

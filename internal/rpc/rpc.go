@@ -1,36 +1,41 @@
-// Package rpc is how one service calls another: over HTTP, against the callee's own internal endpoints, never by a Go
-// call into it, so any service can move to a deployment of its own by setting a URL. A service's client package
-// (services/<name>/client) is written against its endpoints, on a Client from here, with one of two transports:
+// Package rpc is how one service calls another: against the callee's own internal endpoints, never by a Go call into
+// it, so any service can move to a process of its own by setting a URL. A service's client package
+// (services/<name>/client) is written against its endpoints, on a Client from here, and knows nothing of the wire:
+// it hands Post a Go value and gets one back. How the call travels is this package's alone, in two pieces either of
+// which can be replaced without touching a client or a handler:
 //
-//   - In process (InProcess): the request is handed straight to the service's internal handler, in the same process,
-//     with no network and no retry. What every service gets when nothing says otherwise.
-//   - Remote (Remote): the request goes to the service's URL, set as <NAME>_URL, with a timeout on each attempt and
-//     retries on failures to reach it and on 502, 503 and 504.
+//   - The codec (Codec) turns values into bytes: JSON today.
+//   - The transport (Transport) carries a call, its encoded body and its metadata, to an answer. In process
+//     (InProcess), the call is handed straight to the service's internal handler, with no network and no retry: what
+//     every service gets when nothing says otherwise. Remote (Remote), it goes to the process running the service, at
+//     <NAME>_URL, over pooled HTTP/2 connections, with a timeout on each attempt and retries on failures to reach it
+//     and on 502, 503 and 504.
 //
-// Internal endpoints are idempotent, so a retry is always safe, and answer JSON. They're never on the public API. In
-// process they're reached only through their handler. Remotely, Serve puts every service's under its name
-// (/apps/authenticate) on a listener of their own, meant for the private network, and each request must carry the
-// environment's internal token (INTERNAL_TOKEN) as a bearer: Guard refuses any other with 403, before the endpoint
-// runs. Remote sends it. The token is a secret: it's compared in constant time and never logged.
+// Either way each call carries, as metadata, a service token (internal/servicetoken) for the callee, asserting what
+// the edge proved about the request it's made for, and the request's ID; and either way the callee's handler is
+// behind servicetoken.Guard, so a call in process is checked exactly as one over the network. Internal endpoints are
+// idempotent, so a retry is always safe. They're never on the public API: remotely, Handler serves each service's
+// under its name (/apps/authenticate) on the process's internal listener, meant for the private network alone.
 package rpc
 
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/flagon-io/harbinger/internal/requestid"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 )
 
 // Remote calls' limits: each attempt's timeout, how many attempts, and the wait before the first retry, doubling
-// after.
+// after. A call never outlives its request either: each attempt's deadline is the sooner of the two.
 const (
 	AttemptTimeout = 2 * time.Second
 	Attempts       = 3
@@ -40,31 +45,80 @@ const (
 // maxResponse is the largest answer read, in bytes.
 const maxResponse = 1 << 20
 
+// Call is one call to a service's endpoint, as a transport carries it: the endpoint's path, the encoded body, and the
+// metadata every call carries (the service token, the request's ID), by name.
+type Call struct {
+	Service, Endpoint string
+	ContentType       string
+	Body              []byte
+	Metadata          map[string]string
+}
+
+// Answer is a service's answer to a call: its status, in HTTP's terms, which every transport speaks (a transport
+// over another protocol maps its codes to these), and its encoded body.
+type Answer struct {
+	Status int
+	Body   []byte
+}
+
+// Transport carries a call to the service and brings back its answer. An error is only a failure to get one.
+type Transport interface {
+	Call(ctx context.Context, c Call) (Answer, error)
+}
+
+// Codec turns a call's values into bytes and back.
+type Codec interface {
+	ContentType() string
+	Marshal(v any) ([]byte, error)
+	Unmarshal(data []byte, v any) error
+}
+
+// JSON is the codec every internal endpoint speaks today.
+var JSON Codec = jsonCodec{}
+
+type jsonCodec struct{}
+
+func (jsonCodec) ContentType() string                { return "application/json" }
+func (jsonCodec) Marshal(v any) ([]byte, error)      { return json.Marshal(v) }
+func (jsonCodec) Unmarshal(data []byte, v any) error { return json.Unmarshal(data, v) }
+
 // Client calls one service's internal endpoints.
 type Client struct {
-	base     string
-	token    string // sent as a bearer: the internal token, remotely
-	http     *http.Client
-	attempts int
-	timeout  time.Duration
+	service   string // the service's name: its tokens' audience
+	transport Transport
+	codec     Codec
+	signer    *servicetoken.Signer // nil: no token, which the callee refuses
+	attempts  int
+	timeout   time.Duration
 }
 
-// InProcess returns a client handing each request to h, the service's internal handler, in this process.
-func InProcess(h http.Handler) *Client {
-	return &Client{base: "http://in-process", http: &http.Client{Transport: handlerTransport{h}}, attempts: 1}
+// New returns a client calling the service with this name over transport, encoding with codec, signing each call's
+// token with signer, and trying each call up to attempts times, each within timeout (none: the request's deadline
+// alone). InProcess and Remote are the two every process uses; New is for another transport or codec.
+func New(service string, transport Transport, codec Codec, signer *servicetoken.Signer, attempts int,
+	timeout time.Duration) *Client {
+	return &Client{service: service, transport: transport, codec: codec, signer: signer, attempts: max(attempts, 1),
+		timeout: timeout}
 }
 
-// Remote returns a client calling the service at baseURL (http://harbinger.internal:8081/apps), with token, the
-// environment's internal token, retrying as the package says.
-func Remote(baseURL, token string) *Client {
-	return &Client{base: strings.TrimSuffix(baseURL, "/"), token: token, http: &http.Client{}, attempts: Attempts,
-		timeout: AttemptTimeout}
+// InProcess returns a client handing each call to h, the internal handler of the service with this name, in this
+// process: signed with keys' signer, and served behind servicetoken.Guard with keys' verifier, exactly as it would be
+// over the network (Handler).
+func InProcess(service string, h http.Handler, keys servicetoken.Keys) *Client {
+	return New(service, handlerTransport{servicetoken.Guard(keys.Verifier, h, service)}, JSON, keys.Signer, 1, 0)
 }
 
-// Post sends in, as JSON, to the endpoint at path, and decodes a 2xx answer into out (unless it's nil). It returns the
-// answer's status, whatever it is: an error is only a failure to get one, or to read it.
+// Remote returns a client calling the service with this name in the process at origin, its internal listener's
+// (http://harbinger-staging-tenants.internal:8081), with tokens signer signs, retrying as the package says.
+func Remote(service, origin string, signer *servicetoken.Signer) *Client {
+	return New(service, HTTPTransport(strings.TrimSuffix(origin, "/")+"/"+service), JSON, signer, Attempts,
+		AttemptTimeout)
+}
+
+// Post sends in to the endpoint at path, and decodes a 2xx answer into out (unless it's nil). It returns the answer's
+// status, whatever it is: an error is only a failure to get one, or to read it.
 func (c *Client) Post(ctx context.Context, path string, in, out any) (int, error) {
-	body, err := json.Marshal(in)
+	body, err := c.codec.Marshal(in)
 	if err != nil {
 		return 0, err
 	}
@@ -79,17 +133,17 @@ func (c *Client) Post(ctx context.Context, path string, in, out any) (int, error
 			}
 			wait *= 2
 		}
-		status, data, err := c.attempt(ctx, path, body)
-		if err == nil && (!retryable(status) || attempt == c.attempts-1) {
-			if status >= 200 && status < 300 && out != nil {
-				if err := json.Unmarshal(data, out); err != nil {
-					return status, fmt.Errorf("rpc: reading POST %s's answer: %w", path, err)
+		answer, err := c.attempt(ctx, path, body)
+		if err == nil && (!retryable(answer.Status) || attempt == c.attempts-1) {
+			if answer.Status >= 200 && answer.Status < 300 && out != nil {
+				if err := c.codec.Unmarshal(answer.Body, out); err != nil {
+					return answer.Status, fmt.Errorf("rpc: reading %s %s's answer: %w", c.service, path, err)
 				}
 			}
-			return status, nil
+			return answer.Status, nil
 		}
 		if err == nil {
-			err = fmt.Errorf("rpc: POST %s: %d", path, status)
+			err = fmt.Errorf("rpc: %s %s: %d", c.service, path, answer.Status)
 		}
 		lastErr = err
 		if ctx.Err() != nil {
@@ -105,43 +159,95 @@ func retryable(status int) bool {
 		status == http.StatusGatewayTimeout
 }
 
-func (c *Client) attempt(ctx context.Context, path string, body []byte) (int, []byte, error) {
+func (c *Client) attempt(ctx context.Context, path string, body []byte) (Answer, error) {
 	if c.timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, c.timeout)
 		defer cancel()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, err
+	call := Call{Service: c.service, Endpoint: path, ContentType: c.codec.ContentType(), Body: body,
+		Metadata: map[string]string{}}
+	if id := requestid.From(ctx); id != "" {
+		call.Metadata[requestid.Header] = id
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.signer != nil {
+		// Signed for each attempt: a token handed out again is a lookup (servicetoken), and a retry long after the
+		// first attempt never carries one about to expire.
+		token, err := c.signer.Token(ctx, c.service)
+		if err != nil {
+			return Answer{}, err
+		}
+		call.Metadata[servicetoken.Header] = token
 	}
-	res, err := c.http.Do(req)
+	return c.transport.Call(ctx, call)
+}
+
+// HTTPTransport carries calls to base (the process's origin and the service's name) as HTTP POSTs, the metadata as
+// headers, over HTTP/2 without TLS (h2c), on connections kept open and shared by every call to the process: many
+// calls at once on one connection, and no handshake per call. Plain text is for the private network alone, which
+// encrypts traffic between machines itself (WireGuard, on ours): the internal listener is never public.
+func HTTPTransport(base string) Transport {
+	return httpTransport{base: base, http: &http.Client{Transport: H2C()}}
+}
+
+// H2C is an HTTP client transport speaking HTTP/2 without TLS to a process's internal listener, which takes it
+// (Serve): pooled, kept-alive connections, each carrying many requests at once.
+func H2C() *http.Transport {
+	t := &http.Transport{
+		DialContext:         (&net.Dialer{Timeout: AttemptTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		MaxIdleConnsPerHost: 16,
+		IdleConnTimeout:     90 * time.Second,
+		Protocols:           new(http.Protocols),
+	}
+	t.Protocols.SetUnencryptedHTTP2(true)
+	return t
+}
+
+type httpTransport struct {
+	base string
+	http *http.Client
+}
+
+func (t httpTransport) Call(ctx context.Context, c Call) (Answer, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.base+c.Endpoint, bytes.NewReader(c.Body))
 	if err != nil {
-		return 0, nil, err
+		return Answer{}, err
+	}
+	req.Header.Set("Content-Type", c.ContentType)
+	req.Header.Set("Accept", c.ContentType)
+	for name, value := range c.Metadata {
+		req.Header.Set(name, value)
+	}
+	res, err := t.http.Do(req)
+	if err != nil {
+		return Answer{}, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
 	if err == nil && len(data) > maxResponse {
 		err = errors.New("rpc: the answer is too large")
 	}
-	return res.StatusCode, data, err
+	return Answer{Status: res.StatusCode, Body: data}, err
 }
 
-// handlerTransport serves a request with a handler, in this process: the request keeps its context, so the callee
-// logs with the caller's request ID.
+// handlerTransport serves a call with a handler, in this process: the request keeps its context, so the callee logs
+// with the caller's request ID.
 type handlerTransport struct{ h http.Handler }
 
-func (t handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (t handlerTransport) Call(ctx context.Context, c Call) (Answer, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://in-process"+c.Endpoint,
+		bytes.NewReader(c.Body))
+	if err != nil {
+		return Answer{}, err
+	}
+	req.Header.Set("Content-Type", c.ContentType)
+	req.Header.Set("Accept", c.ContentType)
+	for name, value := range c.Metadata {
+		req.Header.Set(name, value)
+	}
 	w := &recorder{header: http.Header{}, status: http.StatusOK}
-	t.h.ServeHTTP(w, r)
-	return &http.Response{Status: http.StatusText(w.status), StatusCode: w.status, Proto: "HTTP/1.1", ProtoMajor: 1,
-		ProtoMinor: 1, Header: w.header, Body: io.NopCloser(&w.body), ContentLength: int64(w.body.Len()),
-		Request: r}, nil
+	t.h.ServeHTTP(w, req)
+	return Answer{Status: w.status, Body: w.body.Bytes()}, nil
 }
 
 // recorder is the response a handler writes, in process.
@@ -165,52 +271,12 @@ func (w *recorder) Write(b []byte) (int, error) {
 	return w.body.Write(b)
 }
 
-// MinTokenLength is the shortest internal token accepted, in characters: generate one with
-// `openssl rand -base64 48`.
-const MinTokenLength = 32
-
-// Guard serves h only to requests carrying token as their bearer, and 403 to any other: never 401, which an endpoint
-// answers about a credential it was asked to prove, so a caller without the token can't take it for an answer.
-func Guard(token string, h http.Handler) http.Handler {
-	want := []byte("Bearer " + token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if len(token) < MinTokenLength ||
-			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		h.ServeHTTP(w, r)
-	})
-}
-
-// Serve serves each service's internal handler under its name (/apps/...), every one behind Guard, on addr, until
-// ctx is done.
-func Serve(ctx context.Context, log *slog.Logger, addr, token string, handlers map[string]http.Handler) error {
+// Handler serves each service's internal handler under its name (/apps/...), every one behind servicetoken.Guard for
+// that service alone: what a process's internal listener serves for the services it hosts.
+func Handler(v *servicetoken.Verifier, handlers map[string]http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	for name, h := range handlers {
-		mux.Handle("/"+name+"/", http.StripPrefix("/"+name, Guard(token, h)))
+		mux.Handle("/"+name+"/", http.StripPrefix("/"+name, servicetoken.Guard(v, h, name)))
 	}
-	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second,
-		BaseContext: func(net.Listener) context.Context { return context.WithoutCancel(ctx) }}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
-	if err != nil {
-		return err
-	}
-	log.InfoContext(ctx, "listening for internal calls", "addr", ln.Addr().String())
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
-	select {
-	case err := <-errc:
-		return err
-	case <-ctx.Done():
-	}
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
-	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return mux
 }

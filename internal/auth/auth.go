@@ -48,6 +48,9 @@ type Principal struct {
 	// SignedInAt is when a session started: when its holder last proved who they are, by password or code. Zero for
 	// a token. Sensitive operations ask that it be recent (httpapi.RecentSignIn).
 	SignedInAt time.Time
+	// SignInMethod is how a session started (identity's sessions.method: "password" or "email_code"), for what
+	// depends on how someone proved who they are; empty for a token.
+	SignInMethod string
 
 	// What follows is an OAuth access token's alone, zero for any other kind.
 
@@ -159,7 +162,6 @@ var (
 type (
 	clientIPKey   struct{}
 	principalKey  struct{}
-	tokenKey      struct{}
 	membershipKey struct{}
 )
 
@@ -214,17 +216,6 @@ func WithUser(ctx context.Context, user uuid.UUID) context.Context {
 func UserFrom(ctx context.Context) (uuid.UUID, bool) {
 	p, ok := PrincipalFrom(ctx)
 	return p.User, ok && p.User != uuid.Nil()
-}
-
-// WithSessionToken returns ctx carrying the session token the request proved its user with: what signing out ends.
-func WithSessionToken(ctx context.Context, token string) context.Context {
-	return context.WithValue(ctx, tokenKey{}, token)
-}
-
-// SessionTokenFrom returns the token of the live session ctx acts under, and false when the caller hasn't signed in.
-func SessionTokenFrom(ctx context.Context) (string, bool) {
-	token, ok := ctx.Value(tokenKey{}).(string)
-	return token, ok && token != ""
 }
 
 // WithMembership returns ctx acting in the membership's workspace.
