@@ -8,6 +8,7 @@ bin/
 .env
 .env.*
 !.env.example
+.private
 
 # OS and editor
 .DS_Store
