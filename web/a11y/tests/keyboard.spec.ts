@@ -477,10 +477,9 @@ test.describe("signed in", () => {
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Members", "Invitations", "Teams", "Settings"]) {
+    for (const name of ["Overview", "Add apps", "Members", "Invitations", "Teams", "Settings"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await expect(nav.getByText("Add apps, coming soon")).toBeVisible();
 
     await visit(page, `${origins.app}/${workspace}/settings/profile`);
     const settings = page.getByRole("navigation", { name: "Workspace settings" });
