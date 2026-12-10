@@ -68,17 +68,17 @@ func (l *Log) Feed(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusGone)
 		return
 	case err != nil:
-		l.log.ErrorContext(r.Context(), "reading the log", "source", l.schema, "error", err.Error())
+		l.log.ErrorContext(r.Context(), "reading the log", "producer", l.schema, "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	out := FeedAnswer{Events: b.Events, Through: b.Through, Head: b.Head, Horizon: b.Horizon}
+	out := FeedAnswer(b)
 	if out.Events == nil {
 		out.Events = []Event{}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.MarshalWrite(w, out); err != nil {
-		l.log.ErrorContext(r.Context(), "answering a read of the log", "source", l.schema, "error", err.Error())
+		l.log.ErrorContext(r.Context(), "answering a read of the log", "producer", l.schema, "error", err.Error())
 	}
 }
 
@@ -108,7 +108,7 @@ func (s remote) Read(ctx context.Context, from Position, f Filter, limit int, wa
 	case status != http.StatusOK:
 		return Batch{}, fmt.Errorf("events: reading %s's log: %d", s.source, status)
 	}
-	return Batch{Events: out.Events, Through: out.Through, Head: out.Head, Horizon: out.Horizon}, nil
+	return Batch(out), nil
 }
 
 // envelope is an event on the wire, the same in every transport: snake_case, UTC times, TypeIDs

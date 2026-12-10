@@ -1,6 +1,7 @@
 package events_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -429,6 +430,7 @@ func TestTheFeedServesTheLog(t *testing.T) {
 	}
 	for name, src := range sources {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b, err := src.Read(t.Context(), want[0].Position-1, events.Filter{Types: []string{teamChanged.Name}}, 1, 0)
 			if err != nil {
 				t.Fatal(err)
@@ -471,7 +473,7 @@ func TestTheFeedServesTheLog(t *testing.T) {
 func same(a, b events.Event) bool {
 	ja, _ := json.Marshal(a)
 	jb, _ := json.Marshal(b)
-	return string(ja) == string(jb)
+	return bytes.Equal(ja, jb)
 }
 
 // The envelope on the wire: snake_case, TypeIDs, UTC, the workspace null when there's none, and read back whole.

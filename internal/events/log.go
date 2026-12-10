@@ -129,7 +129,7 @@ func (l *Log) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
 		n, err := l.RelayOnce(ctx)
 		if err != nil && ctx.Err() == nil {
-			l.log.ErrorContext(ctx, "relaying events", "source", l.schema, "error", err.Error())
+			l.log.ErrorContext(ctx, "relaying events", "producer", l.schema, "error", err.Error())
 		}
 		if n == RelayBatch {
 			continue
@@ -290,7 +290,7 @@ func (l *Log) sweep(ctx context.Context, tx pgx.Tx, day int) error {
 			horizon); err != nil {
 			return err
 		}
-		l.log.InfoContext(ctx, "emptied the log past retention", "source", l.schema, "horizon", horizon)
+		l.log.InfoContext(ctx, "emptied the log past retention", "producer", l.schema, "horizon", horizon)
 	}
 	l.mu.Lock()
 	l.swept = time.Now()
