@@ -18,6 +18,8 @@ export type SecurityActor = {
    */
   name: string | null;
   avatar_url: string | null;
+  /** what the person acted through: the assistant, for an action it took for them on their confirmation */
+  via?: "assistant" | null;
 };
 
 /** One thing an event was done to: a member's named, as who acted is. */
@@ -29,6 +31,8 @@ export type SecurityEvent = {
   action: string;
   actor: SecurityActor;
   subjects: SecuritySubject[];
+  /** the API operation the action was, by its ID, where the entry records a call of one */
+  operation?: string;
   request_id: string;
   created_at: string;
 };
@@ -109,6 +113,8 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.plan_changed": () => "Changed the workspace's plan",
   "workspace.assistant.turned_on": () => "Turned the assistant on",
   "workspace.assistant.turned_off": () => "Turned the assistant off",
+  "workspace.assistant.action_taken": (e) =>
+    e.operation ? `Confirmed a change the assistant made: ${e.operation}` : "Confirmed a change the assistant made",
   "workspace.setup_plan.saved": () => "Saved the workspace's setup plan",
   "workspace.setup_plan.saved_with_assistant": () => "Saved the setup plan the assistant proposed",
   "workspace.legal_hold.placed": () => "Placed a legal hold",
@@ -160,9 +166,15 @@ export function describe(e: SecurityEvent, log: LogOf): string {
  * Who acted, by name: the person, "A workspace token" for a workspace's own access token (with its name where the log
  * knows it: its workspace's, not a person's), "An operator of this install" for one (with their name), "An app" for an
  * app alone, "Someone" for a person whose account is gone, and "Harbinger" for none of them, which is the
- * installation itself (its command line, or the payment provider's word).
+ * installation itself (its command line, or the payment provider's word). An action the assistant took for the person
+ * says so: "Ada Lovelace, through the assistant".
  */
 export function actorName(actor: SecurityActor): string {
+  const who = actorOnly(actor);
+  return actor.via === "assistant" ? `${who}, through the assistant` : who;
+}
+
+function actorOnly(actor: SecurityActor): string {
   if (actor.workspace_access_token_id) return actor.name ? `A workspace token: ${actor.name}` : "A workspace token";
   if (actor.operator_id) {
     return actor.name ? `An operator of this install: ${actor.name}` : "An operator of this install";
@@ -312,6 +324,8 @@ const CSV_COLUMNS = [
   "actor_app_id",
   "actor_workspace_access_token_id",
   "actor_operator_id",
+  "actor_via",
+  "operation",
   "subjects",
   "request_id",
 ] as const;
@@ -337,6 +351,8 @@ export function toCSV(events: readonly SecurityEvent[], log: LogOf): string {
     e.actor.app_id ?? "",
     e.actor.workspace_access_token_id ?? "",
     e.actor.operator_id ?? "",
+    e.actor.via ?? "",
+    e.operation ?? "",
     e.subjects.map((s) => `${s.type}:${s.id}`).join(" "),
     e.request_id,
   ]);

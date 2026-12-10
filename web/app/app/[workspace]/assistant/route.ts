@@ -16,7 +16,7 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/[workspa
   if (!sameOrigin(req.headers) || !req.headers.get("Content-Type")?.startsWith("application/json")) {
     return problem(403, "This request isn't allowed.");
   }
-  let input: { conversation_id?: unknown; text?: unknown; purpose?: unknown };
+  let input: { conversation_id?: unknown; text?: unknown; purpose?: unknown; page?: unknown };
   try {
     input = await req.json();
   } catch {
@@ -47,7 +47,13 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/[workspa
     conversationId = started = made.data.id;
   }
 
-  const res = await apiStream(`${base}/${conversationId}/messages`, { text }, req.signal);
+  // The page the person is on, so "this" means what's on it: only a path after the workspace's slug, as the API takes.
+  const page = typeof input.page === "string" && /^[A-Za-z0-9_./-]{0,300}$/.test(input.page) ? input.page : "";
+  const res = await apiStream(
+    `${base}/${conversationId}/messages`,
+    page === "" ? { text } : { text, page },
+    req.signal,
+  );
   if (res === null) {
     return problem(502, "We couldn't reach Harbinger just now. Try again in a moment.");
   }

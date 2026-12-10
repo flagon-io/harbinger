@@ -285,6 +285,11 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 		return err
 	}
 	network := clientNetwork(ctx)
+	// Whatever an action the assistant took records says so, however its operation names who acted: the request's
+	// principal carries it (auth.ViaAssistant).
+	if p, ok := auth.PrincipalFrom(ctx); ok && e.Via == "" {
+		e.Via = p.Via
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
 		actor_workspace_access_token_id, actor_operator_id, via, operation, subjects, request_id, client_network)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,

@@ -8,13 +8,24 @@ export type AssistantLink = { title: string; scope: "workspace" | "account"; pat
 /** A workspace's setup plan as a proposal carries it: the official catalog's bundles and apps, or the core alone. */
 export type ProposedPlan = { start: "bundles" | "core"; bundles: string[]; apps: string[] };
 
-/** A change the assistant proposed, for the person to confirm or decline. */
+/**
+ * A change through one of the API's operations a proposal would make: which, what it does, and what to know before
+ * confirming, where it can't be taken back or reaches beyond the workspace.
+ */
+export type ProposedAction = { name: string; title: string; kind: "change" | "delete"; caution: string };
+
+/** What a confirmed action did, and the page showing it. */
+export type Outcome = { message: string; link: AssistantLink | null };
+
+/** A change the assistant proposed, for the person to confirm or decline: a setup plan, or an action. */
 export type Proposal = {
   id: string;
-  kind: "setup_plan";
+  kind: "setup_plan" | "action";
   summary: string;
-  plan: ProposedPlan;
+  plan: ProposedPlan | null;
+  action: ProposedAction | null;
   status: "pending" | "confirmed" | "declined";
+  outcome: Outcome | null;
 };
 
 /** A message as the person sees it: what they asked, or the assistant's reply, with the links and proposals it gave. */
@@ -94,6 +105,19 @@ export function choiceLabel(policy: ModelPolicy): string {
 }
 
 /** Where a link goes, in the app: a workspace's page under its slug, a person's own from the root. */
+/**
+ * The page the person is looking at, after the workspace's slug, for the assistant to know what "this" is: "" outside
+ * the workspace, on its overview, or for a path it couldn't send.
+ */
+export function pageOf(pathname: string, slug: string): string {
+  const prefix = `/${slug}/`;
+  if (!pathname.startsWith(prefix)) {
+    return "";
+  }
+  const page = pathname.slice(prefix.length).replace(/\/+$/, "");
+  return page.length <= 300 && /^[A-Za-z0-9_./-]*$/.test(page) ? page : "";
+}
+
 export function linkHref(slug: string, link: AssistantLink): string {
   if (link.scope === "account") {
     return link.path.startsWith("/") ? link.path : `/${link.path}`;

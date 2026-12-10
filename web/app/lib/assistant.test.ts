@@ -7,6 +7,7 @@ import {
   choiceLabel,
   emptyChat,
   linkHref,
+  pageOf,
   type ModelInfo,
   type ModelPolicy,
   parseEvents,
@@ -85,7 +86,9 @@ test("a proposal is shown with the reply that made it, and its decision replaces
     kind: "setup_plan",
     summary: "Start with Field service.",
     plan: { start: "bundles", bundles: ["field-service"], apps: [] },
+    action: null,
     status: "pending",
+    outcome: null,
   };
   let s = chatReducer(emptyChat, { type: "sent", text: "Field service, please", at: "2026-12-10T10:00:00Z" });
   s = chatReducer(s, { type: "event", event: { event: "proposal", data: proposal } });
@@ -137,6 +140,18 @@ test("a link goes to the workspace's page under its address, or the person's own
     linkHref("acme", { title: "Profile", scope: "account", path: "/settings/profile" }),
     "/settings/profile",
   );
+});
+
+test("the page the person is on is the path after the workspace's slug, or nothing", () => {
+  assert.equal(
+    pageOf("/acme/settings/webhooks/webhook_01kc54x3swfmn9p7jcbnq7z2mv", "acme"),
+    "settings/webhooks/webhook_01kc54x3swfmn9p7jcbnq7z2mv",
+  );
+  assert.equal(pageOf("/acme/teams/", "acme"), "teams");
+  assert.equal(pageOf("/acme", "acme"), "");
+  assert.equal(pageOf("/settings/profile", "acme"), "");
+  assert.equal(pageOf("/acmeco/teams", "acme"), "");
+  assert.equal(pageOf("/acme/search?q=x", "acme"), "");
 });
 
 test("only the app's own pages may post to the assistant", () => {

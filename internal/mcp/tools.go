@@ -136,6 +136,16 @@ func tool(reg huma.Registry, method, path string, op *huma.Operation) Tool {
 			required = append(required, arg)
 		}
 	}
+	// A path parameter the operation's input doesn't declare (the edge reads the workspace's itself) is still the
+	// request's: a string argument like any other.
+	for _, m := range pathParam.FindAllStringSubmatch(path, -1) {
+		arg := snake(m[1])
+		if _, ok := t.params[arg]; !ok {
+			properties[arg] = map[string]any{"type": "string"}
+			t.params[arg] = param{in: "path", name: m[1]}
+			required = append(required, arg)
+		}
+	}
 	if op.RequestBody != nil {
 		for ct, mt := range op.RequestBody.Content {
 			t.contentType = ct
@@ -195,7 +205,10 @@ func asJSON(s *huma.Schema) any {
 	return v
 }
 
-var upper = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+var (
+	upper     = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	pathParam = regexp.MustCompile(`\{([A-Za-z][A-Za-z0-9]*)\}`)
+)
 
 // snake is a parameter's name as an argument's: workspaceId is workspace_id.
 func snake(name string) string { return strings.ToLower(upper.ReplaceAllString(name, "${1}_${2}")) }
