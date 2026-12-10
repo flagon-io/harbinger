@@ -54,7 +54,7 @@ export type Workspace = {
   sso_required: boolean;
   /**
    * its maximum token lifetime, in days, or null for none: a token made to work longer, or forever, is 403 in it, and
-   * keeps working elsewhere. Its owners set it (Developer settings › Token lifetime).
+   * keeps working elsewhere. Its owners set it (Third-party access › Token lifetime).
    */
   max_token_lifetime_days: number | null;
 };

@@ -24,9 +24,9 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Access", ["Billing and plans"]],
     ["Automation", ["Webhooks"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
-    ["Third-party access", ["Apps", "Installed apps", "Agents and MCP"]],
+    ["Third-party access", ["Apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
     ["Archive", ["Security log"]],
-    ["Developer settings", ["Apps", "Access tokens", "Token lifetime"]],
+    ["Developer settings", ["Apps"]],
   ]);
 });
 
@@ -47,10 +47,10 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/domains",
     "/acme/settings/installations",
     "/acme/settings/installed-apps",
-    "/acme/settings/security-log",
-    "/acme/settings/apps",
     "/acme/settings/access-tokens",
     "/acme/settings/token-lifetime",
+    "/acme/settings/security-log",
+    "/acme/settings/apps",
   ]);
   const labels = groups.flatMap((g) => g.sections.map((s) => s.label));
   for (const people of ["Members", "Invitations", "Teams"]) {
