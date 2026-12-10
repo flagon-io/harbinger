@@ -32,11 +32,15 @@ func validated(ctx huma.Context, next func(huma.Context)) {
 		_, _ = ctx.BodyWriter().Write(buf.body.Bytes())
 		return
 	}
-	sum := sha256.Sum256(buf.body.Bytes())
-	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:18]) + `"`
-	ctx.SetHeader("ETag", etag)
+	// A record's ETag is its version (VersionTag), which its operation set and If-Match on its writes names: kept.
+	_, w := humago.Unwrap(ctx)
+	etag := w.Header().Get("ETag")
+	if etag == "" {
+		sum := sha256.Sum256(buf.body.Bytes())
+		etag = `"` + base64.RawURLEncoding.EncodeToString(sum[:18]) + `"`
+		ctx.SetHeader("ETag", etag)
+	}
 	if matches(ctx.Header("If-None-Match"), etag) {
-		_, w := humago.Unwrap(ctx)
 		w.Header().Del("Content-Type")
 		w.Header().Del("Content-Length")
 		ctx.SetStatus(http.StatusNotModified)
