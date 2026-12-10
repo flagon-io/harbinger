@@ -90,8 +90,9 @@ Customers and Invoicing.
 ### The enterprise hooks
 
 What [Not now, never precluded](../product/core-and-apps.md#not-now-never-precluded) asks the foundation to keep:
-effective dating in `internal/fields` before the first object ships; declared conflicting permissions in the
-permissions design, so segregation of duties can be checked later; and approvals designed to take conditions,
+effective dating in `internal/fields` before the first object ships; declared conflicting permissions, so
+segregation of duties can be checked later ([what's kept for later](permissions.md#whats-kept-for-later)); and
+approvals designed to take conditions,
 delegation and escalation without a new model. The rest (the organization, scoped roles, sandboxes with a preview
 channel, SFTP files, the security log streamed out) are built in their waves.
 
@@ -146,8 +147,9 @@ Five designs, in this order, each following the page's
    [its delivery plan](objects-and-fields.md#delivery-plan).
 2. **The event spine:** designed in [Events and the outbox](events.md): the outbox, the event log and its relay,
    followers and their cursors, the registry, and [its delivery plan](events.md#delivery-plan). Change events come with objects and fields.
-3. **Permissions:** app permissions, custom roles and teams, and the object, record and field levels, the record
-   level as a Postgres policy.
+3. **Permissions:** designed in [Permissions](permissions.md): declared permissions, custom roles, teams that grant
+   and nest, and the object, record and field levels, the record level as a Postgres policy, and
+   [its delivery plan](permissions.md#delivery-plan).
 4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
 
 5. **A record's life:** designed in [A record's life](records-life.md): `activity`, `tasks`, `files` in the private
@@ -171,11 +173,13 @@ more yet. What's left, each where it starts:
 
 - **Permissions through a team.** A permission granted to a team adds to its members' roles, and a record shared with a
   team is seen by its members ([roles and permissions](../product/universal-capabilities.md#roles-and-permissions)).
-  **Waits on:** the permissions design, above. Start in `services/tenants/permissions.go`, where a membership's
+  Designed in [teams](permissions.md#teams). **Waits on:** the permissions design's first pull requests
+  ([delivery plan](permissions.md#delivery-plan)). Start in `services/tenants/permissions.go`, where a membership's
   permissions are asked.
 - **Teams within teams.** A team with a parent team, whose members its permissions reach too. **Waits on:**
-  permissions through a team: until a team grants something, nesting changes nothing anyone can see. Start with a
-  nullable `parent_id` on `tenants.teams`, kept free of cycles.
+  permissions through a team: until a team grants something, nesting changes nothing anyone can see. Designed in
+  [teams within teams](permissions.md#teams): grants flow down, team-owned records reach up, a closure table keeps it
+  free of cycles.
 - **Mentioning a team.** Naming a team in a thread notifies its members. **Waits on:** threads and notifications.
 - **Teams from the identity provider.** Directory sync's Groups add, change and remove teams and who's in them.
   [Directory sync](single-sign-on.md#directory-sync) serves Users alone, because Groups don't map onto teams cleanly
