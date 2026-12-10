@@ -42,6 +42,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Description: "Apps a workspace may install, with what each asks of it. With `slug`, the one app with that " +
 			"slug, if you may see it: any public app, and a private one of a workspace you belong to; " +
 			"none otherwise. Without, every public app, the newest first. A page at a time, as every list.",
+		Extensions: httpapi.Tool(),
 	}, s.listInstallableApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-available-apps", Method: http.MethodGet,
@@ -52,6 +53,7 @@ func (s *Service) registerInstallations(api huma.API) {
 			"Each says whether it's installed there (`installation_id`) and which installed apps build on it " +
 			"(`used_by`). Foundation apps are `included`: every workspace has them, and they're never installed " +
 			"or removed. Every member may see it.",
+		Extensions: httpapi.Tool(),
 	}, s.listAvailableApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installations", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/installations",
@@ -59,6 +61,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary: "List a workspace's installed apps",
 		Description: "The apps installed on the workspace, the newest first, each with the version accepted and " +
 			"what it may do. Every member may see them. A page at a time, as every list.",
+		Extensions: httpapi.Tool(),
 	}, s.listInstallations)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-installation", Method: http.MethodPost, Path: "/workspaces/{workspaceId}/installations",
@@ -69,12 +72,14 @@ func (s *Service) registerInstallations(api huma.API) {
 			"admins: a member is 403, and asks instead (`POST " +
 			"/workspaces/{workspaceId}/installation-requests`). An app installed already is 409; one that asks " +
 			"nothing of a workspace, 422; one the workspace may not install, or that isn't there, 404.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}), s.createInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-installation", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary:     "Get an installed app",
 		Description: "One of the workspace's installations. Another workspace's is 404.",
+		Extensions:  httpapi.Tool(),
 	}, s.getInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-installation", Method: http.MethodPatch,
@@ -82,6 +87,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary: "Suspend or resume an installed app",
 		Description: "Suspends an installation (`status: suspended`), which stops the app acting in the " +
 			"workspace while keeping what it was granted, or resumes it (`active`). For owners and admins.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.updateInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-installation", Method: http.MethodDelete,
@@ -90,6 +96,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary:       "Uninstall an app",
 		Description: "Uninstalls the app from the workspace: it can no longer act there. For owners and admins. " +
 			"Idempotent: one uninstalled already, or never there, is 204 too.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.deleteInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installation-requests", Method: http.MethodGet,
@@ -98,6 +105,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Description: "The workspace's pending requests, the newest first: members asking for an app, and newer " +
 			"versions of installed apps asking for more than was accepted. Every member may see them. A page at " +
 			"a time, as every list.",
+		Extensions: httpapi.Tool(),
 	}, s.listInstallationRequests)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-installation-request", Method: http.MethodPost,
@@ -107,6 +115,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Description: "Asks the workspace's owners and admins to install an app, at its current version. Asking " +
 			"again for an app already asked for answers with the request pending. An app installed already is " +
 			"409; one the workspace may not install, or that isn't there, 404.",
+		Extensions: httpapi.Tool(),
 	}), s.createInstallationRequest)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-installation-request", Method: http.MethodPatch,
@@ -116,6 +125,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		Description: "Approves a pending request (`status: approved`), installing the app or upgrading its " +
 			"installation to the version asked for, or declines it (`declined`). For owners and admins. One " +
 			"answered already, or another workspace's, is 404.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.decideInstallationRequest)
 }
 
@@ -148,6 +158,7 @@ type InstallableApp struct {
 	Scopes        []InstallScope      `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
 	Events        []string            `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
 	WebhookURL    string              `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Tools         []ToolSummary       `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server, each called on its own servers with what a person's token sends it; empty for none."`
 	// What a workspace's own list (GET /workspaces/{workspaceId}/available-apps) adds: whether it's installed there,
 	// and which of its installed apps build on it.
 	InstallationID *typeid.InstallationID `json:"installation_id" doc:"In a workspace's list, its installation there, or null: not installed, or included in every workspace. Null elsewhere."`
@@ -215,6 +226,7 @@ type Installation struct {
 	SuspendedAt   *time.Time            `json:"suspended_at" doc:"When it was suspended, in UTC, or null." example:"2026-12-08T10:00:00Z"`
 	Via           string                `json:"via" enum:"marketplace,link,own_workspace,requirement" doc:"How it came: chosen from Add apps; by the install link its owner shares; the workspace's own app; or brought by another app that requires it." example:"marketplace"`
 	Requires      []string              `json:"requires" nullable:"false" doc:"The apps the version accepted builds on, by slug: foundation apps, and those installed with it." example:"[\"crm\"]"`
+	Tools         []ToolSummary         `json:"tools" nullable:"false" doc:"The tools the version accepted adds to the MCP server, which members' tokens holding their scopes may call."`
 	Configuration *int                  `json:"configuration_version" doc:"The version of its configuration installed, or null for none." example:"1"`
 }
 
@@ -226,6 +238,8 @@ type InstallationRequest struct {
 	Version        AppVersionRef                `json:"version" doc:"The version to accept."`
 	Scopes         []InstallScope               `json:"scopes" nullable:"false" doc:"Everything that version asks of the workspace."`
 	AddedScopes    []string                     `json:"added_scopes" nullable:"false" doc:"What it asks beyond what's accepted now: for an upgrade, beyond its installation; to install, all of it." example:"[\"members:write\"]"`
+	Tools          []ToolSummary                `json:"tools" nullable:"false" doc:"Every tool that version adds to the MCP server."`
+	AddedTools     []string                     `json:"added_tools" nullable:"false" doc:"Its tools, by name, that are new or changed from what's accepted now: for an upgrade, from its installation's; to install, all of them. A tool is accepted whole: a change to its description, address, input or scopes is asked again." example:"[\"plan-visit\"]"`
 	InstallationID *typeid.InstallationID       `json:"installation_id" doc:"An upgrade's installation; null to install."`
 	RequestedBy    *typeid.UserID               `json:"requested_by" doc:"The member who asked, by their user ID; null for an upgrade, which the app asks."`
 	Status         string                       `json:"status" enum:"pending,approved,declined" doc:"Where it stands." example:"pending"`
@@ -396,6 +410,7 @@ func toInstallable(a installable, owners map[uuid.UUID]string) InstallableApp {
 		out.Scopes, out.WebhookURL = installScopes(in.Scopes), in.WebhookURL
 		out.Events = append(out.Events, in.Events...)
 	}
+	out.Tools = toolSummaries(a.m)
 	return out
 }
 
@@ -543,7 +558,8 @@ func toInstallation(r store.InstallationRow) (Installation, error) {
 		Verified: r.Verified, Status: r.AppStatus}, Version: AppVersionRef{ID: typeid.AppVersionID(r.AppVersionID),
 		Version: r.Version}, Scopes: []InstallScope{}, Events: append([]string{}, r.Events...), Status: r.Status,
 		InstalledBy: typeid.UserID(r.InstalledBy), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
-		SuspendedAt: utc(r.SuspendedAt), Via: r.Via, Requires: requiredSlugs(m), Configuration: intOf(r.ConfigurationVersion)}
+		SuspendedAt: utc(r.SuspendedAt), Via: r.Via, Requires: requiredSlugs(m), Configuration: intOf(r.ConfigurationVersion),
+		Tools: toolSummaries(m)}
 	out.App.ByHarbinger, out.App.Kind = r.Source == sourceFirstParty, string(KindApp)
 	if kind, _, _ := firstPartyKind(r.Slug); out.App.ByHarbinger && kind != "" {
 		out.App.Kind = string(kind)
@@ -753,7 +769,14 @@ func toRequest(r store.InstallationRequestRow) (InstallationRequest, error) {
 	out := InstallationRequest{ID: typeid.InstallationRequestID(r.ID), Kind: r.Kind, App: InstalledApp{ID: typeid.AppID(r.AppID),
 		Slug: r.Slug, Name: r.Name, Verified: r.Verified, Status: "active"}, Version: AppVersionRef{
 		ID: typeid.AppVersionID(r.AppVersionID), Version: r.Version}, Scopes: []InstallScope{}, AddedScopes: []string{},
-		Status: r.Status, CreatedAt: r.CreatedAt.UTC()}
+		Tools: toolSummaries(m), Status: r.Status, CreatedAt: r.CreatedAt.UTC()}
+	var installed *manifest.Manifest
+	if r.InstalledManifest != nil {
+		if installed, err = manifest.Parse(r.InstalledManifest); err != nil {
+			return InstallationRequest{}, err
+		}
+	}
+	out.AddedTools = manifest.ChangedTools(installed, m)
 	out.App.Kind = string(KindApp)
 	if kind, _, _ := firstPartyKind(r.Slug); kind != "" { // a first-party slug is held: no other app has it
 		out.App.ByHarbinger, out.App.Kind = true, string(kind)
@@ -958,10 +981,10 @@ func (s *Service) approveRequest(ctx context.Context, tx pgx.Tx, p auth.Principa
 // as the app: Harbinger's own apps (firstParty) are kept on their current version, so each installation takes it at
 // once, with whatever more it asks for; anyone else's installation takes it at once only when it asks for nothing
 // more, and gets a request for an owner or admin to accept when it does, replacing any older version's. Asking more is
-// asking for a scope or an event the installation doesn't hold, or requiring an app the workspace doesn't have, which
-// taking the version installs. Each is written to its workspace's security log, an upgrade with both versions and
-// what it added. It returns the workspaces asked to accept more, for their owners and admins to be told once it
-// commits.
+// asking for a scope or an event the installation doesn't hold, adding a tool or changing one it accepted
+// (manifest.ChangedTools), or requiring an app the workspace doesn't have, which taking the version installs. Each is
+// written to its workspace's security log, an upgrade with both versions and what it added. It returns the workspaces
+// asked to accept more, for their owners and admins to be told once it commits.
 func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, version uuid.UUID, m *manifest.Manifest,
 	firstParty bool) ([]uuid.UUID, error) {
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.app_id', $1, true)`, app.String()); err != nil {
@@ -977,9 +1000,24 @@ func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, versio
 	}
 	asked := []uuid.UUID{}
 	scopes, events := asks(m)
+	accepted := map[uuid.UUID]*manifest.Manifest{} // the versions installations are on, by ID
 	for _, i := range installs {
 		addedScopes, addedEvents := added(i.Scopes, scopes), added(i.Events, events)
 		more := len(addedScopes) > 0 || len(addedEvents) > 0
+		if !more && !firstParty && len(m.Tools) > 0 { // a tool new or changed is asked for, as a scope is
+			from, ok := accepted[i.AppVersionID]
+			if !ok {
+				v, err := store.New(tx).AppVersion(ctx, store.AppVersionParams{ID: i.AppVersionID, AppID: app})
+				if err != nil {
+					return nil, err
+				}
+				if from, err = manifest.Parse(v.Manifest); err != nil {
+					return nil, err
+				}
+				accepted[i.AppVersionID] = from
+			}
+			more = len(manifest.ChangedTools(from, m)) > 0
+		}
 		e := securitylog.Event{Action: securitylog.InstallationUpgraded, App: app,
 			Details: upgradeDetails(i.Version, m.Version, addedScopes, addedEvents),
 			Subjects: map[string]uuid.UUID{"installation_id": i.ID, "app_id": app, "app_version_id": version,

@@ -13,6 +13,10 @@ import { visit } from "../lib/streamed.ts";
 // (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
 // is left from an earlier run, so the token, the team, the catalog item, the resource and its booking, the customer and
 // its job, and the invitation below are always made, never looked for.
+// is left from an earlier run, so the token, the team, the catalog item, the resource and its booking and the
+// invitation below are always made, never looked for.
+// is left from an earlier run, so the token, the team, the catalog item and the invitation below are always made,
+// never looked for.
 export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbinger" };
 const invitee = { email: "riley@harbinger.test", name: "Riley Chen", password: "riley-seeded-harbinger" };
 // The developer is the seeded owner of Kestrel Labs, which made the seeded app Form Relay: its own page is theirs.

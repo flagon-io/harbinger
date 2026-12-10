@@ -57,6 +57,13 @@ type CatalogApp struct {
 	Summary string    `json:"summary"`
 	Status  AppStatus `json:"status"`
 	Tier    Tier      `json:"tier"`
+	// Services, Paths and Team are what of the repository is the app's, and who owns it (owners.go): the services
+	// under services/ it's made of, anything else that's only its own (its docs, an image of its own), from the root,
+	// and the team .github/CODEOWNERS names for all of it, its pages' route group (PagesPath) included. A core entry
+	// names none: the core's are CoreParts. None of it is in the web apps' copy.
+	Services []string `json:"-"`
+	Paths    []string `json:"-"`
+	Team     string   `json:"-"`
 }
 
 // Bundle is a set of apps for a kind of business, and what points to it.

@@ -1,8 +1,9 @@
 // Command harbinger is Harbinger's API: one binary, with a subcommand for each thing it does.
 //
-//	harbinger serve [--services=all | api,<service>,...]
+//	harbinger serve [--services=all | api,<service or app>,...]
 //	                       serve what this process runs (SERVICES, or the flag, which wins): the API, the edge and
-//	                       only public door, and the services it hosts; any other service it reaches in the process
+//	                       only public door, and the services it hosts, an app's slug naming its services (or a
+//	                       bundle's, or core); any other service it reaches in the process
 //	                       its <NAME>_URL names. A process without the API serves its services on INTERNAL_PORT alone
 //	                       (the default command)
 //	harbinger migrate      apply every hosted service's migrations, as the owner role: production's release command,
@@ -71,8 +72,10 @@ import (
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/purge"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/secretbox"
@@ -81,6 +84,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/signing"
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -124,6 +128,9 @@ type platform struct {
 	customers  *customers.Service
 	catalog    *catalog.Service
 	scheduling *scheduling.Service
+	contacts  *contacts.Service
+	customers *customers.Service
+	catalog   *catalog.Service
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
@@ -159,6 +166,8 @@ type platform struct {
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
+	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
+	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
 	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
 	gate *sudogate.Gate
@@ -197,7 +206,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	sealing := secretbox.Ephemeral()
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
-		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
+		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")).WithSigner(signing.New(sealing)),
 		billing:  billing.New(ps.of("billing")),
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
@@ -206,8 +215,11 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
 		fieldservice: fieldservice.New(ps.of("fieldservice")),
 		limits:       ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		catalog: catalog.New(ps.of("catalog")),
+		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
-		remote: map[string]string{}}
+		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
 		"webhooks":  rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
 		"apps":      rpc.InProcess("apps", p.apps.Internal(), keys),
@@ -248,6 +260,8 @@ func (p platform) wire() {
 		parts = append(parts, export.Remote(name, p.parts[name]))
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
+	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
+	p.tenants.WithPurgers(purged(p.services())...)
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
@@ -273,6 +287,8 @@ var calls = map[string][]string{
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
+		p.sales, p.exports, p.agreements, p.catalog, p.scheduling}
+		p.sales, p.exports, p.agreements, p.catalog}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -316,7 +332,30 @@ func (p platform) edge() server.Edge {
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient},
 		Workspaces: p.tenantsClient, SignOns: p.identityClient, Apps: p.appsClient, Limits: p.limits, Usage: p.usage,
-		Remotes: remotes, Gate: p.gate, Confirmations: p.identityClient}
+		Remotes: remotes, Gate: p.gate, Confirmations: p.identityClient, Reach: p.reach}
+}
+
+// reach is what's on where an MCP token reaches (mcp.Reach), for tools/list: the workspaces its person is in that its
+// grant reaches, as tenants says, and in them, as apps says, the apps on and the tools installed apps add.
+func (p platform) reach(ctx context.Context, pr auth.Principal) (mcp.Reached, error) {
+	in, err := p.tenantsClient.UserWorkspaces(ctx, pr.User)
+	if err != nil {
+		return mcp.Reached{}, err
+	}
+	reached := slices.DeleteFunc(in, func(ws uuid.UUID) bool { return !pr.InWorkspace(ws) })
+	if len(reached) == 0 {
+		return mcp.Reached{}, nil
+	}
+	r, err := p.appsClient.ToolReach(ctx, reached)
+	if err != nil {
+		return mcp.Reached{}, err
+	}
+	out := mcp.Reached{Apps: r.Apps}
+	for _, t := range r.Tools {
+		out.Tools = append(out.Tools, mcp.AppTool{App: t.App, AppName: t.AppName, Name: t.Name,
+			Description: t.Description, InputSchema: t.InputSchema, Scopes: t.Scopes})
+	}
+	return out, nil
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -403,6 +442,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling":   p.scheduling.Internal(),
 		"fieldservice": p.fieldservice.Internal()}
+		"scheduling": p.scheduling.Internal()}
+		"sales": p.sales.Internal(), "catalog": p.catalog.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -454,6 +495,37 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 			})
 		}
 	}
+	// The hosted services' event followers (internal/events), each subscription's partitions on whichever machine
+	// holds their leases, and a listener on each database's direct connection, waking the reads waiting on the logs
+	// there as any machine's relay commits.
+	logs := map[string][]*events.Log{}
+	for _, svc := range p.hosting(sel.Services) {
+		if pr, ok := svc.(service.Producer); ok {
+			pool := ""
+			if own := p.pools[svc.Name()]; own != nil && own != p.pools[""] {
+				pool = svc.Name()
+			}
+			logs[pool] = append(logs[pool], pr.EventLog())
+		}
+		if c, ok := svc.(service.Consumer); ok {
+			background.Go(func() { _ = c.EventFollower().Run(ctx) })
+		}
+	}
+	for pool, ls := range logs {
+		if u := p.direct[pool]; u != "" {
+			background.Go(func() { events.Listen(ctx, u, ls...) })
+		}
+	}
+	// Each hosted service's purge of deleted workspaces, following tenants' workspace.deleted in its schema.
+	for _, name := range purged(p.hosting(sel.Services)) {
+		pr := purge.New(p.pools.of(name), name, p.tenantsClient.Events(), tenantsclient.WorkspaceDeleted.Declared(),
+			p.tenantsClient.ConfirmPurge)
+		background.Go(func() {
+			if err := pr.Run(ctx); err != nil {
+				log.ErrorContext(ctx, "a service's purges stopped", "service", name, "error", err.Error())
+			}
+		})
+	}
 	if sel.API {
 		// The edge's count of requests, recorded every few seconds, and once more as the process stops.
 		background.Go(func() { p.usage.Run(ctx, metering.Every) })
@@ -497,16 +569,29 @@ func sources() []migrate.Source {
 	return srcs
 }
 
-// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue).
+// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue), and
+// those its workspaces' purge needs (internal/purge), which every service with a schema keeps.
 func serviceSource(svc service.Service) []migrate.Source {
 	var srcs []migrate.Source
 	if c, ok := svc.(service.Components); ok {
 		srcs = append(srcs, c.Components()...)
 	}
 	if m := svc.Migrations(); m != nil {
+		srcs = append(srcs, purge.Components(svc.Name(), srcs)...)
 		srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
 	}
 	return srcs
+}
+
+// purged are the services whose schemas a deleted workspace is purged from: every one with a schema.
+func purged(svcs []service.Service) []string {
+	var out []string
+	for _, svc := range svcs {
+		if svc.Migrations() != nil {
+			out = append(out, svc.Name())
+		}
+	}
+	return out
 }
 
 // target is one database `harbinger migrate` applies migrations to, as its owner: the setting naming it, its
@@ -611,10 +696,10 @@ func registerEvents(svcs []service.Service) (*events.Registry, error) {
 type directs map[string]string
 
 // loadDirects reads, for each of names with a database of its own, <NAME>_DATABASE_DIRECT_URL, and for the shared
-// database, when any of them has none, DATABASE_DIRECT_URL. None may name the pooler's host: a LISTEN there would
-// stop hearing without a word. Each is optional while nothing listens, and becomes required outside local with the
-// event followers that do (docs/engineering/events.md#delivery-plan): a setting is required when the code that needs
-// it ships. Locally the shared one defaults to compose.yml's Postgres.
+// database, when any of them has none, DATABASE_DIRECT_URL. Each is required outside local, and none
+// may name the pooler's host: a LISTEN there would stop hearing without a word. Locally the shared one defaults to
+// compose.yml's Postgres, and a service's own may be left unset, its events then heard by polling alone, within a
+// second.
 func loadDirects(getenv func(string) string, env config.Env, names []string) (directs, error) {
 	shared := false
 	settings := map[string]string{}
@@ -638,9 +723,9 @@ func loadDirects(getenv func(string) string, env config.Env, names []string) (di
 		if pool == "" {
 			local = localDirectURL
 		}
-		u := getenv(setting)
-		if u == "" && env == config.EnvLocal {
-			u = local
+		u, err := config.LocalDefault(getenv, env, setting, local)
+		if err != nil {
+			return nil, err
 		}
 		if u == "" {
 			continue
@@ -765,15 +850,16 @@ func logger(cfg config.Config) *slog.Logger {
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
 // Harbinger's workspace and of the demo's, or invites them (seed.Owners), logging how many, never who; and installs
-// Harbinger's own apps on the seeded workspaces seed.Installs names, as their owners would. It refuses production, and
-// any environment it doesn't know, before reading anything else or connecting to anything.
+// Harbinger's own apps on the seeded workspaces seed.Installs names, as their owners would.
 //
 // The seeds, in order, each a plain name and what it's for:
 //
 //   - accounts: the seeded people to sign in as, one for each situation worth trying (seed.Accounts), and their
 //     workspaces.
 //   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names.
-//   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps), and the installs.
+//   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps).
+//   - installs: Harbinger's own apps on the seeded workspaces that have them (seed.Installs), installed as their
+//     owners would: Pipeline on Northwind and on the demo.
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
 //     records from each app's own seeder after.
 //   - demo catalog: what the demo sells, four services and three products in US dollars (seed.DemoItems).
@@ -781,6 +867,11 @@ func logger(cfg config.Config) *slog.Logger {
 //     jobs' visits.
 //   - demo jobs: a week of jobs around the day it's seeded (seed.DemoJobs), done, under way and scheduled, three a day
 //     for each technician, and six new ones for the dispatch board.
+//   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
+//     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
+//   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
+//
+// It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -821,6 +912,9 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.apps.Installs(seed.Installs), p.catalog.Seeder(seed.Demo, seed.DemoItems),
 		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
+		p.apps.Installs(seed.Installs), p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
+		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
+		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -867,9 +961,9 @@ func release(ctx context.Context, getenv func(string) string) error {
 func serve(ctx context.Context, getenv func(string) string, args []string, setDefault func(*slog.Logger)) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	only := flags.String("services", "", "what this process runs: all, or api and the services, comma-separated")
+	only := flags.String("services", "", "what this process runs: all, or api and the services or apps, comma-separated")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		return errors.New("usage: harbinger serve [--services=all | api,<service>,...]")
+		return errors.New("usage: harbinger serve [--services=all | api,<service or app>,...]")
 	}
 	cfg, err := config.Load(getenv)
 	if err != nil {
@@ -880,8 +974,16 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if _, err := seed.LoadOwners(getenv, cfg.Env); err != nil {
 		return err
 	}
-	// What this process runs, and where everything else does: it must reach each service it doesn't host.
-	sel, err := config.LoadSelection(getenv, cfg.Env, *only, names())
+	// What this process runs, and where everything else does: it must reach each service it doesn't host. An app's
+	// slug names its services (byApp).
+	selected := *only
+	if selected == "" {
+		selected = getenv("SERVICES")
+	}
+	if selected, err = byApp(selected, names()); err != nil {
+		return err
+	}
+	sel, err := config.LoadSelection(getenv, cfg.Env, selected, names())
 	if err != nil {
 		return err
 	}
@@ -932,10 +1034,11 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if cfg.InternalToken == "" && cfg.Env == config.EnvLocal {
 		cfg.InternalToken = config.LocalInternalToken
 	}
-	// The keys secrets are sealed with at rest (single sign-on's client secrets, webhooks' signing secrets): required
-	// outside local wherever the tenants or the webhooks service runs, which seal and open them. Never printed.
+	// The keys secrets are sealed with at rest (single sign-on's client secrets, webhooks' signing secrets), which the
+	// keys signing calls to apps' tools derive from: required outside local wherever the tenants, the webhooks or the apps
+	// service runs. Never printed.
 	var secrets *secretbox.Keys
-	if sel.Hosts("tenants") || sel.Hosts("webhooks") {
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("apps") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
@@ -1015,6 +1118,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)
+		p.apps.WithSigner(signing.New(secrets))
 	}
 	// Each connection proving itself by its own key publishes its public half under the API's own URL, as each
 	// workspace's SCIM endpoint is; SAML's service providers are each workspace's under the app's /sso/saml.
@@ -1165,13 +1269,13 @@ func serviceTokenKey(args []string, out io.Writer) error {
 		return errors.New("usage: harbinger service-token-key <file>: the signing key goes into the file, the " +
 			"public key to stdout")
 	}
-	signing, public := servicetoken.NewKey()
+	key, public := servicetoken.NewKey()
 	// The operator's own path, on their own machine: where they asked for the key to go.
 	f, err := os.OpenFile(args[0], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the operator's path
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, signing); err != nil {
+	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, key); err != nil {
 		_ = f.Close()
 		return err
 	}

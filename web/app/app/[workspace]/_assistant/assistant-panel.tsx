@@ -13,12 +13,14 @@ import {
   SheetTrigger,
 } from "@harbinger/ui/components/ui/sheet";
 
+import { useCommands } from "../_palette/commands";
 import { AssistantChat } from "./assistant-chat";
 
 /**
  * The header's Ask button, on every workspace page, and the panel it opens: a dialog at the side of the page, titled
- * Ask, its focus moving to the message box as it opens and back to the button as it closes (Escape closes it). Only
- * where the workspace's members have the assistant: the layout leaves it out otherwise.
+ * Ask, its focus moving to the message box as it opens and back to what opened it as it closes (Escape closes it). The
+ * command palette's Ask AI opens it too, with its question (CommandsProvider): the chat sends it as a new
+ * conversation. Only where the workspace's members have the assistant: the layout leaves it out otherwise.
  */
 export function AssistantPanel({
   slug,
@@ -30,9 +32,10 @@ export function AssistantPanel({
   role: "owner" | "admin" | "member";
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const { askOpen, setAskOpen, askRequest, takeAskRequest } = useCommands();
   return (
-    <Sheet>
-      <SheetTrigger render={<Button variant="ghost" size="sm" className="me-1" />}>
+    <Sheet open={askOpen} onOpenChange={(open) => setAskOpen(open)}>
+      <SheetTrigger render={<Button variant="ghost" size="sm" className="me-1 max-md:h-11" />}>
         <SparklesIcon aria-hidden="true" />
         Ask
       </SheetTrigger>
@@ -41,7 +44,15 @@ export function AssistantPanel({
           <SheetTitle>Ask</SheetTitle>
           <SheetDescription>Help getting set up, and answers about how Harbinger works.</SheetDescription>
         </SheetHeader>
-        <AssistantChat slug={slug} workspaceId={workspaceId} role={role} inputRef={input} className="flex-1 p-4" />
+        <AssistantChat
+          slug={slug}
+          workspaceId={workspaceId}
+          role={role}
+          inputRef={input}
+          request={askRequest}
+          onRequestTaken={takeAskRequest}
+          className="flex-1 p-4"
+        />
       </SheetContent>
     </Sheet>
   );
