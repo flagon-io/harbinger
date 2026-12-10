@@ -194,10 +194,10 @@ export const productRoutes: Record<string, Say> = {
   // The marketplace, for its owner, the member: its home's curated sections, a category's listings, a search's
   // results, and a search that finds nothing.
   "/[workspace]/apps": [
-    { path: `/${workspace}/apps`, as: "member", heading: /^Marketplace$/ },
+    { path: `/${workspace}/apps`, as: "member", heading: /^Apps$/ },
     { path: `/${workspace}/apps?category=sales`, as: "member", state: "a category", heading: /^Sales$/ },
-    { path: `/${workspace}/apps?q=pipe`, as: "member", state: "a search", heading: /^Marketplace$/ },
-    { path: `/${workspace}/apps?q=zzzz`, as: "member", state: "a search with no results", heading: /^Marketplace$/ },
+    { path: `/${workspace}/apps?q=pipe`, as: "member", state: "a search", heading: /^Apps$/ },
+    { path: `/${workspace}/apps?q=zzzz`, as: "member", state: "a search with no results", heading: /^Apps$/ },
   ],
   // An app's install screen, and a foundation app's, which has nothing to install.
   "/[workspace]/apps/[appSlug]": [

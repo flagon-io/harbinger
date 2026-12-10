@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
   const workspace = await workspaceBySlug(slug);
   const res = workspace.ok ? await availableApps(workspace.data.id) : undefined;
   const app = res?.ok ? res.data.find((a) => a.slug === appSlug) : undefined;
-  return { title: app ? `${app.name} · Marketplace` : "Marketplace" };
+  return { title: app ? `${app.name} · Apps` : "Apps" };
 }
 
 // An app's install screen, from the marketplace: what it adds, what it needs (the apps it brings, those installed already,
@@ -51,7 +51,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Marketplace" />
+        <SettingsHeader title="Apps" />
         <LoadError title="This app can't be loaded just now" requestId={res.requestId} />
       </>
     );

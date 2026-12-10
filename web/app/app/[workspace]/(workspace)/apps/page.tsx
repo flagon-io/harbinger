@@ -25,7 +25,7 @@ import { signedOut } from "@/lib/result";
 import { homeSectionWords, marketplaceLine } from "./apps-sections";
 import { CategoryNav, ListingGrid, SearchForm } from "./marketplace";
 
-export const metadata: Metadata = { title: "Marketplace" };
+export const metadata: Metadata = { title: "Apps" };
 
 // The marketplace, for every member: the install's categories with their counts, a search with filters, and the
 // listings (GET /workspaces/{id}/listings) as cards, each linking to its install screen. One address, three views, all
@@ -51,7 +51,7 @@ export default async function MarketplacePage({ params, searchParams }: PageProp
   if (categories.ok && query.category && !category) {
     notFound();
   }
-  const title = shown === "category" && category ? category.name : "Marketplace";
+  const title = shown === "category" && category ? category.name : "Apps";
   const failed = !res.ok ? res : !categories.ok ? categories : null;
   return (
     <>
