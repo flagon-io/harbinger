@@ -1,14 +1,16 @@
 "use client";
 
-import { FolderSyncIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
+import { FlaskConicalIcon, FolderSyncIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
+import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewSecret } from "@harbinger/ui/components/new-secret";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
+import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
   Dialog,
@@ -26,23 +28,33 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
-import { MAX_SCIM_TOKENS, type NewSCIMToken, type SCIMToken } from "@/lib/directory-sync";
+import {
+  resultSentence,
+  type SCIMRequest,
+  scimRequestName,
+  scimRequestSender,
+  type SCIMTest,
+  scimSteps,
+} from "@/lib/connection-checks";
+import { lastRequest, MAX_SCIM_TOKENS, type NewSCIMToken, type SCIMToken } from "@/lib/directory-sync";
 import { errorFor, formMessage } from "@/lib/forms";
-import { lastUsed } from "@/lib/tokens";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
-import { type CreateSCIMTokenResult, createSCIMToken, revokeSCIMToken } from "./actions";
+import { Announce, ConnectionSteps } from "../_settings/connection-steps";
+import { type CreateSCIMTokenResult, createSCIMToken, revokeSCIMToken, testDirectorySync } from "./actions";
 import { directorySyncSection } from "./sso-header";
 
 // Directory sync (SCIM 2.0): the workspace's identity provider adds and removes its members by itself, at the
 // workspace's SCIM endpoint (its base URL), with one of its tokens. Owners make tokens (a recent sign-in first; each
 // shown once, as it's made: MakeSCIMToken, the section's action) and revoke them; admins see them. At most five at
-// once. The page draws the section (directorySyncSection) around it.
+// once. Owners and admins test it (TestDirectorySync), and see its recent requests (RecentRequests). The page draws
+// the section (directorySyncSection) around it.
 export function DirectorySync({
   workspaceId,
   baseUrl,
   tokens,
   makers,
+  requests,
   now,
   manage,
 }: {
@@ -51,6 +63,8 @@ export function DirectorySync({
   tokens: readonly SCIMToken[];
   /** who made each token, by name ("an owner" when the members' list can't say), by user ID */
   makers: Readonly<Record<string, string>>;
+  /** the endpoint's recent requests, newest first; undefined when they can't be loaded */
+  requests: readonly SCIMRequest[] | undefined;
   now: number;
   manage: boolean;
 }) {
@@ -94,7 +108,7 @@ export function DirectorySync({
               description={
                 <>
                   <code className="font-mono text-xs">{token.hint}</code> · Made by {makers[token.created_by]} ·{" "}
-                  {lastUsed(token.last_used_at, now)}
+                  {lastRequest(token.last_used_at, now)}
                 </>
               }
               actions={manage && <RevokeSCIMToken workspaceId={workspaceId} token={token} />}
@@ -107,7 +121,113 @@ export function DirectorySync({
           A workspace has five tokens at most: revoke one to make another.
         </p>
       )}
+      <TestDirectorySync workspaceId={workspaceId} />
+      <RecentRequests requests={requests} tokens={Object.fromEntries(tokens.map((t) => [t.id, t.name]))} />
     </>
+  );
+}
+
+// Testing directory sync: Harbinger calls the workspace's SCIM endpoint as its provider would, and the result is
+// shown step by step, and announced.
+function TestDirectorySync({ workspaceId }: { workspaceId: string }) {
+  const [pending, setPending] = useState(false);
+  const [test, setTest] = useState<SCIMTest>();
+  const [failed, setFailed] = useState<{ message: string; requestId?: string }>();
+  const steps = test ? scimSteps(test) : [];
+  return (
+    <section aria-labelledby="scim-test" className="flex flex-col gap-3 rounded-lg border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h3 id="scim-test" className="text-sm font-medium">
+            Test directory sync
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Harbinger calls your SCIM endpoint as your identity provider would, with a credential of its own that only
+            reads.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          onClick={async () => {
+            setPending(true);
+            setFailed(undefined);
+            const res = await testDirectorySync(workspaceId);
+            setPending(false);
+            if (res.ok) {
+              setTest(res.test);
+            } else {
+              setTest(undefined);
+              setFailed(res);
+            }
+          }}
+        >
+          {pending ? <Spinner aria-hidden /> : <FlaskConicalIcon aria-hidden data-icon="inline-start" />}
+          Test
+        </Button>
+      </div>
+      <FailedAlert title="The test didn't run" message={failed?.message} requestId={failed?.requestId} />
+      {test && (
+        <>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            {test.passed ? <Badge>Passed</Badge> : <Badge variant="destructive">Failed</Badge>}
+            <span className="text-muted-foreground">
+              <LocalTime value={test.at} />
+            </span>
+          </p>
+          <ConnectionSteps label="The test's steps" steps={steps} />
+          <Announce text={resultSentence("Directory sync", steps)} />
+        </>
+      )}
+    </section>
+  );
+}
+
+// The endpoint's recent requests, newest first: when, what, how it ended and who sent it. Never what a request
+// carried: the API keeps none of it.
+function RecentRequests({
+  requests,
+  tokens,
+}: {
+  requests: readonly SCIMRequest[] | undefined;
+  /** the tokens' names, by ID */
+  tokens: Readonly<Record<string, string>>;
+}) {
+  return (
+    <section aria-labelledby="scim-requests" className="flex flex-col gap-2">
+      <h3 id="scim-requests" className="text-sm font-medium">
+        Recent activity
+      </h3>
+      {requests === undefined ? (
+        <p className="text-sm text-muted-foreground">The recent requests can&apos;t be loaded just now.</p>
+      ) : requests.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No requests yet: they&apos;re listed here once your identity provider sends one, the last 50 from the last 30
+          days.
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">The last 50 requests from the last 30 days.</p>
+          <ul aria-label="Recent directory sync requests" className="flex flex-col divide-y rounded-lg border">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                <span className="min-w-40 text-muted-foreground">
+                  <LocalTime value={r.received_at} />
+                </span>
+                <span className="font-medium">{scimRequestName(r)}</span>
+                <Badge
+                  variant={r.outcome === "succeeded" ? "secondary" : r.outcome === "failed" ? "destructive" : "outline"}
+                >
+                  {r.outcome === "succeeded" ? "Succeeded" : r.outcome === "failed" ? "Failed" : "Refused"} · {r.status}
+                </Badge>
+                <span className="text-muted-foreground">{scimRequestSender(r, tokens)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 

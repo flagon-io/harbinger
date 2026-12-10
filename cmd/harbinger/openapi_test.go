@@ -104,6 +104,9 @@ var postsWithoutKeys = map[string]bool{
 	"create-operator-session": true,
 	// A retry makes another challenge, good once for two minutes: only the one a key answers confirms anything.
 	"create-operator-confirmation": true,
+	// A test or a check makes nothing to keep: a retry runs it again, which its limit counts.
+	"test-workspace-directory-sync": true,
+	"create-workspace-domain-check": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the

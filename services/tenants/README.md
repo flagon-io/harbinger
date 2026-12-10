@@ -28,7 +28,8 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   workspace whose record is gone. Each verified domain is checked again every day (`domainchecks.go`, a job in
   its own queue, `tenants.jobs`), and stops being verified once its record has been gone for 72 hours and 4 checks. Addresses at a
   verified domain, or under it, are invited without the 5-a-day limit on an address
-  ([Verified domains and single sign-on](../../docs/engineering/single-sign-on.md)).
+  ([Verified domains and single sign-on](../../docs/engineering/single-sign-on.md)). Owners and admins check one now
+  (`domaincheck.go`), told what was found.
 - **Joining at a verified domain** (`joining.go`): owners open a verified domain to joining, and people with a
   verified address at it find the workspace (`/joinable-workspaces`) and join it as members without an invitation
   (`/workspace-joins`), found through their own addresses' domains alone (`app.join_domains`); identity joins an
@@ -44,12 +45,15 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   through the internal `/sso-authorizations` and `/sso-exchanges` endpoints: tenants fetches the provider's discovery
   document and keys, exchanges the code with the secret or the key, which never leave it, and checks the ID token; or
   checks a SAML response against the certificates its owners entered, taking each assertion once
-  ([Single sign-on](../../docs/engineering/single-sign-on.md#single-sign-on)).
+  ([Single sign-on](../../docs/engineering/single-sign-on.md#single-sign-on)). An owner's test is kept on the
+  connection, check by check, with what to fix (`diagnosis.go`, `sso_connections.last_test`).
 - **Each workspace's directory sync** (`scim.go`, `scim_tokens`, `scim_users`): the SCIM 2.0 endpoint its identity
   provider provisions and deprovisions members at, with the `hbd_` tokens its owners make, kept as hashes; a
   provisioned person with an account is a member at once, one without at their first single sign-on, which identity
   reports through the internal `/sso-provisions` endpoint
-  ([Directory sync](../../docs/engineering/single-sign-on.md#directory-sync)).
+  ([Directory sync](../../docs/engineering/single-sign-on.md#directory-sync)). Owners and admins test it, Harbinger
+  calling the endpoint with a read-only credential of a minute (`scimtests.go`, `scim_test_credentials`), and see its
+  recent requests, never what they carried (`scim_requests`, the newest 50 from 30 days).
 - **Each workspace's own access tokens** (`access_tokens.go`, `workspace_access_tokens`): `hbw_` tokens its owners and
   admins make, acting as the workspace itself with no person, in it alone. The edge proves one through the internal
   `/authenticate` endpoint, by its hash, which the table's policy lets a transaction holding the token see, and nothing

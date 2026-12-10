@@ -184,8 +184,8 @@ func TestSAMLSingleSignOn(t *testing.T) {
 	replay := idp.Answer(r, "mia-sub", mia.Email)
 	replay.AssertionID = answered.AssertionID
 	if rec := samlFinish(a, "", s, r, idp.Encode(replay)); rec.Code != http.StatusUnprocessableEntity ||
-		!strings.Contains(rec.Body.String(), "(assertion)") {
-		t.Errorf("an assertion replayed: %d %s, want 422 (assertion)", rec.Code, rec.Body)
+		!strings.Contains(rec.Body.String(), "(replay)") {
+		t.Errorf("an assertion replayed: %d %s, want 422 (replay)", rec.Code, rec.Body)
 	}
 	// Another sign-in's response, and one for no sign-in: refused.
 	s1, r1 := samlStart(t, a, idp, "", `{"email":"`+mia.Email+`"}`)

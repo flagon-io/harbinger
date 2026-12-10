@@ -16,7 +16,10 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import type { SSOConnection } from "@/lib/api";
+import { resultSentence, ssoSteps, type SSOTestResult } from "@/lib/connection-checks";
 import { certificatesExpiry, protocolName } from "@/lib/sso";
+
+import { Announce, ConnectionSteps } from "../_settings/connection-steps";
 
 import { removeConnection, testConnection } from "./actions";
 import { providerSection } from "./sso-header";
@@ -26,11 +29,14 @@ import { SSOSettingsForm } from "./sso-settings-form";
 // Connect's redirect URI, SAML's entity ID and ACS URL), when SAML's certificates expire, and whether an owner has
 // tested it (when, and who). Settings saved on a required connection wait for a test before they're used (pending),
 // and say so. Owners edit them (the secret left blank keeps it), test them (the whole flow, in this browser, at the
-// provider and back), and remove it; admins see it.
+// provider and back), and remove it; admins see it. The last test, passed or failed, is shown check by check, with
+// what to fix, and announced when the page is drawn on coming back from it (justTested).
 export function SSOConnectionView({
   workspace,
   connection: c,
   testedBy,
+  lastTestBy,
+  justTested,
   manage,
   now,
 }: {
@@ -38,6 +44,10 @@ export function SSOConnectionView({
   connection: SSOConnection;
   /** who tested it, by name, as the members' list says */
   testedBy?: string;
+  /** who ran the last test, by name */
+  lastTestBy?: string;
+  /** whether the page is drawn on coming back from a test */
+  justTested: boolean;
   manage: boolean;
   /** the request's time, in milliseconds, to tell certificates expiring soon */
   now: number;
@@ -122,9 +132,34 @@ export function SSOConnectionView({
           onDone={() => setEditing(false)}
         />
       ) : (
-        <FactList facts={facts(c, testedBy, now)} />
+        <>
+          <FactList facts={facts(c, testedBy, now)} />
+          {c.last_test && <LastTest test={c.last_test} by={lastTestBy} announce={justTested} />}
+        </>
       )}
     </SettingsSection>
+  );
+}
+
+// The last test, check by check: each passed, failed with what to fix, or not reached. Coming back from it, the
+// result is announced.
+function LastTest({ test, by, announce }: { test: SSOTestResult; by?: string; announce: boolean }) {
+  const steps = ssoSteps(test);
+  return (
+    <section aria-labelledby="sso-last-test" className="flex flex-col gap-3 rounded-lg border p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 id="sso-last-test" className="text-sm font-medium">
+          Last test{test.pending ? " of the settings waiting for one" : ""}
+        </h3>
+        {test.passed ? <Badge>Passed</Badge> : <Badge variant="destructive">Failed</Badge>}
+        <span className="text-sm text-muted-foreground">
+          <LocalTime value={test.at} />
+          {by && <> by {by}</>}
+        </span>
+      </div>
+      <ConnectionSteps label="The last test's checks" steps={steps} />
+      {announce && <Announce text={resultSentence("Single sign-on", steps)} />}
+    </section>
   );
 }
 

@@ -2,17 +2,21 @@
 
 import { RotateCcwIcon, SendIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { createContext, type ReactNode, use, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
+import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewSecret } from "@harbinger/ui/components/new-secret";
+import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
+import { type PingResult as Ping, pingResult, pingSentence } from "@/lib/connection-checks";
 import type { RotatedSecret } from "@/lib/webhooks";
 
-import { pingWebhook, redeliver, removeWebhook, rotateSecret } from "../actions";
+import { Announce } from "../../_settings/connection-steps";
+import { pingDelivery, pingWebhook, redeliver, removeWebhook, rotateSecret } from "../actions";
 
 // What a webhook's page does beyond its settings: rotating its secret (the new one shown here, once), pinging it,
 // redelivering an event, and removing it. Each POST carries a fresh Idempotency-Key, so a double click is one.
@@ -56,28 +60,119 @@ export function RotateSecret({ workspaceId, webhookId }: { workspaceId: string; 
   );
 }
 
-/** Sends a ping now, for a webhook that's on. */
+// A ping's result, shared by the button that sends it (in the deliveries' header) and the panel that shows it (in
+// their body): PingArea holds it for both.
+type PingState =
+  | { state: "idle" }
+  | { state: "sending" }
+  | { state: "done"; at: string; result: Ping }
+  | { state: "waiting"; at: string };
+
+const PingContext = createContext<{ ping: PingState; setPing: (p: PingState) => void }>({
+  ping: { state: "idle" },
+  setPing: () => {},
+});
+
+/** Holds a ping's result for SendPing and PingOutcome, inside it. */
+export function PingArea({ children }: { children: ReactNode }) {
+  const [ping, setPing] = useState<PingState>({ state: "idle" });
+  return <PingContext value={{ ping, setPing }}>{children}</PingContext>;
+}
+
+/** How often, and how many times, a ping's delivery is asked for until its first try is in. */
+const POLL_EVERY_MS = 1000;
+const POLLS = 20;
+
+/** Sends a ping now, for a webhook that's on, then waits for its first try: its result is PingOutcome's to show. */
 export function SendPing({ workspaceId, webhookId }: { workspaceId: string; webhookId: string }) {
-  const [pending, setPending] = useState(false);
+  const { ping, setPing } = use(PingContext);
+  const pending = ping.state === "sending";
   return (
     <Button
       variant="outline"
       size="sm"
       disabled={pending}
       onClick={async () => {
-        setPending(true);
-        const res = await pingWebhook(workspaceId, webhookId, crypto.randomUUID());
-        setPending(false);
-        toast.add(
-          res.ok
-            ? { title: "Ping sent", description: "It's listed below once it's delivered.", type: "success" }
-            : { title: "The ping wasn't sent", description: res.message, type: "error" },
+        setPing({ state: "sending" });
+        let res = await pingWebhook(workspaceId, webhookId, crypto.randomUUID());
+        for (let i = 0; res.ok && !res.delivery.last_attempt && i < POLLS; i++) {
+          await new Promise((resolve) => setTimeout(resolve, POLL_EVERY_MS));
+          res = await pingDelivery(workspaceId, webhookId, res.delivery.id);
+        }
+        if (!res.ok) {
+          setPing({ state: "idle" });
+          toast.add({ title: "The ping wasn't sent", description: res.message, type: "error" });
+          return;
+        }
+        const result = pingResult(res.delivery);
+        setPing(
+          result
+            ? { state: "done", at: res.delivery.last_attempt?.attempted_at ?? res.delivery.created_at, result }
+            : { state: "waiting", at: res.delivery.created_at },
         );
       }}
     >
       {pending ? <Spinner aria-hidden /> : <SendIcon aria-hidden data-icon="inline-start" />}
       Send ping
     </Button>
+  );
+}
+
+/** The last ping's result: delivered or failed, the status and time it answered in, and a short excerpt of its answer. */
+export function PingOutcome() {
+  const { ping } = use(PingContext);
+  if (ping.state === "idle") {
+    return null;
+  }
+  if (ping.state === "sending") {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner aria-hidden /> Sending a ping…
+      </p>
+    );
+  }
+  if (ping.state === "waiting") {
+    const text = "The ping is queued: it's listed below once it's tried.";
+    return (
+      <div className="text-sm text-muted-foreground">
+        <p>{text}</p>
+        <Announce text={text} />
+      </div>
+    );
+  }
+  const r = ping.result;
+  return (
+    <section aria-labelledby="ping-result" className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 id="ping-result" className="font-medium">
+          Ping
+        </h3>
+        {r.passed ? <Badge>Delivered</Badge> : <Badge variant="destructive">Failed</Badge>}
+        <span className="text-muted-foreground tabular-nums">
+          {r.status ? `${r.status} · ` : ""}
+          {r.ms} ms · <LocalTime value={ping.at} withTime />
+        </span>
+      </div>
+      {r.status ? (
+        r.excerpt ? (
+          <p className="flex flex-col gap-1">
+            <span className="text-muted-foreground">It answered:</span>
+            <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{r.excerpt}</code>
+          </p>
+        ) : (
+          <p className="text-muted-foreground">It answered with an empty body.</p>
+        )
+      ) : (
+        <p className="text-destructive">It didn&apos;t answer: {r.error ?? "no response"}.</p>
+      )}
+      {!r.passed && (
+        <p>
+          <span className="font-medium">To fix:</span> answer a delivery with a 2xx status within ten seconds: anything
+          else is retried.
+        </p>
+      )}
+      <Announce text={pingSentence(r)} />
+    </section>
   );
 }
 

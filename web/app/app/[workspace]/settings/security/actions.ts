@@ -4,13 +4,15 @@ import { refresh } from "next/cache";
 
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, type SSOConnection } from "@/lib/api";
-import { isSCIMTokenId, type NewSCIMToken, scimTokensPath } from "@/lib/directory-sync";
+import type { SCIMTest } from "@/lib/connection-checks";
+import { isSCIMTokenId, type NewSCIMToken, scimTestsPath, scimTokensPath } from "@/lib/directory-sync";
 import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
 import { isSlug, ssoSettingsBody } from "@/lib/sso";
 import { startSSO } from "@/lib/sso-start";
 
 // A workspace's single sign-on's changes, for its owners: saving its provider's settings, testing them, requiring it
-// or not, making new recovery codes, and removing it; and directory sync's tokens, made and revoked. The page is drawn again from the API once something changes.
+// or not, making new recovery codes, and removing it; and directory sync's tokens, made and revoked, and its test. The
+// page is drawn again from the API once something changes.
 // Requiring it and new codes need a recent sign-in (stepUp, to confirm it's you and try again); their codes are
 // answered for the page to show once, and nothing here keeps or logs them.
 
@@ -125,4 +127,19 @@ export async function removeConnection(workspaceId: string): Promise<ActionResul
   }
   refresh();
   return { ok: true };
+}
+
+export type SCIMTestResult = { ok: true; test: SCIMTest } | (ActionResult & { ok: false });
+
+/**
+ * Tests directory sync: the API calls the workspace's own SCIM endpoint as its provider would, and answers each step.
+ * The test's requests join the recent activity, so the page is drawn again.
+ */
+export async function testDirectorySync(workspaceId: string): Promise<SCIMTestResult> {
+  const res = await api<SCIMTest>("POST", scimTestsPath(workspaceId));
+  if (!res.ok) {
+    return failure(res);
+  }
+  refresh();
+  return { ok: true, test: res.data };
 }

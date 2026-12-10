@@ -256,9 +256,12 @@ func (s *Service) deleteSCIMToken(ctx context.Context, in *scimTokenInput) (*str
 
 type scimCallerKey struct{}
 
-// scimCaller is who's calling a workspace's SCIM endpoint: the workspace, by one of its tokens.
+// scimCaller is who's calling a workspace's SCIM endpoint: the workspace, by one of its tokens, or by its own test's
+// credential (test, token zero), which only reads. note is what the request did, for its recent activity.
 type scimCaller struct {
 	workspace, token uuid.UUID
+	test             bool
+	note             *scimNote
 }
 
 // scimEndpoint authenticates the provider by its token, in the workspace the path names, and hands the request to
@@ -274,8 +277,14 @@ func (s *Service) scimEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var token uuid.UUID
+	test := false
 	err := database.InTenant(ctx, s.pool, ws.UUID(), func(tx pgx.Tx) (err error) {
-		token, err = store.New(tx).UseSCIMToken(ctx, tokenHash(secret))
+		q := store.New(tx)
+		token, err = q.UseSCIMToken(ctx, tokenHash(secret))
+		if errors.Is(err, pgx.ErrNoRows) {
+			_, err = q.UseSCIMTestCredential(ctx, tokenHash(secret))
+			test = err == nil
+		}
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -287,7 +296,20 @@ func (s *Service) scimEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeSCIMError(w, scimerrors.ScimErrorInternal)
 		return
 	}
-	r = r.WithContext(context.WithValue(ctx, scimCallerKey{}, scimCaller{workspace: ws.UUID(), token: token}))
+	caller := scimCaller{workspace: ws.UUID(), token: token, test: test, note: &scimNote{}}
+	rec := &scimRecorder{ResponseWriter: w}
+	start := time.Now()
+	defer func() {
+		s.recordSCIM(context.WithoutCancel(ctx), caller, r.Method,
+			strings.TrimPrefix(r.URL.Path, "/workspaces/"+raw+"/scim/v2"), rec.status, time.Since(start))
+	}()
+	w = rec
+	if test && r.Method != http.MethodGet {
+		writeSCIMError(w, scimerrors.ScimError{Status: http.StatusForbidden,
+			Detail: "A directory sync test's credential only reads."})
+		return
+	}
+	r = r.WithContext(context.WithValue(ctx, scimCallerKey{}, caller))
 	r.Body = http.MaxBytesReader(w, r.Body, scimBodyMax)
 	server, err := scim.NewServer(&scim.ServerArgs{
 		ServiceProviderConfig: &scim.ServiceProviderConfig{
@@ -500,6 +522,9 @@ func (h scimUsers) write(r *http.Request, id *uuid.UUID, u scimUser) (scim.Resou
 			}
 		}
 		var err error
+		if before != nil && before.Active && !u.active && c.note != nil {
+			c.note.deactivated = true
+		}
 		if before == nil {
 			row, err = q.CreateSCIMUser(ctx, store.CreateSCIMUserParams{UserName: u.userName, ExternalID: u.externalID,
 				Email: u.email, GivenName: u.givenName, FamilyName: u.familyName, DisplayName: u.display,

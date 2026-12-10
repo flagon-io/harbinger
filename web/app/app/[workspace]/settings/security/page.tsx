@@ -12,7 +12,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Domain, type Member, requestTime, type SSOConnection, toSignIn, workspaceBySlug } from "@/lib/api";
-import { MAX_SCIM_TOKENS, type SCIMToken, scimBaseUrl, scimTokensPath } from "@/lib/directory-sync";
+import type { SCIMRequest } from "@/lib/connection-checks";
+import { MAX_SCIM_TOKENS, scimBaseUrl, scimRequestsPath, type SCIMToken, scimTokensPath } from "@/lib/directory-sync";
 import { isVerified } from "@/lib/domains";
 import { signedOut } from "@/lib/result";
 import { protocolName, samlServiceProviderUrl, SSO_FAILED, SSO_QUERY, ssoRedirectUri } from "@/lib/sso";
@@ -78,14 +79,16 @@ async function AuthenticationSecurity({
   }
   // Owners change it; admins see it (services/tenants: as the workspace's domains).
   const manage = can(role, "manageDomains");
-  const [domains, sso, scim, now] = await Promise.all([
+  const [domains, sso, scim, requests, now] = await Promise.all([
     api<Domain[]>("GET", `/workspaces/${id}/domains?limit=100`),
     api<SSOConnection>("GET", `/workspaces/${id}/sso-connection`),
     // At most five: the first page holds them all.
     api<SCIMToken[]>("GET", `${scimTokensPath(id)}?limit=${MAX_SCIM_TOKENS}`),
+    // At most 50 are kept: one page holds them all.
+    api<SCIMRequest[]>("GET", `${scimRequestsPath(id)}?limit=50`),
     requestTime(),
   ]);
-  if (signedOut(domains) || signedOut(sso) || signedOut(scim)) {
+  if (signedOut(domains) || signedOut(sso) || signedOut(scim) || signedOut(requests)) {
     return toSignIn();
   }
   const verified = domains.ok ? domains.data.filter(isVerified).length : undefined;
@@ -187,6 +190,8 @@ async function AuthenticationSecurity({
               workspace={{ id, slug }}
               connection={connection}
               testedBy={connection.tested_by ? names.get(connection.tested_by) : undefined}
+              lastTestBy={connection.last_test ? names.get(connection.last_test.by) : undefined}
+              justTested={outcome === "tested" || outcome === "failed"}
               manage={manage}
               now={now}
             />
@@ -234,6 +239,7 @@ async function AuthenticationSecurity({
               baseUrl={scimBase}
               tokens={tokens}
               makers={Object.fromEntries(tokens.map((t) => [t.created_by, names.get(t.created_by) ?? "an owner"]))}
+              requests={requests.ok ? requests.data : undefined}
               now={now}
               manage={manage}
             />

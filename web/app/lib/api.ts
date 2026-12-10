@@ -8,6 +8,7 @@ import { log } from "@harbinger/config/log";
 import { clientSource, internalToken } from "@harbinger/config/origin";
 
 import { apiCallFields, logsApiCalls } from "./api-log";
+import type { SSOTestResult } from "./connection-checks";
 import { apiOrigin } from "./api-origin";
 import { forwardedClient } from "./client-ip";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
@@ -246,6 +247,8 @@ export type SSOConnection = SSOSettings & {
   acs_url: string;
   tested_at: string | null;
   tested_by: string | null;
+  /** the last test, passed or failed, check by check; null until one has run, and again once the settings change */
+  last_test: SSOTestResult | null;
   required: boolean;
   pending?: SSOSettings | null;
   members_not_signed_in: string[];

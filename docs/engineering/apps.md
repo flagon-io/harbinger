@@ -819,7 +819,10 @@ scopes}` alternative, and operations that make sense only for a person, which de
   transaction. The webhooks service delivers at least once, in no promised order, retrying with backoff, to the app's
   `webhook_url`, through the guarded fetcher. Deliveries are signed in the playbook's Standard Webhooks format:
   `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA256 of id.timestamp.body>`, with a
-  `whsec_` secret per endpoint, and two signatures while a secret rotates.
+  `whsec_` secret per endpoint, and two signatures while a secret rotates. An app's endpoint, like a workspace's, is a
+  connection, so it can be tested: a ping answered with its status, time and an excerpt of the reply, its deliveries
+  as its activity ([every connection can be tested](architecture.md#every-connection-can-be-tested)). Connectors,
+  installable apps themselves, ship the same.
 
 ## Hosted UI extensions
 

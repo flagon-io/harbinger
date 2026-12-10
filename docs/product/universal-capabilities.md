@@ -1092,11 +1092,13 @@ business already uses:
   business runs on, so Harbinger does them itself, whole: no business should need another tool for them.
 - **Integrated for engineering and craft:** the tools people write code, design or make things in. Harbinger
   connects to them, never rebuilds them.
-- **Every connector ships three things:**
+- **Every connector ships four things:**
   1. **Sync** of what both sides keep, through [the framework](#connections-and-sync).
   2. **Events both ways,** by [webhooks](#webhooks-out-and-in): the tool's changes become Harbinger's events, and
      Harbinger's reach the tool.
   3. **A one-click importer** of the tool's data, so leaving the tool is easy, and keeping it costs nothing.
+  4. **A test,** as [every connection](../engineering/architecture.md#every-connection-can-be-tested) has: a Test
+     action answered step by step with what to fix, its recent activity, and when it last worked.
 - **Sign-in through Harbinger, where the tool supports it.** A connector offers signing in to the tool through the
   workspace's [own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer), with SCIM out, when the
   workspace has chosen Harbinger as its identity provider ([single sign-on and SCIM](#single-sign-on-and-scim)). It's

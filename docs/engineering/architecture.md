@@ -618,6 +618,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `sso`        | A workspace's single sign-on connection to its identity provider.           |
 | `scimtoken`  | A directory sync token's record, never the token.                           |
 | `scimuser`   | A person a workspace's identity provider provisioned by directory sync.     |
+| `scimreq`    | A request a workspace's SCIM endpoint answered, as its recent activity.     |
 | `wat`        | A workspace access token's record, never the token.                         |
 | `app`        | An app, registered by a person or a workspace.                              |
 | `appver`     | One of an app's versions, its draft included.                               |
@@ -643,6 +644,37 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
 ([`web/config/typeid.ts`](../../web/config/typeid.ts)), answering a malformed one with their own 404.
+
+## Every connection can be tested
+
+A connection to something outside Harbinger (a workspace's identity provider, its directory, its verified domains,
+its webhooks, and every connector and integration to come) fails out of sight: a certificate expires, a record is
+taken down, a URL moves. So each one an owner sets up can be tested from its settings, and shows whether it's
+working, in three parts:
+
+- **A Test action, answered step by step.** It runs what the connection does, for real (a sign-in, a request, a
+  lookup, a delivery), and answers each step in order: passed; failed, with a plain reason and what to fix, naming
+  the exact value to enter or register where one is wrong; or not checked, an earlier step having failed. A step is
+  passed only when it was checked: nothing is claimed for one the test never reached. The answer is in our words,
+  never what the other side sent, so no secret, token, assertion or personal data is echoed. Tests are rate limited,
+  per workspace or per resource, as their cost asks.
+- **Recent activity.** What the connection did lately, as a list: when, what, how it ended and by which credential.
+  Never what a request carried. Kept per workspace, under row-level security, the newest 50 from the last 30 days.
+- **When it last worked.** The last test kept with its result, and per credential when it was last used, so an owner
+  sees a connection going quiet before anyone else does.
+
+The settings page shows the result where the action is, step by step, and says it once through a live region, so a
+screen reader announces it as it arrives.
+
+| Connection                                                | Test                                                                                                                                                                         | Recent activity and last worked                                                                                |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Single sign-on](single-sign-on.md#test-before-requiring) | Test configuration: a whole sign-in, by OpenID Connect or SAML, each check of it a step, kept as the connection's `last_test`.                                               | The last test, passed or failed, and `tested_at` for the last that passed.                                     |
+| [Directory sync](single-sign-on.md#directory-sync)        | `POST .../scim-tests`: the workspace's own SCIM endpoint called over HTTP, as its provider calls it, with a credential of the test's own that only reads and lasts a minute. | `GET .../scim-requests`: each request's operation, resource type, status and token; each token's last request. |
+| [Verified domains](single-sign-on.md#check-now)           | `POST .../domains/{domainId}/checks`: the record looked up now, as the daily check looks.                                                                                    | `checked_at`, and `failing_since` while checks don't find it.                                                  |
+| Webhooks                                                  | `POST .../webhooks/{webhookId}/pings`: a ping delivered, and its status, time and a short excerpt of the answer shown.                                                       | Its deliveries, each attempt's status, time and the first 4 KB of the answer.                                  |
+
+A new connection ships the three with it: a connector's test is its first request to the tool, made with the
+workspace's credentials, and its activity is its sync's runs.
 
 ## Background jobs
 

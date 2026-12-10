@@ -67,6 +67,26 @@ type TenantsMembership struct {
 	CreatedAt time.Time
 }
 
+type TenantsScimRequest struct {
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	ReceivedAt   time.Time
+	Operation    string
+	ResourceType string
+	Status       int32
+	DurationMs   int32
+	TokenID      *uuid.UUID
+	Test         bool
+}
+
+type TenantsScimTestCredential struct {
+	TenantID  uuid.UUID
+	ID        uuid.UUID
+	TokenHash []byte
+	CreatedBy uuid.UUID
+	ExpiresAt time.Time
+}
+
 type TenantsScimToken struct {
 	TenantID   uuid.UUID
 	ID         uuid.UUID
@@ -130,6 +150,7 @@ type TenantsSsoConnection struct {
 	PendingProtocol         *string
 	PendingSamlSsoUrl       *string
 	PendingSamlCertificates *string
+	LastTest                []byte
 }
 
 type TenantsSsoRecoveryCode struct {

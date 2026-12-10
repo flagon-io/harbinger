@@ -171,7 +171,11 @@ type createRecoverySessionInput struct {
 }
 
 func errSSO(f *tenantsclient.SSOFailure) error {
-	return huma.Error422UnprocessableEntity("Single sign-on didn't work (" + f.Step + "): " + f.Message)
+	msg := "Single sign-on didn't work (" + f.Step + "): " + f.Message
+	if f.Fix != "" {
+		msg += " " + f.Fix
+	}
+	return huma.Error422UnprocessableEntity(msg)
 }
 
 var (
@@ -325,9 +329,13 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 			return nil, errSSOExpired // a test completes in the session that started it
 		}
 	}
-	proved, err := s.workspaces.SSOExchange(ctx, tenantsclient.SSOExchangeRequest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
+	exchange := tenantsclient.SSOExchangeRequest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
 		Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion, Test: test, Code: in.Body.Code,
-		CodeVerifier: req.CodeVerifier, SAMLResponse: in.Body.SAMLResponse, Nonce: req.Nonce, RedirectURI: s.redirectURI})
+		CodeVerifier: req.CodeVerifier, SAMLResponse: in.Body.SAMLResponse, Nonce: req.Nonce, RedirectURI: s.redirectURI}
+	if test {
+		exchange.Tester = typeid.UserID(*req.TesterID)
+	}
+	proved, err := s.workspaces.SSOExchange(ctx, exchange)
 	if errors.Is(err, tenantsclient.ErrNoSSO) {
 		return nil, huma.Error422UnprocessableEntity("The workspace's single sign-on changed while you were " +
 			"signing in: start again.")
@@ -346,17 +354,24 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 		if user != uuid.Nil() {
 			s.logSSO(ctx, user, securitylog.SSORefused, req.WorkspaceID)
 		}
+		if test {
+			s.failTest(ctx, req, proved, "There's no Harbinger account with the address the provider signed you in "+
+				"with.", "Sign in at the provider as yourself, with one of your account's addresses.")
+		}
 		return nil, huma.Error422UnprocessableEntity(refusal)
 	}
 	out := &ssoCallbackOutput{}
 	out.Body.Test, out.Body.WorkspaceID = test, typeid.WorkspaceID(req.WorkspaceID)
 	if test {
 		if *req.TesterID != user {
+			s.failTest(ctx, req, proved, "The provider signed in an address that's another account's.",
+				"Sign in at the provider as yourself, with one of your account's addresses.")
 			return nil, huma.Error422UnprocessableEntity("Single sign-on didn't work (account): the provider " +
 				"signed in " + proved.Email + ", which is another account's. Test it as yourself.")
 		}
 		err := s.workspaces.SSOTested(ctx, tenantsclient.SSOTest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
-			Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion, User: typeid.UserID(user)})
+			Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion, User: typeid.UserID(user),
+			Passed: proved.Passed})
 		if errors.Is(err, tenantsclient.ErrNoSSO) {
 			return nil, huma.Error422UnprocessableEntity("The settings changed while you were testing them: test " +
 				"them again.")
@@ -416,6 +431,19 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 	expires := session.ExpiresAt.UTC()
 	out.Body.Token, out.Body.ExpiresAt, out.Body.User = &token, &expires, &signedIn
 	return out, nil
+}
+
+// failTest keeps an owner's test that every check of tenants' passed, and identity refused: the account the provider
+// signed in isn't theirs. Kept with the settings it tested, for their page to say step by step; a miss is logged.
+func (s *Service) failTest(ctx context.Context, req store.TakeSSORequestRow, proved tenantsclient.SSOExchange,
+	message, fix string) {
+	err := s.workspaces.SSOTested(ctx, tenantsclient.SSOTest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
+		Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion,
+		User: typeid.UserID(*req.TesterID), Passed: proved.Passed,
+		Failure: &tenantsclient.SSOFailure{Step: "account", Message: message, Fix: fix}})
+	if err != nil && !errors.Is(err, tenantsclient.ErrNoSSO) {
+		slog.ErrorContext(ctx, "keeping a single sign-on test", "error", err.Error())
+	}
 }
 
 // ssoPerson is who the provider proved, and why they're refused, if they are: the address must be proven by the

@@ -18,6 +18,7 @@ type (
 	ssoConnection struct{}
 	scimToken     struct{}
 	scimUser      struct{}
+	scimRequest   struct{}
 	wat           struct{}
 	app           struct{}
 	appVersion    struct{}
@@ -53,6 +54,7 @@ func (domain) prefix() string        { return "domain" }
 func (ssoConnection) prefix() string { return "sso" }
 func (scimToken) prefix() string     { return "scimtoken" }
 func (scimUser) prefix() string      { return "scimuser" }
+func (scimRequest) prefix() string   { return "scimreq" }
 func (wat) prefix() string           { return "wat" }
 func (app) prefix() string           { return "app" }
 func (appVersion) prefix() string    { return "appver" }
@@ -101,6 +103,8 @@ type (
 	SCIMTokenID = ID[scimToken]
 	// SCIMUserID is an ID starting scimuser_.
 	SCIMUserID = ID[scimUser]
+	// SCIMRequestID is an ID starting scimreq_.
+	SCIMRequestID = ID[scimRequest]
 	// WorkspaceAccessTokenID is an ID starting wat_.
 	WorkspaceAccessTokenID = ID[wat]
 	// AppID is an ID starting app_.
@@ -165,6 +169,7 @@ var Types = []Type{
 	{"sso", "A workspace's single sign-on connection to its identity provider."},
 	{"scimtoken", "A workspace's directory sync (SCIM) token's record, never the token."},
 	{"scimuser", "A person a workspace's identity provider provisioned by directory sync (SCIM)."},
+	{"scimreq", "A request a workspace's SCIM endpoint answered, as its recent activity keeps it."},
 	{"wat", "A workspace access token's record, never the token."},
 	{"app", "An app, registered by a person or a workspace."},
 	{"appver", "One of an app's versions, its draft included."},

@@ -22,8 +22,8 @@ const (
 	// connection has changed or gone since the sign-in started. Not idempotent: a provider takes a code once, and an
 	// assertion is good once.
 	SSOExchangesPath = "/sso-exchanges"
-	// SSOTestsPath records an owner's successful test of a connection's settings, which puts pending ones in place:
-	// SSOTest in; 204, or 404 when the settings changed since the test started.
+	// SSOTestsPath records an owner's test of a connection's settings at its end: successful, it puts pending ones in
+	// place; failed, it's kept as it went. SSOTest in; 204, or 404 when the settings changed since the test started.
 	SSOTestsPath = "/sso-tests"
 	// SSORecoveriesPath spends an owner's recovery code for a workspace that requires single sign-on: SSORecovery in;
 	// 204, or 404 for a code that isn't theirs, is used, or a workspace that doesn't require it: one answer.
@@ -66,12 +66,14 @@ type SSOAuthorization struct {
 
 // SSOExchangeRequest is what the provider sent back, and what the sign-in started with. By OpenID Connect, its code,
 // with the PKCE verifier, the nonce and the redirect URI; by SAML, its response (SAMLResponse, base64), Nonce being
-// the request's ID it must answer. Test uses the settings an owner is testing (pending ones, where there are).
+// the request's ID it must answer. Test uses the settings an owner is testing (pending ones, where there are), Tester
+// being the owner, whose test is kept, step by step, when it fails.
 type SSOExchangeRequest struct {
 	Workspace    typeid.WorkspaceID     `json:"workspace_id"`
 	Connection   typeid.SSOConnectionID `json:"connection_id"`
 	Version      int64                  `json:"version"`
 	Test         bool                   `json:"test"`
+	Tester       typeid.UserID          `json:"tester_id"`
 	Code         string                 `json:"code,omitempty"`
 	CodeVerifier string                 `json:"code_verifier,omitempty"`
 	SAMLResponse string                 `json:"saml_response,omitempty"`
@@ -83,7 +85,8 @@ type SSOExchangeRequest struct {
 // subject, the address and whether the provider verified it, whether the address is at one of the workspace's
 // verified domains, and whether that domain is open to joining, so an address with no account may have one made on
 // the provider's word. Provisioned says the workspace's directory sync has someone active at the address who isn't
-// linked to an account yet: one is made for them, by Name, should there be none. Or the Failure.
+// linked to an account yet: one is made for them, by Name, should there be none. Or the Failure. For a test, Passed
+// are the checks it passed (single-sign-on.md#test-before-requiring), its address's and domain's among them.
 type SSOExchange struct {
 	Issuer           string      `json:"issuer"`
 	Subject          string      `json:"subject"`
@@ -93,22 +96,29 @@ type SSOExchange struct {
 	JoiningEnabled   bool        `json:"joining_enabled"`
 	Provisioned      bool        `json:"provisioned"`
 	Name             string      `json:"name,omitempty"`
+	Passed           []string    `json:"passed,omitempty"`
 	Failure          *SSOFailure `json:"failure,omitempty"`
 }
 
-// SSOFailure is what failed, for an owner testing it to fix: Step is discovery, exchange, id_token, assertion, email
-// or provider, Message says what in words (never a secret, nor what the provider sent beyond its error code).
+// SSOFailure is what failed, for an owner testing it to fix: Step is the check that failed (discovery, certificate,
+// exchange, signature, issuer, status, destination, request, audience, clock, subject, email, replay, domain or
+// account), Message says what in words, Fix what to change (never a secret, nor what the provider sent beyond its
+// error code).
 type SSOFailure struct {
 	Step    string `json:"step"`
 	Message string `json:"message"`
+	Fix     string `json:"fix,omitempty"`
 }
 
-// SSOTest is an owner's test that succeeded.
+// SSOTest is an owner's test, at its end: it succeeded, or, with Failure, identity refused it after every check of
+// tenants' had passed (Passed), and it's kept as it went.
 type SSOTest struct {
 	Workspace  typeid.WorkspaceID     `json:"workspace_id"`
 	Connection typeid.SSOConnectionID `json:"connection_id"`
 	Version    int64                  `json:"version"`
 	User       typeid.UserID          `json:"user_id"`
+	Passed     []string               `json:"passed,omitempty"`
+	Failure    *SSOFailure            `json:"failure,omitempty"`
 }
 
 // SSORecovery is an owner's recovery code for a workspace.
