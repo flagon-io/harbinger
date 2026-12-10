@@ -26,7 +26,8 @@ func (s *Service) registerRecords(api huma.API) {
 	tags := []string{"Application records"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-application-record", Method: http.MethodPost, Path: recordsPath, Tags: tags,
-		Security: write, DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Tool(),
+		Security:   write, DefaultStatus: http.StatusCreated,
 		Summary: "Record an application",
 		Description: "Appends an application record to the workspace: a snapshot of a regulated product applied at " +
 			"a place (the product, the amount, rate and area, the target and method, the weather, when and in what " +
@@ -41,7 +42,8 @@ func (s *Service) registerRecords(api huma.API) {
 	}), s.createRecord)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-application-records", Method: http.MethodGet, Path: recordsPath, Tags: tags,
-		Security: read, Summary: "List application records",
+		Extensions: httpapi.Tool(),
+		Security:   read, Summary: "List application records",
 		Description: "Reads the workspace's application records, newest first, a page at a time: the latest of " +
 			"each chain of corrections, or every record with `include_corrected=true` (a corrected one names its " +
 			"newest correction in `corrected_by_id`), narrowed to a jurisdiction's code or a visit if it says. " +
@@ -49,7 +51,8 @@ func (s *Service) registerRecords(api huma.API) {
 	}, s.listRecords)
 	huma.Register(api, huma.Operation{
 		OperationID: "application-record-changes", Method: http.MethodGet, Path: recordsPath + "/changes",
-		Tags: tags, Security: read, Summary: "Application records made since a cursor",
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Tags:       tags, Security: read, Summary: "Application records made since a cursor",
 		Description: "Reads every application record made after the cursor, in the order they were made: what an " +
 			"offline client keeps its copy current with. Records are never changed or deleted, so each appears " +
 			"once, with `corrected_by_id` null; a correction appears as a new record whose `corrects_id` names the " +
@@ -58,7 +61,8 @@ func (s *Service) registerRecords(api huma.API) {
 	}, s.recordChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "application-records-report", Method: http.MethodGet, Path: recordsPath + "/report.csv",
-		Tags: tags, Security: read, Summary: "Report a jurisdiction's application records",
+		Extensions: httpapi.NotTool("a file to download, for a person to keep"),
+		Tags:       tags, Security: read, Summary: "Report a jurisdiction's application records",
 		Description: "Reads the workspace's application records under one jurisdiction (`jurisdiction`, its code) " +
 			"applied from `from` until `until` (instants, half-open), the latest of each chain of corrections " +
 			"alone, and answers them as CSV (text/csv), one row each by when they were applied, after a header row. " +
@@ -76,7 +80,8 @@ func (s *Service) registerRecords(api huma.API) {
 	}, s.report)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-application-record", Method: http.MethodGet, Path: recordsPath + "/{applicationRecordId}",
-		Tags: tags, Security: read, Summary: "Get an application record",
+		Extensions: httpapi.Tool(),
+		Tags:       tags, Security: read, Summary: "Get an application record",
 		Description: "Reads one of the workspace's application records, as it was recorded, with the newest record " +
 			"correcting it, if one does (`corrected_by_id`). Another workspace's is 404. Changes nothing.",
 	}, s.getRecord)

@@ -7,7 +7,7 @@ INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_na
   create_digest, created_by, updated_by)
 VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @summary, @notes, @customer_id, @customer_name, @place_id,
   @place_label, @address, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT ON CONSTRAINT jobs_pkey DO NOTHING
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO NOTHING
 RETURNING *;
 
 -- name: JobDigest :one
@@ -127,7 +127,7 @@ INSERT INTO fieldservice.work_jobs (id, summary, notes, status, customer_id, cus
   resource_id, booking_id)
 VALUES (@id, @summary, @notes, @status, @customer_id, @customer_name, @place_id, @place_label, @address,
   sqlc.narg(resource_id), sqlc.narg(booking_id))
-ON CONFLICT ON CONSTRAINT jobs_pkey DO UPDATE
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO UPDATE
 SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
     customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
     address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,

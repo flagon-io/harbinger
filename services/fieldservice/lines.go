@@ -22,7 +22,7 @@ func (s *Service) registerLines(api huma.API) {
 	write := auth.Workspace(scope.JobsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "add-job-line", Method: http.MethodPost, Path: jobs + "/{jobId}/lines", Tags: tags,
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Security:   write,
 		Summary:    "Add a line to a job",
 		Description: "Adds what the job sells: a catalog item (`item_id`, an active one) and a `quantity` in its " +
@@ -34,7 +34,7 @@ func (s *Service) registerLines(api huma.API) {
 	}), s.addLine)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-job-line", Method: http.MethodPatch, Path: jobs + "/{jobId}/lines/{lineId}",
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Tags:       tags, Security: write,
 		Summary: "Change a job line's quantity",
 		Description: "Sets how many of the line's item the job sells; its price stays the one it was added at. A " +
@@ -43,7 +43,7 @@ func (s *Service) registerLines(api huma.API) {
 	}), s.updateLine)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "remove-job-line", Method: http.MethodDelete, Path: jobs + "/{jobId}/lines/{lineId}",
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Tags:       tags, Security: write, DefaultStatus: http.StatusNoContent,
 		Summary: "Remove a line from a job",
 		Description: "Takes the line off the job. A done or cancelled job is 409. Idempotent: a line already gone " +

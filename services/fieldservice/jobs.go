@@ -32,7 +32,7 @@ func (s *Service) registerJobs(api huma.API) {
 	read, write := auth.Workspace(scope.JobsRead), auth.Workspace(scope.JobsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-job", Method: http.MethodPost, Path: jobs, Tags: tags, Security: write,
-		Extensions:    httpapi.App(App),
+		Extensions:    httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create a job",
 		Description: "Creates a job: work to do for a customer (`customer_id`, from the Customers app) at one of its " +
@@ -45,7 +45,7 @@ func (s *Service) registerJobs(api huma.API) {
 	}), s.createJob)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-jobs", Method: http.MethodGet, Path: jobs, Tags: tags, Security: read,
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Summary:    "List jobs",
 		Description: "The workspace's jobs, newest first, a page at a time, each with its lines, technician and visit. " +
 			"`status` keeps those in any of the statuses named, `customer_id` one customer's, `technician` those " +
@@ -56,7 +56,7 @@ func (s *Service) registerJobs(api huma.API) {
 	}, s.listJobs)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-job", Method: http.MethodGet, Path: jobs + "/{jobId}", Tags: tags, Security: read,
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Summary:    "Get a job",
 		Description: "One of the workspace's jobs, with its lines and totals, its technician and its visit, and the " +
 			"`version` to send in `If-Match`. Any other, another workspace's included, is 404. Reads only; changes " +
@@ -64,7 +64,7 @@ func (s *Service) registerJobs(api huma.API) {
 	}, s.getJob)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-job", Method: http.MethodPatch, Path: jobs + "/{jobId}", Tags: tags, Security: write,
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Summary:    "Change a job",
 		Description: "Changes only the fields sent, as a JSON merge patch: its `summary`, its `notes`, or where it's " +
 			"done (`place_id`, one of the customer's places, or another customer's with `customer_id`; the name and " +
@@ -74,7 +74,7 @@ func (s *Service) registerJobs(api huma.API) {
 	}), s.updateJob)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-job", Method: http.MethodDelete, Path: jobs + "/{jobId}", Tags: tags, Security: write,
-		Extensions:    httpapi.App(App),
+		Extensions:    httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Delete a job",
 		Description: "Deletes a job, and cancels its visit, freeing the technician's time. To keep a record of work " +
@@ -84,7 +84,7 @@ func (s *Service) registerJobs(api huma.API) {
 	}), s.deleteJob)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-job-changes", Method: http.MethodGet, Path: jobs + "/changes", Tags: tags, Security: read,
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary:    "List what changed in the jobs",
 		Description: "Every job made, changed or deleted since the cursor, in the order the changes happened, each " +
 			"once, as it is now: one deleted is its tombstone, with `deleted_at` set. A change to a job's lines, " +

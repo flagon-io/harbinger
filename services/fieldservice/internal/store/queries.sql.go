@@ -75,7 +75,7 @@ INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_na
   create_digest, created_by, updated_by)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $10)
-ON CONFLICT ON CONSTRAINT jobs_pkey DO NOTHING
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO NOTHING
 RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
 `
 
@@ -507,7 +507,7 @@ INSERT INTO fieldservice.work_jobs (id, summary, notes, status, customer_id, cus
   resource_id, booking_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
   $10, $11)
-ON CONFLICT ON CONSTRAINT jobs_pkey DO UPDATE
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO UPDATE
 SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
     customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
     address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,

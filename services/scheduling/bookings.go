@@ -31,6 +31,7 @@ func (s *Service) registerBookings(api huma.API) {
 	read, write := auth.Workspace(scope.BookingsRead), auth.Workspace(scope.BookingsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-booking", Method: http.MethodPost, Path: bookings, Tags: tags, Security: write,
+		Extensions:    httpapi.Tool(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Book time on a resource",
 		Description: "Books a resource from `start_at` to `end_at`, local times in one IANA zone (9:00 to 10:30 in " +
@@ -44,7 +45,8 @@ func (s *Service) registerBookings(api huma.API) {
 	}), s.createBooking)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-bookings", Method: http.MethodGet, Path: bookings, Tags: tags, Security: read,
-		Summary: "List bookings",
+		Extensions: httpapi.Tool(),
+		Summary:    "List bookings",
 		Description: "The workspace's bookings by start time, a page at a time. `from` and `to` (instants, RFC " +
 			"3339) keep those meeting that range, such as a day; `resource_id` (repeat it, or separate IDs with " +
 			"commas) keeps one person's or several, for a route or a board; `subject_object` with `subject_id` " +
@@ -54,16 +56,18 @@ func (s *Service) registerBookings(api huma.API) {
 	}, s.listBookings)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-booking", Method: http.MethodGet, Path: bookings + "/{bookingId}", Tags: tags,
-		Security: read,
-		Summary:  "Get a booking",
+		Extensions: httpapi.Tool(),
+		Security:   read,
+		Summary:    "Get a booking",
 		Description: "One of the workspace's bookings, with its local times, the instants they are, and the " +
 			"`version` to send in `If-Match`. Any other, another workspace's included, is 404. Reads only; changes " +
 			"nothing.",
 	}, s.getBooking)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-booking", Method: http.MethodPatch, Path: bookings + "/{bookingId}", Tags: tags,
-		Security: write,
-		Summary:  "Move or change a booking",
+		Extensions: httpapi.Tool(),
+		Security:   write,
+		Summary:    "Move or change a booking",
 		Description: "Moves a booking to another time or resource, or changes its title, as a JSON merge patch: a " +
 			"field left out stays as it is. Send `start_at` alone to move it and keep its length (\"move Tuesday's " +
 			"2pm to Thursday\": the same local time on Thursday); send `end_at` or `duration` too to change its " +
@@ -73,7 +77,8 @@ func (s *Service) registerBookings(api huma.API) {
 	}), s.updateBooking)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-booking", Method: http.MethodDelete, Path: bookings + "/{bookingId}", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.Tool(),
+		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Cancel a booking",
 		Description: "Cancels a booking: the time is free again, and the changes feed reports it deleted. What it " +
 			"was for (a job) isn't changed: that's its app's. Idempotent: one already cancelled is 204 too. Send " +
@@ -81,8 +86,9 @@ func (s *Service) registerBookings(api huma.API) {
 	}), s.deleteBooking)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-booking-changes", Method: http.MethodGet, Path: bookings + "/changes", Tags: tags,
-		Security: read,
-		Summary:  "List what changed in the bookings",
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security:   read,
+		Summary:    "List what changed in the bookings",
 		Description: "Every booking made, moved or cancelled since the cursor, in the order the changes happened, " +
 			"each once, as it is now: one cancelled is its tombstone, with `deleted_at` set. For keeping a copy, as " +
 			"a device offline does: start with no cursor, then follow `Link`, on every page: an empty page means " +

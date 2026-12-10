@@ -62,7 +62,8 @@ func (s *Service) registerConnections(api huma.API) {
 	}, s.getConnection)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-connection-changes", Security: read,
-		Method: http.MethodGet, Path: connections + "/changes", Tags: tags,
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Method:     http.MethodGet, Path: connections + "/changes", Tags: tags,
 		Summary: "List changes to connections",
 		Description: "Every connection the caller may see that changed after `cursor`, disconnected ones included as " +
 			"tombstones (`deleted_at` set), oldest change first, for an app keeping its own copy: start without a " +
@@ -98,7 +99,8 @@ func (s *Service) registerConnections(api huma.API) {
 	}), s.callback)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-workspace-connection", Security: write,
-		Method: http.MethodDelete, Path: connections + "/{connectionId}", Tags: tags,
+		Extensions: httpapi.Tool(),
+		Method:     http.MethodDelete, Path: connections + "/{connectionId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Disconnect a connection",
 		Description: "Disconnects it: its access is revoked at the provider where the provider can revoke one " +

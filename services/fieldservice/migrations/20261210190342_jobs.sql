@@ -33,24 +33,24 @@ CREATE TABLE fieldservice.work_jobs (
   updated_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT jobs_pkey PRIMARY KEY (tenant_id, id),
-  CONSTRAINT jobs_summary_check CHECK (char_length(summary) BETWEEN 1 AND 200),
-  CONSTRAINT jobs_notes_check CHECK (char_length(notes) <= 10000),
-  CONSTRAINT jobs_status_check CHECK (status IN ('new', 'scheduled', 'in_progress', 'done', 'cancelled')),
-  CONSTRAINT jobs_customer_name_check CHECK (char_length(customer_name) <= 300),
-  CONSTRAINT jobs_place_label_check CHECK (char_length(place_label) <= 200),
-  CONSTRAINT jobs_address_check CHECK (jsonb_typeof(address) = 'object'),
-  CONSTRAINT jobs_version_check CHECK (version >= 1)
+  CONSTRAINT work_jobs_pkey PRIMARY KEY (tenant_id, id),
+  CONSTRAINT work_jobs_summary_check CHECK (char_length(summary) BETWEEN 1 AND 200),
+  CONSTRAINT work_jobs_notes_check CHECK (char_length(notes) <= 10000),
+  CONSTRAINT work_jobs_status_check CHECK (status IN ('new', 'scheduled', 'in_progress', 'done', 'cancelled')),
+  CONSTRAINT work_jobs_customer_name_check CHECK (char_length(customer_name) <= 300),
+  CONSTRAINT work_jobs_place_label_check CHECK (char_length(place_label) <= 200),
+  CONSTRAINT work_jobs_address_check CHECK (jsonb_typeof(address) = 'object'),
+  CONSTRAINT work_jobs_version_check CHECK (version >= 1)
 );
 
-CREATE INDEX jobs_tenant_id_created_at_idx ON fieldservice.work_jobs (tenant_id, created_at DESC, id DESC)
+CREATE INDEX work_jobs_tenant_id_created_at_idx ON fieldservice.work_jobs (tenant_id, created_at DESC, id DESC)
   WHERE deleted_at IS NULL;
-CREATE INDEX jobs_tenant_id_status_idx ON fieldservice.work_jobs (tenant_id, status) WHERE deleted_at IS NULL;
-CREATE INDEX jobs_tenant_id_customer_id_idx ON fieldservice.work_jobs (tenant_id, customer_id) WHERE deleted_at IS NULL;
-CREATE INDEX jobs_tenant_id_resource_id_idx ON fieldservice.work_jobs (tenant_id, resource_id) WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX jobs_tenant_id_booking_id_idx ON fieldservice.work_jobs (tenant_id, booking_id)
+CREATE INDEX work_jobs_tenant_id_status_idx ON fieldservice.work_jobs (tenant_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX work_jobs_tenant_id_customer_id_idx ON fieldservice.work_jobs (tenant_id, customer_id) WHERE deleted_at IS NULL;
+CREATE INDEX work_jobs_tenant_id_resource_id_idx ON fieldservice.work_jobs (tenant_id, resource_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX work_jobs_tenant_id_booking_id_idx ON fieldservice.work_jobs (tenant_id, booking_id)
   WHERE booking_id IS NOT NULL;
-CREATE INDEX jobs_tenant_id_change_xid_idx ON fieldservice.work_jobs (tenant_id, change_xid, id);
+CREATE INDEX work_jobs_tenant_id_change_xid_idx ON fieldservice.work_jobs (tenant_id, change_xid, id);
 
 ALTER TABLE fieldservice.work_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fieldservice.work_jobs FORCE ROW LEVEL SECURITY;

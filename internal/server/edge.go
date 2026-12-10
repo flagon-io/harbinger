@@ -136,13 +136,13 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		_, asserted := servicetoken.Asserted(ctx)
 		// A dispatched request is an MCP tool call, for a tool, by a token issued for the MCP server; or the
 		// assistant's action (Act), for an operation it may call, by the session of the person asking it.
-		tool := httpapi.IsTool(hctx.Operation()) && p.Resource == auth.ResourceMCP && p.Via == ""
+		// The tools installed apps add are called through one operation of the core's (httpapi.IsAppTools).
+		tool := (httpapi.IsTool(hctx.Operation()) || httpapi.IsAppTools(hctx.Operation())) &&
+			p.Resource == auth.ResourceMCP && p.Via == ""
 		action := httpapi.ForAssistant(hctx.Operation()) && p.Via == auth.ViaAssistant &&
 			p.Kind == credential.Session
 		switch {
 		case dispatched && !tool && !action:
-		case dispatched && (!httpapi.IsTool(hctx.Operation()) && !httpapi.IsAppTools(hctx.Operation()) ||
-			p.Resource != auth.ResourceMCP):
 			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
 			return
 		case dispatched: // its principal proved already (at /mcp, or the assistant's own request), and counted there
