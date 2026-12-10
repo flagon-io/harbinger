@@ -7,7 +7,8 @@ tables.
 
 | What                                               | Where                                                                 |
 | -------------------------------------------------- | --------------------------------------------------------------------- |
-| Customers, places and roles                        | [`migrations/00001_customers.sql`](migrations/00001_customers.sql)    |
+| Customers, places and roles                        | [`migrations/`](migrations/)                                          |
+| The demo's customers and places, at the seed's IDs | [`seed.go`](seed.go), after Contacts' seeds their holders             |
 | The operations, under `/workspaces/{id}/customers` | [`customers.go`](customers.go)                                        |
 | Finding customers and their places for other apps  | [`client`](client/client.go): `Lookup` and `Places`, in one workspace |
 | Tests against real Postgres, two workspaces        | [`customers_test.go`](customers_test.go)                              |
@@ -16,7 +17,8 @@ tables.
   contact's unless given. It has a currency and an owner.
 - **Places** are where work happens for it, apart from where its bills go: a label, an address in the core's shape
   (the country leads, then lines and the administrative levels, [as designed](../../docs/engineering/open-work.md#crm-on-objects-and-fields)),
-  and notes for whoever goes there. Apps that work at a customer's places read them through the client.
+  its point on the map (the core's geo_point: a GeoJSON Point, longitude first), and notes for whoever goes there.
+  Apps that work at a customer's places, routing among them, read them through the client.
 - **Roles** are contacts acting for it: `primary`, `admin`, `billing`, `authorized` and `read_only`. A contact may
   hold several, on several customers.
 

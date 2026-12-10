@@ -598,9 +598,11 @@ func logger(cfg config.Config) *slog.Logger {
 //   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names.
 //   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps).
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
-//     records from each app's own seeder after. It refuses production, and any
+//     records from each app's own seeder after.
+//   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
+//     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //
-// environment it doesn't know, before reading anything else or connecting to anything.
+// It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -634,7 +636,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
-	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps)); err != nil {
+	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
+		p.contacts.Seeder(seed.Demo, seed.DemoCustomers), p.customers.Seeder(seed.Demo, seed.DemoCustomers)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")

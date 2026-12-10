@@ -78,8 +78,9 @@ as the foundation lands, each additive:
 - **Search** through the core's search rather than each list's `q`; **tags** through the core's tags, left out until
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
-  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places learning their point and
-  zone from the `places` service, as the time, place and money design has it.
+  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places learning their point (by
+  geocoding, where it's only entered or seeded now) and zone from the `places` service, as the time, place and money
+  design has it.
 - **Duplicates and merging** of contacts.
 
 **Waits on:** objects and fields' build, the event spine's outbox and the permissions design.
