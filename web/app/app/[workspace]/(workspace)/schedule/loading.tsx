@@ -1,0 +1,45 @@
+import { SkeletonText } from "@harbinger/ui/components/loading";
+import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+
+import { ButtonSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+
+import { scheduleLine } from "./schedule-sections";
+
+// The schedule while it loads: the page's title and its line, the day's heading and its zone with the buttons between
+// days, to the resources and to book, then the board: its hours' row and three resources' rows.
+export default function Loading() {
+  return (
+    <SettingsLoading
+      header={
+        <SettingsHeader title="Schedule">
+          <p>{scheduleLine}</p>
+        </SettingsHeader>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="me-auto flex flex-col gap-1">
+            <SkeletonText className="w-64" />
+            <SkeletonText className="w-40" />
+          </div>
+          <ButtonSkeleton className="w-24" />
+          <ButtonSkeleton className="w-16" />
+          <ButtonSkeleton className="w-16" />
+          <ButtonSkeleton className="w-28" />
+          <ButtonSkeleton className="w-28" />
+        </div>
+        <div className="overflow-hidden rounded-lg border">
+          <Skeleton className="h-8 rounded-none" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex h-16 border-t">
+              <div className="flex w-40 shrink-0 items-center border-r px-3">
+                <SkeletonText className="w-28" />
+              </div>
+              <div className="flex-1 bg-muted/60" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </SettingsLoading>
+  );
+}

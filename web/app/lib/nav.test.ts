@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   activeNavItem,
   navHref,
+  shownGroups,
   sidebarOpen,
   workspacePages,
   type NavDestination,
@@ -71,4 +72,20 @@ test("a workspace's entry can't point at anyone's own settings, or anywhere in t
   // @ts-expect-error -- a person's own settings aren't the workspace's: NavDestination has no way to say them.
   const personal: NavDestination = { app: "/settings/tokens" };
   assert.ok(personal);
+});
+
+test("an app's group is listed only where the app is installed, in its place among the core's", () => {
+  const groups: NavGroup[] = [
+    { id: "workspace", entries: [] },
+    { id: "jobs", label: "Jobs", app: "jobs-app", entries: [] },
+    { id: "people", label: "People", entries: [] },
+  ];
+  assert.deepEqual(
+    shownGroups(groups, []).map((g) => g.id),
+    ["workspace", "people"],
+  );
+  assert.deepEqual(
+    shownGroups(groups, ["other", "jobs-app"]).map((g) => g.id),
+    ["workspace", "jobs", "people"],
+  );
 });

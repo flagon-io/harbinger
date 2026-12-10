@@ -28,16 +28,13 @@ type EventType struct {
 // .../webhooks/{webhookId}/pings).
 const Ping = "ping"
 
-// eventTypes is the catalog. A workspace's own events (a member added, an invitation accepted) join it with the
-// producers that send them, which wait on the event spine (docs/engineering/open-work.md).
-var eventTypes = []EventType{
-	{Name: Ping, Description: "Sent to check a webhook: when it's added, and whenever you ask. Every webhook " +
-		"receives it.", Always: true},
-}
+// ping is the platform's own type in the catalog, beside the producers' public types (follow.go).
+var ping = EventType{Name: Ping, Description: "Sent to check a webhook: when it's added, and whenever you ask. " +
+	"Every webhook receives it.", Always: true}
 
-// EventTypes is every type a webhook can be sent, by name.
-func EventTypes() []EventType {
-	all := slices.Clone(eventTypes)
+// EventTypes is every type a webhook can be sent, by name: the ping, and every public type the producers declare.
+func (s *Service) EventTypes() []EventType {
+	all := append([]EventType{ping}, s.catalogTypes()...)
 	slices.SortFunc(all, func(a, b EventType) int {
 		switch {
 		case a.Name < b.Name:
@@ -52,9 +49,10 @@ func EventTypes() []EventType {
 
 // subscribable reports whether a webhook may subscribe to the type with this name: one in the catalog that isn't
 // sent to every webhook anyway.
-func subscribable(name string) bool {
-	i := slices.IndexFunc(eventTypes, func(t EventType) bool { return t.Name == name })
-	return i >= 0 && !eventTypes[i].Always
+func (s *Service) subscribable(name string) bool {
+	all := s.EventTypes()
+	i := slices.IndexFunc(all, func(t EventType) bool { return t.Name == name })
+	return i >= 0 && !all[i].Always
 }
 
 // EventTypeOut is an event type as the API shows it.
@@ -84,7 +82,7 @@ func (s *Service) registerEventTypes(api huma.API) {
 		}},
 		Summary: "List the webhook event types",
 		Description: "Every type of event a webhook can be sent: when each is sent, and the scope a subscriber " +
-			"needs. Only what's delivered today is listed; more come as they're sent. Anyone may ask. A page at a " +
+			"needs: the ping, and every public type a service records. Anyone may ask. A page at a " +
 			"time, by name: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next " +
 			"page's URL in `Link` (rel=\"next\").",
 	}, s.listEventTypes)
@@ -97,7 +95,7 @@ func (s *Service) listEventTypes(ctx context.Context, in *listEventTypesInput) (
 		return nil, err
 	}
 	var rows []EventType
-	for _, t := range EventTypes() {
+	for _, t := range s.EventTypes() {
 		if (!ok || t.Name > after) && len(rows) < int(in.Fetch()) {
 			rows = append(rows, t)
 		}

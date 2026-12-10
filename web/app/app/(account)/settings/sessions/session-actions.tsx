@@ -9,6 +9,7 @@ import { Button } from "@harbinger/ui/components/ui/button";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import { signOut } from "@/app/actions";
+import { forgetRecentsHere } from "@/lib/recents";
 
 import { revokeSession, signOutOtherSessions } from "../actions";
 
@@ -66,7 +67,15 @@ export function SignOutOthers() {
 export function SignOutHere() {
   const [pending, start] = useTransition();
   return (
-    <Button variant="outline" size="sm" disabled={pending} onClick={() => start(() => signOut())}>
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={pending}
+      onClick={() => {
+        forgetRecentsHere();
+        start(() => signOut());
+      }}
+    >
       <LogOutIcon aria-hidden data-icon="inline-start" />
       Sign out
     </Button>

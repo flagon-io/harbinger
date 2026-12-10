@@ -85,6 +85,8 @@ export type InstallableApp = {
   verified: boolean;
   version: AppVersionRef;
   scopes: InstallScope[];
+  /** the tools its version adds to the MCP server, which installing accepts */
+  tools: ToolSummary[];
   events: string[];
   webhook_url: string;
   /** in a workspace's list (GET /workspaces/{id}/available-apps), its installation there, or null */
@@ -120,12 +122,23 @@ export type InstalledApp = {
   kind: AppKind;
 };
 
+/** A tool an app adds to the MCP server, which a person's token holding its scopes may call. */
+export type ToolSummary = {
+  name: string;
+  description: string;
+  /** where Harbinger sends a call to it: the app's own servers */
+  url: string;
+  scopes: string[];
+};
+
 /** An app installed on a workspace. */
 export type Installation = {
   id: string;
   app: InstalledApp;
   version: AppVersionRef;
   scopes: InstallScope[];
+  /** the tools the version accepted adds to the MCP server */
+  tools: ToolSummary[];
   events: string[];
   webhook_url: string;
   status: "active" | "suspended";
@@ -149,6 +162,9 @@ export type InstallationRequest = {
   version: AppVersionRef;
   scopes: InstallScope[];
   added_scopes: string[];
+  tools: ToolSummary[];
+  /** its tools, by name, new or changed from what's accepted now */
+  added_tools: string[];
   installation_id: string | null;
   requested_by: string | null;
   status: "pending" | "approved" | "declined";

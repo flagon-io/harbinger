@@ -52,6 +52,11 @@ type (
 	export        struct{}
 	importJob     struct{}
 	legalHold     struct{}
+	item          struct{}
+	resource      struct{}
+	booking       struct{}
+	job           struct{}
+	jobLine       struct{}
 	agreement     struct{}
 	visit         struct{}
 	visitEvent    struct{}
@@ -103,6 +108,11 @@ func (proposal) prefix() string      { return "prop" }
 func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
+func (item) prefix() string          { return "item" }
+func (resource) prefix() string      { return "resource" }
+func (booking) prefix() string       { return "booking" }
+func (job) prefix() string           { return "job" }
+func (jobLine) prefix() string       { return "jobline" }
 func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
@@ -201,6 +211,16 @@ type (
 	ImportID = ID[importJob]
 	// LegalHoldID is an ID starting hold_.
 	LegalHoldID = ID[legalHold]
+	// ItemID is an ID starting item_.
+	ItemID = ID[item]
+	// ResourceID is an ID starting resource_.
+	ResourceID = ID[resource]
+	// BookingID is an ID starting booking_.
+	BookingID = ID[booking]
+	// JobID is an ID starting job_.
+	JobID = ID[job]
+	// JobLineID is an ID starting jobline_.
+	JobLineID = ID[jobLine]
 	// AgreementID is an ID starting agreement_.
 	AgreementID = ID[agreement]
 	// VisitID is an ID starting visit_.
@@ -263,6 +283,11 @@ var Types = []Type{
 	{"export", "A workspace's export: everything it holds, built as an archive to download."},
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
+	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
+	{"resource", "Something a workspace books: a member, such as a technician, or equipment or a room."},
+	{"booking", "Time booked on a resource, from a local start to a local end in a zone."},
+	{"job", "A job: work done for a customer at one of its places, priced from the catalog."},
+	{"jobline", "One line of a job: an item from the catalog, its quantity and the price it had."},
 	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
