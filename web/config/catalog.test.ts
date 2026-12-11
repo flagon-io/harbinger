@@ -6,7 +6,7 @@ import { appNamed, bundleNamed, catalog } from "./catalog.ts";
 test("the catalog's copy has what its type says", () => {
   for (const a of catalog.apps) {
     assert.equal(typeof a.slug, "string");
-    assert.ok(["in-development", "planned"].includes(a.status), a.slug);
+    assert.ok(["planned", "in-development", "available"].includes(a.status), a.slug);
     assert.ok(["core", "foundation", "app"].includes(a.tier), a.slug);
     assert.ok(
       catalog.areas.some((area) => area.slug === a.area),

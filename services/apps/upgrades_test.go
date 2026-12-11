@@ -117,14 +117,14 @@ func TestFirstPartyVersionsApplyAtOnce(t *testing.T) {
 	d.installOwn(d.alice, d.acme, own.Slug)
 	d.installOwn(d.bob, d.globex, own.Slug)
 
-	// The next release's version asks for a scope neither workspace gave it, and requires the knowledge base too.
+	// The next release's version asks for a scope neither workspace gave it, and requires Field service too.
 	next := own
 	in := *own.Manifest.Installation
 	in.Scopes = append(slices.Clone(in.Scopes), manifest.ScopeRequest{Name: scope.InvitationsRead,
 		Reason: "Shows who's been invited to sell."})
 	next.Manifest.Installation, next.Manifest.Version = &in, "2"
 	next.Manifest.Requires = append(slices.Clone(own.Manifest.Requires),
-		manifest.Requirement{App: "knowledge-base", Version: ">=" + firstPartyVersion})
+		manifest.Requirement{App: "field-service", Version: ">=" + firstPartyVersion})
 	v2 := publish(next)
 	// A request for it already waiting in globex, as an earlier release could have left one, is settled too.
 	if err := database.InTenant(t.Context(), d.pool, d.globex, func(tx pgx.Tx) error {
@@ -152,8 +152,8 @@ func TestFirstPartyVersionsApplyAtOnce(t *testing.T) {
 		if version != "2" || !slices.Contains(scopes, scope.InvitationsRead) {
 			t.Errorf("%s's installation: version %s, %v, want 2 with %s", w, version, scopes, scope.InvitationsRead)
 		}
-		if version, _ := d.held(w, "knowledge-base"); version != firstPartyVersion {
-			t.Errorf("%s's knowledge base, which version 2 requires: %q", w, version)
+		if version, _ := d.held(w, "field-service"); version != firstPartyVersion {
+			t.Errorf("%s's Field service, which version 2 requires: %q", w, version)
 		}
 		// The app brought it, for no person: none chose it.
 		var person, app *uuid.UUID

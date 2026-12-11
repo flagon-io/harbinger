@@ -117,7 +117,7 @@ func TestAppTools(t *testing.T) {
 		want       int
 	}{{[]uuid.UUID{d.acme}, 1}, {[]uuid.UUID{d.globex}, 0}, {[]uuid.UUID{d.acme, d.globex}, 1}} {
 		r, err := d.svc.ToolReach(t.Context(), tc.workspaces)
-		if err != nil || len(r.Tools) != tc.want || !slices.Contains(r.Apps, FoundationApps()[0]) {
+		if err != nil || len(r.Tools) != tc.want || !slices.Contains(r.Apps, FoundationAppsOn()[0]) {
 			t.Errorf("reach of %v: %+v, %v, want %d tools", tc.workspaces, r, err, tc.want)
 		}
 	}
@@ -261,7 +261,7 @@ func TestToolReachEndpoint(t *testing.T) {
 	t.Parallel()
 	d := newDevs(t)
 	r, err := appsclient.New(rpc.InProcess("apps", d.svc.Internal(), servicetoken.Ephemeral())).ToolReach(t.Context(), []uuid.UUID{d.acme})
-	if err != nil || len(r.Tools) != 0 || !slices.Contains(r.Apps, FoundationApps()[0]) {
+	if err != nil || len(r.Tools) != 0 || !slices.Contains(r.Apps, FoundationAppsOn()[0]) {
 		t.Errorf("reach: %+v, %v", r, err)
 	}
 }
