@@ -27,7 +27,7 @@ var CoreParts = struct {
 	Team string
 }{
 	Services: []string{"identity", "tenants", "webhooks", "apps", "billing", "ai", "exports", "connectors", "objects",
-		"records", "applicationrecords", "files", "tasks", "activity", "messaging", "places", "automation"},
+		"records", "applicationrecords", "files", "tasks", "activity", "messaging", "places", "workflows"},
 	// _crm is the records' shared pieces (headers, pickers, owners) every app's record pages use; _files, a record's
 	// files, on any record's page; _places is capturing an address, which any app's form with one uses;
 	// application-records is the applicationrecords service's office side.

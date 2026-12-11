@@ -230,7 +230,7 @@ export function Activity({
               <li key={row.id} className="flex gap-3 text-sm text-muted-foreground">
                 <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <p className="min-w-0 wrap-break-word">
-                  {entrySentence(row.entry, row.actorId, byId)}
+                  {entrySentence(row.entry, row.actorId, byId, row.workflow)}
                   {" · "}
                   <LocalTime value={row.at} withTime />
                 </p>

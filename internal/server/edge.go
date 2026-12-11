@@ -87,7 +87,10 @@ import (
 //     proved at /mcp, comes in a context key only the dispatcher sets, so no header can forge one. It reaches only
 //     an operation that's a tool (httpapi.Tool), or the one calling the tools apps add (httpapi.AppTools), anything
 //     else being 404, and isn't counted again: the MCP request that carried it was. From there it's checked like any
-//     request.
+//     request. A workflow's action (Handler.AsWorkflow) comes the same way, its principal the workflow's
+//     (auth.Principal.AsWorkflow): it reaches what a workspace's own token may, with its scopes, and acts with its
+//     role no more than its owner's in the workspace when it acts, asked of Workspaces each time (asWorkflow); with
+//     its owner gone, 403. Its calls aren't counted as requests: its runs are what's metered.
 //
 //   - Where it runs: an operation of a service in another process (Remotes) is checked here like any other, then
 //     forwarded to that process (forward.go), with a service token asserting what was proved. The process verifies it
@@ -141,8 +144,11 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 			p.Resource == auth.ResourceMCP && p.Via == ""
 		action := httpapi.ForAssistant(hctx.Operation()) && p.Via == auth.ViaAssistant &&
 			p.Kind == credential.Session
+		// Or a workflow's action (AsWorkflow), for any operation a workspace's own token may call, which permit
+		// checks by its Security as for the token.
+		flow := p.AsWorkflow() && p.Via == "" && p.Resource == ""
 		switch {
-		case dispatched && !tool && !action:
+		case dispatched && !tool && !action && !flow:
 			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
 			return
 		case dispatched: // its principal proved already (at /mcp, or the assistant's own request), and counted there
@@ -279,7 +285,8 @@ func (e Edge) meter(ctx context.Context, asserted bool) {
 	}
 	p, ok := auth.PrincipalFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
-	if !ok || !inWorkspace || p.Kind == credential.Session {
+	// A workflow's calls aren't requests: its runs are what's metered (docs/engineering/workflows.md#metering).
+	if !ok || !inWorkspace || p.Kind == credential.Session || p.AsWorkflow() {
 		return
 	}
 	e.Usage.Add(m.Workspace, RequestsMeter, 1)
@@ -405,6 +412,9 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 	if !p.InWorkspace(id) {
 		return ctx, http.StatusNotFound, ""
 	}
+	if p.AsWorkflow() {
+		return e.asWorkflow(ctx, p, id)
+	}
 	if p.AsWorkspace() {
 		if !p.WithinLifetime(p.MaxTokenLifetime) {
 			return ctx, http.StatusForbidden, pastLifetime(p.MaxTokenLifetime)
@@ -441,6 +451,26 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 		}
 	}
 	return tenancy.WithTenant(auth.WithMembership(ctx, m), m.Workspace), 0, ""
+}
+
+// asWorkflow returns ctx acting in the workspace with this ID as a workflow, p (auth.Principal.AsWorkflow), or the
+// status refusing it: it acts with its own role, at most its owner's in the workspace now, so a workflow never does
+// what its owner can't, and one whose owner has left does nothing until someone takes it over. Asked on every call, as
+// a person's membership is: a role changed while a run waits holds for its next action.
+func (e Edge) asWorkflow(ctx context.Context, p auth.Principal, id uuid.UUID) (context.Context, int, string) {
+	owner, err := e.Workspaces.Membership(ctx, p.Workflow.Owner, id)
+	if errors.Is(err, auth.ErrNoWorkspace) {
+		return ctx, http.StatusForbidden, "This workflow's owner isn't a member of the workspace any more, so it " +
+			"can't act: an owner or admin takes it over by saving it."
+	}
+	if err != nil {
+		return ctx, http.StatusServiceUnavailable, ""
+	}
+	role := auth.Lower(p.Role, owner.Role)
+	if role == "" {
+		return ctx, http.StatusForbidden, "This workflow has no role to act with."
+	}
+	return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: role}), id), 0, ""
 }
 
 // pastLifetime is the refusal of a token that doesn't keep to its workspace's maximum token lifetime of limit: the

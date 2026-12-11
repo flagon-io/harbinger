@@ -65,13 +65,15 @@ test("actions in words, by the catalog's titles, an unknown one by its name", ()
   );
 });
 
-test("a run's state: done is settled, failed is danger, running is live, the rest waiting", () => {
+test("a run's state: done or stopped is settled, failed is danger, running is live, the rest waiting", () => {
   assert.equal(runTone("succeeded"), "settled");
   assert.equal(runTone("failed"), "failed");
   assert.equal(runTone("running"), "live");
   assert.equal(runTone("queued"), "pending");
   assert.equal(runTone("retrying"), "pending");
   assert.equal(runLabel("retrying"), "Retrying");
+  assert.equal(runTone("stopped"), "settled");
+  assert.equal(runLabel("stopped"), "Stopped");
 });
 
 test("a condition's value: a number, a boolean, text, a list for in, nothing to test a field is set", () => {
@@ -97,6 +99,7 @@ test("a definition from the form: a date's offset signed, blanks left out", () =
     direction: "before",
     timeOfDay: "08:00",
     zone: "",
+    fromWorkflows: false,
     conditions: [
       { field: "data.role", op: "neq", value: "owner" },
       { field: " ", op: "eq", value: "dropped" },
@@ -123,5 +126,10 @@ test("a definition from the form: a date's offset signed, blanks left out", () =
   assert.deepEqual(definitionFrom({ ...draft, kind: "event", conditions: [] }).trigger, {
     kind: "event",
     event_types: ["task.created"],
+  });
+  assert.deepEqual(definitionFrom({ ...draft, kind: "event", fromWorkflows: true }).trigger, {
+    kind: "event",
+    event_types: ["task.created"],
+    from_workflows: true,
   });
 });

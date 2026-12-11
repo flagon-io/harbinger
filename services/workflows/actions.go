@@ -1,41 +1,98 @@
-package automation
+package workflows
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/fetch"
+	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
-	recordsclient "github.com/flagon-io/harbinger/services/records/client"
-	tasksclient "github.com/flagon-io/harbinger/services/tasks/client"
 )
 
-// Actions are the things a run can do. Each calls another service only through its client, over HTTP, in process or
-// remote, never as Go and never its tables (docs/engineering/architecture.md#how-services-talk-to-each-other), or a
-// URL through the guarded fetcher. An action whose service isn't wired here isn't offered, and a workflow can't name it.
+// Actions are the things a run can do. Each is an operation of the API, called through its edge as the workflow
+// itself (docs/engineering/workflows.md#who-a-workflow-is): the same operations, scopes, roles and tenancy a person's
+// call meets, its role no more than the workflow's owner's, and what it changes recorded as the workflow's. Or a URL,
+// through the guarded fetcher. An action that can't be taken here isn't offered, and a workflow can't name it.
 
-// Clients are the services actions call, each through its client: nil for one this process doesn't reach.
-type Clients struct {
-	// Tasks makes a task as the workspace: the tasks service's client.
-	Tasks interface {
-		Create(ctx context.Context, in tasksclient.CreateRequest) (tasksclient.Created, error)
+// Dispatcher serves a request through the API's router, edge included, as a workflow acting
+// (auth.Principal.AsWorkflow): the API's handler (internal/server's Handler.AsWorkflow). Nil in a process without the
+// API, where a run's operations can't be called.
+type Dispatcher interface {
+	AsWorkflow(ctx context.Context, p auth.Principal, r *http.Request) (mcp.Response, error)
+}
+
+// WithDispatcher returns the service taking its actions' operations through d: the API's handler.
+func (s *Service) WithDispatcher(d Dispatcher) *Service {
+	s.dispatch = d
+	return s
+}
+
+// operate calls an operation as the workflow acting in c, through the API's edge: method on path, under the
+// workspace, with body as JSON (nil for none), under the step's key as Idempotency-Key. It answers the operation's
+// body on a 2xx; a status that may pass is tried again, and any other refusal fails the run with the operation's
+// own message, as a person would read it.
+func (s *Service) operate(ctx context.Context, c call, scope, method, path string, body any) ([]byte, error) {
+	if s.dispatch == nil {
+		return nil, failed("this install's API isn't in this process, so the action can't be taken")
 	}
-	// Tags puts a tag on a record, or takes it off, as the workspace: the records service's client.
-	Tags interface {
-		SetTag(ctx context.Context, in recordsclient.TagRequest) error
+	// A server always reads a body, an empty one included.
+	var rd io.Reader = http.NoBody
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, failed("the action's input couldn't be written as JSON")
+		}
+		rd = bytes.NewReader(raw)
 	}
-	// Messages sends a message as the workspace: the messaging service's client.
-	Messages interface {
-		SendAs(ctx context.Context, workspace typeid.WorkspaceID, in messagingclient.Send) (messagingclient.Sent, bool, error)
+	r, err := http.NewRequestWithContext(ctx, method, "/workspaces/"+c.Workspace.String()+path, rd)
+	if err != nil {
+		return nil, failed("the action's input names something that can't be asked for")
 	}
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	r.Header.Set("Idempotency-Key", c.Key)
+	r.Header.Set("User-Agent", UserAgent)
+	res, err := s.dispatch.AsWorkflow(ctx, c.principal(scope), r)
+	if err != nil {
+		return nil, failed("the workflow can't act: %s", err.Error())
+	}
+	switch {
+	case res.Status >= 200 && res.Status < 300:
+		return res.Body, nil
+	case retryableStatus(res.Status):
+		return nil, passing("the API answered %d", res.Status)
+	}
+	return nil, failed("%s", refusal(res))
+}
+
+// refusal is what an operation said refusing a call: its message, and each field's, as the API's errors have them.
+func refusal(res mcp.Response) string {
+	var e struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+	}
+	_ = json.Unmarshal(res.Body, &e)
+	var msg strings.Builder
+	msg.WriteString(cmp.Or(e.Message, http.StatusText(res.Status)))
+	for _, field := range slices.Sorted(maps.Keys(e.Errors)) {
+		msg.WriteString(" " + field + ": " + strings.Join(e.Errors[field], "; ") + ".")
+	}
+	return strconv.Itoa(res.Status) + ": " + msg.String()
 }
 
 // Input is one of an action's inputs, as the builder's form shows it.
@@ -47,15 +104,27 @@ type Input struct {
 	Example     string `json:"example" doc:"A value it could take." example:"https://hooks.example.com/visits"`
 }
 
-// call is one attempt at an action: its run's workspace, the run and the step, its idempotency key (the same on every
-// attempt), its input as rendered, and the run's document.
+// call is one attempt at an action: its run's workspace, the workflow, its owner, the run, the chain of workflows that
+// led to it (its causation, then itself), its idempotency key (the same on every attempt), its input as rendered, and
+// the run's document.
 type call struct {
 	Workspace typeid.WorkspaceID
 	Workflow  typeid.WorkflowID
+	Owner     uuid.UUID
 	Run       typeid.WorkflowRunID
+	Chain     []uuid.UUID
 	Key       string
 	Input     map[string]string
 	Document  Document
+}
+
+// principal is the workflow acting in c, for an operation needing scope: a principal with no user, as a workspace's
+// own token is, its credential the workflow itself, with that scope alone, and an admin's role at most, which the
+// edge lowers to its owner's.
+func (c call) principal(scope string) auth.Principal {
+	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: c.Workflow.UUID(),
+		Workspace: c.Workspace.UUID(), Role: auth.RoleAdmin, Scopes: []string{scope},
+		Workflow: auth.WorkflowActor{ID: c.Workflow.UUID(), Owner: c.Owner, Run: c.Run.UUID(), Chain: c.Chain}}
 }
 
 // ActionKind is an action a workflow can take.
@@ -68,9 +137,12 @@ type ActionKind struct {
 	check func(in map[string]string) map[string]string
 	// do takes the action once, answering its output, or an error: stepError says whether to try again.
 	do func(ctx context.Context, s *Service, c call) (any, error)
-	// ready says whether the action can be taken here: its service's client is wired.
+	// ready says whether the action can be taken here: the API, for an operation, is in this process.
 	ready func(s *Service) bool
 }
+
+// operations says whether the API's operations can be called here: what every action but a URL's needs.
+func operations(s *Service) bool { return s.dispatch != nil }
 
 // stepError is an action that failed: retry when another attempt may pass (a network error, a timeout, a service
 // that couldn't answer just now), never when it won't (the input refused).

@@ -97,6 +97,14 @@ func TestEveryPrincipalFieldTravels(t *testing.T) {
 			f.Set(reflect.ValueOf(time.Unix(1_800_000_000, 0)))
 		case time.Duration:
 			f.Set(reflect.ValueOf(90 * 24 * time.Hour))
+		case auth.WorkflowActor:
+			w := auth.WorkflowActor{ID: uuid.NewV7(), Owner: uuid.NewV7(), Run: uuid.NewV7()}
+			w.Chain = []uuid.UUID{uuid.NewV7(), w.ID}
+			if n := reflect.TypeFor[auth.WorkflowActor]().NumField(); n != 4 {
+				t.Fatalf("auth.WorkflowActor has %d fields, which this test doesn't all set: carry each in claims, "+
+					"and set it here", n)
+			}
+			f.Set(reflect.ValueOf(w))
 		default:
 			t.Fatalf("auth.Principal.%s is a %s, which this test doesn't set: carry it in claims, and set it here",
 				rv.Type().Field(i).Name, f.Type())
@@ -407,5 +415,19 @@ func TestMemberships(t *testing.T) {
 	if _, err := (Memberships{}).Membership(auth.WithMembership(t.Context(), a.Membership), a.Principal.User,
 		a.Membership.Workspace); err == nil {
 		t.Error("a membership no token asserted: want auth.ErrNoWorkspace")
+	}
+	// A workflow acting: the membership the API gave it, asked after its owner, and nobody else.
+	owner, ws := uuid.NewV7(), uuid.NewV7()
+	flow := Assertion{Principal: auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: uuid.NewV7(),
+		Workspace: ws, Role: auth.RoleAdmin, Workflow: auth.WorkflowActor{ID: uuid.NewV7(), Owner: owner,
+			Run: uuid.NewV7()}}, Membership: auth.Membership{Workspace: ws, Role: auth.RoleMember}}
+	ctx = flow.Context(t.Context())
+	if m, err := (Memberships{}).Membership(ctx, owner, ws); err != nil || m != flow.Membership {
+		t.Errorf("the workflow's owner: %+v %v", m, err)
+	}
+	for name, user := range map[string]uuid.UUID{"another user": uuid.NewV7(), "no user": uuid.Nil()} {
+		if _, err := (Memberships{}).Membership(ctx, user, ws); err == nil {
+			t.Errorf("a workflow, %s: want auth.ErrNoWorkspace", name)
+		}
 	}
 }

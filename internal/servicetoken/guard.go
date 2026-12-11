@@ -77,13 +77,18 @@ func Guard(v *Verifier, next http.Handler, audiences ...string) http.Handler {
 
 // Memberships answers the edge's question about a workspace (auth.Workspaces) in a service's process, from the
 // verified assertion alone: the membership the API found for this request, if it's this user's in this workspace, and
-// no other. It never asks tenants: the API did, for this request.
+// no other. It never asks tenants: the API did, for this request. A workflow acting asks after its owner: the answer
+// is the membership the API gave the workflow, its role already no more than its owner's.
 type Memberships struct{}
 
 // Membership implements auth.Workspaces.
 func (Memberships) Membership(ctx context.Context, user, workspace uuid.UUID) (auth.Membership, error) {
 	a, ok := Asserted(ctx)
-	if !ok || a.Principal.User != user || a.Membership.Workspace != workspace || a.Membership.Role == "" {
+	if !ok || user == uuid.Nil() || a.Membership.Workspace != workspace || a.Membership.Role == "" {
+		return auth.Membership{}, auth.ErrNoWorkspace
+	}
+	p := a.Principal
+	if p.User != user && (!p.AsWorkflow() || p.Workflow.Owner != user) {
 		return auth.Membership{}, auth.ErrNoWorkspace
 	}
 	return a.Membership, nil
