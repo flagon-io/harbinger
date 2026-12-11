@@ -73,6 +73,7 @@ var Resources = Registry{
 	{Root, "workspaces", "tenants", ""}, // /workspaces and /workspaces/{workspaceId}, and the workspace's space
 	{Root, "connection-notifications", "connectors", ""},
 	{Root, "field-types", "objects", ""},
+	{Root, "payment-events", "payments", ""},
 	// Planned: docs/engineering/marketplace.md.
 	{Root, "categories", "apps", ""},
 	{Root, "listing-categories", "apps", ""},
@@ -225,6 +226,18 @@ var Resources = Registry{
 	{Workspace, "publisher", "apps", ""},
 	{Workspace, "tool-calls", "apps", ""},
 	{Workspace, "jobs", "fieldservice", "field-service"},
+	// Payments: the workspace's payment provider, its customers' payment methods, payments and refunds.
+	{Workspace, "customer-payment-methods", "payments", ""},
+	{Workspace, "customer-payment-setups", "payments", ""},
+	{Workspace, "payment-accounts", "payments", ""},
+	{Workspace, "payments", "payments", ""},
+	// Invoicing: invoices, what's applied to them, and what customers owe.
+	{Workspace, "customer-balances", "invoicing", "invoicing"},
+	{Workspace, "invoice-batches", "invoicing", "invoicing"},
+	{Workspace, "invoices", "invoicing", "invoicing"},
+	{Workspace, "invoicing-settings", "invoicing", "invoicing"},
+	{Workspace, "receivables", "invoicing", "invoicing"},
+	{Workspace, "tax-rates", "invoicing", "invoicing"},
 }
 
 // spaces are the spaces other than the root, each tried before it.

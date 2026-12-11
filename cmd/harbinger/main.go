@@ -106,10 +106,15 @@ import (
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/fieldservice"
+	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/invoicing"
+	invoicingclient "github.com/flagon-io/harbinger/services/invoicing/client"
 	"github.com/flagon-io/harbinger/services/objects"
 	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
+	"github.com/flagon-io/harbinger/services/payments"
+	paymentsclient "github.com/flagon-io/harbinger/services/payments/client"
 	"github.com/flagon-io/harbinger/services/records"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/routing"
@@ -152,7 +157,11 @@ type platform struct {
 	routing *routing.Service
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
 	fieldservice *fieldservice.Service
-	limits       *ratelimit.Limiter
+	// payments is the core's payments: a workspace's provider account, methods on file, payments and refunds.
+	payments *payments.Service
+	// invoicing is the Invoicing foundation app: invoices, payments applied, credit notes, autopay.
+	invoicing *invoicing.Service
+	limits    *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -186,6 +195,11 @@ type platform struct {
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
+	// paymentsClient, fieldserviceClient and invoicingClient are how Invoicing takes payments and reads done jobs, and
+	// how webhooks follow payments' and Invoicing's events, the same way.
+	paymentsClient     *paymentsclient.Client
+	fieldserviceClient *fieldserviceclient.Client
+	invoicingClient    *invoicingclient.Client
 	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
 	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
@@ -237,6 +251,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
+		payments: payments.New(ps.of("payments")), invoicing: invoicing.New(ps.of("invoicing")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
@@ -260,6 +275,9 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
+	p.paymentsClient = paymentsclient.New(rpc.InProcess("payments", p.payments.Internal(), keys))
+	p.fieldserviceClient = fieldserviceclient.New(rpc.InProcess("fieldservice", p.fieldservice.Internal(), keys))
+	p.invoicingClient = invoicingclient.New(rpc.InProcess("invoicing", p.invoicing.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -289,6 +307,8 @@ func (p platform) wire() {
 	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
 	p.connectors.WithMembers(p.tenantsClient)
 	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
+	p.payments.WithCustomers(p.customersClient)
+	p.invoicing.Using(p.customersClient, p.catalogClient, p.paymentsClient, p.fieldserviceClient, p.agreementsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient})
@@ -300,7 +320,9 @@ func (p platform) wire() {
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
 	p.routing.WithAgreements(p.agreementsClient)
-	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
+	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
+		webhooks.Producer{Source: p.paymentsClient.Events(), Types: paymentsclient.EventTypes()},
+		webhooks.Producer{Source: p.invoicingClient.Events(), Types: invoicingclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
 
@@ -325,12 +347,14 @@ var calls = map[string][]string{
 	"records":      {"objects", "tenants"},
 	"routing":      {"agreements"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
+	"payments":     {"customers"},
+	"invoicing":    {"customers", "catalog", "payments", "fieldservice", "agreements"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice}
+		p.catalog, p.scheduling, p.fieldservice, p.payments, p.invoicing}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -480,6 +504,15 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["scheduling"]; u != "" {
 		p.schedulingClient = schedulingclient.New(rpc.Remote("scheduling", u, p.keys.Signer))
 	}
+	if u := in.URLs["payments"]; u != "" {
+		p.paymentsClient = paymentsclient.New(rpc.Remote("payments", u, p.keys.Signer))
+	}
+	if u := in.URLs["fieldservice"]; u != "" {
+		p.fieldserviceClient = fieldserviceclient.New(rpc.Remote("fieldservice", u, p.keys.Signer))
+	}
+	if u := in.URLs["invoicing"]; u != "" {
+		p.invoicingClient = invoicingclient.New(rpc.Remote("invoicing", u, p.keys.Signer))
+	}
 	p.wire()
 	return p
 }
@@ -492,7 +525,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
 		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
 		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
-		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal()}
+		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(),
+		"payments": p.payments.Internal(), "invoicing": p.invoicing.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -1110,13 +1144,19 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// keys signing calls to apps' tools derive from: required outside local wherever the tenants, the webhooks or the apps
 	// service runs. Never printed.
 	var secrets *secretbox.Keys
-	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("connectors") || sel.Hosts("apps") {
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("connectors") || sel.Hosts("apps") ||
+		sel.Hosts("payments") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
 	}
 	// The connectors' OAuth apps, each optional, and the test providers: on locally, never in production.
 	connecting, err := config.LoadConnectors(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	// Payments: the test provider, on locally and never in production, and where Stripe's API is.
+	paying, err := config.LoadPayments(getenv, cfg.Env)
 	if err != nil {
 		return err
 	}
@@ -1208,6 +1248,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)
 		p.connectors.WithSecrets(secrets)
+		p.payments.WithSecrets(secrets)
 		p.apps.WithSigner(signing.New(secrets))
 	}
 	// Each connection proving itself by its own key publishes its public half under the API's own URL, as each
@@ -1225,6 +1266,9 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
 		WithRedirectURI(cfg.Sites.AppURL("/connections/callback")).WithNotifications(cfg.PublicURL)
 	p.routing.WithSolver(solver.Solver(nil), solver.Engine())
+	// Each workspace's payment provider sends its events under the API's public address.
+	p.payments.WithStripe(payments.NewStripe(paying.StripeAPIURL)).WithTestProvider(paying.TestProvider).
+		WithPublicURL(cfg.PublicURL)
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)

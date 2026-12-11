@@ -187,6 +187,9 @@ var postsWithoutKeys = map[string]bool{
 	// A test or a check makes nothing to keep: a retry runs it again, which its limit counts.
 	"test-workspace-directory-sync": true,
 	"create-workspace-domain-check": true,
+	"create-payment-account-test":   true,
+	// A payment provider's event carries its own ID, and handling it twice leaves things as once.
+	"create-payment-event": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the
@@ -212,6 +215,8 @@ var publicOperations = map[string]bool{
 	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.
 	"create-billing-event": true,
+	// A workspace's payment provider's, proven by its signature over the event with the account's own secret.
+	"create-payment-event": true,
 	// A calendar provider's, proven by its channel's token, not by a credential.
 	"create-connection-notification": true,
 	// Signing in to the operators' console: a passkey proves who it is, and the console's gate stands in front.

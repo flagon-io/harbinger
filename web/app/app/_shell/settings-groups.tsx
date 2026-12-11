@@ -13,12 +13,14 @@ import {
   GlobeIcon,
   HistoryIcon,
   KeyRoundIcon,
+  LandmarkIcon,
   LinkIcon,
   type LucideIcon,
   MailIcon,
   MonitorSmartphoneIcon,
   PackageCheckIcon,
   PaletteIcon,
+  ReceiptTextIcon,
   ShieldCheckIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -69,6 +71,8 @@ export const settingsIcons: Record<SettingsIcon, LucideIcon> = {
   workspaces: BuildingIcon,
   applications: AppWindowIcon,
   integrations: CableIcon,
+  payments: LandmarkIcon,
+  invoicing: ReceiptTextIcon,
   "connected-accounts": LinkIcon,
 };
 

@@ -13,6 +13,7 @@ import {
   RouteIcon,
   ScrollTextIcon,
   PackageIcon,
+  ReceiptTextIcon,
   SettingsIcon,
   StoreIcon,
   UsersIcon,
@@ -24,7 +25,7 @@ import { SALES_APP } from "@/lib/sales-app";
 
 // What every workspace's sidebar lists: the core's, which every business has, in the platform's own words: the
 // workspace's own page, then its people. Apps add groups of their own, in their words, between the two: the foundation apps every
-// workspace has (Service, Relationships and Operations), then each installed app's, listed only where the workspace
+// workspace has (Service, Relationships, Invoicing and Operations), then each installed app's, listed only where the workspace
 // has it (its group's app). An entry with somewhere to go links there; one without isn't built yet, and is listed with
 // Soon. Only what members work with is here: what configures the workspace
 // (its billing, security, apps, webhooks and log) is in its settings (lib/settings-nav.ts), the way in below these.
@@ -52,6 +53,12 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "contacts", label: "Contacts", icon: ContactRoundIcon, to: { path: "contacts" } },
       { id: "customers", label: "Customers", icon: Building2Icon, to: { path: "customers" } },
     ],
+  },
+  // Billing customers: the invoices for the work done and the service promised, what they owe, and what they paid.
+  {
+    id: "invoicing",
+    label: "Invoicing",
+    entries: [{ id: "invoices", label: "Invoices", icon: ReceiptTextIcon, to: { path: "invoices" } }],
   },
   // Selling: the pipeline's board, where deals move from stage to stage, and every deal in a list.
   {

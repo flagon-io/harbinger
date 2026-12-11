@@ -22,6 +22,7 @@ export default function Loading() {
           actions={
             <>
               <ButtonSkeleton className="w-20" />
+              <ButtonSkeleton className="w-24" />
               <ButtonSkeleton className="w-28" />
             </>
           }

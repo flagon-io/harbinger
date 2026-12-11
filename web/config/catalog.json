@@ -203,7 +203,7 @@
         "name": "Invoicing",
         "area": "commerce",
         "summary": "Bill customers and take their payments.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "foundation"
       },
       {

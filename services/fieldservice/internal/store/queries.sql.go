@@ -154,6 +154,65 @@ func (q *Queries) DeleteJob(ctx context.Context, arg DeleteJobParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const doneJobs = `-- name: DoneJobs :many
+SELECT j.id, j.tenant_id, j.summary, j.notes, j.status, j.customer_id, j.customer_name, j.place_id, j.place_label, j.address, j.resource_id, j.booking_id, j.version, j.change_xid, j.deleted_at, j.create_digest, j.created_by, j.updated_by, j.created_at, j.updated_at FROM fieldservice.work_jobs j
+WHERE j.deleted_at IS NULL AND j.status = 'done'
+  AND (SELECT max(c.changed_at) FROM fieldservice.job_status_changes c
+    WHERE c.job_id = j.id AND c.to_status = 'done') >= $1::timestamptz
+  AND (SELECT max(c.changed_at) FROM fieldservice.job_status_changes c
+    WHERE c.job_id = j.id AND c.to_status = 'done') < $2::timestamptz
+ORDER BY j.id
+LIMIT $3
+`
+
+type DoneJobsParams struct {
+	FromAt   time.Time
+	UntilAt  time.Time
+	RowLimit int32
+}
+
+// Jobs done in [from, until), by when they were last marked done, at most row_limit: what a batch bills.
+func (q *Queries) DoneJobs(ctx context.Context, arg DoneJobsParams) ([]FieldserviceJob, error) {
+	rows, err := q.db.Query(ctx, doneJobs, arg.FromAt, arg.UntilAt, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceJob
+	for rows.Next() {
+		var i FieldserviceJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Summary,
+			&i.Notes,
+			&i.Status,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.PlaceLabel,
+			&i.Address,
+			&i.ResourceID,
+			&i.BookingID,
+			&i.Version,
+			&i.ChangeXid,
+			&i.DeletedAt,
+			&i.CreateDigest,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getJob = `-- name: GetJob :one
 SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL
 `

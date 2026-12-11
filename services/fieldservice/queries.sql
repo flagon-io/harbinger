@@ -136,3 +136,14 @@ WHERE sqlc.arg(reset)::boolean;
 
 -- name: ClearLines :exec
 DELETE FROM fieldservice.job_lines WHERE job_id = @job_id;
+
+-- name: DoneJobs :many
+-- Jobs done in [from, until), by when they were last marked done, at most row_limit: what a batch bills.
+SELECT j.* FROM fieldservice.work_jobs j
+WHERE j.deleted_at IS NULL AND j.status = 'done'
+  AND (SELECT max(c.changed_at) FROM fieldservice.job_status_changes c
+    WHERE c.job_id = j.id AND c.to_status = 'done') >= sqlc.arg(from_at)::timestamptz
+  AND (SELECT max(c.changed_at) FROM fieldservice.job_status_changes c
+    WHERE c.job_id = j.id AND c.to_status = 'done') < sqlc.arg(until_at)::timestamptz
+ORDER BY j.id
+LIMIT sqlc.arg(row_limit);

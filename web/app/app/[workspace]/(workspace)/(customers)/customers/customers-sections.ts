@@ -31,3 +31,31 @@ export const dealsSection = {
   title: "Deals",
   description: "What's being sold to this customer, newest first.",
 };
+
+export const billingIntro =
+  "What this customer owes, how they pay, and their invoices. Cards and bank accounts on file are kept by the payment provider, never here.";
+
+export const balanceSection = {
+  id: "customer-balance",
+  title: "Balance",
+  description: "What's owed on their open invoices, in each currency.",
+};
+
+export const methodsSection = {
+  id: "customer-payment-methods",
+  title: "Payment methods",
+  description: "Cards and bank accounts on file: the default is the one charged when none is named.",
+};
+
+export const autopaySection = {
+  id: "customer-autopay",
+  title: "Autopay",
+  description:
+    "Charges the default payment method as each invoice is issued, and tries again after a soft decline. Turn it on only with the customer's agreement.",
+};
+
+export const customerInvoicesSection = {
+  id: "customer-invoices",
+  title: "Invoices",
+  description: "Their invoices, newest first.",
+};

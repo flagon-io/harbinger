@@ -175,3 +175,24 @@ SELECT * FROM agreements.visit_events WHERE id = sqlc.arg(id);
 SELECT * FROM agreements.visit_events
 WHERE visit_id = sqlc.arg(visit_id) AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
 ORDER BY id LIMIT sqlc.arg(row_limit);
+
+-- name: BillableAgreements :many
+-- Agreements billed by the period, with a customer, running at some point in [from, until): Invoicing bills each
+-- period that starts in the span.
+SELECT * FROM agreements.agreements
+WHERE deleted_at IS NULL AND status <> 'cancelled' AND price_per <> 'visit' AND customer_id IS NOT NULL
+  AND starts_on < sqlc.arg(until_on)::date
+  AND (ends_on IS NULL OR ends_on >= sqlc.arg(from_on)::date)
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
+-- name: BillableVisits :many
+-- Visits completed in [from, until) on agreements billed by the visit, with a customer.
+SELECT v.id, v.agreement_id, a.customer_id, a.place_id, v.service_name, v.price_amount, v.currency::text AS currency,
+  v.completed_at
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.deleted_at IS NULL AND v.status = 'completed' AND v.price_amount IS NOT NULL AND a.customer_id IS NOT NULL
+  AND v.completed_at >= sqlc.arg(from_at)::timestamptz AND v.completed_at < sqlc.arg(until_at)::timestamptz
+ORDER BY v.id
+LIMIT sqlc.arg(row_limit);

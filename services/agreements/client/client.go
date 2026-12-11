@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/typeid"
 )
@@ -111,6 +112,66 @@ func (c *Client) Assign(ctx context.Context, workspace typeid.WorkspaceID, as []
 		return Assigned{}, err
 	case status != http.StatusOK:
 		return Assigned{}, fmt.Errorf("agreements: assigning visits: %d", status)
+	}
+	return out, nil
+}
+
+// BillablesPath answers what's billable in a span: BillablesQuery in; 200 with Billables; 422 when more than
+// MaxBillables of either were.
+const BillablesPath = "/billables"
+
+// MaxBillables is the most agreements, and the most visits, one answer holds.
+const MaxBillables = 1000
+
+// BillablesQuery names a workspace and a span, at most 93 days.
+type BillablesQuery struct {
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	From      time.Time          `json:"from"`
+	Until     time.Time          `json:"until"`
+}
+
+// Billables are what Invoicing bills from agreements in a span: the agreements billed by the period that ran in it,
+// and the visits completed in it on agreements billed by the visit.
+type Billables struct {
+	Agreements []BillableAgreement `json:"agreements"`
+	Visits     []BillableVisit     `json:"visits"`
+}
+
+// BillableAgreement is an agreement billed by the period: its price each Per (P1M, P3M, P6M, P1Y), from StartsOn
+// until EndsOn ("" for none), both YYYY-MM-DD.
+type BillableAgreement struct {
+	ID          typeid.AgreementID `json:"id"`
+	CustomerID  typeid.CustomerID  `json:"customer_id"`
+	PlaceID     *typeid.PlaceID    `json:"place_id"`
+	ServiceName string             `json:"service_name"`
+	Price       money.Amount       `json:"price"`
+	Per         string             `json:"per"`
+	StartsOn    string             `json:"starts_on"`
+	EndsOn      string             `json:"ends_on"`
+}
+
+// BillableVisit is a completed visit on an agreement billed by the visit, at its price.
+type BillableVisit struct {
+	ID          typeid.VisitID     `json:"id"`
+	AgreementID typeid.AgreementID `json:"agreement_id"`
+	CustomerID  typeid.CustomerID  `json:"customer_id"`
+	PlaceID     *typeid.PlaceID    `json:"place_id"`
+	ServiceName string             `json:"service_name"`
+	Price       money.Amount       `json:"price"`
+	CompletedAt time.Time          `json:"completed_at"`
+}
+
+// Billable is what's billable in a workspace in [from, until): ErrTooMany past MaxBillables.
+func (c *Client) Billable(ctx context.Context, workspace typeid.WorkspaceID, from, until time.Time) (Billables, error) {
+	var out Billables
+	status, err := c.rpc.Post(ctx, BillablesPath, BillablesQuery{Workspace: workspace, From: from, Until: until}, &out)
+	switch {
+	case err != nil:
+		return Billables{}, err
+	case status == http.StatusUnprocessableEntity:
+		return Billables{}, ErrTooMany
+	case status != http.StatusOK:
+		return Billables{}, fmt.Errorf("agreements: billables: %d", status)
 	}
 	return out, nil
 }

@@ -73,6 +73,16 @@ type (
 	jurisdiction  struct{}
 	territory     struct{}
 	routePlan     struct{}
+	payAccount    struct{}
+	paySetup      struct{}
+	payMethod     struct{}
+	payment       struct{}
+	refund        struct{}
+	invoice       struct{}
+	invLine       struct{}
+	invPayment    struct{}
+	creditNote    struct{}
+	taxRate       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -118,6 +128,16 @@ func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
 func (territory) prefix() string     { return "territory" }
 func (routePlan) prefix() string     { return "routeplan" }
+func (payAccount) prefix() string    { return "payacct" }
+func (paySetup) prefix() string      { return "paysetup" }
+func (payMethod) prefix() string     { return "paymethod" }
+func (payment) prefix() string       { return "payment" }
+func (refund) prefix() string        { return "refund" }
+func (invoice) prefix() string       { return "invoice" }
+func (invLine) prefix() string       { return "invline" }
+func (invPayment) prefix() string    { return "invpay" }
+func (creditNote) prefix() string    { return "credit" }
+func (taxRate) prefix() string       { return "taxrate" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
@@ -279,6 +299,26 @@ type (
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
 	RoutePlanID = ID[routePlan]
+	// PaymentAccountID is an ID starting payacct_.
+	PaymentAccountID = ID[payAccount]
+	// PaymentSetupID is an ID starting paysetup_.
+	PaymentSetupID = ID[paySetup]
+	// PaymentMethodID is an ID starting paymethod_.
+	PaymentMethodID = ID[payMethod]
+	// PaymentID is an ID starting payment_.
+	PaymentID = ID[payment]
+	// RefundID is an ID starting refund_.
+	RefundID = ID[refund]
+	// InvoiceID is an ID starting invoice_.
+	InvoiceID = ID[invoice]
+	// InvoiceLineID is an ID starting invline_.
+	InvoiceLineID = ID[invLine]
+	// InvoicePaymentID is an ID starting invpay_.
+	InvoicePaymentID = ID[invPayment]
+	// CreditNoteID is an ID starting credit_.
+	CreditNoteID = ID[creditNote]
+	// TaxRateID is an ID starting taxrate_.
+	TaxRateID = ID[taxRate]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -332,6 +372,16 @@ var Types = []Type{
 	{"deal", "A deal in a sales pipeline."},
 	{"territory", "A territory: an area technicians work on given weekdays."},
 	{"routeplan", "A route plan: a day of visits ordered into each technician route."},
+	{"payacct", "A workspace's account at a payment provider, its keys sealed and never shown."},
+	{"paysetup", "A payment method being added for a customer through the provider's hosted fields."},
+	{"paymethod", "A customer's card or bank account on file: the provider's token, never its number."},
+	{"payment", "A payment taken from a customer through the provider: a charge, and how it ended."},
+	{"refund", "Money given back on a payment, through the provider."},
+	{"invoice", "An invoice: what a customer owes, line by line, from draft to paid or void."},
+	{"invline", "One line of an invoice: an item or free text, its quantity, price and tax."},
+	{"invpay", "A payment applied to an invoice, appended and never changed."},
+	{"credit", "A credit note revising an issued invoice, appended and never changed."},
+	{"taxrate", "One of a workspace's tax rates: a rate for a place and a tax code."},
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},

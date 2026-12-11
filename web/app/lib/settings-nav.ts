@@ -36,6 +36,8 @@ export type SettingsIcon =
   | "workspaces"
   | "applications"
   | "integrations"
+  | "payments"
+  | "invoicing"
   | "connected-accounts";
 
 /** Where a workspace's settings land: their first page, General. /<slug>/settings itself goes there. */
@@ -82,6 +84,14 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     {
       title: "Integrations",
       sections: [{ label: "Integrations", icon: "integrations", href: `${base}/integrations` }],
+    },
+    // How it bills and is paid: the payment provider its customers pay through, and its invoices' terms and tax.
+    {
+      title: "Payments",
+      sections: [
+        { label: "Payment provider", icon: "payments", href: `${base}/payments`, who: "managers" },
+        { label: "Invoicing", icon: "invoicing", href: `${base}/invoicing` },
+      ],
     },
     // How its members sign in, the domains it has proven it owns, and its people kept in step with a directory.
     {

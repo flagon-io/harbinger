@@ -7,8 +7,10 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/rpc"
@@ -18,6 +20,22 @@ import (
 // JobLookupsPath answers jobs by their IDs: JobLookup in; 200 with JobLookupAnswer, the workspace's jobs among them
 // that exist, deleted ones left out.
 const JobLookupsPath = "/job-lookups"
+
+// DoneJobsPath answers the jobs done in a span: DoneJobsQuery in; 200 with JobLookupAnswer; 422 when more than
+// MaxDoneJobs were.
+const DoneJobsPath = "/done-jobs"
+
+// MaxDoneJobs is the most jobs DoneJobs answers: a span with more is asked about in shorter spans.
+const MaxDoneJobs = 500
+
+// ErrTooMany is a span with more than MaxDoneJobs jobs done in it.
+var ErrTooMany = errors.New("fieldservice: more jobs were done in the span than one answer holds")
+
+// DoneJobsQuery is a span of time, at most 93 days: the jobs last marked done in [From, Until).
+type DoneJobsQuery struct {
+	From  time.Time `json:"from"`
+	Until time.Time `json:"until"`
+}
 
 // MaxLookup is the most jobs one lookup names.
 const MaxLookup = 100
@@ -82,4 +100,20 @@ func (c *Client) Jobs(ctx context.Context, ids []typeid.JobID) (map[typeid.JobID
 		}
 	}
 	return out, nil
+}
+
+// DoneJobs are the request's workspace's jobs done in [from, until), by when they were last marked done: at most
+// MaxDoneJobs, or ErrTooMany.
+func (c *Client) DoneJobs(ctx context.Context, from, until time.Time) ([]Job, error) {
+	var answer JobLookupAnswer
+	status, err := c.rpc.Post(ctx, DoneJobsPath, DoneJobsQuery{From: from, Until: until}, &answer)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusUnprocessableEntity:
+		return nil, ErrTooMany
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("fieldservice: done jobs: %d", status)
+	}
+	return answer.Jobs, nil
 }

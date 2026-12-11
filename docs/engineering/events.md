@@ -468,7 +468,7 @@ process won't start with a type declared twice, a name outside its producer's na
 claim, a public type without a scope, a scope not in the catalog, or a type without a description.
 
 - **Namespaces.** An app's types begin with its key (`crm.deal.won`); the core's with one of its own nouns
-  (`workspace`, `user`, `app`, `webhook`, `record`, `billing`: `events.CoreNamespaces`), which no app may take as its
+  (`workspace`, `user`, `app`, `webhook`, `record`, `billing`, `payment`: `events.CoreNamespaces`), which no app may take as its
   key.
 - **Schemas** (next, with [the spine's proof](open-work.md#the-event-spines-proof)) are JSON Schema, generated from
   the payload's Go type as the API's are, and a test fails a change that removes, renames or retypes a field of a

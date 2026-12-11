@@ -293,6 +293,133 @@ func (q *Queries) AssignVisit(ctx context.Context, arg AssignVisitParams) (Agree
 	return i, err
 }
 
+const billableAgreements = `-- name: BillableAgreements :many
+SELECT id, tenant_id, customer_id, customer_name, place_id, address, longitude, latitude, service_id, service_name, visit_duration_seconds, recurrence, zone, initial_local, initial_amount, price_amount, currency, price_per, starts_on, ends_on, horizon_days, status, status_reason, paused_until, notes, created_by, version, created_at, updated_at, deleted_at, changed_xact FROM agreements.agreements
+WHERE deleted_at IS NULL AND status <> 'cancelled' AND price_per <> 'visit' AND customer_id IS NOT NULL
+  AND starts_on < $1::date
+  AND (ends_on IS NULL OR ends_on >= $2::date)
+ORDER BY id
+LIMIT $3
+`
+
+type BillableAgreementsParams struct {
+	UntilOn  time.Time
+	FromOn   time.Time
+	RowLimit int32
+}
+
+// Agreements billed by the period, with a customer, running at some point in [from, until): Invoicing bills each
+// period that starts in the span.
+func (q *Queries) BillableAgreements(ctx context.Context, arg BillableAgreementsParams) ([]AgreementsAgreement, error) {
+	rows, err := q.db.Query(ctx, billableAgreements, arg.UntilOn, arg.FromOn, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgreementsAgreement
+	for rows.Next() {
+		var i AgreementsAgreement
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.Address,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ServiceID,
+			&i.ServiceName,
+			&i.VisitDurationSeconds,
+			&i.Recurrence,
+			&i.Zone,
+			&i.InitialLocal,
+			&i.InitialAmount,
+			&i.PriceAmount,
+			&i.Currency,
+			&i.PricePer,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.HorizonDays,
+			&i.Status,
+			&i.StatusReason,
+			&i.PausedUntil,
+			&i.Notes,
+			&i.CreatedBy,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ChangedXact,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const billableVisits = `-- name: BillableVisits :many
+SELECT v.id, v.agreement_id, a.customer_id, a.place_id, v.service_name, v.price_amount, v.currency::text AS currency,
+  v.completed_at
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.deleted_at IS NULL AND v.status = 'completed' AND v.price_amount IS NOT NULL AND a.customer_id IS NOT NULL
+  AND v.completed_at >= $1::timestamptz AND v.completed_at < $2::timestamptz
+ORDER BY v.id
+LIMIT $3
+`
+
+type BillableVisitsParams struct {
+	FromAt   time.Time
+	UntilAt  time.Time
+	RowLimit int32
+}
+
+type BillableVisitsRow struct {
+	ID          uuid.UUID
+	AgreementID uuid.UUID
+	CustomerID  *uuid.UUID
+	PlaceID     *uuid.UUID
+	ServiceName string
+	PriceAmount *int64
+	Currency    string
+	CompletedAt *time.Time
+}
+
+// Visits completed in [from, until) on agreements billed by the visit, with a customer.
+func (q *Queries) BillableVisits(ctx context.Context, arg BillableVisitsParams) ([]BillableVisitsRow, error) {
+	rows, err := q.db.Query(ctx, billableVisits, arg.FromAt, arg.UntilAt, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BillableVisitsRow
+	for rows.Next() {
+		var i BillableVisitsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgreementID,
+			&i.CustomerID,
+			&i.PlaceID,
+			&i.ServiceName,
+			&i.PriceAmount,
+			&i.Currency,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cancelFutureVisits = `-- name: CancelFutureVisits :execrows
 UPDATE agreements.visits SET status = 'cancelled', version = version + 1
 WHERE agreement_id = $1 AND status = 'scheduled' AND scheduled_at >= $2 AND deleted_at IS NULL

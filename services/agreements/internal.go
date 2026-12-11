@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/recurrence"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
@@ -22,7 +23,66 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+agreementsclient.PlanningVisitsPath, s.planningVisitsEndpoint)
 	mux.HandleFunc("POST "+agreementsclient.AssignmentsPath, s.assignmentsEndpoint)
+	mux.HandleFunc("POST "+agreementsclient.BillablesPath, s.billablesEndpoint)
 	return mux
+}
+
+func (s *Service) billablesEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in agreementsclient.BillablesQuery
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil || in.Workspace.IsZero() ||
+		!in.From.Before(in.Until) || in.Until.Sub(in.From) > 93*24*time.Hour {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	var agreements []store.AgreementsAgreement
+	var visits []store.BillableVisitsRow
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) (err error) {
+		q := store.New(tx)
+		agreements, err = q.BillableAgreements(ctx, store.BillableAgreementsParams{FromOn: in.From, UntilOn: in.Until,
+			RowLimit: agreementsclient.MaxBillables + 1})
+		if err != nil {
+			return err
+		}
+		visits, err = q.BillableVisits(ctx, store.BillableVisitsParams{FromAt: in.From, UntilAt: in.Until,
+			RowLimit: agreementsclient.MaxBillables + 1})
+		return err
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "listing what's billable", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	if len(agreements) > agreementsclient.MaxBillables || len(visits) > agreementsclient.MaxBillables {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	out := agreementsclient.Billables{Agreements: make([]agreementsclient.BillableAgreement, 0, len(agreements)),
+		Visits: make([]agreementsclient.BillableVisit, 0, len(visits))}
+	for _, a := range agreements {
+		b := agreementsclient.BillableAgreement{ID: typeid.AgreementID(a.ID),
+			CustomerID: typeid.CustomerID(*a.CustomerID), ServiceName: a.ServiceName,
+			Price: money.Amount{Amount: a.PriceAmount, Currency: a.Currency}, Per: a.PricePer,
+			StartsOn: a.StartsOn.Format(time.DateOnly)}
+		if a.PlaceID != nil {
+			b.PlaceID = new(typeid.PlaceID(*a.PlaceID))
+		}
+		if a.EndsOn != nil {
+			b.EndsOn = a.EndsOn.Format(time.DateOnly)
+		}
+		out.Agreements = append(out.Agreements, b)
+	}
+	for _, v := range visits {
+		b := agreementsclient.BillableVisit{ID: typeid.VisitID(v.ID), AgreementID: typeid.AgreementID(v.AgreementID),
+			CustomerID: typeid.CustomerID(*v.CustomerID), ServiceName: v.ServiceName,
+			Price: money.Amount{Amount: *v.PriceAmount, Currency: v.Currency}, CompletedAt: v.CompletedAt.UTC()}
+		if v.PlaceID != nil {
+			b.PlaceID = new(typeid.PlaceID(*v.PlaceID))
+		}
+		out.Visits = append(out.Visits, b)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, out)
 }
 
 func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request) {

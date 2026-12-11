@@ -1,4 +1,4 @@
-import { HandshakeIcon, MapPinIcon, PencilIcon, PlusIcon, UserRoundIcon } from "lucide-react";
+import { HandshakeIcon, MapPinIcon, PencilIcon, PlusIcon, ReceiptTextIcon, UserRoundIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -108,6 +108,13 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
             >
               <PencilIcon aria-hidden data-icon="inline-start" />
               Edit
+            </Link>
+            <Link
+              href={`/${slug}/customers/${customer.id}/billing`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <ReceiptTextIcon aria-hidden data-icon="inline-start" />
+              Billing
             </Link>
             <Link
               href={`/${slug}/sales/deals/new?customer=${customer.id}`}
