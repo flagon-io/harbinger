@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
 	"github.com/flagon-io/harbinger/services/ai/models"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 )
 
 // MaxSteps is how many times a turn asks the model: each step it may answer, or run tools and be asked again.
@@ -35,14 +36,18 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 	}
 	conversation := in.ConversationID.UUID()
 	a.page = in.Body.Page
-	var purpose string
-	err = s.inTenant(ctx, func(tx pgx.Tx) error {
+	var c store.AiConversation
+	var first bool
+	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
-		c, err := q.Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user})
+		if c, err = q.Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user}); err != nil {
+			return err
+		}
+		has, err := q.HasMessages(ctx, conversation)
 		if err != nil {
 			return err
 		}
-		purpose = c.Purpose
+		first = !has
 		last, err := q.LastUsed(ctx, store.LastUsedParams{UserID: a.user, ConversationID: conversation})
 		if last.After(time.Unix(0, 0)) {
 			a.lastSeen = last
@@ -58,10 +63,19 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 	if err := s.admit(ctx, a); err != nil {
 		return nil, err
 	}
+	model, err := s.pin(ctx, a, c)
+	if err != nil {
+		return nil, err
+	}
 	// What's true as they send it goes with their message, kept: what the model is told of an earlier message never
-	// changes, so the conversation it's handed only grows at its end.
+	// changes, so the conversation it's handed only grows at its end. An assistant conversation's first message carries
+	// what setup decided.
+	var setup *setupDecided
+	if first && c.Purpose == purposeAssistant {
+		setup = s.setupDecided(ctx, a.workspace)
+	}
 	message := Message{Role: RoleUser, Blocks: []Block{{Text: in.Body.Text},
-		{Context: s.turnContext(ctx, a, conversation, time.Now())}}}
+		{Context: s.turnContext(ctx, a, conversation, time.Now(), setup)}}}
 	if _, err := s.store(ctx, a, conversation, message, titleFrom(in.Body.Text)); err != nil {
 		return nil, err
 	}
@@ -75,7 +89,7 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 		// come back: only the stream stops.
 		turnCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), turnTimeout)
 		defer cancel()
-		s.turn(turnCtx, a, conversation, purpose, out.send)
+		s.turn(turnCtx, a, conversation, c.Purpose, model, out.send)
 	}}, nil
 }
 
@@ -118,30 +132,37 @@ type (
 // turn is the loop (docs/engineering/assistant.md#a-turn): ask the model with the conversation so far, store its
 // reply, run the tools it asks for and store their results, and ask again, until it answers or MaxSteps runs out.
 //
-// Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice: the
-// installation pays for them, and they aren't metered. Once a turn acts in the workspace (an action's tool), the rest
-// of it is the workspace's own work, on the model its owners chose, metered.
-func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, purpose string, send func(string, any)) {
+// A conversation keeps one model for its whole life (model, as <provider>:<model>, which pin gave it): every step of
+// every turn asks it, so each request reads the same cached prefix, and the reasoning handed back is the same model's.
+// Should it no longer be callable (retired, or its provider gone), the turn runs on the model a new conversation of its
+// purpose would, without handing back reasoning another model wrote.
+//
+// Setup and help aren't metered: once a turn acts in the workspace (an action's tool), the rest of it is the
+// workspace's own work, metered.
+func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, purpose, model string,
+	send func(string, any)) {
 	fail := func(msg string) { send("error", errorEvent{Message: msg}) }
-	withActions := s.actions != nil && purpose != purposeOnboarding
+	p := promptFor(purpose, s.actions != nil)
+	r, own := s.models.callable(model)
+	if !own {
+		r = s.startingRoute(ctx, a, purpose)
+		slog.WarnContext(ctx, "a conversation's model can no longer be called: answering on another, without its "+
+			"reasoning", "model", model, "instead", r.model.Ref().String())
+	}
 	acting := false
 	for range MaxSteps {
-		history, err := s.history(ctx, a, conversation)
+		history, err := s.history(ctx, a, conversation, own)
 		if err != nil {
 			slog.ErrorContext(ctx, "reading a conversation", "error", err.Error())
 			fail("Something went wrong on our side. Try again in a moment.")
 			return
 		}
-		r := s.models.roles[s.models.setup]
-		if acting {
-			r = s.workspaceRoute(ctx, a)
-		}
-		reply, answered, err := s.converse(ctx, r, Request{Instructions: instructionsFor(purpose, withActions),
-			Messages: history, Tools: providerTools(withActions)},
-			func(text string) { send("text", textEvent{Text: text}) })
+		reply, answered, err := s.converse(ctx, r, Request{Instructions: p.instructions, Messages: history,
+			Tools: p.tools}, func(text string) { send("text", textEvent{Text: text}) })
 		switch {
 		case err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
-			slog.WarnContext(ctx, "a turn ran out of time", "outcome", "timed_out", "timeout", turnTimeout.String())
+			slog.WarnContext(ctx, "a turn ran out of time", "outcome", "timed_out", "timeout", turnTimeout.String(),
+				"prompt_version", p.version)
 			fail("That took longer than one reply may. Ask again to carry on.")
 			return
 		case err != nil:
@@ -151,14 +172,14 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			fail("The assistant can't be reached just now. Try again in a moment.")
 			return
 		}
-		s.recordUsage(ctx, a, conversation, answered, reply.Usage, acting)
+		s.recordUsage(ctx, a, conversation, answered, reply.Usage, p.version, acting)
 		if len(reply.Blocks) == 0 { // never asked from again: a refusal, or a turn that ended saying nothing
 			if reply.Stop == StopRefused {
 				fail("The assistant can't help with that. Try asking another way.")
 				return
 			}
 			slog.WarnContext(ctx, "the model ended its turn with nothing to show", "outcome", "empty_reply",
-				"stop", string(reply.Stop))
+				"stop", string(reply.Stop), "prompt_version", p.version)
 			fail("The assistant didn't answer that time. Try again.")
 			return
 		}
@@ -177,7 +198,8 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 		case StopLength:
 			// Cut off at its longest: said, not passed off as a whole reply. A tool call it was writing never runs,
 			// and is answered so, so the conversation stays one the model can be asked from again.
-			slog.WarnContext(ctx, "a reply was cut off at its longest", "outcome", "truncated")
+			slog.WarnContext(ctx, "a reply was cut off at its longest", "outcome", "truncated",
+				"prompt_version", p.version)
 			if len(calls) > 0 {
 				if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: cutOff(calls)},
 					""); err != nil {
@@ -205,7 +227,8 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			return
 		}
 	}
-	slog.WarnContext(ctx, "a turn used every step it may", "outcome", "capped", "steps", MaxSteps)
+	slog.WarnContext(ctx, "a turn used every step it may", "outcome", "capped", "steps", MaxSteps,
+		"prompt_version", p.version)
 	fail("That took more steps than one reply may. Ask again to carry on.")
 }
 
@@ -282,8 +305,9 @@ func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, 
 //
 // A conversation longer than that is cut from its start, and where it's cut moves as it grows: a model that binds its
 // reasoning to everything before it would refuse that reasoning back, so a cut conversation's replies are handed back
-// without it (their Blocks, not their Raw).
-func (s *Service) history(ctx context.Context, a asker, conversation uuid.UUID) ([]Message, error) {
+// without it (their Blocks, not their Raw). So are the replies of a conversation asked of a model other than its own
+// (keepRaw false): that reasoning isn't this model's.
+func (s *Service) history(ctx context.Context, a asker, conversation uuid.UUID, keepRaw bool) ([]Message, error) {
 	var rows []store.AiMessage
 	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		rows, err = store.New(tx).Messages(ctx, store.MessagesParams{ConversationID: conversation, UserID: a.user,
@@ -300,7 +324,7 @@ func (s *Service) history(ctx context.Context, a asker, conversation uuid.UUID) 
 		if err != nil {
 			return nil, err
 		}
-		if cut {
+		if cut || !keepRaw {
 			m.Raw = nil
 		}
 		if len(out) == 0 && (m.Role != RoleUser || !hasText(m)) {
@@ -364,19 +388,78 @@ func fromRow(row store.AiMessage) (Message, error) {
 }
 
 // recordUsage keeps what a model call on r used, costed from the model registry's prices: unpriced, flagged, where the
-// model that answered has none. Setup and help aren't metered (docs/product/pricing.md): recorded, never charged; the
-// workspace's own work (metered: acting in it) is. A failure to record is logged, never the person's problem.
-func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, r route, u Usage, metered bool) {
+// model that answered has none, and with the version of the prompt it was asked with
+// (docs/engineering/assistant.md#the-prompts-version). Setup and help aren't metered (docs/product/pricing.md):
+// recorded, never charged; the workspace's own work (metered: acting in it) is. A failure to record is logged, never
+// the person's problem.
+func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, r route, u Usage,
+	promptVersion string, metered bool) {
 	provider, model, cost, priced := s.priced(ctx, r, u)
 	err := s.inTenant(ctx, func(tx pgx.Tx) error {
 		return store.New(tx).AddUsage(ctx, store.AddUsageParams{UserID: a.user, ConversationID: &conversation,
-			Provider: provider, Model: model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostMicros: cost,
-			Priced: priced, Metered: metered})
+			Provider: provider, Model: model, PromptVersion: promptVersion, InputTokens: u.InputTokens,
+			OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens,
+			CostMicros: cost, Priced: priced, Metered: metered})
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "recording the assistant's usage", "error", err.Error())
 	}
+}
+
+// startingRoute is the model a new conversation of purpose starts on, and keeps: the onboarding interview on the
+// installation's setup role, the same for every workspace; the assistant's on the workspace's own model.
+func (s *Service) startingRoute(ctx context.Context, a asker, purpose string) route {
+	if purpose == purposeOnboarding {
+		return s.models.roles[s.models.setup]
+	}
+	return s.workspaceRoute(ctx, a)
+}
+
+// pin is the model conversation c keeps: the one it started on, or, for one started before conversations kept their
+// model, the one it would start on now, kept from now on.
+func (s *Service) pin(ctx context.Context, a asker, c store.AiConversation) (string, error) {
+	if c.Model != "" {
+		return c.Model, nil
+	}
+	model := s.startingRoute(ctx, a, c.Purpose).model.Ref().String()
+	err := s.inTenant(ctx, func(tx pgx.Tx) error {
+		return store.New(tx).PinConversationModel(ctx, store.PinConversationModelParams{Model: model, ID: c.ID,
+			UserID: a.user})
+	})
+	return model, err
+}
+
+// setupDecided is what setup decided for workspace, in short (setupDecided), or nil before there's a setup plan, or
+// where it can't be read, logged: the conversation starts without it.
+func (s *Service) setupDecided(ctx context.Context, workspace uuid.UUID) *setupDecided {
+	if s.plans == nil {
+		return nil
+	}
+	raw, err := s.plans.SetupPlan(ctx, workspace)
+	if errors.Is(err, appsclient.ErrNoPlan) {
+		return nil
+	}
+	var plan struct {
+		Start   string        `json:"start"`
+		Bundles []string      `json:"bundles"`
+		Apps    []string      `json:"apps"`
+		Answers setupBusiness `json:"answers"`
+		Source  string        `json:"source"`
+		SavedAt time.Time     `json:"saved_at"`
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &plan)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "reading the workspace's setup plan", "error", err.Error())
+		return nil
+	}
+	out := &setupDecided{Start: plan.Start, Bundles: plan.Bundles, Apps: plan.Apps, Business: plan.Answers,
+		Through: plan.Source}
+	if !plan.SavedAt.IsZero() {
+		out.On = plan.SavedAt.UTC().Format(time.DateOnly)
+	}
+	return out
 }
 
 // workspaceRoute is the model the workspace's own work runs on: its owners' choice, or its plan's default. Where that
@@ -412,7 +495,8 @@ const maxDecisions = 10
 
 // turnContext is the request's context (askerContext), with the conversation's latest proposals and what came of
 // them, so the model knows what the person confirmed.
-func (s *Service) turnContext(ctx context.Context, a asker, conversation uuid.UUID, now time.Time) string {
+func (s *Service) turnContext(ctx context.Context, a asker, conversation uuid.UUID, now time.Time,
+	setup *setupDecided) string {
 	var rows []store.AiProposal
 	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		rows, err = store.New(tx).Proposals(ctx, store.ProposalsParams{ConversationID: conversation, UserID: a.user})
@@ -439,5 +523,5 @@ func (s *Service) turnContext(ctx context.Context, a asker, conversation uuid.UU
 		}
 		decisions = append(decisions, d)
 	}
-	return askerContext(a, now, decisions)
+	return askerContext(a, now, decisions, setup)
 }

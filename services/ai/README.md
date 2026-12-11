@@ -17,7 +17,8 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
 - **Its tables** (`migrations/`), each the tenant's under forced row-level security: `ai.policies`, one row a
   workspace whose owners changed its policy (without one, the assistant is on, on the plan's default model);
   `ai.conversations` and `ai.messages`, each conversation its person's alone, which every query holds to by naming
-  them; `ai.usage`, what each model call used, on which provider and model, and whether it was priced;
+  them, and keeping the model it started on; `ai.usage`, what each model call used, on which provider and model, with
+  which prompt version, and whether it was priced;
   `ai.proposals`, the changes a tool proposed, each decided once by its person; `ai.limits`, the limits on asking; and
   `ai.idempotency_keys`.
 - **Its operations**: the policy (`ai.go`), `GET /workspaces/{workspaceId}/ai-policy` for any member and `PUT` for its
@@ -26,10 +27,12 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
   reply is a stream of server-sent events; and a proposal's decision (`proposals.go`),
   `POST .../proposals/{proposalId}/decisions`, which carries a confirmed one out, as the person, through the service
   that owns it.
-- **A turn** (`turn.go`) asks the setup role's model, runs the tools it asks for (`tools.go`), each input checked
-  against its schema and each answering by the person's role, and asks again, up to `MaxSteps` times. The
-  instructions are `instructions.go`'s, the onboarding interview's after them in its conversations; who's asking is
-  the context kept with each of the person's messages, as data.
+- **A turn** (`turn.go`) asks the conversation's own model (the setup role's for the onboarding interview, the
+  workspace's for the assistant's, kept for the conversation's whole life), runs the tools it asks for (`tools.go`),
+  each input checked against its schema and each answering by the person's role, and asks again, up to `MaxSteps`
+  times. The instructions are `instructions.go`'s, the onboarding interview's after them in its conversations, each
+  kind versioned by a hash of its instructions and tools; who's asking is the context kept with each of the person's
+  messages, as data, and an assistant conversation's first message carries what setup decided.
 - **Its limits** (`limits.go`): `MessagesPerPerson` an hour and `MessagesPerWorkspace` a day; past either, 429.
 - **Its job** (`lifecycle.go`): daily, in each workspace whose owners chose a model, the model's lifecycle: its owners
   told once it's deprecated, and the workspace moved to its plan's default once it's retired.

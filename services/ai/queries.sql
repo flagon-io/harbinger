@@ -12,8 +12,19 @@ RETURNING *;
 -- the same workspace, is as missing as another workspace's.
 
 -- name: CreateConversation :one
-INSERT INTO ai.conversations (user_id, purpose, title) VALUES (@user_id, @purpose, @title)
+-- A conversation, on the model it keeps for its whole life.
+INSERT INTO ai.conversations (user_id, purpose, title, model) VALUES (@user_id, @purpose, @title, @model)
 RETURNING *;
+
+-- name: PinConversationModel :exec
+-- Gives a conversation started before conversations kept their model the one it keeps from now on: only if it has
+-- none.
+UPDATE ai.conversations SET model = @model
+WHERE id = @id AND user_id = @user_id AND model = '';
+
+-- name: HasMessages :one
+-- Whether the conversation has any message yet: its first is seeded with what setup decided.
+SELECT EXISTS (SELECT 1 FROM ai.messages WHERE conversation_id = @conversation_id)::boolean AS has_messages;
 
 -- name: Conversation :one
 SELECT * FROM ai.conversations WHERE id = @id AND user_id = @user_id;
@@ -51,10 +62,10 @@ SELECT * FROM (
 ) last ORDER BY id;
 
 -- name: AddUsage :exec
-INSERT INTO ai.usage (user_id, conversation_id, provider, model, input_tokens, output_tokens, cache_read_tokens,
-                      cache_write_tokens, cost_micros, priced, metered)
-VALUES (@user_id, @conversation_id, @provider, @model, @input_tokens, @output_tokens, @cache_read_tokens,
-        @cache_write_tokens, @cost_micros, @priced, @metered);
+INSERT INTO ai.usage (user_id, conversation_id, provider, model, prompt_version, input_tokens, output_tokens,
+                      cache_read_tokens, cache_write_tokens, cost_micros, priced, metered)
+VALUES (@user_id, @conversation_id, @provider, @model, @prompt_version, @input_tokens, @output_tokens,
+        @cache_read_tokens, @cache_write_tokens, @cost_micros, @priced, @metered);
 
 -- name: SetModelChoice :one
 -- The owners' choice of model for the workspace's metered AI work; a new choice is one they've not been told about.
