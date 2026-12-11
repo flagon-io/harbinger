@@ -1,8 +1,11 @@
 package ai
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -65,6 +68,62 @@ func instructionsFor(purpose string, withActions bool) string {
 	return instructions
 }
 
+// prompt is everything a conversation of one kind is asked with besides the conversation itself: its instructions,
+// its tools, and their version, which every result records (ai.usage's prompt_version).
+type prompt struct {
+	instructions string
+	tools        []Tool
+	version      string
+}
+
+// promptKind is a kind of conversation, by what it's asked with: its purpose, and whether it has the actions.
+type promptKind struct {
+	purpose     string
+	withActions bool
+}
+
+// prompts are the prompt of every kind of conversation, made once: the onboarding interview's (which never has the
+// actions), and the assistant's with and without them.
+var prompts = sync.OnceValue(func() map[promptKind]prompt {
+	out := map[promptKind]prompt{}
+	for _, k := range []promptKind{{purposeOnboarding, false}, {purposeAssistant, false}, {purposeAssistant, true}} {
+		p := prompt{instructions: instructionsFor(k.purpose, k.withActions), tools: providerTools(k.withActions)}
+		p.version = promptVersion(p.instructions, p.tools)
+		out[k] = p
+	}
+	return out
+})
+
+// promptFor is the prompt of a conversation for purpose, with its actions or without.
+func promptFor(purpose string, withActions bool) prompt {
+	return prompts()[promptKind{purpose: purpose, withActions: withActions && purpose != purposeOnboarding}]
+}
+
+// promptVersion is the version of instructions and tools: the first 12 bytes of a SHA-256 over both, in hex. It's
+// made from the text itself, so any change to the instructions, a tool's name, description or schema is a new
+// version, with nothing to remember to bump. The tools are hashed as JSON with their keys sorted, so the same
+// definitions always hash the same.
+func promptVersion(instructions string, tools []Tool) string {
+	type def struct {
+		Name        string         `json:"name"`
+		Description string         `json:"description"`
+		Schema      map[string]any `json:"schema"`
+	}
+	defs := make([]def, 0, len(tools))
+	for _, t := range tools {
+		defs = append(defs, def(t))
+	}
+	raw, err := json.Marshal(struct {
+		Instructions string `json:"instructions"`
+		Tools        []def  `json:"tools"`
+	}{instructions, defs}, json.Deterministic(true))
+	if err != nil {
+		panic("ai: the prompt's version: " + err.Error()) // strings and the tools' schemas, made from Go types: they marshal
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:12])
+}
+
 // decision is a proposal of the conversation, as the model is told of it: what it was, and what came of it.
 type decision struct {
 	Summary string `json:"summary"`
@@ -73,17 +132,45 @@ type decision struct {
 	Page    string `json:"page,omitempty"`
 }
 
+// setupDecided is what setup decided, as a new assistant conversation's first message carries it: the workspace's
+// setup plan, in short, never the interview's transcript. Setup is a conversation of its own, on the setup model; the
+// workspace's conversations start fresh on the workspace's model, knowing only this of it.
+type setupDecided struct {
+	// Start is bundles (the bundles and apps chosen) or core (the core alone).
+	Start   string   `json:"start"`
+	Bundles []string `json:"bundles,omitempty"`
+	Apps    []string `json:"apps,omitempty"`
+	// Business is what the person said of the business: by the catalog's answers, and in their own words.
+	Business setupBusiness `json:"business"`
+	// Through is how the plan was made: assistant (the interview) or form.
+	Through string `json:"through"`
+	// On is the day it was saved.
+	On string `json:"on,omitempty"`
+}
+
+// setupBusiness is the business, as the setup plan's answers give it.
+type setupBusiness struct {
+	Description string   `json:"description,omitempty"`
+	Activities  []string `json:"activities,omitempty"`
+	Size        string   `json:"size,omitempty"`
+	Today       string   `json:"today,omitempty"`
+	Keeps       []string `json:"keeps,omitempty"`
+}
+
 // askerContext is what's true as the person sends a message, for the model: who's asking, by role, and when; the page
-// they're on, when they last used the assistant, and what they decided of what it proposed. JSON, so nothing in it
-// reads as instructions. Kept with the message, so what the model was told of it never changes.
-func askerContext(a asker, now time.Time, decisions []decision) string {
+// they're on, when they last used the assistant, what they decided of what it proposed, and, with a conversation's
+// first message, what setup decided. JSON, so nothing in it reads as instructions. Kept with the message, so what the
+// model was told of it never changes.
+func askerContext(a asker, now time.Time, decisions []decision, setup *setupDecided) string {
 	c := struct {
-		Role      string     `json:"role"`
-		Today     string     `json:"today"`
-		Page      string     `json:"page,omitempty"`
-		LastHere  *time.Time `json:"last_here,omitempty"`
-		Decisions []decision `json:"decisions,omitempty"`
-	}{Role: string(a.role), Today: now.UTC().Format(time.DateOnly), Page: a.page, Decisions: decisions}
+		Role      string        `json:"role"`
+		Today     string        `json:"today"`
+		Page      string        `json:"page,omitempty"`
+		LastHere  *time.Time    `json:"last_here,omitempty"`
+		Decisions []decision    `json:"decisions,omitempty"`
+		Setup     *setupDecided `json:"setup_decided,omitempty"`
+	}{Role: string(a.role), Today: now.UTC().Format(time.DateOnly), Page: a.page, Decisions: decisions,
+		Setup: setup}
 	if !a.lastSeen.IsZero() {
 		last := a.lastSeen.UTC()
 		c.LastHere = &last

@@ -18,6 +18,7 @@ type AiConversation struct {
 	Title     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	Model     string
 }
 
 type AiIdempotencyKey struct {
@@ -85,4 +86,5 @@ type AiUsage struct {
 	CreatedAt        time.Time
 	Provider         string
 	Priced           bool
+	PromptVersion    string
 }

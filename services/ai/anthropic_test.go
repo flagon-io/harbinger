@@ -211,12 +211,14 @@ func TestOpenAICompatible(t *testing.T) {
 		t.Errorf("the second request's messages: %+v", second.Messages)
 	}
 
-	// The standard role's model neither streams nor has strict tools: asked so, and its reply still shown.
+	// The standard role's model neither streams nor has strict tools: asked so, and its reply still shown. A workspace
+	// whose plan defaults to it starts its assistant's conversations on it.
 	medium := c.models.For(models.Standard)
 	c.wire.play(ai.Say("A whole reply."))
 	var shown strings.Builder
-	chat := newChatOn(t, nil, c.models.WithSetupRole(models.Standard))
+	chat := newChatOn(t, nil, c.models)
 	owner := chat.member(databasetest.NewTenant(), auth.RoleOwner)
+	chat.workspaces.plan(owner.workspace, "standard")
 	_, events := chat.send(owner, chat.start(owner), "Hi")
 	shown.WriteString(mustText(events))
 	last := decodeBody[openAIBody](t, c.wire.requests()[2])

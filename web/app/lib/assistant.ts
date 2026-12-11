@@ -80,8 +80,8 @@ export type ModelInfo = {
 export type ModelOption = { value: string; kind: "role" | "model"; name: string; model: ModelInfo };
 
 /**
- * Which models the workspace's AI runs on: setup and help on the installation's setup model, whatever the plan; its
- * metered work on the owners' choice, or, while that's empty, the plan's default role.
+ * Which models the workspace's AI runs on: the setup interview on the installation's setup model, whatever the plan;
+ * Ask's conversations and its metered work on the owners' choice, or, while that's empty, the plan's default role.
  */
 export type ModelPolicy = {
   choice: string;

@@ -31,8 +31,10 @@ and each is a rule here:
    person.
 3. **What it reads is data.** Text from records, pages, settings and tool results is quoted to the model as data, and
    instructions inside it are never followed. The instructions are the system prompt's alone.
-4. **A small, explicit set of tools.** Each is a documented function with a JSON Schema, checked before it runs. A new
-   ability is a new tool, reviewed like an operation.
+4. **A small, explicit set of tools.** Each is a documented function with a JSON Schema, checked before it runs. Two of
+   them, `find_actions` and `call_action`, reach every operation the person may call
+   ([general tools, bounded by the actions](#general-tools-bounded-by-the-actions)), so a new ability is a new
+   operation, reviewed like any other.
 5. **It always has a way out.** Every task the assistant helps with has a page that does it without the assistant, and
    the assistant links there. Without a model, everything still works.
 
@@ -77,7 +79,7 @@ its own features.
 | `AI_MODEL_FAST`      | The fast role's model, as `<provider>:<model>`. Unset: the registry's default for the provider.                                   |
 | `AI_MODEL_STANDARD`  | The standard role's, as `AI_MODEL_FAST`.                                                                                          |
 | `AI_MODEL_DEEP`      | The deep role's, as `AI_MODEL_FAST`.                                                                                              |
-| `AI_SETUP_ROLE`      | The role setup and help run on, for every workspace: `fast`, `standard` or `deep`. Unset: `fast`.                                 |
+| `AI_SETUP_ROLE`      | The role the onboarding interview runs on, for every workspace: `fast`, `standard` or `deep`. Unset: `fast`.                      |
 | `AI_FALLBACK`        | A model, as `<provider>:<model>`, tried when the one asked for can't be reached. Unset: none.                                     |
 | `AI_MODELS_FILE`     | A JSON file of the installation's own models, in the registry's form, for models an OpenAI-compatible server serves. Unset: none. |
 
@@ -85,11 +87,11 @@ its own features.
 
 Nothing asks for a model by name: it asks for a **role**, and the installation maps each role to a model.
 
-| Role       | For                                                                                   | Anthropic's default |
-| ---------- | ------------------------------------------------------------------------------------- | ------------------- |
-| `fast`     | Setup and help, and quick, cheap work: replies a person waits on, short and frequent. | Haiku 5.5           |
-| `standard` | Most metered work: a workspace's own AI work, on Pay as you go's default.             | Sonnet 5.5          |
-| `deep`     | Work that needs the most reasoning, chosen by a workspace for its metered work.       | Opus 5.5            |
+| Role       | For                                                                             | Anthropic's default |
+| ---------- | ------------------------------------------------------------------------------- | ------------------- |
+| `fast`     | Setup, and quick, cheap work: replies a person waits on, short and frequent.    | Haiku 5.5           |
+| `standard` | Most metered work: a workspace's own AI work, on Pay as you go's default.       | Sonnet 5.5          |
+| `deep`     | Work that needs the most reasoning, chosen by a workspace for its metered work. | Opus 5.5            |
 
 The mapping is configuration alone: `AI_MODEL_FAST`, `AI_MODEL_STANDARD` and `AI_MODEL_DEEP`, each
 `<provider>:<model>`, or the registry's default for `AI_PROVIDER`. A role's model must be in the registry, not retired,
@@ -97,12 +99,12 @@ and one that suits the role, and its provider must have its key, or the API does
 deprecated one starts, with a warning giving its retirement date. `openai-compatible` has no defaults in the registry,
 since its models are the installation's: set each role, or give defaults in `AI_MODELS_FILE`.
 
-**Setup and help run on the setup role**, `AI_SETUP_ROLE`, `fast` unless it's set: the same model for every
-workspace, whatever its plan, not customizable by the workspace, and free to it.
+**The onboarding interview runs on the setup role**, `AI_SETUP_ROLE`, `fast` unless it's set: the same model for
+every workspace, whatever its plan, not customizable by the workspace, and free to it.
 
-**A workspace's metered AI work runs on its owners' choice**, on every plan: a role, which follows the installation's
-mapping as models change, or one model the installation offers, which stays that model until it retires. While they
-haven't chosen, it runs on the plan's default role, which the entitlements catalog gives as `ai_default_model_role`
+**A workspace's own AI work runs on its owners' choice**, the assistant's conversations included, on every plan: a
+role, which follows the installation's mapping as models change, or one model the installation offers, which stays
+that model until it retires. While they haven't chosen, it runs on the plan's default role, which the entitlements catalog gives as `ai_default_model_role`
 (Free `fast`, Pay as you go `standard`; `standard` where the installation doesn't bill) and the ai service reads
 through the tenants service's entitlements, never by naming a plan. An explicit choice is kept when the plan changes;
 a workspace on the default follows the new plan's.
@@ -117,8 +119,9 @@ doesn't stream answers whole, which the service passes on as one piece.
 
 On Anthropic's models that support them: adaptive thinking at medium effort, chosen for setup and help, which are
 conversation, not hard reasoning, and used for every route until each is measured; replies streamed, so a long one
-never meets a timeout; the instructions and tools, the same for every request of a conversation, cached, and the
-conversation's own prefix cached at its last block; and, should the model decline a request, the API's own fallback
+never meets a timeout, under a high ceiling ([how long a reply is](#how-long-a-reply-is)); the instructions and
+tools, the same for every request of a conversation, cached, and the conversation's own prefix cached at its last
+block; and, should the model decline a request, the API's own fallback
 running it again on another model in the same call. The model's reply is kept as the API gave it and handed back whole
 on the next turn, its reasoning included, as the model needs.
 
@@ -129,6 +132,15 @@ after it, as a system message where the model takes one and after their words wh
 system prompt. A conversation longer than the latest 200 messages is cut from its start, and where it's cut moves as it
 grows, so its replies are handed back without their reasoning. The OpenAI-compatible provider, whose models keep no
 reasoning between requests, sends the newest message's context after the instructions.
+
+### How long a reply is
+
+A reply's length is set by the instructions and the effort, not by `max_tokens`. The instructions ask for a few
+sentences or a short list, since the panel is small, and medium effort keeps the thinking in proportion; `max_tokens`
+stays high (64,000, or the model's own output limit where that's lower) as a backstop against a runaway, never as the
+way a reply is kept short. A limit sized to the reply would cut it off mid-thought: thinking counts against it, and a
+turn that calls tools needs room for its reasoning before the call as well as the answer after it. A reply that does
+reach the ceiling is said to have been cut short (`truncated`), never passed off as whole.
 
 **Fallback.** `AI_FALLBACK` is a model tried when the one asked for can't be reached, before any of the reply has been
 written: the turn is asked again of the fallback, and what it used is recorded as its own. The log says which model
@@ -201,10 +213,10 @@ members' conversations; there's nothing to administer in them.
 
 | Table              | Holds                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `ai.conversations` | Whose it is, its purpose (`assistant`, or `onboarding` for the interview), its title, when it was last used.       |
+| `ai.conversations` | Whose it is, its purpose (`assistant`, or `onboarding` for the interview), its model, its title, when last used.   |
 | `ai.messages`      | Each turn: the person's text or tools' results, or the assistant's reply, as blocks, with the provider's own form. |
 | `ai.proposals`     | A change the assistant proposed: the tool, its input, what it would do in words, and the person's decision.        |
-| `ai.usage`         | What each model call used and cost, by person and conversation, and whether it's metered.                          |
+| `ai.usage`         | What each model call used and cost, by person and conversation, its prompt version, and whether it's metered.      |
 
 `POST /workspaces/{workspaceId}/conversations` starts one; `GET` lists the person's own, newest first, a page at a
 time; `GET .../conversations/{conversationId}` is one with its messages, and `DELETE` forgets it, its messages and
@@ -273,6 +285,18 @@ confirmed proposal is carried out then, as the person, by the service that owns 
 that service checks the person's role again; it's recorded as the assistant acting for the person. A proposal is
 decided once; the first answer uses it up.
 
+### General tools, bounded by the actions
+
+The assistant works the workspace through two general tools, `find_actions` and `call_action`, rather than a narrow
+tool for each thing it can do. What it may do is bounded where everything else is: by the actions themselves. Each is
+an operation of the API, called as the person, so their membership, role, permissions and the token's scopes decide
+it exactly as they would the person's own request, and every change or delete waits for the person's confirmation as a
+proposal. The boundary lives in the actions, not in how many tools there are: a narrower tool would add nothing the
+operation doesn't already check, and every new operation would need a tool of its own, written and reviewed again,
+before the assistant could use it. A new ability is a new operation, documented and reviewed like any other, and the
+assistant can use it the moment it lands. The setup tools above stay narrow, since they're the interview's, and the
+interview never has the actions.
+
 ### Actions
 
 The assistant runs the workspace through the API itself: every operation a person may call through it is an action,
@@ -321,9 +345,38 @@ start.
 
 ### Models for setup and for work
 
-Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice, and aren't
-metered. Once a turn acts in the workspace (an action's tool), the rest of it is the workspace's own work: it runs on
-the model its owners chose, or its plan's default, and is metered.
+**A conversation keeps one model for its whole life**, chosen as it starts and kept on it (`ai.conversations.model`):
+every step of every turn asks that model, so every request reads the same cached prefix, and the reasoning handed back
+is always the model's own. Which model depends on the conversation:
+
+- **The onboarding interview** runs on the installation's setup role, the same for every workspace, whatever its plan
+  or its owners' choice, and isn't metered.
+- **The assistant's conversations** run on the workspace's own model: its owners' choice, or its plan's default, as it
+  is when the conversation starts. Choosing another model changes the conversations started after it; one already
+  going keeps the model it started on. Help in them isn't metered; once a turn acts in the workspace (an action's
+  tool), the rest of it is the workspace's own work, and is.
+
+**Setup hands over what it decided, never its transcript.** The interview is a conversation of its own, on the setup
+model, and when it's done the workspace's conversations start fresh on the workspace's model. Each one's first message
+carries what setup decided, as data in its context (`setup_decided`): the setup plan in short, what it starts with, its
+bundles and apps, what the person said of the business by the catalog's answers and in their words, whether it came
+from the interview or the form, and the day it was saved. Nothing of the interview's messages comes with it, and a
+workspace without a plan starts without it.
+
+A conversation whose model can no longer be called (retired, or its provider gone) answers on the model a new one would
+start on, without handing back the reasoning the other model wrote; the log says which. `AI_FALLBACK` stands in only
+for a call the conversation's model can't be reached for, and the next is asked of its own model again. A
+conversation started before conversations kept their model takes the one it would start on at its next message, and
+keeps it.
+
+### The prompt's version
+
+Every model call's usage records the **prompt version** it was asked with (`ai.usage.prompt_version`), beside the
+model, so a result can be traced to the instructions and tools that produced it. The version is made from the text
+itself, once a process: the first 12 bytes, in hex, of a SHA-256 over the instructions and every tool's name,
+description and schema, as JSON with its keys sorted. Each kind of conversation has its own (the interview, and the
+assistant with its actions and without), and any change to its instructions or a tool is a new version, with nothing
+to bump by hand. The turn's outcome lines in the log (`capped`, `timed_out`, `truncated`, `empty_reply`) carry it too.
 
 ### Who's asking
 
@@ -535,8 +588,8 @@ chooses its own, sketched here and not built:
   pays the provider directly.
 - **Allowed providers.** The policy says which providers the workspace's AI may use, the installation's included or
   not, so a business with an agreement elsewhere keeps everything there.
-- **What stays the installation's.** Setup and help keep running on the setup model, free; the registry, its checks
-  and the lifecycle are the same for a workspace's own models.
+- **What stays the installation's.** The onboarding interview keeps running on the setup model, free; the registry,
+  its checks and the lifecycle are the same for a workspace's own models.
 - **The web app**: the stream's parser and the chat's state; the palette's pages by role and plan, its matching,
   grouping and Ask AI's state, its shortcut and recents; the overview's setup steps; and the panel, the palette and
   the overview in a browser, with the accessibility checks ([accessibility](accessibility.md)): axe with the palette
@@ -546,8 +599,18 @@ chooses its own, sketched here and not built:
 
 - **Two providers.** Anthropic's, native through its SDK, and the OpenAI-compatible API, for gateways and an
   installation's own models. Another native provider is added when the compatible API can't carry what it does.
-- **The setup role is the installation's.** Setup and help run on one model for every workspace, free; revisit with
-  the evaluation, by moving the role, never per workspace.
+- **The setup role is the installation's.** The onboarding interview runs on one model for every workspace, free;
+  revisit with the evaluation, by moving the role, never per workspace.
+- **One model per conversation.** A conversation keeps the model it started on, and setup hands the workspace's
+  conversations a summary of what it decided rather than its transcript. Revisit if a conversation ever needs to move
+  to another model partway, which would start it afresh from a summary the same way.
+- **Two general tools, bounded by the actions.** `find_actions` and `call_action` reach every operation the person
+  may call, bounded by their permissions, the token's scopes and their approval of every write
+  ([general tools](#general-tools-bounded-by-the-actions)). Revisit if the evaluation shows the model choosing actions
+  badly among many, which would narrow what `find_actions` returns, never the boundary.
+- **Length is the instructions' and the effort's.** `max_tokens` stays high, a backstop against a runaway
+  ([how long a reply is](#how-long-a-reply-is)). Revisit if replies run long, by the instructions or the effort, never
+  by a limit that cuts them off.
 - **Conversations are private.** Revisit if a workspace needs to see its members' conversations for compliance; it
   would be the workspace's policy, said to its members first.
 - **No tool acts without asking.** Revisit with the policy's per-tool approvals, once there are tools worth trusting
