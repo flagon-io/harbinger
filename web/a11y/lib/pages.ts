@@ -214,6 +214,22 @@ export const productRoutes: Record<string, Say> = {
     from: `/${workspace}/agreements`,
   }),
   "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
+  // The record the member makes through the API as they sign in (auth.setup.ts), with the Download report dialog open
+  // over the list; and the record's page, with the form correcting it open over it: nothing seeds one.
+  "/[workspace]/application-records": [
+    { path: `/${workspace}/application-records`, as: "member" },
+    { path: `/${workspace}/application-records`, as: "member", state: "downloading a report", open: "Download report" },
+  ],
+  "/[workspace]/application-records/[recordId]": [
+    { path: `/${workspace}/application-records/[recordId]`, as: "member", from: `/${workspace}/application-records` },
+    {
+      path: `/${workspace}/application-records/[recordId]`,
+      as: "member",
+      state: "correcting it",
+      from: `/${workspace}/application-records`,
+      open: "Correct",
+    },
+  ],
   // The member's tasks and mentions in a zone of its own (?tz=), as My day: none yet, as nothing seeds one.
   "/[workspace]/tasks": visit(`/${workspace}/tasks?tz=UTC`, "member", { heading: /^My tasks$/ }),
   // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):

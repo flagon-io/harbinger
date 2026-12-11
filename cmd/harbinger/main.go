@@ -1041,8 +1041,11 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
 		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
 		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID),
-		p.catalog.Seeder(seed.Demo, seed.DemoItems), p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.catalog.Seeder(seed.Demo, seed.DemoItems, seed.DemoRegulatedItems...),
+		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.applicationRecords.Seeder(seed.Demo, seed.DemoJurisdictions,
+			func() []seed.Application { return seed.DemoApplications(jobs()) }),
 		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates)); err != nil {
 		return err
 	}

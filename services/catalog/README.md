@@ -26,6 +26,10 @@ An item's price is a [rate](../../internal/money/money.go): an exact decimal str
 ISO 4217 currency, and the unit it's per (`{"amount": "12500", "currency": "USD", "per": "each"}` is $125.00 each).
 Every price has a tax behavior (`exclusive`, tax added on top, unless it says) and a tax code (`general`).
 
+A regulated product carries its `registration_number` with its regulator and its `active_ingredient`, as its label
+gives them: an item with a registration number is one, and `regulated=true` lists them. Application records copy both
+when a product is applied, so a technician picks the product and never types them.
+
 ## Offline and retries
 
 Every write is safe to make offline and to retry:

@@ -84,7 +84,9 @@ func (s *Service) Register(api huma.API) {
 		Summary:       "Add a catalog item",
 		Description: "Adds a service or a product to the workspace's catalog, with its price per unit: an exact " +
 			"decimal string of the currency's minor units (`\"12500\"` is $125.00), its ISO 4217 currency and the " +
-			"unit it's per. A service may say how long it usually takes, in seconds. Send `id` to give it the ID " +
+			"unit it's per. A service may say how long it usually takes, in seconds. A regulated product carries " +
+			"its `registration_number` and `active_ingredient`, as its label gives them, for application records to " +
+			"copy. Send `id` to give it the ID " +
 			"you made for it (an `item_` TypeID over a UUIDv7, as a device offline does): the same create sent " +
 			"again answers 200 with the item as it is, changing nothing, and one with another body is 409. An ID is unique in the workspace alone. " +
 			"Answers 201 with the item made, its `Location` header the new item's path. Send an `Idempotency-Key` " +
@@ -96,7 +98,8 @@ func (s *Service) Register(api huma.API) {
 		Summary:    "List catalog items",
 		Description: "The workspace's catalog, by name, a page at a time: `limit` of them (25 unless it says, 100 at " +
 			"most), and, when there are more, the next page's URL in `Link` (rel=\"next\"). `kind` keeps services " +
-			"or products, `active` those offered or not, and `q` those whose name has it, case aside: use `q` to " +
+			"or products, `active` those offered or not, `regulated` the regulated products (those with a " +
+			"registration number) or the rest, and `q` those whose name has it, case aside: use `q` to " +
 			"find an item someone names, such as \"the furnace tune-up\". Reads only; changes nothing.",
 	}, s.listItems)
 	huma.Register(api, huma.Operation{
@@ -141,18 +144,20 @@ func (s *Service) Register(api huma.API) {
 
 // Item is a catalog item as the API shows it.
 type Item struct {
-	ID          typeid.ItemID `json:"id" doc:"The item's ID."`
-	Kind        string        `json:"kind" enum:"service,product" doc:"What it is: a service the business performs, or a product it supplies." example:"service"`
-	Name        string        `json:"name" doc:"Its name." example:"Furnace tune-up"`
-	Description string        `json:"description" doc:"What it is, for whoever sells or does it, or empty." example:"Inspect, clean and adjust a gas furnace."`
-	UnitPrice   money.Rate    `json:"unit_price" doc:"Its price per unit, before any tax if its tax behavior is exclusive."`
-	TaxBehavior string        `json:"tax_behavior" enum:"exclusive,inclusive" doc:"Whether tax is added to the price (exclusive) or already in it (inclusive)." example:"exclusive"`
-	TaxCode     string        `json:"tax_code" doc:"What it is to a tax provider, from its catalog of codes." example:"general"`
-	Duration    *int64        `json:"duration" nullable:"true" doc:"How long a service usually takes, in whole seconds, or null." example:"5400"`
-	Active      bool          `json:"active" doc:"Whether it's offered: an inactive item stays on what used it, but isn't offered for anything new." example:"true"`
-	Version     int32         `json:"version" doc:"How many times it's been written: 1 when made, one more with each change. Send it in If-Match." example:"1"`
-	CreatedAt   time.Time     `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt   time.Time     `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID                 typeid.ItemID `json:"id" doc:"The item's ID."`
+	Kind               string        `json:"kind" enum:"service,product" doc:"What it is: a service the business performs, or a product it supplies." example:"service"`
+	Name               string        `json:"name" doc:"Its name." example:"Furnace tune-up"`
+	Description        string        `json:"description" doc:"What it is, for whoever sells or does it, or empty." example:"Inspect, clean and adjust a gas furnace."`
+	UnitPrice          money.Rate    `json:"unit_price" doc:"Its price per unit, before any tax if its tax behavior is exclusive."`
+	TaxBehavior        string        `json:"tax_behavior" enum:"exclusive,inclusive" doc:"Whether tax is added to the price (exclusive) or already in it (inclusive)." example:"exclusive"`
+	TaxCode            string        `json:"tax_code" doc:"What it is to a tax provider, from its catalog of codes." example:"general"`
+	Duration           *int64        `json:"duration" nullable:"true" doc:"How long a service usually takes, in whole seconds, or null." example:"5400"`
+	Active             bool          `json:"active" doc:"Whether it's offered: an inactive item stays on what used it, but isn't offered for anything new." example:"true"`
+	RegistrationNumber string        `json:"registration_number" doc:"A regulated product's registration number with its regulator, as its label gives it, or empty: an item with one is a regulated product, which application records copy it from." example:"12345-678"`
+	ActiveIngredient   string        `json:"active_ingredient" doc:"A regulated product's active ingredients and their share, as its label gives them, or empty." example:"Ingredient A 7.9%"`
+	Version            int32         `json:"version" doc:"How many times it's been written: 1 when made, one more with each change. Send it in If-Match." example:"1"`
+	CreatedAt          time.Time     `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt          time.Time     `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 func toItem(r store.GetItemRow) Item {
@@ -162,20 +167,23 @@ func toItem(r store.GetItemRow) Item {
 	}
 	return Item{ID: typeid.ItemID(r.ID), Kind: r.Kind, Name: r.Name, Description: r.Description,
 		UnitPrice:   money.Rate{Amount: amount, Currency: r.UnitPriceCurrency, Per: r.Unit},
-		TaxBehavior: r.TaxBehavior, TaxCode: r.TaxCode, Duration: r.Duration, Active: r.Active, Version: r.Version,
+		TaxBehavior: r.TaxBehavior, TaxCode: r.TaxCode, Duration: r.Duration, Active: r.Active,
+		RegistrationNumber: r.RegistrationNumber, ActiveIngredient: r.ActiveIngredient, Version: r.Version,
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
 }
 
 type itemBody struct {
-	ID          *typeid.ItemID `json:"id,omitempty" required:"false" doc:"The ID to give it, made by you: an item_ TypeID over a UUIDv7. One is made if it's left out."`
-	Kind        string         `json:"kind" enum:"service,product" doc:"What it is: a service the business performs, or a product it supplies." example:"service"`
-	Name        string         `json:"name" minLength:"1" maxLength:"200" doc:"Its name, 1 to 200 characters." example:"Furnace tune-up"`
-	Description string         `json:"description,omitempty" required:"false" maxLength:"2000" doc:"What it is, up to 2000 characters." example:"Inspect, clean and adjust a gas furnace."`
-	UnitPrice   money.Rate     `json:"unit_price" doc:"Its price per unit."`
-	TaxBehavior string         `json:"tax_behavior,omitempty" required:"false" enum:"exclusive,inclusive" doc:"Whether tax is added to the price or already in it: exclusive unless it says." example:"exclusive"`
-	TaxCode     string         `json:"tax_code,omitempty" required:"false" maxLength:"100" doc:"What it is to a tax provider: general unless it says." example:"general"`
-	Duration    *int64         `json:"duration,omitempty" required:"false" minimum:"60" maximum:"2592000" doc:"How long a service usually takes, in whole seconds: a minute to 30 days." example:"5400"`
-	Active      *bool          `json:"active,omitempty" required:"false" doc:"Whether it's offered: true unless it says." example:"true"`
+	ID                 *typeid.ItemID `json:"id,omitempty" required:"false" doc:"The ID to give it, made by you: an item_ TypeID over a UUIDv7. One is made if it's left out."`
+	Kind               string         `json:"kind" enum:"service,product" doc:"What it is: a service the business performs, or a product it supplies." example:"service"`
+	Name               string         `json:"name" minLength:"1" maxLength:"200" doc:"Its name, 1 to 200 characters." example:"Furnace tune-up"`
+	Description        string         `json:"description,omitempty" required:"false" maxLength:"2000" doc:"What it is, up to 2000 characters." example:"Inspect, clean and adjust a gas furnace."`
+	UnitPrice          money.Rate     `json:"unit_price" doc:"Its price per unit."`
+	TaxBehavior        string         `json:"tax_behavior,omitempty" required:"false" enum:"exclusive,inclusive" doc:"Whether tax is added to the price or already in it: exclusive unless it says." example:"exclusive"`
+	TaxCode            string         `json:"tax_code,omitempty" required:"false" maxLength:"100" doc:"What it is to a tax provider: general unless it says." example:"general"`
+	Duration           *int64         `json:"duration,omitempty" required:"false" minimum:"60" maximum:"2592000" doc:"How long a service usually takes, in whole seconds: a minute to 30 days." example:"5400"`
+	Active             *bool          `json:"active,omitempty" required:"false" doc:"Whether it's offered: true unless it says." example:"true"`
+	RegistrationNumber string         `json:"registration_number,omitempty" required:"false" maxLength:"100" doc:"A regulated product's registration number with its regulator, as its label gives it: an item with one is a regulated product." example:"12345-678"`
+	ActiveIngredient   string         `json:"active_ingredient,omitempty" required:"false" maxLength:"500" doc:"A regulated product's active ingredients and their share, as its label gives them." example:"Ingredient A 7.9%"`
 }
 
 type createItemInput struct {
@@ -200,9 +208,10 @@ type itemOutput struct {
 type listItemsInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
-	Kind   string `query:"kind" enum:"service,product" doc:"Only services, or only products." example:"service"`
-	Active string `query:"active" enum:"true,false" doc:"Only items offered (true), or only those that aren't (false)." example:"true"`
-	Q      string `query:"q" maxLength:"200" doc:"Only items whose name has this in it, case aside." example:"tune"`
+	Kind      string `query:"kind" enum:"service,product" doc:"Only services, or only products." example:"service"`
+	Active    string `query:"active" enum:"true,false" doc:"Only items offered (true), or only those that aren't (false)." example:"true"`
+	Q         string `query:"q" maxLength:"200" doc:"Only items whose name has this in it, case aside." example:"tune"`
+	Regulated string `query:"regulated" enum:"true,false" doc:"Only regulated products, those with a registration number (true), or only items without one (false)." example:"true"`
 }
 
 type listItemsOutput struct {
@@ -226,14 +235,16 @@ type updateItemInput struct {
 	ItemID typeid.ItemID `path:"itemId" doc:"The item's ID."`
 	httpapi.Precondition
 	Body struct {
-		Kind        httpapi.Patch[string] `json:"kind" required:"false" enum:"service,product" doc:"What it is." example:"service"`
-		Name        httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"200" doc:"Its name." example:"Furnace tune-up"`
-		Description httpapi.Patch[string] `json:"description" required:"false" maxLength:"2000" doc:"What it is, or null for nothing." example:"Inspect, clean and adjust a gas furnace."`
-		UnitPrice   *money.Rate           `json:"unit_price,omitempty" required:"false" doc:"Its price per unit."`
-		TaxBehavior httpapi.Patch[string] `json:"tax_behavior" required:"false" enum:"exclusive,inclusive" doc:"Whether tax is added to the price or already in it." example:"exclusive"`
-		TaxCode     httpapi.Patch[string] `json:"tax_code" required:"false" maxLength:"100" doc:"What it is to a tax provider." example:"general"`
-		Duration    httpapi.Patch[int64]  `json:"duration" required:"false" minimum:"60" maximum:"2592000" doc:"How long a service usually takes, in whole seconds, or null for none." example:"5400"`
-		Active      httpapi.Patch[bool]   `json:"active" required:"false" doc:"Whether it's offered." example:"false"`
+		Kind               httpapi.Patch[string] `json:"kind" required:"false" enum:"service,product" doc:"What it is." example:"service"`
+		Name               httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"200" doc:"Its name." example:"Furnace tune-up"`
+		Description        httpapi.Patch[string] `json:"description" required:"false" maxLength:"2000" doc:"What it is, or null for nothing." example:"Inspect, clean and adjust a gas furnace."`
+		UnitPrice          *money.Rate           `json:"unit_price,omitempty" required:"false" doc:"Its price per unit."`
+		TaxBehavior        httpapi.Patch[string] `json:"tax_behavior" required:"false" enum:"exclusive,inclusive" doc:"Whether tax is added to the price or already in it." example:"exclusive"`
+		TaxCode            httpapi.Patch[string] `json:"tax_code" required:"false" maxLength:"100" doc:"What it is to a tax provider." example:"general"`
+		Duration           httpapi.Patch[int64]  `json:"duration" required:"false" minimum:"60" maximum:"2592000" doc:"How long a service usually takes, in whole seconds, or null for none." example:"5400"`
+		Active             httpapi.Patch[bool]   `json:"active" required:"false" doc:"Whether it's offered." example:"false"`
+		RegistrationNumber httpapi.Patch[string] `json:"registration_number" required:"false" maxLength:"100" doc:"A regulated product's registration number, or null for none." example:"12345-678"`
+		ActiveIngredient   httpapi.Patch[string] `json:"active_ingredient" required:"false" maxLength:"500" doc:"A regulated product's active ingredients, or null for none." example:"Ingredient A 7.9%"`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -313,7 +324,9 @@ func (s *Service) createItem(ctx context.Context, in *createItemInput) (*createI
 	params := store.CreateItemParams{Kind: b.Kind, Name: name, Description: strings.TrimSpace(b.Description),
 		UnitPriceAmount: price.Amount, UnitPriceCurrency: price.Currency, Unit: price.Per,
 		TaxBehavior: or(b.TaxBehavior, "exclusive"), TaxCode: or(strings.TrimSpace(b.TaxCode), "general"),
-		Duration: b.Duration, Active: b.Active == nil || *b.Active, CreatedBy: who(ctx)}
+		Duration: b.Duration, Active: b.Active == nil || *b.Active,
+		RegistrationNumber: strings.TrimSpace(b.RegistrationNumber),
+		ActiveIngredient:   strings.TrimSpace(b.ActiveIngredient), CreatedBy: who(ctx)}
 	if b.ID != nil {
 		id := b.ID.UUID()
 		if b.ID.IsZero() || id[6]>>4 != 7 {
@@ -364,7 +377,8 @@ func sameItem(row store.GetItemRow, p store.CreateItemParams) bool {
 		(row.Duration == nil || *row.Duration == *p.Duration)
 	return row.Kind == p.Kind && row.Name == p.Name && row.Description == p.Description && have.Cmp(want) == 0 &&
 		row.UnitPriceCurrency == p.UnitPriceCurrency && row.Unit == p.Unit && row.TaxBehavior == p.TaxBehavior &&
-		row.TaxCode == p.TaxCode && sameDuration && row.Active == p.Active
+		row.TaxCode == p.TaxCode && sameDuration && row.Active == p.Active &&
+		row.RegistrationNumber == p.RegistrationNumber && row.ActiveIngredient == p.ActiveIngredient
 }
 
 func or(s, fallback string) string {
@@ -399,6 +413,10 @@ func (s *Service) listItems(ctx context.Context, in *listItemsInput) (*listItems
 	}
 	if q := strings.TrimSpace(in.Q); q != "" {
 		params.Query = &q
+	}
+	if in.Regulated != "" {
+		regulated := in.Regulated == "true"
+		params.Regulated = &regulated
 	}
 	var rows []store.ListItemsRow
 	err = s.run(ctx, func(q *store.Queries) (err error) {
@@ -491,6 +509,14 @@ func (s *Service) updateItem(ctx context.Context, in *updateItemInput) (*itemOut
 	if b.Active.Set() {
 		params.Active = &b.Active.Value
 	}
+	if b.RegistrationNumber.Sent {
+		n := strings.TrimSpace(b.RegistrationNumber.Value) // null clears it: the zero value
+		params.RegistrationNumber = &n
+	}
+	if b.ActiveIngredient.Sent {
+		a := strings.TrimSpace(b.ActiveIngredient.Value)
+		params.ActiveIngredient = &a
+	}
 	var row store.UpdateItemRow
 	err := s.write(ctx, in.ItemID.UUID(), in.Precondition, func(q *store.Queries) (err error) {
 		row, err = q.UpdateItem(ctx, params)
@@ -577,6 +603,7 @@ func (s *Service) itemChanges(ctx context.Context, in *itemChangesInput) (*itemC
 		item := toItem(store.GetItemRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Description: r.Description,
 			UnitPriceAmount: r.UnitPriceAmount, UnitPriceCurrency: r.UnitPriceCurrency, Unit: r.Unit,
 			TaxBehavior: r.TaxBehavior, TaxCode: r.TaxCode, Duration: r.Duration, Active: r.Active,
+			RegistrationNumber: r.RegistrationNumber, ActiveIngredient: r.ActiveIngredient,
 			Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
 		out = append(out, ItemChange{Item: item, DeletedAt: r.DeletedAt})
 	}

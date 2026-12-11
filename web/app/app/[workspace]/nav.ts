@@ -7,6 +7,7 @@ import {
   CalendarClockIcon,
   CalendarRangeIcon,
   ClipboardListIcon,
+  FlaskConicalIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
   type LucideIcon,
@@ -41,13 +42,20 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "tasks", label: "My tasks", icon: ListTodoIcon, to: { path: "tasks" } },
     ],
   },
-  // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
+  // Service done again and again: the agreements that promise it, the signed-in member's own day of visits, and the
+  // regulated products applied on them, kept as regulators require.
   {
     id: "service",
     label: "Service",
     entries: [
       { id: "agreements", label: "Agreements", icon: ScrollTextIcon, to: { path: "agreements" } },
       { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
+      {
+        id: "application-records",
+        label: "Application records",
+        icon: FlaskConicalIcon,
+        to: { path: "application-records" },
+      },
     ],
   },
   // Everyone the business deals with: the people and organizations it talks to, and the customers it bills.
