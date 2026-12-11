@@ -25,7 +25,7 @@ export function ListRow({
 }: {
   icon: ReactNode;
   title: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   warning?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -38,7 +38,7 @@ export function ListRow({
         <ItemTitle className="line-clamp-none">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{title}</span>
         </ItemTitle>
-        <ItemDescription className="line-clamp-none">{description}</ItemDescription>
+        {description != null && <ItemDescription className="line-clamp-none">{description}</ItemDescription>}
         {warning}
       </ItemContent>
       {actions && <ItemActions className="flex-wrap empty:hidden">{actions}</ItemActions>}
