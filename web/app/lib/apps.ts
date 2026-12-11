@@ -1,5 +1,6 @@
 // Registered apps, their installations and the requests for them, as the API shows them, and how the app words and
-// reads them. Kept free of Next.js so node --test runs it as it is.
+// reads them. Kept free of Next.js so node --test runs it as it is. How far along Harbinger's own apps are, in the
+// catalog's words, is lib/app-roadmap.ts's, so the client components that import this don't carry the catalog.
 
 import type { Scope } from "./tokens.ts";
 
@@ -389,11 +390,6 @@ export function isPlanned(app: Pick<InstallableApp, "by_harbinger" | "progress">
 /** Names in a sentence: "Pipeline", "Pipeline and Quotes", "Pipeline, Quotes and CRM". */
 export function listed(names: readonly string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-/** What one of Harbinger's own apps' progress says on its badge, or null for none. */
-export function progressLabel(progress: InstallableApp["progress"]): string | null {
-  return progress === "planned" ? "Planned" : progress === "in-development" ? "In development" : null;
 }
 
 /** What a workspace has, for its overview and the command palette: its installed apps. */

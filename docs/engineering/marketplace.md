@@ -421,7 +421,9 @@ job that doesn't need the app.
   once installed), the apps installed with it (each with what it may do), those installed already, the foundation
   apps it builds on, named in a line as included in every workspace (never as added), those still planned, named as
   coming, and what it may do, each scope with its reason. An owner or admin installs it after confirming, or removes
-  it; a member asks them. A planned app's screen says it does nothing yet, and offers neither.
+  it; a member asks them. A planned app's screen says it's on the roadmap and not committed, does nothing yet, and
+  offers neither; one of Harbinger's own that isn't finished links the integrations to use meanwhile
+  ([how far along an app is](../product/core-and-apps.md#how-far-along-an-app-is)).
 - **Requirements.** Any app's manifest may require Harbinger's own apps (`requires`, each with a range `>=N`), never a
   bundle. Installing resolves them as a graph, deepest first, and installs those the workspace lacks in the same
   transaction, each its own installation (`via = requirement`) and its own `installation.created` entry naming the app

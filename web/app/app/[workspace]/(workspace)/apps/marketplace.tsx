@@ -33,7 +33,7 @@ import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/na
 import { tapHeight } from "@harbinger/ui/lib/tap";
 import { cn } from "@harbinger/ui/lib/utils";
 
-import { progressLabel } from "@/lib/apps";
+import { meanwhileLine, progressLabel } from "@/lib/app-roadmap";
 import {
   installationsLabel,
   type Listing,
@@ -255,6 +255,7 @@ function ListingIcon({ listing }: { listing: Listing }) {
 export function ListingCard({ slug, listing }: { slug: string; listing: Listing }) {
   const progress = progressLabel(listing.progress);
   const installs = installationsLabel(listing.installations);
+  const meanwhile = listing.progress === "planned" ? meanwhileLine(listing) : null;
   return (
     <Card size="sm" className="relative w-full">
       <CardHeader>
@@ -270,6 +271,7 @@ export function ListingCard({ slug, listing }: { slug: string; listing: Listing 
       </CardHeader>
       <CardContent>
         <p className="text-pretty text-muted-foreground">{listing.summary || "Its publisher hasn't said."}</p>
+        {meanwhile && <p className="mt-2 text-xs text-pretty text-muted-foreground">{meanwhile}</p>}
       </CardContent>
       <CardFooter className="mt-auto flex-wrap gap-1.5">
         {listing.publisher.verified && (

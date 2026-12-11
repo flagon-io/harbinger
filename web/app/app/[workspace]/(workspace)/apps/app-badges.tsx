@@ -3,7 +3,8 @@ import { BadgeCheckIcon } from "lucide-react";
 import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
-import { type InstallableApp, progressLabel } from "@/lib/apps";
+import { progressLabel } from "@/lib/app-roadmap";
+import type { InstallableApp } from "@/lib/apps";
 
 // What an app's name is shown with, on the marketplace's cards and on its install screen: who it's by, whether this
 // workspace has installed it, and, for one of Harbinger's own, how far along it is. Who it's by is the workspace's

@@ -2,6 +2,7 @@ package apps
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,13 @@ func TestJSONIsCurrent(t *testing.T) {
 	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), CatalogJSON()) {
 		t.Errorf("%s is out of date: run go generate ./services/apps (make generate)", CatalogPath)
 	}
+	got, err = os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(RoadmapPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), RoadmapJSON()) {
+		t.Errorf("%s is out of date: run go generate ./services/apps (make generate)", RoadmapPath)
+	}
 }
 
 // The code owners are each app's parts: go generate wrote them from the catalog and the core's.
@@ -30,6 +38,57 @@ func TestCodeOwnersIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), CodeOwners()) {
 		t.Errorf("%s is out of date: run go generate ./services/apps (make generate)", CodeOwnersPath)
+	}
+}
+
+// Every connector an app names for meanwhile is in the connectors' registry, read from its copy (ConnectorsPath),
+// since a service never imports another: a slug that's gone, or misspelt, fails here. An available app names none,
+// as nothing's left to cover; every app has its paragraph, and every stage its words.
+func TestMeanwhileConnectorsExist(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(ConnectorsPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var registry struct {
+		Connectors []struct {
+			Slug string `json:"slug"`
+		} `json:"connectors"`
+	}
+	if err := json.Unmarshal(b, &registry); err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for _, c := range registry.Connectors {
+		known[c.Slug] = true
+	}
+	if len(known) == 0 {
+		t.Fatalf("%s lists no connectors", ConnectorsPath)
+	}
+	for _, a := range Official.Apps {
+		if a.Description == "" || !strings.HasSuffix(a.Description, ".") {
+			t.Errorf("app %s: its paragraph %q", a.Slug, a.Description)
+		}
+		if a.Status == Available && len(a.Meanwhile) > 0 {
+			t.Errorf("app %s is available, and still names connectors meanwhile", a.Slug)
+		}
+		seen := map[string]bool{}
+		for _, slug := range a.Meanwhile {
+			if !known[slug] || seen[slug] {
+				t.Errorf("app %s: connector %q isn't in the registry, or is named twice", a.Slug, slug)
+			}
+			seen[slug] = true
+		}
+	}
+	for slug := range about {
+		if !slices.ContainsFunc(Official.Apps, func(a CatalogApp) bool { return a.Slug == slug }) {
+			t.Errorf("about names %q, which the catalog lacks", slug)
+		}
+	}
+	for _, status := range []AppStatus{Planned, InDevelopment, Available} {
+		if !slices.ContainsFunc(Official.Stages, func(s Stage) bool { return s.Status == status && s.Label != "" && s.Note != "" }) {
+			t.Errorf("stage %s has no words", status)
+		}
 	}
 }
 
