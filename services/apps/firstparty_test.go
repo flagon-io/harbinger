@@ -206,7 +206,7 @@ func TestInstallingFirstParty(t *testing.T) {
 	}
 	slices.Sort(coming)
 	if !slices.Equal(brings, []string{"pipeline", "quotes"}) ||
-		!slices.Equal(coming, []string{"forecasting", "inbox", "invoicing"}) ||
+		!slices.Equal(coming, []string{"forecasting", "inbox"}) ||
 		!slices.Contains(included, "contacts") || !slices.Contains(included, "catalog") {
 		t.Errorf("what it brings: %v, what's coming: %v, and what's included: %v", brings, coming, included)
 	}
