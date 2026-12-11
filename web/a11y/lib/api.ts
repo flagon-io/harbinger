@@ -11,8 +11,14 @@ import { spawn, spawnSync } from "node:child_process";
 /** A port nothing listens on: a request sent through it fails at once. */
 export const closedPort = "http://127.0.0.1:9";
 
-/** One command the API's start runs, and whether it runs offline. */
-export type Step = { command: string; args: string[]; offline: boolean };
+/** One command the API's start runs, whether it runs offline, and any settings it runs without. */
+export type Step = { command: string; args: string[]; offline: boolean; without?: string[] };
+
+/**
+ * Files' credentials. The API serves with Files on, at a store that isn't there (playwright.config.ts), but the seed
+ * would write the demo's photos to it and stop. Seeded without them, Files is off for the seed, which skips the photos.
+ */
+export const filesCredentials = ["FILES_AWS_ACCESS_KEY_ID", "FILES_AWS_SECRET_ACCESS_KEY"];
 
 /**
  * The seeded workspace the member owns, Northwind Supply (internal/seed): its three members fill Free's cap, and billing
@@ -27,7 +33,7 @@ export function apiSteps(database: string, binary: string): Step[] {
     { command: "go", args: ["run", "./internal/databasetest/freshdb", database], offline: false },
     { command: "go", args: ["build", "-o", binary, "./cmd/harbinger"], offline: false },
     { command: binary, args: ["migrate"], offline: true },
-    { command: binary, args: ["seed", "--reset"], offline: true },
+    { command: binary, args: ["seed", "--reset"], offline: true, without: filesCredentials },
     {
       command: binary,
       args: ["complimentary", memberWorkspaceId, "unlimited", "--reason", "The accessibility checks' member workspace"],
@@ -37,10 +43,16 @@ export function apiSteps(database: string, binary: string): Step[] {
   ];
 }
 
-/** The environment a step runs in: env as it is, or, offline, with every proxy on the closed port. */
-export function stepEnv(env: NodeJS.ProcessEnv, offline: boolean): NodeJS.ProcessEnv {
-  if (!offline) return env;
-  return { ...env, HTTPS_PROXY: closedPort, HTTP_PROXY: closedPort, https_proxy: closedPort, http_proxy: closedPort };
+/**
+ * The environment a step runs in: env as it is, or, offline, with every proxy on the closed port; either way without
+ * the settings named in without.
+ */
+export function stepEnv(env: NodeJS.ProcessEnv, offline: boolean, without: string[] = []): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = offline
+    ? { ...env, HTTPS_PROXY: closedPort, HTTP_PROXY: closedPort, https_proxy: closedPort, http_proxy: closedPort }
+    : { ...env };
+  for (const name of without) delete out[name];
+  return out;
 }
 
 if (import.meta.main) {
@@ -52,11 +64,17 @@ if (import.meta.main) {
   const steps = apiSteps(database, binary);
   const serve = steps.pop()!;
   for (const step of steps) {
-    const run = spawnSync(step.command, step.args, { stdio: "inherit", env: stepEnv(process.env, step.offline) });
+    const run = spawnSync(step.command, step.args, {
+      stdio: "inherit",
+      env: stepEnv(process.env, step.offline, step.without),
+    });
     if (run.error) console.error(`${step.command} ${step.args.join(" ")}: ${run.error.message}`);
     if (run.status !== 0) process.exit(run.status || 1);
   }
-  const server = spawn(serve.command, serve.args, { stdio: "inherit", env: stepEnv(process.env, serve.offline) });
+  const server = spawn(serve.command, serve.args, {
+    stdio: "inherit",
+    env: stepEnv(process.env, serve.offline, serve.without),
+  });
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => server.kill(signal));
   }

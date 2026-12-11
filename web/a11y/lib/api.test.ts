@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { apiSteps, closedPort, memberWorkspaceId, stepEnv } from "./api.ts";
+import { apiSteps, closedPort, filesCredentials, memberWorkspaceId, stepEnv } from "./api.ts";
 
 const proxies = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"];
 
@@ -40,4 +40,15 @@ test("the API is served last, once its database is made, migrated and seeded", (
   const steps = apiSteps("harbinger_a11y_1", "bin/harbinger-a11y");
   assert.deepEqual(steps.at(-1)?.args, ["serve"]);
   assert.deepEqual(steps[0]?.args, ["run", "./internal/databasetest/freshdb", "harbinger_a11y_1"]);
+});
+
+test("the seed runs without Files' credentials, so it skips the photos; serving keeps them", () => {
+  const steps = apiSteps("harbinger_a11y_1", "bin/harbinger-a11y");
+  const env = { PATH: "/bin", FILES_AWS_ACCESS_KEY_ID: "id", FILES_AWS_SECRET_ACCESS_KEY: "secret" };
+  for (const step of steps) {
+    const got = stepEnv(env, step.offline, step.without);
+    const seeding = step.args[0] === "seed";
+    for (const name of filesCredentials) assert.equal(name in got, !seeding, `${step.args[0]}: ${name}`);
+  }
+  assert.equal(env.FILES_AWS_ACCESS_KEY_ID, "id");
 });
