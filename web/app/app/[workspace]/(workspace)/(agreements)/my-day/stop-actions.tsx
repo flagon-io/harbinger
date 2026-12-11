@@ -31,9 +31,9 @@ import {
 } from "@/lib/agreements";
 import { errorFor, formMessage } from "@/lib/forms";
 
+import { SignaturePad } from "@/app/_signature/signature-pad";
 import type { WriteResult } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
 import { recordVisitEvent } from "./actions";
-import { SignaturePad } from "./signature-pad";
 
 /** Where the device is, when it's allowed to say and says within a few seconds; nothing otherwise. */
 function locate(): Promise<GeolocationPosition | null> {

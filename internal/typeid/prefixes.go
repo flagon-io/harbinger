@@ -75,6 +75,8 @@ type (
 	routePlan     struct{}
 	file          struct{}
 	fileVersion   struct{}
+	quote         struct{}
+	quoteLine     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -146,6 +148,8 @@ func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
 func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
+func (quote) prefix() string         { return "quote" }
+func (quoteLine) prefix() string     { return "quoteline" }
 
 // The ID types, one for each kind.
 type (
@@ -287,6 +291,10 @@ type (
 	FileID = ID[file]
 	// FileVersionID is an ID starting filever_.
 	FileVersionID = ID[fileVersion]
+	// QuoteID is an ID starting quote_.
+	QuoteID = ID[quote]
+	// QuoteLineID is an ID starting quoteline_.
+	QuoteLineID = ID[quoteLine]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -366,4 +374,6 @@ var Types = []Type{
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
 	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
+	{"quote", "A quote: a priced offer to a customer, sent for them to accept and sign, one revision of its number."},
+	{"quoteline", "One line of a quote: a catalog item, billed once or on a recurrence, at the price quoted."},
 }

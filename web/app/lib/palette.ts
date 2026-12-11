@@ -114,6 +114,7 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   customers: "Who you do the work for, and bill",
   sales: "Deals on the board, moving from stage to stage",
   "sales/deals": "Every deal, in a list",
+  quotes: "Prices offered a customer, sent for them to sign",
   catalog: "The services and products you sell, with their prices",
   schedule: "Who and what is booked, and when",
   jobs: "The work done for customers, at their places",
