@@ -1,6 +1,6 @@
 ---
 title: Messaging
-description:
+description: >-
   How a workspace sends email and texts to its contacts: senders, templates, the consent ledger, the checks every send
   passes, quiet hours, the providers, their callbacks, and the message log.
 kind: explanation
