@@ -477,10 +477,33 @@ the prompt is past it, rounded up to a millionth of a dollar. A model without a 
 itself) fails closed for metering: its usage is still recorded, flagged unpriced, and never billed as if it cost
 nothing; the log says which model it was.
 
+### What it costs
+
+Every call's usage is shown back, so what AI costs is a number before anyone decides a cap on it. A month is the
+calendar's, in UTC, as [billing's](billing.md) is. Costs are model cost at the providers' published prices, before the
+pass-through rate.
+
+- **A workspace's owners and admins** see its month on its **AI** settings page, under This month, from
+  `GET /workspaces/{workspaceId}/ai-usage-periods/current`: its own work, billable as AI usage, apart from setup and
+  help, included free; each model's calls, tokens and cost; and each day's calls and cost. It's read from `ai.usage`
+  in the workspace, as every query of a tenant's is. Anyone else in the workspace is refused.
+- **The install's operators** with billing see every workspace's month, costing most first, on the console's **AI
+  costs** page, from `GET /operator/ai-costs`, and one workspace's on its page, from
+  `GET /operator/workspaces/{workspaceId}/ai-usage-periods/current`: calls and costs, metered and not, never tokens or
+  a conversation. Each read is in the operator log.
+- **The ranking reads an aggregate**, `ai.monthly_costs`: each workspace's calls and cost a month, metered and not,
+  and how many calls had no price. It's global, holding nothing but those numbers and the workspace's ID, and kept by
+  triggers on `ai.usage` in the statement that records or deletes a call, so it never drifts from the usage, and a
+  deleted workspace's purge empties it as it empties the usage. It's the aggregate the service publishes for a report
+  across workspaces ([operators](operators.md#the-api)); nothing reads across workspaces' own rows.
+
+The usage isn't reported to billing's ledger yet: the AI meter there reads zero until metered work reports to it.
+
 ## The panel
 
 Owners turn the assistant on or off, and choose the model for the workspace's metered work, on its **AI** settings
-page, which shows the setup model, the plan's default and the model in use; everyone else sees which they are.
+page, which shows the setup model, the plan's default and the model in use; everyone else sees which they are. Owners
+and admins also see [what it costs](#what-it-costs) this month.
 
 The header's **Ask** button, on every workspace page, opens the panel: a dialog at the side of the page, its title
 "Ask", focus moving into its message box as it opens and back to what opened it as it closes. It's opened by the

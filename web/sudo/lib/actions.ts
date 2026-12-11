@@ -23,6 +23,8 @@ export const access = {
   workspace: ["support", "billing"],
   /** A workspace's complimentary capacity, and every grant before it, is billing's. */
   complimentary: ["billing"],
+  /** What AI costs, each workspace's and across the install, is billing's: usage. */
+  aiCosts: ["billing"],
   /** Every operator reads the operator log: an admin everyone's, anyone else their own. */
   operatorLog: ["support", "billing"],
 } as const satisfies Record<string, readonly Role[]>;

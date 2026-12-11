@@ -1,4 +1,4 @@
-import { GiftIcon, GlobeIcon, UserIcon } from "lucide-react";
+import { GiftIcon, GlobeIcon, SparklesIcon, UserIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,8 +12,8 @@ import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { access, actionRoles, can } from "@/lib/actions";
 import { api, currentSession, orSignIn } from "@/lib/api";
-import { grantedBy, grantKindLabel, grantState, planLabel, utcDay } from "@/lib/present";
-import type { ComplimentaryGrant, Workspace } from "@/lib/types";
+import { costLabel, costLine, grantedBy, grantKindLabel, grantState, planLabel, utcDay } from "@/lib/present";
+import type { AICostMonth, ComplimentaryGrant, Workspace } from "@/lib/types";
 
 import { ActionDialog } from "../../../_console/action-dialog";
 
@@ -28,7 +28,9 @@ const grantTone = { standing: "live", ended: "settled", lapsed: "settled", sched
 // or not. For billing, its complimentary capacity (#complimentary-capacity): every grant, newest first, a page at a
 // time (?cursor=), with granting one, and changing or ending the one standing, each with a reason, then the key; where
 // the install doesn't bill, the grants are shown, dormant, and nothing is offered. Never its content: that's for an
-// access its owners agree to. An ID that isn't a workspace's, or one that isn't there, is this console's 404.
+// access its owners agree to. For billing too, what its AI cost this month (docs/engineering/assistant.md#what-it-costs):
+// its own work apart from its setup and help, by model, calls and costs alone. An ID that isn't a workspace's, or one
+// that isn't there, is this console's 404.
 export default async function WorkspacePage({ params, searchParams }: PageProps<"/workspaces/[workspaceId]">) {
   const { workspaceId } = await params;
   const query = await searchParams;
@@ -38,8 +40,9 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
   }
   const base = `/operator/workspaces/${workspaceId}`;
   const readsGrants = can(operator.roles, access.complimentary);
+  const readsAI = can(operator.roles, access.aiCosts);
   const cursor = typeof query.cursor === "string" ? query.cursor.slice(0, 2048) : "";
-  const [workspaceRes, grantsRes] = await Promise.all([
+  const [workspaceRes, grantsRes, aiRes] = await Promise.all([
     api<Workspace>("GET", base),
     readsGrants
       ? api<ComplimentaryGrant[]>(
@@ -47,6 +50,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
           `${base}/complimentary-grants?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
         )
       : null,
+    readsAI ? api<AICostMonth>("GET", `${base}/ai-usage-periods/current`) : null,
   ]);
   const workspace = orSignIn(workspaceRes, "/operator/workspaces/{id}", "allow-404");
   if (!workspace) {
@@ -56,6 +60,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
     ? (orSignIn(grantsRes, "/operator/workspaces/{id}/complimentary-grants", "allow-404") ?? [])
     : [];
   const next = grantsRes?.ok ? grantsRes.next : undefined;
+  const ai = aiRes ? orSignIn(aiRes, "/operator/workspaces/{id}/ai-usage-periods/current", "allow-404") : null;
   const bills = Boolean(workspace.plan);
   const mayGrant = bills && can(operator.roles, actionRoles["grant-complimentary"]);
   const mayChange = bills && can(operator.roles, actionRoles["change-complimentary-end"]);
@@ -134,6 +139,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
             </SettingsList>
           )}
         </SettingsSection>
+        {ai && <AICosts month={ai} />}
         {readsGrants && (
           <SettingsSection
             id="complimentary"
@@ -238,5 +244,49 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         )}
       </div>
     </>
+  );
+}
+
+/** What the workspace's AI cost this month: its own work, its setup and help, and each model's part. */
+function AICosts({ month }: { month: AICostMonth }) {
+  return (
+    <SettingsSection
+      id="ai"
+      title="AI this month"
+      description="What its model calls cost this month, in UTC, at the providers' published prices. Its own work is metered; its setup and help aren't, and are the install's to cover."
+    >
+      <FactList
+        facts={[
+          ["Its own work", costLine(month.metered)],
+          ["Setup and help", costLine(month.not_metered)],
+          ["Total", costLine(month.total)],
+        ]}
+      />
+      {month.models.length > 0 && (
+        <SettingsList label="By model">
+          {month.models.map((m) => (
+            <ListRow
+              key={`${m.model}-${m.metered}`}
+              icon={<SparklesIcon />}
+              title={
+                <>
+                  <span>{m.name}</span>
+                  <StatusBadge tone={m.metered ? "live" : "settled"}>
+                    {m.metered ? "Its own work" : "Setup and help"}
+                  </StatusBadge>
+                </>
+              }
+              description={
+                <>
+                  {m.cost.unpriced_calls === m.cost.calls ? "No price" : costLabel(m.cost.cost_micros)} ·{" "}
+                  {m.cost.calls.toLocaleString("en-US")} {m.cost.calls === 1 ? "call" : "calls"} ·{" "}
+                  <code className="font-mono text-xs">{m.model}</code>
+                </>
+              }
+            />
+          ))}
+        </SettingsList>
+      )}
+    </SettingsSection>
   );
 }

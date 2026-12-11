@@ -135,3 +135,21 @@ export function logQuery(filters: LogFilters): string {
   q.set("limit", "50");
   return q.toString();
 }
+
+/**
+ * Millionths of a US dollar as dollars: to the cent from a dollar up, and to a hundredth of a cent below one, since a
+ * month's model cost is often a few cents. 1250000 is $1.25; 2200 is $0.0022.
+ */
+export function costLabel(micros: number): string {
+  const dollars = Math.abs(micros) / 1_000_000;
+  const sign = micros < 0 ? "-" : "";
+  const places = dollars > 0 && dollars < 1 ? 4 : 2;
+  return `${sign}$${dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: places })}`;
+}
+
+/** A part of a month's AI: its cost and its calls, and any calls whose cost isn't known. */
+export function costLine(t: { calls: number; cost_micros: number; unpriced_calls: number }): string {
+  const calls = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "call" : "calls"}`;
+  const unpriced = t.unpriced_calls ? `, ${calls(t.unpriced_calls)} with no price, not counted` : "";
+  return `${costLabel(t.cost_micros)} · ${calls(t.calls)}${unpriced}`;
+}

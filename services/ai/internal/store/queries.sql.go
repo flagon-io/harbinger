@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -440,6 +441,61 @@ func (q *Queries) Messages(ctx context.Context, arg MessagesParams) ([]AiMessage
 	return items, nil
 }
 
+const monthlyCosts = `-- name: MonthlyCosts :many
+
+SELECT workspace_id, month, calls, metered_calls, unpriced_calls, metered_cost_micros, unmetered_cost_micros, cost_micros FROM ai.monthly_costs
+WHERE month = $1
+  AND ($2::bigint IS NULL
+       OR cost_micros < $2::bigint
+       OR (cost_micros = $2::bigint AND workspace_id > $3::uuid))
+ORDER BY cost_micros DESC, workspace_id
+LIMIT $4
+`
+
+type MonthlyCostsParams struct {
+	Month          pgtype.Date
+	AfterCost      *int64
+	AfterWorkspace *uuid.UUID
+	RowLimit       int32
+}
+
+// The install's AI costs by workspace (usage.go): ai.monthly_costs, the aggregate kept for the operators' console, the
+// one place the service reads across workspaces.
+// The month's workspaces, costing most first, a page at a time: those after the cursor's (keyset pagination).
+func (q *Queries) MonthlyCosts(ctx context.Context, arg MonthlyCostsParams) ([]AiMonthlyCost, error) {
+	rows, err := q.db.Query(ctx, monthlyCosts,
+		arg.Month,
+		arg.AfterCost,
+		arg.AfterWorkspace,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AiMonthlyCost
+	for rows.Next() {
+		var i AiMonthlyCost
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.Month,
+			&i.Calls,
+			&i.MeteredCalls,
+			&i.UnpricedCalls,
+			&i.MeteredCostMicros,
+			&i.UnmeteredCostMicros,
+			&i.CostMicros,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const noticeModel = `-- name: NoticeModel :execrows
 UPDATE ai.policies SET model_noticed = $1
 WHERE model_choice = $1 AND model_noticed <> $1
@@ -633,4 +689,115 @@ type TouchConversationParams struct {
 func (q *Queries) TouchConversation(ctx context.Context, arg TouchConversationParams) error {
 	_, err := q.db.Exec(ctx, touchConversation, arg.Title, arg.ID, arg.UserID)
 	return err
+}
+
+const usageByDay = `-- name: UsageByDay :many
+SELECT date_trunc('day', created_at AT TIME ZONE 'UTC')::date AS day, metered, count(*)::bigint AS calls,
+       coalesce(sum(cost_micros), 0)::bigint AS cost_micros
+FROM ai.usage
+WHERE created_at >= $1 AND created_at < $2
+GROUP BY 1, 2
+ORDER BY 1, 2
+`
+
+type UsageByDayParams struct {
+	Since time.Time
+	Until time.Time
+}
+
+type UsageByDayRow struct {
+	Day        pgtype.Date
+	Metered    bool
+	Calls      int64
+	CostMicros int64
+}
+
+// The tenant's usage from @since until @until, by its day in UTC and whether it's metered.
+func (q *Queries) UsageByDay(ctx context.Context, arg UsageByDayParams) ([]UsageByDayRow, error) {
+	rows, err := q.db.Query(ctx, usageByDay, arg.Since, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageByDayRow
+	for rows.Next() {
+		var i UsageByDayRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Metered,
+			&i.Calls,
+			&i.CostMicros,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usageByModel = `-- name: UsageByModel :many
+
+SELECT provider, model, metered, count(*)::bigint AS calls,
+       coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
+       coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+       coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens,
+       coalesce(sum(cost_micros), 0)::bigint AS cost_micros, count(*) FILTER (WHERE NOT priced)::bigint AS unpriced_calls
+FROM ai.usage
+WHERE created_at >= $1 AND created_at < $2
+GROUP BY provider, model, metered
+ORDER BY cost_micros DESC, calls DESC, provider, model, metered
+`
+
+type UsageByModelParams struct {
+	Since time.Time
+	Until time.Time
+}
+
+type UsageByModelRow struct {
+	Provider         string
+	Model            string
+	Metered          bool
+	Calls            int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	CostMicros       int64
+	UnpricedCalls    int64
+}
+
+// What the workspace's AI used and cost (usage.go): its own, read in the workspace as every tenant query is.
+// The tenant's usage from @since until @until, by provider, model and whether it's metered: costing most first.
+func (q *Queries) UsageByModel(ctx context.Context, arg UsageByModelParams) ([]UsageByModelRow, error) {
+	rows, err := q.db.Query(ctx, usageByModel, arg.Since, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageByModelRow
+	for rows.Next() {
+		var i UsageByModelRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.Metered,
+			&i.Calls,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CacheReadTokens,
+			&i.CacheWriteTokens,
+			&i.CostMicros,
+			&i.UnpricedCalls,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

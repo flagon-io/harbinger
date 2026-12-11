@@ -3,19 +3,21 @@ import type { Metadata } from "next";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { aiPolicy, workspaceBySlug } from "@/lib/api";
+import { aiPolicy, aiUsageMonth, workspaceBySlug } from "@/lib/api";
 import { choiceLabel, type ModelPolicy } from "@/lib/assistant";
 
 import { AssistantSwitch } from "../../_assistant/assistant-switch";
 import { MembersOnly } from "../../members-only";
 import { AIHeader, assistantSection, modelSection } from "./ai-header";
 import { ModelChoiceForm } from "./model-choice-form";
+import { Usage } from "./usage";
 
 export const metadata: Metadata = { title: "AI" };
 
 // The workspace's AI (docs/engineering/assistant.md): whether its members have Ask, and the model its metered AI work
-// runs on. Its owners change both; every other member sees what they are. Where the installation has no model
-// provider, the page says so, and there's nothing to change.
+// runs on. Its owners change both; every other member sees what they are. Its owners and admins also see what its AI
+// used and cost this month, billable apart from included. Where the installation has no model provider, the page says
+// so, and there's nothing to change.
 export default function AIPage({ params }: PageProps<"/[workspace]/settings/ai">) {
   const slug = params.then((p) => p.workspace);
   return (
@@ -31,11 +33,11 @@ async function AI({ slug }: { slug: Promise<string> }) {
     return null;
   }
   const { id, role } = workspace.data;
-  const policy = await aiPolicy(id);
+  const owner = role === "owner";
+  const [policy, usage] = await Promise.all([aiPolicy(id), owner || role === "admin" ? aiUsageMonth(id) : null]);
   if (!policy.ok) {
     return null;
   }
-  const owner = role === "owner";
   const { assistant_enabled: enabled, provider_configured: configured, model } = policy.data;
   if (!configured || !model) {
     return (
@@ -82,6 +84,7 @@ async function AI({ slug }: { slug: Promise<string> }) {
             <p className="text-sm text-muted-foreground">Chosen: {choiceLabel(model)}. Only its owners change it.</p>
           )}
         </SettingsSection>
+        {usage?.ok && <Usage month={usage.data} />}
       </div>
     </>
   );

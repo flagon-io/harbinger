@@ -44,7 +44,8 @@ var Waiting = map[string]string{
 	"envelopes": "Not counted yet: signing isn't built yet.",
 	"email": "Not counted yet: nothing sends notification email yet. Account email (sign-in codes, invitations, " +
 		"security notices) is free, and never counted.",
-	"ai": "Not counted yet: AI isn't built yet.",
+	"ai": "Not counted yet: the assistant's metered work doesn't report here yet. What the workspace's AI " +
+		"costs this month is on its AI settings page.",
 }
 
 // Record records usage in workspace's ledger: quantity of meter, in its raw measure, at at, by the recorder's
