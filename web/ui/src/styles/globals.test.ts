@@ -322,10 +322,13 @@ test("code's theme colors every role it names with a token of the brand's", () =
 });
 
 for (const [name, theme] of Object.entries(everyTheme)) {
+  // A code block sits on a card, or, as shadcn draws its own, on the muted fill.
   test(`${name}: code's colors are 4.5:1 on a code block's ground`, () => {
     for (const role of syntaxRoles) {
-      const ratio = contrast(color(theme, `--syntax-${role}`).rgb, color(theme, "--card").rgb);
-      assert.ok(ratio >= 4.5, `${name}: --syntax-${role} on --card is ${ratio.toFixed(2)}:1, under 4.5:1`);
+      for (const ground of ["--card", "--muted"]) {
+        const ratio = contrast(color(theme, `--syntax-${role}`).rgb, color(theme, ground).rgb);
+        assert.ok(ratio >= 4.5, `${name}: --syntax-${role} on ${ground} is ${ratio.toFixed(2)}:1, under 4.5:1`);
+      }
     }
   });
 

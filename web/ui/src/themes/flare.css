@@ -28,7 +28,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.52 0 0);
+  --muted-foreground: oklch(0.5 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   /* Danger, a step deeper than shadcn's, so its text stays 4.5:1 at the strengths shadcn draws it (90%, 80%). */
@@ -135,7 +135,7 @@
     --syntax-string: oklch(0.985 0 0);
     --syntax-text: oklch(0.87 0 0);
     --syntax-property: oklch(0.708 0 0);
-    --syntax-quiet: oklch(0.64 0 0);
+    --syntax-quiet: oklch(0.68 0 0);
     --syntax-signal: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
   }
 }
