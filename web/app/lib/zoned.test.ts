@@ -5,6 +5,7 @@ import {
   addDays,
   addMinutes,
   atMinutes,
+  boardZoneLabel,
   convertLocal,
   dayRange,
   formatDate,
@@ -21,7 +22,14 @@ import {
   minutesOfDay,
   todayIn,
   weekdayOf,
+  zoneName,
 } from "./zoned.ts";
+
+test("a zone is named as people read it, and a board says whose it is", () => {
+  assert.equal(zoneName("America/New_York"), "America/New York");
+  assert.equal(boardZoneLabel("America/New_York", "Ana Ruiz"), "Times in America/New York, Ana Ruiz's time zone");
+  assert.equal(boardZoneLabel("UTC"), "Times in UTC");
+});
 
 // Intl may put a narrow no-break space before AM and PM: compared with a plain one.
 const plain = (s: string) => s.replace(/[  ]/g, " ");

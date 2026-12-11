@@ -89,7 +89,7 @@ export function Board({
       aria-label={`${pipeline.name} board`}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region wider than the screen: focused, the arrow keys scroll it
       tabIndex={0}
-      className="-mx-4 overflow-x-auto px-4 pb-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:mx-0 md:px-0"
+      className="relative -mx-4 overflow-x-auto px-4 pb-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:mx-0 md:px-0"
     >
       <div className="flex w-max gap-4">
         {pipeline.stages.map((stage) => {
@@ -118,7 +118,7 @@ export function Board({
                       {stage.label}
                     </h2>
                   </CardTitle>
-                  <CardDescription>
+                  <CardDescription className="tabular-nums">
                     {sum.length > 0
                       ? sum.map((m) => formatMoney(m, "en-US", true)).join(" + ")
                       : dealCount(inStage.length)}

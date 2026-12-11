@@ -19,7 +19,7 @@ import {
   openBandsIn,
   type Resource,
 } from "@/lib/schedule";
-import { convertLocal, formatDate, hhmm } from "@/lib/zoned";
+import { boardZoneLabel, convertLocal, formatDate, hhmm } from "@/lib/zoned";
 
 import { moveBooking } from "./actions";
 import { BookDialog } from "./book-dialog";
@@ -104,7 +104,7 @@ export function ScheduleBoard({
       <SettingsSection
         id="schedule-day"
         title={formatDate(date, locale)}
-        description={`Times in ${zone.replaceAll("_", " ")}`}
+        description={boardZoneLabel(zone, resources[0]?.calendar.zone === zone ? resources[0].name : undefined)}
         action={
           <div className="flex flex-wrap gap-2">
             <nav aria-label="Days" className="flex gap-2">

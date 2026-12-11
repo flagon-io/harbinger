@@ -100,18 +100,13 @@ test("a header's links are ghost buttons, its menu's button a finger's 44 pixels
   }
 });
 
-// The logo: the full lockup from sm up, the mark alone below it, each named, and never both shown.
-test("the logo is the full lockup from sm up and the mark alone below it, each named once", () => {
+// The logo: the full lockup, the mark and the name, at every width, named once by the name.
+test("the logo is the full lockup at every width, named once", () => {
   const html = renderToStaticMarkup(createElement(HeaderLogo));
-  const [lockup, mark] = html.split(/(?=<svg\b[^>]*role="img")/);
-  assert.ok(mark, html);
-  assert.match(lockup, /^<span\b[^>]*class="[^"]*\bmax-sm:hidden\b/, html);
-  assert.doesNotMatch(lockup, /(?<![:\w-])sm:hidden\b/);
-  assert.match(lockup, />Harbinger<\/span>$/, "the lockup's name is its text");
-  // The lockup's own mark is hidden, so from sm up the link is named by the word alone.
-  assert.match(lockup, /<svg\b[^>]*aria-hidden="true"/);
-  assert.match(mark, /^<svg\b[^>]*class="[^"]*(?<![:\w-])sm:hidden\b/);
-  assert.doesNotMatch(mark, /max-sm:hidden/);
-  assert.match(mark, /\baria-label="Harbinger home"/);
-  assert.match(mark, /<title>Harbinger home<\/title>/);
+  assert.match(html, /^<span\b/, html);
+  assert.doesNotMatch(html, /sm:hidden/, "never hidden at any width");
+  assert.match(html, />Harbinger<\/span>$/, "the lockup's name is its text");
+  // The lockup's own mark is hidden, so the link is named by the word alone.
+  assert.match(html, /<svg\b[^>]*aria-hidden="true"/);
+  assert.equal(html.match(/<svg\b/g)?.length, 1, "one mark");
 });

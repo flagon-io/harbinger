@@ -5,7 +5,7 @@ import { PageHeader } from "@harbinger/ui/components/page-header";
 import { ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 // The members while they load: the page's title, its line (which names the workspace) as lines in its type, and the
-// People section in its words, with three rows, each an avatar, a role menu and Remove.
+// People section in its words, with three rows, each an avatar and its menu.
 export default function Loading() {
   return (
     <SettingsLoading
