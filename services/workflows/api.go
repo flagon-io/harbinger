@@ -39,10 +39,11 @@ type Workflow struct {
 	Name              string            `json:"name" doc:"What people call it." example:"Follow up on finished tasks"`
 	Description       string            `json:"description" doc:"What it's for, in a sentence or two." example:"When a task is done, tell the office."`
 	Status            string            `json:"status" enum:"active,paused" doc:"active starts runs; paused starts none, and lets runs already started finish." example:"active"`
+	PausedReason      *string           `json:"paused_reason" nullable:"true" enum:"owner_left" doc:"Why it's paused when no person paused it, or null: owner_left, its owner is no longer a member, so it starts nothing until an owner or admin turns it back on, owning it from then." example:"owner_left"`
 	Trigger           Trigger           `json:"trigger"`
 	Conditions        []Condition       `json:"conditions" nullable:"false" doc:"What must hold of the event for a run to start, every one of them."`
 	Actions           []Action          `json:"actions" nullable:"false" doc:"What a run does, in order."`
-	OwnerID           typeid.UserID     `json:"owner_id" doc:"The member who owns it: who last changed what it does, or turned it on. It acts as itself, never as them, with a role no more than theirs when it acts, and stops acting while they aren't a member." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
+	OwnerID           typeid.UserID     `json:"owner_id" doc:"The member who owns it: who last changed what it does, or turned it on. It acts as itself, never as them, with a role no more than theirs when it acts, and it's paused when they leave." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
 	DefinitionVersion int32             `json:"definition_version" doc:"The number of what it does as it now stands: one more with each change to its trigger, conditions or actions. A run keeps the one it started on." example:"1"`
 	Version           int64             `json:"version" doc:"The workflow's version, one more with every change: its ETag, and what If-Match names." example:"1"`
 	CreatedAt         time.Time         `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T15:04:05Z"`
@@ -68,7 +69,7 @@ func toWorkflow(w store.WorkflowsWorkflow) Workflow {
 		d.Trigger.EventTypes = []string{}
 	}
 	return Workflow{ID: typeid.WorkflowID(w.ID), Name: w.Name, Description: w.Description, Status: w.Status,
-		Trigger: d.Trigger, Conditions: d.Conditions, Actions: d.Actions, OwnerID: typeid.UserID(w.OwnerID),
+		PausedReason: w.PausedReason, Trigger: d.Trigger, Conditions: d.Conditions, Actions: d.Actions, OwnerID: typeid.UserID(w.OwnerID),
 		DefinitionVersion: w.DefinitionVersion, Version: w.Version, CreatedAt: w.CreatedAt.UTC(),
 		UpdatedAt: w.UpdatedAt.UTC(), DeletedAt: utc(w.DeletedAt)}
 }
@@ -439,7 +440,7 @@ func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (
 		}
 		p := store.UpdateWorkflowParams{ID: cur.ID, Name: cur.Name, Description: cur.Description, Status: cur.Status,
 			Definition: cur.Definition, DefinitionVersion: cur.DefinitionVersion, OwnerID: cur.OwnerID,
-			UpdatedBy: user}
+			PausedReason: cur.PausedReason, UpdatedBy: user}
 		if b.Name != nil {
 			if p.Name = strings.TrimSpace(*b.Name); p.Name == "" {
 				return httpapi.Invalid("body.name", "has a name")
@@ -449,7 +450,7 @@ func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (
 			p.Description = strings.TrimSpace(b.Description.Value)
 		}
 		if b.Status != nil {
-			p.Status = *b.Status
+			p.Status, p.PausedReason = *b.Status, nil // a person's choice now, whatever paused it before
 		}
 		if b.Trigger != nil || b.Conditions.Sent || b.Actions != nil {
 			var d Definition

@@ -28,9 +28,16 @@ SELECT count(*) FROM workflows.workflows WHERE deleted_at IS NULL;
 UPDATE workflows.workflows SET
   name = sqlc.arg(name), description = sqlc.arg(description), status = sqlc.arg(status),
   definition = sqlc.arg(definition), definition_version = sqlc.arg(definition_version),
-  owner_id = sqlc.arg(owner_id), updated_by = sqlc.narg(updated_by), version = version + 1
+  owner_id = sqlc.arg(owner_id), paused_reason = sqlc.narg(paused_reason), updated_by = sqlc.narg(updated_by),
+  version = version + 1
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: PauseOwnedBy :many
+-- Pauses every active workflow owner_id owns, saying why: they're no longer a member, so nothing they own acts.
+UPDATE workflows.workflows SET status = 'paused', paused_reason = 'owner_left', version = version + 1
+WHERE owner_id = sqlc.arg(owner_id) AND status = 'active' AND deleted_at IS NULL
+RETURNING id;
 
 -- name: DeleteWorkflow :one
 UPDATE workflows.workflows SET deleted_at = now(), status = 'paused', updated_by = sqlc.narg(updated_by),
@@ -53,7 +60,8 @@ LIMIT sqlc.arg(row_limit);
 INSERT INTO workflows.workflows AS w (id, name, description, status, definition, owner_id)
 VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), 'active', sqlc.arg(definition), sqlc.arg(owner_id))
 ON CONFLICT (tenant_id, id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-  status = 'active', definition = EXCLUDED.definition, owner_id = EXCLUDED.owner_id, deleted_at = NULL,
+  status = 'active', paused_reason = NULL, definition = EXCLUDED.definition, owner_id = EXCLUDED.owner_id,
+  deleted_at = NULL,
   definition_version = CASE WHEN w.definition = EXCLUDED.definition THEN w.definition_version
     ELSE w.definition_version + 1 END,
   version = w.version + 1

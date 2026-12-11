@@ -315,8 +315,10 @@ of its own, so whatever it sends passes the same gate. A workflow can't reach a 
   conditions or actions, or turned it back on), recorded apart from the workflow. Its role is at most the owner's,
   asked of their membership on every action, and each action holds the one scope it needs: a workflow never does what
   its owner can't, and a demotion holds from its next action.
-- **Stopped by its owner leaving.** With its owner no longer a member, its actions are refused (403) and its runs fail,
-  saying so, until an owner or admin saves it, which makes them its owner.
+- **Paused by its owner leaving.** Every member sees a workspace's workflows; none belongs to its owner alone. When the
+  owner is no longer a member, each workflow they own is paused, saying why (`paused_reason`: `owner_left`), and starts
+  nothing until an owner or admin decides: turn it back on, which makes them its owner, change it, or delete it. A run
+  already started finds its actions refused (403) and fails, saying so.
 - **Recorded as itself.** What a step changes carries `{"kind": "workflow", "id": …, "user_id": <its owner>, "run_id":
 …, "chain": […]}` as its event's actor. The security log names the workflow, its run and its owner, and no person as
   who acted; a record's timeline shows the workflow, its owner beside it; and the run links back.

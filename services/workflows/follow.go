@@ -128,6 +128,9 @@ func (s *Service) applyEvent(ctx context.Context, tx pgx.Tx, e events.Event) err
 	if e.Workspace == uuid.Nil() || !s.newest(e) {
 		return nil // a person's or the platform's, no workspace's workflows; or an older version, beside the newest
 	}
+	if err := ownerLeft(ctx, tx, e); err != nil {
+		return err
+	}
 	q := store.New(tx)
 	workflows, err := q.TriggeredBy(ctx, e.Type)
 	if err != nil || len(workflows) == 0 {

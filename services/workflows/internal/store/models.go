@@ -92,6 +92,7 @@ type WorkflowsWorkflow struct {
 	UpdatedAt         time.Time
 	DeletedAt         *time.Time
 	ChangedXact       string
+	PausedReason      *string
 }
 
 type WorkflowsWorkflowVersion struct {

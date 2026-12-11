@@ -100,7 +100,12 @@ export default async function WorkflowsPage({ params, searchParams }: PageProps<
                   title={
                     <>
                       <span className="min-w-0 wrap-break-word">{w.name}</span>
-                      {w.status === "paused" && <StatusBadge tone="settled">Paused</StatusBadge>}
+                      {w.status === "paused" &&
+                        (w.paused_reason === "owner_left" ? (
+                          <StatusBadge tone="settled">Paused: its owner left</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="settled">Paused</StatusBadge>
+                        ))}
                     </>
                   }
                   description={
@@ -109,6 +114,8 @@ export default async function WorkflowsPage({ params, searchParams }: PageProps<
                       {w.conditions.length > 0 &&
                         `, if ${w.conditions.length === 1 ? "1 condition holds" : `${w.conditions.length} conditions hold`}`}
                       : {actionsSummary(w.actions, actions)}
+                      {w.paused_reason === "owner_left" &&
+                        ". It starts nothing until an owner or admin turns it back on, and owns it from then."}
                     </>
                   }
                   actions={manages && <WorkflowActions workspaceId={id} workflow={w} />}
