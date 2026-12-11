@@ -81,6 +81,10 @@ type (
 	fileVersion   struct{}
 	quote         struct{}
 	quoteLine     struct{}
+	sender        struct{}
+	msgTemplate   struct{}
+	outMessage    struct{}
+	consent       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -126,6 +130,10 @@ func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
 func (territory) prefix() string     { return "territory" }
 func (routePlan) prefix() string     { return "routeplan" }
+func (sender) prefix() string        { return "sender" }
+func (msgTemplate) prefix() string   { return "msgtemplate" }
+func (outMessage) prefix() string    { return "outmsg" }
+func (consent) prefix() string       { return "consent" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
@@ -311,6 +319,14 @@ type (
 	QuoteID = ID[quote]
 	// QuoteLineID is an ID starting quoteline_.
 	QuoteLineID = ID[quoteLine]
+	// SenderID is an ID starting sender_.
+	SenderID = ID[sender]
+	// MessageTemplateID is an ID starting msgtemplate_.
+	MessageTemplateID = ID[msgTemplate]
+	// OutboundMessageID is an ID starting outmsg_.
+	OutboundMessageID = ID[outMessage]
+	// ConsentID is an ID starting consent_.
+	ConsentID = ID[consent]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -396,4 +412,8 @@ var Types = []Type{
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
 	{"quote", "A quote: a priced offer to a customer, sent for them to accept and sign, one revision of its number."},
 	{"quoteline", "One line of a quote: a catalog item, billed once or on a recurrence, at the price quoted."},
+	{"sender", "Who a workspace's messages are from: an email address or a phone number it sends from."},
+	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
+	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
+	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
 }

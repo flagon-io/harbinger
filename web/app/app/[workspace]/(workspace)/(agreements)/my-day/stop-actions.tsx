@@ -86,10 +86,7 @@ function useRecorder(workspaceId: string, visitId: string) {
 // What a technician does at a stop, phone-first: big buttons, one tap to start, and a dialog each to complete it (notes,
 // the customer's signature and name), skip it (why) or add a note. A visit not yet started is started or skipped; one
 // under way is completed or skipped; either takes a note, as does one that's done. Photos wait for a files service.
-//
-// Recording an application at a stop (a product, its amount and rate, the area and target, the weather) belongs here,
-// once application records land: a "Record an application" dialog posting to /application-records with the visit's
-// ID, built the same way as these events (docs/engineering/open-work.md).
+// The regulated products applied at a stop are recorded beside these, by app/_records' form, which the stop draws.
 export function StopActions({
   workspaceId,
   visitId,

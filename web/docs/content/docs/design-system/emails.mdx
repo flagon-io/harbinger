@@ -3,7 +3,7 @@ title: Emails
 description: Every email the platform sends, as it's sent, to review in one place.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-10
 full: true
 ---
 
@@ -17,9 +17,14 @@ goes out. A link to this page names the email it shows.
 ## How they're built
 
 Every email is sent as HTML with its plain text beside it (multipart/alternative). The HTML is one template for every
-email, in `internal/mail`: the wordmark, the content, and a footer saying why you got it. Its colors are the brand's,
-with a dark scheme for a client that follows the reader's; the toggles above each email switch between them, and the
-**Plain text** tab shows the other part, as a client that shows no HTML draws it.
+email, in `internal/mail`: the wordmark, the content, and a footer saying why you got it. It looks like the product:
+Flare's tokens written out as hex, since a mail client reads no CSS variables. In light, a white card with shadcn's
+border and corners on a light grey page; in dark, for a client that follows the reader's scheme, a near-black card on
+black. The wordmark is the header's lockup, the mark in the brand's green beside the name, drawn as an image on each
+card's own color. The button is the light theme's primary, Acid's deep shade with white on it, in both schemes, so it
+reads whatever a client does to the colors around it; links are the deep shade in light and Acid in dark. A test
+checks every text color on its ground at WCAG AA (4.5:1). The toggles above each email switch between the schemes,
+and the **Plain text** tab shows the other part, as a client that shows no HTML draws it.
 
 ## Adding an email
 

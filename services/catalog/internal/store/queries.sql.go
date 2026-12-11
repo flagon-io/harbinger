@@ -16,46 +16,51 @@ import (
 const createItem = `-- name: CreateItem :one
 
 INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, tax_behavior,
-  tax_code, duration, active, created_by, updated_by)
+  tax_code, duration, active, registration_number, active_ingredient, created_by, updated_by)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4,
   CAST($5::text AS numeric), $6, $7, $8, $9,
-  $10, $11, $12, $12)
+  $10, $11, $12, $13, $14,
+  $14)
 ON CONFLICT ON CONSTRAINT items_pkey DO NOTHING
 RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amount,
-  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
+  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, registration_number, active_ingredient, version,
   created_at, updated_at
 `
 
 type CreateItemParams struct {
-	ID                *uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	CreatedBy         *uuid.UUID
+	ID                 *uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	CreatedBy          *uuid.UUID
 }
 
 type CreateItemRow struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // Prices are numeric in the table and exact decimal strings everywhere else: each query reads one as text and writes
@@ -76,6 +81,8 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (CreateI
 		arg.TaxCode,
 		arg.Duration,
 		arg.Active,
+		arg.RegistrationNumber,
+		arg.ActiveIngredient,
 		arg.CreatedBy,
 	)
 	var i CreateItemRow
@@ -91,6 +98,8 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (CreateI
 		&i.TaxCode,
 		&i.Duration,
 		&i.Active,
+		&i.RegistrationNumber,
+		&i.ActiveIngredient,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -121,26 +130,28 @@ func (q *Queries) DeleteItem(ctx context.Context, arg DeleteItemParams) (int64, 
 
 const getItem = `-- name: GetItem :one
 SELECT id, kind, name, description, unit_price_amount::text AS unit_price_amount,
-  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
+  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, registration_number, active_ingredient, version,
   created_at, updated_at
 FROM catalog.items WHERE id = $1 AND deleted_at IS NULL
 `
 
 type GetItemRow struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (GetItemRow, error) {
@@ -158,6 +169,8 @@ func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (GetItemRow, error)
 		&i.TaxCode,
 		&i.Duration,
 		&i.Active,
+		&i.RegistrationNumber,
+		&i.ActiveIngredient,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -167,26 +180,28 @@ func (q *Queries) GetItem(ctx context.Context, id uuid.UUID) (GetItemRow, error)
 
 const getItems = `-- name: GetItems :many
 SELECT id, kind, name, description, unit_price_amount::text AS unit_price_amount,
-  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
+  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, registration_number, active_ingredient, version,
   created_at, updated_at
 FROM catalog.items WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 type GetItemsRow struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) GetItems(ctx context.Context, ids []uuid.UUID) ([]GetItemsRow, error) {
@@ -210,6 +225,8 @@ func (q *Queries) GetItems(ctx context.Context, ids []uuid.UUID) ([]GetItemsRow,
 			&i.TaxCode,
 			&i.Duration,
 			&i.Active,
+			&i.RegistrationNumber,
+			&i.ActiveIngredient,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -226,7 +243,7 @@ func (q *Queries) GetItems(ctx context.Context, ids []uuid.UUID) ([]GetItemsRow,
 
 const itemChanges = `-- name: ItemChanges :many
 SELECT id, kind, name, description, unit_price_amount::text AS unit_price_amount,
-  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
+  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, registration_number, active_ingredient, version,
   created_at, updated_at, change_xid, deleted_at
 FROM catalog.items
 WHERE change_xid < pg_snapshot_xmin(pg_current_snapshot())
@@ -242,22 +259,24 @@ type ItemChangesParams struct {
 }
 
 type ItemChangesRow struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	ChangeXid         pgtype.Uint64
-	DeletedAt         *time.Time
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	ChangeXid          pgtype.Uint64
+	DeletedAt          *time.Time
 }
 
 // Every item written since the cursor, deleted ones too, in the order of the transactions that wrote them, and only
@@ -283,6 +302,8 @@ func (q *Queries) ItemChanges(ctx context.Context, arg ItemChangesParams) ([]Ite
 			&i.TaxCode,
 			&i.Duration,
 			&i.Active,
+			&i.RegistrationNumber,
+			&i.ActiveIngredient,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -301,52 +322,57 @@ func (q *Queries) ItemChanges(ctx context.Context, arg ItemChangesParams) ([]Ite
 
 const listItems = `-- name: ListItems :many
 SELECT id, kind, name, description, unit_price_amount::text AS unit_price_amount,
-  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
+  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, registration_number, active_ingredient, version,
   created_at, updated_at
 FROM catalog.items
 WHERE deleted_at IS NULL
   AND ($1::text IS NULL OR kind = $1::text)
   AND ($2::boolean IS NULL OR active = $2::boolean)
   AND ($3::text IS NULL OR strpos(lower(name), lower($3::text)) > 0)
-  AND ($4::text IS NULL
-    OR (lower(name), id) > ($4::text, $5::uuid))
+  AND ($4::boolean IS NULL OR (registration_number <> '') = $4::boolean)
+  AND ($5::text IS NULL
+    OR (lower(name), id) > ($5::text, $6::uuid))
 ORDER BY lower(name), id
-LIMIT $6
+LIMIT $7
 `
 
 type ListItemsParams struct {
 	Kind      *string
 	Active    *bool
 	Query     *string
+	Regulated *bool
 	AfterName *string
 	AfterID   *uuid.UUID
 	RowLimit  int32
 }
 
 type ListItemsRow struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // By name, case aside, then ID: a page starts after the cursor's (name, ID). Filters by kind, by whether it's active,
-// and by a piece of its name.
+// by a piece of its name, and by whether it's a regulated product (one with a registration number).
 func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]ListItemsRow, error) {
 	rows, err := q.db.Query(ctx, listItems,
 		arg.Kind,
 		arg.Active,
 		arg.Query,
+		arg.Regulated,
 		arg.AfterName,
 		arg.AfterID,
 		arg.RowLimit,
@@ -370,6 +396,8 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]ListIte
 			&i.TaxCode,
 			&i.Duration,
 			&i.Active,
+			&i.RegistrationNumber,
+			&i.ActiveIngredient,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -397,27 +425,31 @@ func (q *Queries) LockItem(ctx context.Context, id uuid.UUID) (int32, error) {
 }
 
 const seedItem = `-- name: SeedItem :execrows
-INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, duration)
+INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, duration,
+  registration_number, active_ingredient)
 VALUES ($1, $2, $3, $4, CAST($5::text AS numeric), $6,
-  $7, $8)
+  $7, $8, $9, $10)
 ON CONFLICT ON CONSTRAINT items_pkey DO UPDATE
 SET kind = excluded.kind, name = excluded.name, description = excluded.description,
     unit_price_amount = excluded.unit_price_amount, unit_price_currency = excluded.unit_price_currency,
-    unit = excluded.unit, duration = excluded.duration, tax_behavior = 'exclusive', tax_code = 'general', active = true,
+    unit = excluded.unit, duration = excluded.duration, registration_number = excluded.registration_number,
+    active_ingredient = excluded.active_ingredient, tax_behavior = 'exclusive', tax_code = 'general', active = true,
     deleted_at = NULL, version = catalog.items.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
-WHERE $9::boolean
+WHERE $11::boolean
 `
 
 type SeedItemParams struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	Duration          *int64
-	Reset             bool
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	Duration           *int64
+	RegistrationNumber string
+	ActiveIngredient   string
+	Reset              bool
 }
 
 // A seeded item (internal/seed), made if it isn't there; with reset, put back as written, out of the trash.
@@ -431,6 +463,8 @@ func (q *Queries) SeedItem(ctx context.Context, arg SeedItemParams) (int64, erro
 		arg.UnitPriceCurrency,
 		arg.Unit,
 		arg.Duration,
+		arg.RegistrationNumber,
+		arg.ActiveIngredient,
 		arg.Reset,
 	)
 	if err != nil {
@@ -451,47 +485,53 @@ SET kind = coalesce($1, kind),
     tax_code = coalesce($8, tax_code),
     duration = CASE WHEN $9::boolean THEN NULL ELSE coalesce($10, duration) END,
     active = coalesce($11, active),
-    updated_by = $12,
+    registration_number = coalesce($12, registration_number),
+    active_ingredient = coalesce($13, active_ingredient),
+    updated_by = $14,
     version = version + 1,
     change_xid = pg_current_xact_id(),
     updated_at = now()
-WHERE id = $13 AND deleted_at IS NULL
+WHERE id = $15 AND deleted_at IS NULL
 RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amount,
-  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
+  unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, registration_number, active_ingredient, version,
   created_at, updated_at
 `
 
 type UpdateItemParams struct {
-	Kind              *string
-	Name              *string
-	Description       *string
-	UnitPriceAmount   *string
-	UnitPriceCurrency *string
-	Unit              *string
-	TaxBehavior       *string
-	TaxCode           *string
-	ClearDuration     bool
-	Duration          *int64
-	Active            *bool
-	UpdatedBy         *uuid.UUID
-	ID                uuid.UUID
+	Kind               *string
+	Name               *string
+	Description        *string
+	UnitPriceAmount    *string
+	UnitPriceCurrency  *string
+	Unit               *string
+	TaxBehavior        *string
+	TaxCode            *string
+	ClearDuration      bool
+	Duration           *int64
+	Active             *bool
+	RegistrationNumber *string
+	ActiveIngredient   *string
+	UpdatedBy          *uuid.UUID
+	ID                 uuid.UUID
 }
 
 type UpdateItemRow struct {
-	ID                uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   string
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    string
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	RegistrationNumber string
+	ActiveIngredient   string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // Each field left null is left as it is; duration is cleared only when clear_duration says so, since null is "no
@@ -509,6 +549,8 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (UpdateI
 		arg.ClearDuration,
 		arg.Duration,
 		arg.Active,
+		arg.RegistrationNumber,
+		arg.ActiveIngredient,
 		arg.UpdatedBy,
 		arg.ID,
 	)
@@ -525,6 +567,8 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (UpdateI
 		&i.TaxCode,
 		&i.Duration,
 		&i.Active,
+		&i.RegistrationNumber,
+		&i.ActiveIngredient,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,

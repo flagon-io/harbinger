@@ -2,9 +2,11 @@
   Every email's HTML: the layout, then each kind of block. Written for mail clients rather than browsers: tables for
   layout, every style inline (the <style> below only adds dark mode and a phone's spacing, where a client reads it),
   600 pixels at most, the brand's faces where a client has them and the system's otherwise, and nothing fetched but the
-  wordmark, whose alt text stands in when images are off. The palette is the brand's, Flare with Acid (web/ui's
-  globals.css): in light, void text on a bone card; in dark, bone on void; and the button the band's Acid with void
-  text in both, so it reads whatever a client does to the colors around it.
+  wordmark, whose alt text stands in when images are off. The palette and corners are the product's, Flare's tokens
+  (web/ui's themes/flare.css): shadcn's neutrals, in light a white card on a light grey page, in dark a near-black card
+  on black, with the brand's green as the primary color. The button is the light theme's primary, Acid's deep shade
+  with white on it, in both schemes, so it reads whatever a client does to the colors around it; a link is the deep
+  shade in light and Acid in dark, as the product's are. palette_test.go checks every pairing at WCAG AA.
 */}}
 {{- define "email" -}}
 <!DOCTYPE html>
@@ -28,12 +30,12 @@ img { border: 0; outline: none; text-decoration: none; }
   .hb-code { font-size: 30px !important; letter-spacing: 6px !important; }
 }
 @media (prefers-color-scheme: dark) {
-  .hb-page { background-color: #171518 !important; }
-  .hb-card { background-color: #0b0a0c !important; }
-  .hb-text { color: #ece6da !important; }
-  .hb-muted { color: #a39b91 !important; }
-  .hb-rule { border-color: #3a363b !important; }
-  .hb-box { background-color: #171518 !important; color: #ece6da !important; }
+  .hb-page { background-color: #0a0a0a !important; }
+  .hb-card { background-color: #171717 !important; border-color: #282828 !important; }
+  .hb-text { color: #fafafa !important; }
+  .hb-muted { color: #a1a1a1 !important; }
+  .hb-rule { border-color: #282828 !important; }
+  .hb-box { background-color: #262626 !important; color: #fafafa !important; }
   .hb-link { color: #c6ff3d !important; }
   .hb-light { display: none !important; }
   .hb-dark { display: block !important; max-height: none !important; overflow: visible !important; }
@@ -42,20 +44,20 @@ img { border: 0; outline: none; text-decoration: none; }
 [data-ogsc] .hb-dark { display: block !important; max-height: none !important; overflow: visible !important; }
 </style>
 </head>
-<body class="hb-page" style="margin:0;padding:0;background-color:#eae5db;">
+<body class="hb-page" style="margin:0;padding:0;background-color:#f5f5f5;">
 {{- if .Preheader}}
-<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#eae5db;">{{.Preheader}}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#f5f5f5;">{{.Preheader}}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
 {{- end}}
-<table role="presentation" class="hb-page" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#eae5db;">
+<table role="presentation" class="hb-page" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#f5f5f5;">
 <tr><td class="hb-outer" align="center" style="padding:32px 12px;">
 {{outlook "<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>"}}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
-<tr><td class="hb-card" style="background-color:#f4f0e8;border-radius:8px;padding:40px 44px;">
+<tr><td class="hb-card" style="background-color:#ffffff;border:1px solid #e5e5e5;border-radius:14px;padding:40px 44px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;">
 <tr><td style="padding:0 0 32px 0;">
 <a href="{{.Home}}" style="text-decoration:none;">
-<img class="hb-light" src="{{.Logo.Light}}" width="{{.Logo.Width}}" height="{{.Logo.Height}}" alt="Harbinger" style="display:block;width:{{.Logo.Width}}px;height:{{.Logo.Height}}px;font-family:{{display}};font-size:24px;font-weight:800;text-transform:uppercase;line-height:{{.Logo.Height}}px;color:#0b0a0c;">
-{{notOutlookStart}}<div class="hb-dark" style="display:none;max-height:0;overflow:hidden;"><img src="{{.Logo.Dark}}" width="{{.Logo.Width}}" height="{{.Logo.Height}}" alt="Harbinger" style="display:block;width:{{.Logo.Width}}px;height:{{.Logo.Height}}px;font-family:{{display}};font-size:24px;font-weight:800;text-transform:uppercase;line-height:{{.Logo.Height}}px;color:#ece6da;"></div>{{notOutlookEnd}}
+<img class="hb-light" src="{{.Logo.Light}}" width="{{.Logo.Width}}" height="{{.Logo.Height}}" alt="Harbinger" style="display:block;width:{{.Logo.Width}}px;height:{{.Logo.Height}}px;font-family:{{display}};font-size:24px;font-weight:800;text-transform:uppercase;line-height:{{.Logo.Height}}px;color:#0a0a0a;">
+{{notOutlookStart}}<div class="hb-dark" style="display:none;max-height:0;overflow:hidden;"><img src="{{.Logo.Dark}}" width="{{.Logo.Width}}" height="{{.Logo.Height}}" alt="Harbinger" style="display:block;width:{{.Logo.Width}}px;height:{{.Logo.Height}}px;font-family:{{display}};font-size:24px;font-weight:800;text-transform:uppercase;line-height:{{.Logo.Height}}px;color:#fafafa;"></div>{{notOutlookEnd}}
 </a>
 </td></tr>
 {{- range .Blocks}}
@@ -63,12 +65,12 @@ img { border: 0; outline: none; text-decoration: none; }
 {{- end}}
 </table>
 </td></tr>
-<tr><td class="hb-muted" style="padding:24px 8px 0 8px;font-family:{{sans}};font-size:13px;line-height:20px;color:#655f58;">
+<tr><td class="hb-muted" style="padding:24px 8px 0 8px;font-family:{{sans}};font-size:13px;line-height:20px;color:#636363;">
 {{- if .Reason}}
 <p style="margin:0 0 8px 0;">{{.Reason}}</p>
 {{- end}}
 {{- if .Attribution}}
-<p style="margin:0;"><a class="hb-muted" href="{{.Home}}" style="color:#655f58;text-decoration:underline;">{{.Attribution}}</a></p>
+<p style="margin:0;"><a class="hb-muted" href="{{.Home}}" style="color:#636363;text-decoration:underline;">{{.Attribution}}</a></p>
 {{- end}}
 </td></tr>
 </table>
@@ -81,35 +83,35 @@ img { border: 0; outline: none; text-decoration: none; }
 
 {{- define "block"}}
 {{- if eq .Kind "heading"}}
-<tr><td class="hb-text" style="padding:0 0 16px 0;color:#0b0a0c;"><h1 class="hb-text" style="margin:0;font-family:{{sans}};font-size:26px;line-height:32px;font-weight:700;letter-spacing:-0.3px;color:#0b0a0c;">{{.Text}}</h1></td></tr>
+<tr><td class="hb-text" style="padding:0 0 16px 0;color:#0a0a0a;"><h1 class="hb-text" style="margin:0;font-family:{{sans}};font-size:26px;line-height:32px;font-weight:600;letter-spacing:-0.3px;color:#0a0a0a;">{{.Text}}</h1></td></tr>
 {{- else if eq .Kind "paragraph"}}
-<tr><td class="hb-text" style="padding:0 0 16px 0;font-family:{{sans}};font-size:16px;line-height:24px;color:#0b0a0c;">{{.Text}}</td></tr>
+<tr><td class="hb-text" style="padding:0 0 16px 0;font-family:{{sans}};font-size:16px;line-height:24px;color:#0a0a0a;">{{.Text}}</td></tr>
 {{- else if eq .Kind "code"}}
 <tr><td style="padding:4px 0 24px 0;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="hb-box hb-code" style="background-color:#eae5db;border-radius:6px;padding:16px 24px;font-family:{{mono}};font-size:36px;line-height:40px;font-weight:700;letter-spacing:8px;color:#0b0a0c;">{{.Text}}</td>
+<td class="hb-box hb-code" style="background-color:#f5f5f5;border-radius:8px;padding:16px 24px;font-family:{{mono}};font-size:36px;line-height:40px;font-weight:700;letter-spacing:8px;color:#0a0a0a;">{{.Text}}</td>
 </tr></table>
 </td></tr>
 {{- else if eq .Kind "button"}}
 <tr><td style="padding:8px 0 24px 0;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="#c6ff3d" style="background-color:#c6ff3d;border-radius:4px;">
-<a href="{{.URL}}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:{{sans}};font-size:16px;line-height:20px;font-weight:700;color:#0b0a0c;text-decoration:none;border-radius:4px;">{{.Text}}</a>
+<td align="center" bgcolor="#4e7300" style="background-color:#4e7300;border-radius:8px;">
+<a href="{{.URL}}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:{{sans}};font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">{{.Text}}</a>
 </td></tr></table>
-<p class="hb-muted" style="margin:12px 0 0 0;font-family:{{sans}};font-size:13px;line-height:20px;color:#655f58;">Or open this link: <a class="hb-link" href="{{.URL}}" style="color:#4e7300;word-break:break-all;">{{.URL}}</a></p>
+<p class="hb-muted" style="margin:12px 0 0 0;font-family:{{sans}};font-size:13px;line-height:20px;color:#636363;">Or open this link: <a class="hb-link" href="{{.URL}}" style="color:#4e7300;word-break:break-all;">{{.URL}}</a></p>
 </td></tr>
 {{- else if eq .Kind "details"}}
 <tr><td style="padding:4px 0 20px 0;">
-<table role="presentation" class="hb-rule" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #d6cfc3;">
+<table role="presentation" class="hb-rule" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #e5e5e5;">
 {{- range .Rows}}
 <tr>
-<td class="hb-muted hb-rule" valign="top" style="width:32%;padding:10px 12px 10px 0;border-bottom:1px solid #d6cfc3;font-family:{{sans}};font-size:14px;line-height:20px;color:#655f58;">{{.Label}}</td>
-<td class="hb-text hb-rule" valign="top" style="padding:10px 0;border-bottom:1px solid #d6cfc3;font-family:{{sans}};font-size:14px;line-height:20px;color:#0b0a0c;word-break:break-word;">{{.Value}}</td>
+<td class="hb-muted hb-rule" valign="top" style="width:32%;padding:10px 12px 10px 0;border-bottom:1px solid #e5e5e5;font-family:{{sans}};font-size:14px;line-height:20px;color:#636363;">{{.Label}}</td>
+<td class="hb-text hb-rule" valign="top" style="padding:10px 0;border-bottom:1px solid #e5e5e5;font-family:{{sans}};font-size:14px;line-height:20px;color:#0a0a0a;word-break:break-word;">{{.Value}}</td>
 </tr>
 {{- end}}
 </table>
 </td></tr>
 {{- else if eq .Kind "note"}}
-<tr><td class="hb-muted" style="padding:0 0 16px 0;font-family:{{sans}};font-size:14px;line-height:22px;color:#655f58;">{{.Text}}</td></tr>
+<tr><td class="hb-muted" style="padding:0 0 16px 0;font-family:{{sans}};font-size:14px;line-height:22px;color:#636363;">{{.Text}}</td></tr>
 {{- end}}
 {{- end}}
