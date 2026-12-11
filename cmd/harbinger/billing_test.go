@@ -246,10 +246,10 @@ func TestBillingOff(t *testing.T) {
 	if limit, _ := membersLimit(e); limit != "none" || e.PastAllowance != entitlements.Unlimited {
 		t.Errorf("entitlements without billing: members %s, past the allowance %s", limit, e.PastAllowance)
 	}
-	// A new workspace has every foundation app on, and nothing installed; so does the other one.
+	// A new workspace has every foundation app past planned on, and nothing installed; so does the other one.
 	for _, w := range []tenants.Workspace{acme, globex} {
-		if got := a.entitlementsOf(alice, w).Apps; !slices.Equal(got, apps.FoundationApps()) {
-			t.Errorf("%s's apps on: %v, want every foundation app", w.Name, got)
+		if got := a.entitlementsOf(alice, w).Apps; !slices.Equal(got, apps.FoundationAppsOn()) {
+			t.Errorf("%s's apps on: %v, want every foundation app past planned", w.Name, got)
 		}
 	}
 	for _, al := range e.Allowances {

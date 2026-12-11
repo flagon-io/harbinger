@@ -5,8 +5,8 @@
 
 import data from "./catalog.json" with { type: "json" };
 
-/** How far along an app is. Nothing is finished yet, and the site says so. */
-export type AppStatus = "in-development" | "planned";
+/** How far along an app is: planned (not built, never installed), in development (works, more to come), or available. */
+export type AppStatus = "planned" | "in-development" | "available";
 
 export type Area = {
   /** Unique and stable: its anchor on the product page, and what its icon is keyed by. */

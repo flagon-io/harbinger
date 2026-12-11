@@ -50,11 +50,11 @@ const icons: Record<AreaSlug, LucideIcon> = {
 };
 
 /** An app's progress as a status: one being built is live work; one planned hasn't started. */
-const tones: Record<AppStatus, Tone> = { "in-development": "live", planned: "pending" };
+const tones: Record<Exclude<AppStatus, "available">, Tone> = { "in-development": "live", planned: "pending" };
 
-/** How far along an app is: honest, and small. */
+/** How far along an app is: honest, and small. One that's available needs no badge. */
 export function AppStatusBadge({ status }: { status: AppStatus }) {
-  return <StatusBadge tone={tones[status]}>{statusLabels[status]}</StatusBadge>;
+  return status === "available" ? null : <StatusBadge tone={tones[status]}>{statusLabels[status]}</StatusBadge>;
 }
 
 /** Every area, each a card naming its apps and leading to them on the product page. */
