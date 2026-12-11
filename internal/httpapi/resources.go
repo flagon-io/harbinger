@@ -186,7 +186,9 @@ var Resources = Registry{
 	{Workspace, "objects/{objectId}/records/{recordId}/notes", "activity", ""},
 	{Workspace, "objects/{objectId}/records/{recordId}/tasks", "tasks", ""},
 	{Workspace, "objects/{objectId}/records/{recordId}/timeline-entries", "activity", ""},
+	{Workspace, "objects/{objectId}/record-tags", "records", ""},
 	{Workspace, "tags", "records", ""},
+	{Workspace, "task-batches", "tasks", ""},
 	{Workspace, "tasks", "tasks", ""},
 	{Workspace, "timeline-entries", "activity", ""},
 	// Planned: docs/engineering/search.md, and saved views, docs/engineering/filters.md.

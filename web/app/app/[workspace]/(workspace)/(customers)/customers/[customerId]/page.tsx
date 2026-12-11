@@ -17,7 +17,10 @@ import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { kindLabel } from "@/lib/contacts";
 import { type Customer, type CustomerRole, type Place, addressLine, currencyLabel, roleLabel } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
+import { RECORD_OBJECTS } from "@/lib/record-life";
 import { type Deal, formatDay, formatMoney } from "@/lib/sales";
+
+import { RecordLife, RecordTags } from "@/app/_record-life/record-life";
 
 import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
@@ -94,6 +97,7 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
     );
   };
   const lastCountry = places.ok ? places.data.at(-1)?.address.country : undefined;
+  const record = { object: RECORD_OBJECTS.customer, id: customer.id, name: customer.name };
 
   return (
     <>
@@ -122,6 +126,9 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
           <Badge variant="outline">{kindLabel(customer.kind)}</Badge>
           {holder && holder.name !== customer.name && <span>Held by {holder.name}</span>}
         </p>
+        <div className="pt-1">
+          <RecordTags workspaceId={workspaceId} record={record} />
+        </div>
       </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
@@ -291,6 +298,7 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
           record={{ workspaceId, object: "customers.customer", recordId: customer.id }}
           name={customer.name}
         />
+        <RecordLife workspaceId={workspaceId} record={record} />
         <DeleteRecord
           noun="customer"
           name={customer.name}

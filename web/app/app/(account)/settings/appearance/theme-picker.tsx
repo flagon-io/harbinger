@@ -55,12 +55,13 @@ export function ThemePicker() {
   );
 }
 
-// A page in the theme, in the brand's own colors whatever the theme now (a drawing of the other theme can't take the
-// page's tokens): its ground, two lines of text and its main button. Half light and half dark for auto.
+// A page in the theme, in its own colors whatever the theme now (a drawing of the other theme can't take the page's
+// tokens): its ground, two lines of text in the theme's neutral greys (shadcn's neutral 300 and 700, as the themes'
+// own greys are), and its main button in the brand's green. Half light and half dark for auto.
 
 const shades = {
-  light: { ground: pageColors.light, line: palette.parchment, button: palette.acidDeep },
-  dark: { ground: pageColors.dark, line: palette.smoke, button: palette.acid },
+  light: { ground: pageColors.light, line: "#d4d4d4", button: palette.acidDeep },
+  dark: { ground: pageColors.dark, line: "#404040", button: palette.acid },
 };
 
 function Preview({ value }: { value: Theme }) {

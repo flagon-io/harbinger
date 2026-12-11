@@ -586,6 +586,37 @@ func (q *Queries) LockPipeline(ctx context.Context, id uuid.UUID) (SalesPipeline
 	return i, err
 }
 
+const lookupDeals = `-- name: LookupDeals :many
+SELECT id, name, deleted_at FROM sales.deals WHERE id = ANY($1::uuid[])
+`
+
+type LookupDealsRow struct {
+	ID        uuid.UUID
+	Name      string
+	DeletedAt pgtype.Timestamptz
+}
+
+// For other services, through the client: the deals of these IDs, trashed ones too, which they say are gone.
+func (q *Queries) LookupDeals(ctx context.Context, ids []uuid.UUID) ([]LookupDealsRow, error) {
+	rows, err := q.db.Query(ctx, lookupDeals, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LookupDealsRow
+	for rows.Next() {
+		var i LookupDealsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.DeletedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pipelineChanges = `-- name: PipelineChanges :many
 SELECT id, tenant_id, name, stages, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM sales.pipelines p
 WHERE p.change_xid < pg_snapshot_xmin(pg_current_snapshot())

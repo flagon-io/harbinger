@@ -71,6 +71,10 @@ type (
 	compGrant     struct{}
 	appRecord     struct{}
 	jurisdiction  struct{}
+	tag           struct{}
+	task          struct{}
+	comment       struct{}
+	entry         struct{}
 	territory     struct{}
 	routePlan     struct{}
 	file          struct{}
@@ -146,6 +150,10 @@ func (visitEvent) prefix() string    { return "visitevent" }
 func (compGrant) prefix() string     { return "compgrant" }
 func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
+func (tag) prefix() string           { return "tag" }
+func (task) prefix() string          { return "task" }
+func (comment) prefix() string       { return "comment" }
+func (entry) prefix() string         { return "entry" }
 func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
 func (quote) prefix() string         { return "quote" }
@@ -283,6 +291,14 @@ type (
 	ApplicationRecordID = ID[appRecord]
 	// JurisdictionID is an ID starting jurisdiction_.
 	JurisdictionID = ID[jurisdiction]
+	// TagID is an ID starting tag_.
+	TagID = ID[tag]
+	// TaskID is an ID starting task_.
+	TaskID = ID[task]
+	// CommentID is an ID starting comment_.
+	CommentID = ID[comment]
+	// EntryID is an ID starting entry_.
+	EntryID = ID[entry]
 	// TerritoryID is an ID starting territory_.
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
@@ -372,6 +388,10 @@ var Types = []Type{
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
+	{"tag", "One of a workspace's tags: a name and a color, applied to any of its records."},
+	{"task", "A task: work for a member, due by a day or a time, on a record or on none."},
+	{"comment", "A comment on a record, or a reply to one: appended, an edit a new revision."},
+	{"entry", "An entry on a record's timeline: something that happened to it or around it."},
 	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
 	{"quote", "A quote: a priced offer to a customer, sent for them to accept and sign, one revision of its number."},

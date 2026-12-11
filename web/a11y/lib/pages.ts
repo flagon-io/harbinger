@@ -214,6 +214,8 @@ export const productRoutes: Record<string, Say> = {
     from: `/${workspace}/agreements`,
   }),
   "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
+  // The member's tasks and mentions in a zone of its own (?tz=), as My day: none yet, as nothing seeds one.
+  "/[workspace]/tasks": visit(`/${workspace}/tasks?tz=UTC`, "member", { heading: /^My tasks$/ }),
   // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
   // nothing seeds them.
   "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),

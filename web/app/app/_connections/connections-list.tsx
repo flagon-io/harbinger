@@ -44,8 +44,8 @@ import { ContactsImport } from "./contacts-import";
 // failed, and its checks; then what can be linked, each connector the owner may link that isn't yet, or, where the
 // server hasn't its OAuth app, saying so with the guide to set it up and its button disabled. A test connector, and
 // its connection, says it's a test, with what that means. What can be linked is grouped by what a business keeps it
-// for (its category), and a connector that's planned, not built yet, is listed there too, "Coming soon", its button
-// disabled. Drawn the same on a member's connected accounts (owner
+// for (its category), and a connector that's planned, not built yet, is listed there too, "Coming soon", with no button:
+// nothing to press. Drawn the same on a member's connected accounts (owner
 // member: "Link an account") and a workspace's integrations (owner workspace: "Connect an integration").
 
 /** The guide to setting up a connector's OAuth app, on the docs site, or undefined where the install has none. */
@@ -67,6 +67,7 @@ export function ConnectionsList({
   connections,
   returnTo,
   guide,
+  level = 3,
 }: {
   label: string;
   workspaceId: string;
@@ -75,7 +76,11 @@ export function ConnectionsList({
   connections: Connection[];
   returnTo: string;
   guide?: string;
+  /** its headings' level: 3 in a page's section, 2 where it's the page's content itself */
+  level?: 2 | 3;
 }) {
+  const Heading = level === 2 ? "h2" : "h3";
+  const Group = level === 2 ? "h3" : "h4";
   const bySlug = new Map(connectors.map((c) => [c.slug, c]));
   const connected = new Set(connections.map((c) => c.connector));
   const open = connectors.filter((c) => !connected.has(c.slug));
@@ -97,14 +102,14 @@ export function ConnectionsList({
       )}
       {open.length > 0 && (
         <section aria-labelledby={headingId} className="flex flex-col gap-4">
-          <h3 id={headingId} className="text-sm font-medium">
+          <Heading id={headingId} className={level === 2 ? "text-base font-semibold" : "text-sm font-medium"}>
             {linking[owner].heading}
-          </h3>
+          </Heading>
           {byCategory(open).map((g) => (
             <div key={g.category} className="flex flex-col gap-2">
-              <h4 id={`${headingId}-${g.category}`} className="text-xs font-medium text-muted-foreground">
+              <Group id={`${headingId}-${g.category}`} className="text-xs font-medium text-muted-foreground">
                 {g.heading}
-              </h4>
+              </Group>
               <SettingsList label={`${linking[owner].heading}, ${g.heading}: ${label}`}>
                 {g.connectors.map((c) => (
                   <ConnectorRow
@@ -178,31 +183,29 @@ function ConnectorRow({
       description={c.description}
       warning={
         why &&
-        (c.planned ? (
-          <span id={whyId} className="sr-only">
-            {unavailableWords(why)}
-          </span>
-        ) : (
+        !c.planned && (
           <p id={whyId} className="mt-1 text-sm text-muted-foreground">
-            {unavailableWords(why)}{" "}
+            {unavailableWords(why, false)}{" "}
             {guide && (
               <NewTabLink href={guide} className="underline underline-offset-4">
                 How to set it up
               </NewTabLink>
             )}
           </p>
-        ))
+        )
       }
       actions={
-        <ConnectButton
-          workspaceId={workspaceId}
-          connector={c.slug}
-          owner={owner}
-          returnTo={returnTo}
-          label={linking[owner].verb}
-          labelledBy={titleId}
-          unavailableBy={why ? whyId : undefined}
-        />
+        !c.planned && (
+          <ConnectButton
+            workspaceId={workspaceId}
+            connector={c.slug}
+            owner={owner}
+            returnTo={returnTo}
+            label={linking[owner].verb}
+            labelledBy={titleId}
+            unavailableBy={why ? whyId : undefined}
+          />
+        )
       }
     />
   );

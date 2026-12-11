@@ -569,6 +569,15 @@ export function formatClock(local: string, locale = "en-US"): string {
     : d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 }
 
+/**
+ * A visit's time on its own wall clock, where it happens, naming that zone when it isn't the one the day is read in:
+ * "9:00 AM", or "9:00 AM America/New York" seen from Denver.
+ */
+export function formatClockFrom(time: LocalTime, viewer: string, locale = "en-US"): string {
+  const clock = formatClock(time.local, locale);
+  return time.zone === viewer ? clock : `${clock} ${time.zone.replaceAll("_", " ")}`;
+}
+
 /** A local time as a date and a time: "Jan 12, 2027, 9:00 AM". */
 export function formatLocal(local: string, locale = "en-US"): string {
   const d = new Date(`${local}Z`);
