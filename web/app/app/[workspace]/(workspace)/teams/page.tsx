@@ -57,7 +57,9 @@ export default async function TeamsPage({ params, searchParams }: PageProps<"/[w
           id="teams"
           title="All teams"
           description="Everyone in the workspace sees every team, and who's in it."
-          action={creates && <NewTeamDialog slug={slug} workspaceId={id} />}
+          action={
+            creates && !(res.data.length === 0 && !page && !filter) && <NewTeamDialog slug={slug} workspaceId={id} />
+          }
         >
           <TeamFilter slug={slug} value={filter} />
           {res.data.length === 0 && !page ? (

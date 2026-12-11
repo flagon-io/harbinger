@@ -85,7 +85,10 @@ async function Domains({
     <>
       <DomainsHeader name={name} />
       {res.ok ? (
-        <SettingsSection {...domainsSection} action={manage && <AddDomainDialog workspaceId={id} />}>
+        <SettingsSection
+          {...domainsSection}
+          action={manage && !(res.data.length === 0 && !page && !next) && <AddDomainDialog workspaceId={id} />}
+        >
           {res.data.length === 0 && !page && !next ? (
             <Empty className="border">
               <EmptyHeader>

@@ -78,7 +78,11 @@ export default async function InvitationsPage({ params, searchParams }: PageProp
           id="invitations"
           title="Waiting for an answer"
           description="Each works for 7 days from when it was last sent."
-          action={<InviteDialog workspaceId={id} roles={rolesFor(role, "member", false)} />}
+          action={
+            !(res.data.length === 0 && !page && !next) && (
+              <InviteDialog workspaceId={id} roles={rolesFor(role, "member", false)} />
+            )
+          }
         >
           {res.data.length === 0 && !page && !next ? (
             <Empty className="border">
