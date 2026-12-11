@@ -103,15 +103,16 @@ test("a link home is never prefetched; every other link is Next.js's to prefetch
 
 // Home is a redirect that asks the API twice (app/home/route.ts): a link to it prefetched as it comes into view, the
 // header's mark on every page, asked both on every page load for nothing. Every link home in the app's source says
-// it's never prefetched, and so does every link to where wayBack goes (a WayBack's href), which may be home.
+// it's never prefetched, and so does every link to where wayBack goes (a WayBack's href), which may be home; the
+// header's mark (HomeCrumb), taking any href, leaves it to linkPrefetch.
 test("no link home in the app is prefetched", () => {
   const app = join(import.meta.dirname, "..", "app");
   const problems: string[] = [];
   let wayBacks = 0;
   for (const file of readdirSync(app, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"))) {
     const source = readFileSync(join(app, file), "utf8");
-    // The names a WayBack is kept under in this file (const back = wayBack(...)).
-    const backs = [...source.matchAll(/\b(?:const|let) (\w+) = wayBack\(/g)].map((m) => m[1]);
+    // The names a WayBack is kept under in this file (const back = wayBack(...), or useWayBack(...)).
+    const backs = [...source.matchAll(/\b(?:const|let) (\w+) = (?:useWayBack|wayBack)\(/g)].map((m) => m[1]);
     // Each <Link ...> as written: its attributes, arrow functions' => included, up to the tag's end.
     for (const [tag] of source.matchAll(/<Link\b(?:=>|[^>])*>/g)) {
       const home = /\bhref="\/"/.test(tag) && !/\bprefetch=\{false\}/.test(tag);
@@ -125,6 +126,8 @@ test("no link home in the app is prefetched", () => {
   }
   assert.deepEqual(problems, []);
   assert.ok(wayBacks > 0, "your settings' way back is a link this checks");
+  const mark = readFileSync(join(app, "_shell", "home-crumb.tsx"), "utf8");
+  assert.ok(mark.includes("prefetch={linkPrefetch(href)}"), "the header's mark leaves its prefetch to linkPrefetch");
 });
 
 test("a name suggests a slug the API takes", () => {

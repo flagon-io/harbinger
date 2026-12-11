@@ -130,12 +130,7 @@ export function BackToWorkspaces({
   single: boolean;
 }) {
   const { isMobile, setOpenMobile } = useSidebar();
-  const cookie = useSyncExternalStore(
-    noSubscription,
-    () => lastWorkspaceFrom(document.cookie),
-    () => last,
-  );
-  const back = wayBack(workspaces, cookie, single);
+  const back = useWayBack(workspaces, last, single);
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -160,6 +155,30 @@ export function BackToWorkspaces({
 
 // Nothing tells a page when a cookie changes; it's read again whenever the sidebar is drawn or shown.
 const noSubscription = () => () => {};
+
+// The way back (wayBack), from the cookie as the browser has it now, or as the server read it (last) while drawing.
+function useWayBack(workspaces: Workspace[] | null, last: string | undefined, single: boolean) {
+  const cookie = useSyncExternalStore(
+    noSubscription,
+    () => lastWorkspaceFrom(document.cookie),
+    () => last,
+  );
+  return wayBack(workspaces, cookie, single);
+}
+
+// The header's mark in your settings: home to the workspace you came from, as the sidebar's way back goes, read again
+// each time it's shown for the same reason. Streamed in once your workspaces are listed; the plain mark, to /, until.
+export function SettingsHome({
+  workspaces,
+  last,
+  single,
+}: {
+  workspaces: Workspace[] | null;
+  last: string | undefined;
+  single: boolean;
+}) {
+  return <HomeCrumb href={useWayBack(workspaces, last, single).href} />;
+}
 
 // The way into your workspaces, at the sidebar's foot: each one you're in, and making another. Quiet, as a way on
 // rather than back: settings aren't any one workspace's. Nothing while you're in none: there's nothing to open, and
@@ -229,16 +248,16 @@ export function OpenWorkspace({ workspaces, single }: { workspaces: Workspace[];
 }
 
 // The page's header, inside the inset (PageBar): where you are, Harbinger's mark (the way home), Your settings and the
-// page, never a workspace; and your account at its end, as on every page. account is your account button, streamed in;
-// single is whether the install runs a single workspace, as the sidebar has it.
-export function SettingsBar({ account, single }: { account: ReactNode; single: boolean }) {
+// page, never a workspace; and your account at its end, as on every page. home is the mark (SettingsHome) and account
+// your account button, each streamed in; single is whether the install runs a single workspace, as the sidebar has it.
+export function SettingsBar({ home, account, single }: { home: ReactNode; account: ReactNode; single: boolean }) {
   const pathname = usePathname();
   const section = currentSection(personalSettings({ single }), ROOT, pathname);
   return (
     <PageBar account={account}>
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
-          <HomeCrumb />
+          {home}
           <BreadcrumbItem className="shrink-0">
             {section ? "Your settings" : <BreadcrumbPage>Your settings</BreadcrumbPage>}
           </BreadcrumbItem>
