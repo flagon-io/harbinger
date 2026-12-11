@@ -181,6 +181,11 @@ var needs = map[string]need{
 		because(scope.TeamsRead, "Shows who's out on each team.")},
 		audience: "Teams whose people take leave that someone approves.",
 		objects:  []string{"Leave request", "Allowance"}, pages: []string{"Time off"}},
+	"recognition": {requires: []string{"employees"}, scopes: []manifest.ScopeRequest{
+		because(scope.MembersRead, "Lets members recognize each other, and managers give from their budgets."),
+		because(scope.TeamsRead, "Recognizes a whole team at once.")},
+		audience: "Businesses that want their people thanked for good work, often and in the open.",
+		objects:  []string{"Recognition", "Reward", "Budget"}, pages: []string{"Recognition"}},
 	"expenses": {requires: []string{"employees"}, scopes: []manifest.ScopeRequest{
 		because(scope.MembersRead, "Routes each expense to the member who approves it.")},
 		audience: "Teams whose people spend the business's money and claim it back.",

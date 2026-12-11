@@ -276,6 +276,7 @@ connectors only: restaurant reservations, full lodging systems, and marketplaces
 | **Appointments** | Booking pages, the services offered, reminders and deposits, one-to-one or in groups.                              | Contacts, Scheduling        | Catalog, Invoicing    | 2    |
 | **Inspections**  | Checklists done on site or on a schedule, with photos, signatures and what they found.                             | —                           | Assets, Field service | 3    |
 | **Giving**       | Gifts and pledges from supporters, campaigns for them, and receipts.                                               | Contacts                    | Campaigns, Invoicing  | 7    |
+| **Recognition**  | Members recognizing each other for the business's values, points from managers' budgets, rewards, milestones.      | Employees                   | Catalog, Checkout     | 6    |
 
 Recruiting and Placements come in wave 4, after field operations, and take wave 3 in field operations' place only if
 a business filling openings from a pool of people commits as a design partner ([Sequencing](#sequencing)). **Recruiting is one app for hiring for oneself and for
@@ -284,6 +285,18 @@ it opens, a hiring team who see only their openings, scorecards and interview ki
 together, an offer approved before it's made, referrals from members, and a hire that becomes an employee in Employees,
 with their onboarding. A client's opening goes through Placements. What placement settles beyond that is in
 [Universal capabilities](universal-capabilities.md#placement).
+
+**Recognition** is how a business thanks its people. A member recognizes another, or a team, for one of the
+business's values, with points from their allowance or a manager's budget; others react and add to it; milestones
+(work anniversaries, birthdays) are recognized on the day; programs run nominations for awards, approved before
+they're given; and points are spent on rewards: gift cards, merchandise, the business's own goods, a donation. It's
+mostly configuration on the core: the recognition is a record with [reactions and comments](universal-capabilities.md#comments-mentions-and-notes),
+points and budgets are [stored value](universal-capabilities.md#stored-value-and-entitlements), milestones are
+[workflows](universal-capabilities.md#automation) on Employees' dates, nominations are forms and approvals, and the
+numbers are reporting. What's coded is redemption: rewards fulfilled through a provider behind a connector kind,
+[swappable both ways](universal-capabilities.md#replace-or-integrate), with points' worth in each currency and what's
+taxable sent to payroll. Recognizing from a chat app, and people synced from an HR system, are connectors. It waits on
+Employees, the ledger, workflows, approvals, notifications and reporting.
 
 **Payroll** is a first-party app for wave 7: what it computes is law that differs by country and region, and it moves
 money. Until it's built, Time and Employees export to payroll systems through a connector kind, and third parties'

@@ -403,7 +403,8 @@ visit shows on the customer and on the location.
 #### Comments, mentions and notes
 
 Threads on any record, mentioning members or teams, which notifies them; notes in rich text on any record. Internal
-by default; a comment shared to the portal says so.
+by default; a comment shared to the portal says so. **Reactions**: a member marks a record or a comment with one of a
+small set, counted and shown with who reacted, so a record can be a post others answer and cheer, as recognition is.
 
 - **Needed by:** all six.
 - **In Harbinger:** `activity`.
@@ -1506,16 +1507,21 @@ printed, and a live view of who's here.
 
 #### Stored value and entitlements
 
-One **ledger per customer** of what they've paid for ahead: credits, passes, packs, punch cards, gift cards, banked
-units and spending accounts, each with an expiry and restrictions, redeemed against bookings and invoices. Memberships
-draw on it.
+One **ledger per holder** of value kept in an account: a customer's credits, passes, packs, punch cards, gift cards,
+banked units and spending accounts, paid for ahead; and a member's, given rather than bought: points they're
+recognized with and spend on rewards, and a **budget** a manager gives from, topped up each period. Each kind of value
+has its unit (an amount of money, or points worth an amount), an expiry and restrictions, and **holds** set aside what's
+promised before it's spent. It's redeemed against bookings, invoices and a reward's fulfillment. Memberships draw on it.
 
 - **Needed by:** classes and memberships, stays and day care (packages of days), appointments, a shop (gift cards),
-  members and giving.
-- **In Harbinger:** a ledger kept with double entry's rules (never edited, only reversed), redeemed through
-  [Checkout](#checkout) and Invoicing.
+  members and giving, recognition (points and managers' budgets), and time off's balances.
+- **In Harbinger:** a ledger kept with double entry's rules (never edited, only reversed): every grant, transfer,
+  redemption, expiry and reversal an entry, a balance the sum of them, offline-ready since each entry only appends.
+  Redeemed through [Checkout](#checkout), Invoicing and the apps that fulfill.
 - **Status:** New.
-- **Hard questions:** what stored value means for revenue recognition and tax, place by place. Breakage.
+- **Hard questions:** what stored value means for revenue recognition and tax, place by place; when points given to
+  a member are income to them, and how that reaches payroll. Breakage. Funding: the money behind a workspace's points,
+  which goes through the payment contract, Harbinger never holding it.
 
 #### Updates to the customer
 
