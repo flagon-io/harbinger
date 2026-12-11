@@ -28,11 +28,12 @@ import {
   madeSection,
 } from "./quote-sections";
 
-// Titled by the quote's title, for the workspace's members.
+// Titled by the quote's title and its number (or that it's a draft), for the workspace's members: a title alone may
+// be another quote's, or a job's.
 export async function generateMetadata({ params }: PageProps<"/[workspace]/quotes/[quoteId]">): Promise<Metadata> {
   const { workspace, quoteId } = await params;
   const { res } = await quoteOf(workspace, quoteId);
-  return { title: res?.ok ? res.data.title : "Quote" };
+  return { title: res?.ok ? `${res.data.title} · ${quoteNumber(res.data)}` : "Quote" };
 }
 
 const FULFILMENT: Record<string, string> = {

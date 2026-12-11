@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import {
-  Table,
   TableBody,
   TableCaption,
   TableCell,
@@ -11,6 +10,7 @@ import {
   TableRow,
 } from "@harbinger/ui/components/ui/table";
 
+import { ScrollingTable } from "@/app/[workspace]/settings/billing/scrolling-table";
 import { formatLocal } from "@/lib/agreements";
 import { formatQuantity } from "@/lib/jobs";
 import { formatAmount, formatRate } from "@/lib/money";
@@ -26,7 +26,8 @@ import {
 // A quote's lines and totals as a table, the same wherever a quote is read: its page in the workspace, its printable
 // copy, and the page its customer opens from the link. Each line: the item and what's said of it, how many, at what,
 // how it's billed (a schedule in words, with a first visit apart when there is one), and what it comes to. The foot
-// says what's paid once and what recurs. `note` adds to a line's cell (a link to what accepting it made).
+// says what's paid once and what recurs. `note` adds to a line's cell (a link to what accepting it made). Wider than a
+// phone, it scrolls in a box that takes focus, so the keyboard reaches what's past the edge.
 export function QuoteLines<L extends PublicLine>({
   lines,
   totals,
@@ -39,7 +40,7 @@ export function QuoteLines<L extends PublicLine>({
   note?: (line: L) => ReactNode;
 }) {
   return (
-    <Table>
+    <ScrollingTable label={caption}>
       <TableCaption className="sr-only">{caption}</TableCaption>
       <TableHeader>
         <TableRow>
@@ -111,6 +112,6 @@ export function QuoteLines<L extends PublicLine>({
           </TableRow>
         ))}
       </TableFooter>
-    </Table>
+    </ScrollingTable>
   );
 }

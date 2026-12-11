@@ -86,6 +86,19 @@ func (s *Service) createSold(ctx context.Context, in fieldserviceclient.JobCreat
 	if params.Address, err = at.address(); err != nil {
 		return view{}, 0, err
 	}
+	if at.place.Point != nil {
+		params.Longitude, params.Latitude = &at.place.Point.Longitude, &at.place.Point.Latitude
+	}
+	// A sold job comes with no promise of a time or a skill: route planning's defaults, as a create with none.
+	w, err := checkWindows("arrival_windows", nil)
+	if err != nil {
+		return view{}, 0, err
+	}
+	params.ArrivalWindows, params.WindowFrom, params.WindowUntil = w.raw, w.from, w.until
+	if params.RequiredSkills, err = checkSkills("required_skills", nil); err != nil {
+		return view{}, 0, err
+	}
+	params.Priority = PriorityNormal
 	lines := make([]store.AddLineParams, 0, len(in.Lines))
 	for _, l := range in.Lines {
 		quantity, err := money.Normalize(l.Quantity.Value)

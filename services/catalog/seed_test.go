@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/catalog"
 )
 
@@ -24,7 +25,14 @@ func TestSeed(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
 		t.Fatalf("%d %s: %v", rec.Code, rec.Body, err)
 	}
-	if len(items) != len(seed.DemoItems) {
-		t.Errorf("seeded %d items, want %d: %s", len(items), len(seed.DemoItems), rec.Body)
+	// Only the items seeded here are counted: other packages' tests seed the demo's regulated products alongside.
+	seen := map[typeid.ItemID]int{}
+	for _, it := range items {
+		seen[it.ID]++
+	}
+	for _, it := range seed.DemoItems {
+		if seen[it.ID] != 1 {
+			t.Errorf("item %s (%s) is there %d times, want once: %s", it.ID, it.Name, seen[it.ID], rec.Body)
+		}
 	}
 }
