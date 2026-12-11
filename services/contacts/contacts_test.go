@@ -344,6 +344,14 @@ func TestClientLookup(t *testing.T) {
 	if err != nil || len(found) != 0 {
 		t.Errorf("another workspace's lookup: %+v %v", found, err)
 	}
+	// With its addresses and numbers, the primary first: where a message to it goes.
+	ada := a.create(tenant, `{"kind":"person","name":"Ada","emails":[{"address":"ada@example.com"},
+		{"address":"ada@work.example.com"}],"phones":[{"number":"+14155550123"}]}`)
+	found, err = c.Lookup(t.Context(), tenant, []uuid.UUID{ada.ID.UUID(), org.ID.UUID()})
+	if got := found[ada.ID.UUID()]; err != nil || len(got.Emails) != 2 || got.Emails[0] != "ada@example.com" ||
+		len(got.Phones) != 1 || got.Phones[0] != "+14155550123" || found[org.ID.UUID()].Emails == nil {
+		t.Errorf("a person's addresses: %+v %v", found, err)
+	}
 }
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {

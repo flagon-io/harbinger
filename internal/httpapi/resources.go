@@ -159,6 +159,13 @@ var Resources = Registry{
 	{Workspace, "connection-requests", "connectors", ""},
 	{Workspace, "connections", "connectors", ""},
 	{Workspace, "connectors", "connectors", ""},
+	// Messaging: what a workspace sends the people it deals with, and what they've agreed to receive.
+	{Workspace, "consent-states", "messaging", ""},
+	{Workspace, "consents", "messaging", ""},
+	{Workspace, "message-senders", "messaging", ""},
+	{Workspace, "message-templates", "messaging", ""},
+	{Workspace, "messages", "messaging", ""},
+	{Workspace, "messaging-settings", "messaging", ""},
 	// Objects, their fields and records (docs/engineering/objects-and-fields.md). An object's records are records'.
 	{Workspace, "configuration-revisions", "objects", ""},
 	{Workspace, "objects", "objects", ""},
