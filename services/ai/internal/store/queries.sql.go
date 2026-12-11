@@ -93,10 +93,10 @@ func (q *Queries) AddProposal(ctx context.Context, arg AddProposalParams) (AiPro
 }
 
 const addUsage = `-- name: AddUsage :exec
-INSERT INTO ai.usage (user_id, conversation_id, provider, model, input_tokens, output_tokens, cache_read_tokens,
-                      cache_write_tokens, cost_micros, priced, metered)
+INSERT INTO ai.usage (user_id, conversation_id, provider, model, prompt_version, input_tokens, output_tokens,
+                      cache_read_tokens, cache_write_tokens, cost_micros, priced, metered)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10, $11)
+        $8, $9, $10, $11, $12)
 `
 
 type AddUsageParams struct {
@@ -104,6 +104,7 @@ type AddUsageParams struct {
 	ConversationID   *uuid.UUID
 	Provider         string
 	Model            string
+	PromptVersion    string
 	InputTokens      int64
 	OutputTokens     int64
 	CacheReadTokens  int64
@@ -119,6 +120,7 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 		arg.ConversationID,
 		arg.Provider,
 		arg.Model,
+		arg.PromptVersion,
 		arg.InputTokens,
 		arg.OutputTokens,
 		arg.CacheReadTokens,
@@ -161,7 +163,7 @@ func (q *Queries) ChargeLimit(ctx context.Context, arg ChargeLimitParams) (time.
 }
 
 const conversation = `-- name: Conversation :one
-SELECT tenant_id, id, user_id, purpose, title, created_at, updated_at FROM ai.conversations WHERE id = $1 AND user_id = $2
+SELECT tenant_id, id, user_id, purpose, title, created_at, updated_at, model FROM ai.conversations WHERE id = $1 AND user_id = $2
 `
 
 type ConversationParams struct {
@@ -180,12 +182,13 @@ func (q *Queries) Conversation(ctx context.Context, arg ConversationParams) (AiC
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Model,
 	)
 	return i, err
 }
 
 const conversations = `-- name: Conversations :many
-SELECT tenant_id, id, user_id, purpose, title, created_at, updated_at FROM ai.conversations
+SELECT tenant_id, id, user_id, purpose, title, created_at, updated_at, model FROM ai.conversations
 WHERE user_id = $1 AND ($2::uuid IS NULL OR id < $2::uuid)
 ORDER BY id DESC
 LIMIT $3
@@ -215,6 +218,7 @@ func (q *Queries) Conversations(ctx context.Context, arg ConversationsParams) ([
 			&i.Title,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -228,20 +232,27 @@ func (q *Queries) Conversations(ctx context.Context, arg ConversationsParams) ([
 
 const createConversation = `-- name: CreateConversation :one
 
-INSERT INTO ai.conversations (user_id, purpose, title) VALUES ($1, $2, $3)
-RETURNING tenant_id, id, user_id, purpose, title, created_at, updated_at
+INSERT INTO ai.conversations (user_id, purpose, title, model) VALUES ($1, $2, $3, $4)
+RETURNING tenant_id, id, user_id, purpose, title, created_at, updated_at, model
 `
 
 type CreateConversationParams struct {
 	UserID  uuid.UUID
 	Purpose string
 	Title   string
+	Model   string
 }
 
 // Conversations (conversations.go). Every query names the person: a conversation is theirs alone, so another's, in
 // the same workspace, is as missing as another workspace's.
+// A conversation, on the model it keeps for its whole life.
 func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversationParams) (AiConversation, error) {
-	row := q.db.QueryRow(ctx, createConversation, arg.UserID, arg.Purpose, arg.Title)
+	row := q.db.QueryRow(ctx, createConversation,
+		arg.UserID,
+		arg.Purpose,
+		arg.Title,
+		arg.Model,
+	)
 	var i AiConversation
 	err := row.Scan(
 		&i.TenantID,
@@ -251,6 +262,7 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Model,
 	)
 	return i, err
 }
@@ -330,6 +342,18 @@ func (q *Queries) GetPolicy(ctx context.Context) (AiPolicy, error) {
 		&i.ModelNoticed,
 	)
 	return i, err
+}
+
+const hasMessages = `-- name: HasMessages :one
+SELECT EXISTS (SELECT 1 FROM ai.messages WHERE conversation_id = $1)::boolean AS has_messages
+`
+
+// Whether the conversation has any message yet: its first is seeded with what setup decided.
+func (q *Queries) HasMessages(ctx context.Context, conversationID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasMessages, conversationID)
+	var has_messages bool
+	err := row.Scan(&has_messages)
+	return has_messages, err
 }
 
 const lastUsed = `-- name: LastUsed :one
@@ -428,6 +452,24 @@ func (q *Queries) NoticeModel(ctx context.Context, modelChoice string) (int64, e
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const pinConversationModel = `-- name: PinConversationModel :exec
+UPDATE ai.conversations SET model = $1
+WHERE id = $2 AND user_id = $3 AND model = ''
+`
+
+type PinConversationModelParams struct {
+	Model  string
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// Gives a conversation started before conversations kept their model the one it keeps from now on: only if it has
+// none.
+func (q *Queries) PinConversationModel(ctx context.Context, arg PinConversationModelParams) error {
+	_, err := q.db.Exec(ctx, pinConversationModel, arg.Model, arg.ID, arg.UserID)
+	return err
 }
 
 const proposal = `-- name: Proposal :one

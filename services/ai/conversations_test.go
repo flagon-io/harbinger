@@ -119,6 +119,7 @@ func (p *plans) plan(workspace uuid.UUID) jsontext.Value {
 type chat struct {
 	*api
 	model  *ai.Scripted
+	models *ai.Models
 	setups *setups
 	plans  *plans
 }
@@ -132,7 +133,8 @@ func newChat(t *testing.T, turns ...ai.Turn) *chat {
 // newChatOn is the chat with its models m, the scripted model among them.
 func newChatOn(t *testing.T, model *ai.Scripted, m *ai.Models) *chat {
 	t.Helper()
-	c := &chat{api: newAPIWith(t, nil), model: model, setups: &setups{roles: map[[2]uuid.UUID]auth.Role{}}}
+	c := &chat{api: newAPIWith(t, nil), model: model, models: m,
+		setups: &setups{roles: map[[2]uuid.UUID]auth.Role{}}}
 	c.plans = &plans{setups: c.setups, saved: map[uuid.UUID]jsontext.Value{}}
 	// Registered again on a mux of its own, with its models, the tenants and apps stand-ins.
 	c.mux = http.NewServeMux()

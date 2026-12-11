@@ -16,7 +16,9 @@ import (
 )
 
 // anthropicMaxTokens is the longest a reply may be, below a model's own ceiling. Streamed, so a long one never meets a
-// timeout; a setup or help reply is a few hundred tokens, and the ceiling only stops a runaway.
+// timeout; a setup or help reply is a few hundred tokens, and the ceiling only stops a runaway. It stays high on
+// purpose: the instructions and the effort set a reply's length, and a limit sized to the reply would cut it off
+// mid-thought, thinking included (docs/engineering/assistant.md#how-long-a-reply-is).
 const anthropicMaxTokens = 64000
 
 // anthropicThinkingBudget is the thinking budget of a model that thinks on one (extended thinking), not adaptively.
