@@ -21,6 +21,8 @@ export type RecordFile = {
   current_version?: FileVersion | null;
   pending_version?: FileVersion | null;
   attachments: { object: string; id: string; attached_at: string }[];
+  /** kept as a record by the app that made it (a signed quote): never renamed, replaced, detached or deleted */
+  write_once?: boolean;
   version: number;
   created_by: string | null;
   created_at: string;

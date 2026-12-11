@@ -13,10 +13,14 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/geoip"
+	"github.com/flagon-io/harbinger/internal/geoip/geoiptest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/money"
@@ -133,12 +137,15 @@ func (o *others) WorkspaceName(_ context.Context, _ uuid.UUID) (name, slug strin
 }
 
 type api struct {
-	t      *testing.T
-	mux    *http.ServeMux
-	svc    *quotes.Service
-	others *others
-	mu     sync.Mutex
-	now    time.Time
+	t       *testing.T
+	mux     *http.ServeMux
+	svc     *quotes.Service
+	pool    *pgxpool.Pool
+	files   *keptFiles
+	tenants []uuid.UUID
+	others  *others
+	mu      sync.Mutex
+	now     time.Time
 }
 
 func newAPI(t *testing.T) *api {
@@ -153,11 +160,25 @@ func newAPI(t *testing.T) *api {
 		agreements: map[uuid.UUID]map[typeid.AgreementID]agreementsclient.NewAgreement{},
 		jobs:       map[uuid.UUID]map[typeid.JobID]fieldserviceclient.JobCreation{},
 		installed:  map[uuid.UUID][]string{}}
-	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now()}
+	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now(), pool: pool, files: newKeptFiles()}
 	a.svc = quotes.New(pool).Using(o, contactLookup{o}, o, agreementMaker{o}, jobMaker{o}, o, o).
-		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock)
+		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithFiles(a.files).
+		WithLocator(locator(t))
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a
+}
+
+// locator is a GeoIP database placing the address every request comes from (203.0.113.7).
+func locator(t *testing.T) *geoip.Database {
+	t.Helper()
+	d, err := geoip.Open(geoiptest.Write(t, map[netip.Prefix]geoiptest.Place{
+		netip.MustParsePrefix("203.0.113.0/24"): {Country: "US", Region: "California", City: "San Francisco"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d
 }
 
 func (a *api) clock() time.Time {
@@ -220,6 +241,9 @@ func (a *api) world(apps ...string) world {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	w := world{tenant: databasetest.NewTenant()}
+	// The runner claims only this test's workspaces' jobs: other tests' share the database.
+	a.tenants = append(a.tenants, w.tenant)
+	a.svc.WithWorkspaces(a.tenants...)
 	o.installed[w.tenant] = append([]string{quotes.App}, apps...)
 	w.customer = customersclient.Customer{ID: typeid.CustomerID(uuid.NewV7()), Kind: "person",
 		Name: "Avery Example", Currency: "USD"}
@@ -401,6 +425,11 @@ func TestAQuoteFromDraftToAgreement(t *testing.T) {
 		q.Lines[0].AgreementID == nil || q.JobID == nil {
 		t.Fatalf("the accepted quote: %+v", q)
 	}
+	// The address's place, from the GeoIP database, kept beside it as evidence.
+	if l := q.Acceptance.IPLocation; l == nil || l.Country != "US" || l.Region == nil || *l.Region != "California" ||
+		l.City == nil || *l.City != "San Francisco" {
+		t.Errorf("the acceptance's location: %+v", l)
+	}
 	if _, err := a.svc.RunDue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -429,15 +458,22 @@ func TestAQuoteFromDraftToAgreement(t *testing.T) {
 	if _, err := log.RelayOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	b, err := log.Read(context.Background(), 0, events.Filter{}, 100, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The log is every test's, side by side: read it all, a page at a time.
 	counts := map[string]int{}
-	for _, e := range b.Events {
-		if e.Workspace == w.tenant {
-			counts[e.Type]++
+	for from := events.Position(0); ; {
+		b, err := log.Read(context.Background(), from, events.Filter{}, events.ReadLimit, 0)
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, e := range b.Events {
+			if e.Workspace == w.tenant {
+				counts[e.Type]++
+			}
+		}
+		if len(b.Events) == 0 || b.Through == from {
+			break
+		}
+		from = b.Through
 	}
 	if counts["quotes.quote.sent"] != 2 || counts["quotes.quote.accepted"] != 1 {
 		t.Errorf("events %v", counts)

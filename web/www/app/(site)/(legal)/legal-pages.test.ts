@@ -46,10 +46,11 @@ async function render(path: string): Promise<string> {
 const pages = {
   privacy: {
     file: "./privacy/page.tsx",
-    updated: ["2026-12-10", "December 10, 2026"],
+    updated: ["2026-12-11", "December 11, 2026"],
     sections: [
       "who-we-are",
       "what-we-collect",
+      "locations",
       "audit-log",
       "cookies",
       "analytics",
@@ -141,6 +142,14 @@ test("privacy: names each processor, and what each does for us", () => {
   for (const name of ["Fly.io", "Tigris", "Resend", "PostHog"]) {
     assert.match(processors, new RegExp(`<strong[^>]*>${name.replace(".", "\\.")}</strong>: \\w`), name);
   }
+});
+
+test("privacy: credits DB-IP's location database, as its license asks, and says where locations are worked out", () => {
+  const locations = section(html.privacy, "locations");
+  assert.match(locations, /<a href="https:\/\/db-ip\.com"[^>]*>IP Geolocation by DB-IP<\/a>/);
+  assert.match(locations, /href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"/);
+  assert.match(locations, /on our own\s+servers/);
+  assert.match(locations, /as long as the record/);
 });
 
 test("privacy: describes PostHog as it's set up", () => {

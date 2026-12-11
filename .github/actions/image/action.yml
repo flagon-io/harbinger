@@ -74,6 +74,13 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: node web/docs/scripts/page-history.mjs
 
+    # The month the API's GeoIP database is DB-IP's for (.docker/api.Dockerfile): a new month fetches the new file past
+    # the build cache, and the rest of the month reuses it.
+    - name: Name the month
+      id: month
+      shell: bash
+      run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
     - uses: docker/setup-buildx-action@v4
 
     - name: Build
@@ -83,9 +90,10 @@ runs:
         file: ${{ inputs.dockerfile }}
         target: ${{ inputs.target }}
         # The web apps' source maps go to Flagon's PostHog project, on its US cloud, when there's a key
-        # (web/config/build.sh); the API's Dockerfile has no use for these.
+        # (web/config/build.sh); the API's Dockerfile has no use for these. DBIP_MONTH is the API's alone.
         build-args: |
           VERSION=${{ github.sha }}
+          DBIP_MONTH=${{ steps.month.outputs.month }}
           POSTHOG_CLI_PROJECT_ID=802872
           POSTHOG_CLI_HOST=https://us.posthog.com
         secrets: |

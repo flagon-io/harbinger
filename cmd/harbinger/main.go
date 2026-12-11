@@ -72,6 +72,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/geo"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
@@ -111,6 +112,7 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	filesservice "github.com/flagon-io/harbinger/services/files"
+	filesclient "github.com/flagon-io/harbinger/services/files/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/invoicing"
@@ -241,6 +243,8 @@ type platform struct {
 	// the tasks service's events, the same way.
 	salesClient *salesclient.Client
 	tasksClient *tasksclient.Client
+	// filesClient is how Quotes keeps an acceptance's documents, write-once, the same way.
+	filesClient *filesclient.Client
 	// quotesClient is how webhooks follow the quotes' events, the same way.
 	quotesClient *quotesclient.Client
 	// messagingClient is how apps and workflows send messages, the same way.
@@ -334,6 +338,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.invoicingClient = invoicingclient.New(rpc.InProcess("invoicing", p.invoicing.Internal(), keys))
 	p.salesClient = salesclient.New(p.parts["sales"])
 	p.tasksClient = tasksclient.New(rpc.InProcess("tasks", p.tasks.Internal(), keys))
+	p.filesClient = filesclient.New(rpc.InProcess("files", p.files.Internal(), keys))
 	p.quotesClient = quotesclient.New(rpc.InProcess("quotes", p.quotes.Internal(), keys))
 	p.messagingClient = messagingclient.New(rpc.InProcess("messaging", p.messaging.Internal(), keys))
 	p.routingClient = routingclient.New(rpc.InProcess("routing", p.routing.Internal(), keys))
@@ -372,7 +377,7 @@ func (p platform) wire() {
 	p.payments.WithCustomers(p.customersClient)
 	p.invoicing.Using(p.customersClient, p.catalogClient, p.paymentsClient, p.fieldserviceClient, p.agreementsClient)
 	p.quotes.Using(p.customersClient, p.contactsClient, p.catalogClient, p.agreementsClient, p.fieldserviceClient,
-		p.appsClient, p.tenantsClient)
+		p.appsClient, p.tenantsClient).WithFiles(p.filesClient)
 	p.files.WithObjects(p.objectsClient, p.recordsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
@@ -436,7 +441,7 @@ var calls = map[string][]string{
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
 	"workflows":    {"tenants", "tasks", "messaging"},
-	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants"},
+	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants", "files"},
 	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
 
@@ -637,6 +642,9 @@ func (p platform) connect(in config.Internal) platform {
 	}
 	if u := in.URLs["tasks"]; u != "" {
 		p.tasksClient = tasksclient.New(rpc.Remote("tasks", u, p.keys.Signer))
+	}
+	if u := in.URLs["files"]; u != "" {
+		p.filesClient = filesclient.New(rpc.Remote("files", u, p.keys.Signer))
 	}
 	if u := in.URLs["quotes"]; u != "" {
 		p.quotesClient = quotesclient.New(rpc.Remote("quotes", u, p.keys.Signer))
@@ -1395,6 +1403,22 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// The GeoIP database clients' addresses are placed with, kept as evidence beside them: required outside local, none
+	// included, and opened here, so a file that isn't there, or isn't a city database, stops the API.
+	geoipConfig, err := geoip.LoadConfig(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	geoipDB, err := geoipConfig.Open()
+	if err != nil {
+		return err
+	}
+	var locator geoip.Locator
+	geoipKind := "none"
+	if geoipDB != nil {
+		defer func() { _ = geoipDB.Close() }()
+		locator, geoipKind = geoipDB, geoipDB.Type()
+	}
 	log := logger(cfg)
 	setDefault(log)
 	// Each role's model, and the fallback, checked against the model registry: one that isn't there, or is retired,
@@ -1481,10 +1505,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
-	p.quotes.WithSites(cfg.Sites)
+	p.quotes.WithSites(cfg.Sites).WithLocator(locator)
 	p.ai.WithModels(routes).WithLayout(layout)
 	p.messaging.WithTransports(messagingTransports(sending)).WithPublicURL(cfg.PublicURL).
-		WithSigning(sending.TwilioAuthToken, sending.ResendWebhookSecret)
+		WithSigning(sending.TwilioAuthToken, sending.ResendWebhookSecret).WithLocator(locator)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
 	// Workspaces' files are kept in a private bucket of their own, never the public one: without it, their uploads
@@ -1509,7 +1533,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
-		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind())
+		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind(),
+		"geoip", geoipKind)
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
 

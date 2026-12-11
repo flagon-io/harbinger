@@ -126,3 +126,25 @@ DELETE FROM files.files WHERE id = @id;
 
 -- name: VersionKeys :many
 SELECT key FROM files.versions WHERE file_id = @file_id;
+
+-- name: CreateWriteOnceFile :one
+-- A write-once file a service keeps, at the ID it made; nothing when that ID is taken (the caller tells the same keep
+-- sent again from another by its digest).
+INSERT INTO files.files (id, name, create_digest, write_once)
+VALUES (@id, @name, @create_digest, true)
+ON CONFLICT ON CONSTRAINT files_pkey DO NOTHING
+RETURNING *;
+
+-- name: CreateReadyVersion :one
+-- A version made with its bytes, checked as it's made: ready, its scan skipped, as a service's own file is never
+-- uploaded.
+INSERT INTO files.versions (id, file_id, number, key, size, content_type, found_type, declared_sha256, sha256, state,
+  scan, checked_at)
+VALUES (@id, @file_id, 1, @key, @size, @content_type, @found_type, @sha256, @sha256, 'ready', 'skipped', now())
+RETURNING *;
+
+-- name: AttachAs :execrows
+-- An attachment a service makes, with no person acting.
+INSERT INTO files.attachments (file_id, object_key, record_id, record_prefix, field_key)
+VALUES (@file_id, @object_key, @record_id, @record_prefix, '')
+ON CONFLICT ON CONSTRAINT attachments_pkey DO NOTHING;

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/jurisdiction"
@@ -247,23 +248,26 @@ func (s *Service) recordConsentOp(ctx context.Context, in *struct {
 	if b.OccurredAt != nil && b.OccurredAt.After(s.now().Add(time.Minute)) {
 		return nil, httpapi.Invalid("body.occurred_at", "can't be in the future")
 	}
-	var ip *string
-	if b.IPAddress != "" {
-		a, err := netip.ParseAddr(b.IPAddress)
-		if err != nil {
-			return nil, httpapi.Invalid("body.ip_address", "must be an IP address")
-		}
-		v := a.String()
-		ip = &v
-	}
 	digest, err := httpapi.CreateDigest(b)
 	if err != nil {
 		return nil, err
 	}
 	p := store.RecordConsentParams{ID: &id, Address: address, Channel: b.Channel, Purpose: b.Purpose,
 		Action: b.Action, Level: level, NamesSeller: b.NamesSeller, Method: b.Method,
-		Source: strings.TrimSpace(b.Source), Evidence: b.Evidence, IpAddress: ip, UserAgent: nonEmpty(b.UserAgent),
+		Source: strings.TrimSpace(b.Source), Evidence: b.Evidence, UserAgent: nonEmpty(b.UserAgent),
 		RecordedBy: who(ctx), CreateDigest: digest, OccurredAt: b.OccurredAt}
+	// The address the form was sent from is the person's, not the caller's: it's placed, never the request's own.
+	if b.IPAddress != "" {
+		a, err := netip.ParseAddr(b.IPAddress)
+		if err != nil {
+			return nil, httpapi.Invalid("body.ip_address", "must be an IP address")
+		}
+		v := a.String()
+		p.IpAddress = &v
+		if l, ok := geoip.Locate(s.locator, a); ok {
+			p.IpCountry, p.IpRegion, p.IpCity = l.Columns()
+		}
+	}
 	if b.Contact != nil {
 		c := b.Contact.UUID()
 		p.ContactID = &c

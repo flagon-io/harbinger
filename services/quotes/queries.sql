@@ -131,20 +131,48 @@ SELECT EXISTS (SELECT 1 FROM quotes.lines WHERE id = ANY(@ids::uuid[]));
 -- name: SetLineAgreement :exec
 UPDATE quotes.lines SET agreement_id = @agreement_id WHERE id = @id;
 
--- name: InsertAcceptance :exec
+-- name: InsertAcceptance :one
 INSERT INTO quotes.acceptances (quote_id, signed_name, signature, consent_version, document_sha256, ip_address,
-  user_agent)
-VALUES (@quote_id, @signed_name, @signature, @consent_version, @document_sha256, sqlc.narg(ip_address), @user_agent);
+  ip_country, ip_region, ip_city, user_agent, consent_id)
+VALUES (@quote_id, @signed_name, @signature, @consent_version, @document_sha256, sqlc.narg(ip_address),
+  sqlc.narg(ip_country), sqlc.narg(ip_region), sqlc.narg(ip_city), @user_agent, sqlc.narg(consent_id))
+RETURNING *;
 
 -- name: Acceptances :many
 SELECT * FROM quotes.acceptances WHERE quote_id = ANY(@quote_ids::uuid[]);
+
+-- name: InsertConsent :one
+-- Consent to electronic records, given on a quote's link, before the acceptance relying on it.
+INSERT INTO quotes.consents (quote_id, customer_id, contact_id, version, text, channel, ip_address, ip_country,
+  ip_region, ip_city, user_agent)
+VALUES (@quote_id, sqlc.narg(customer_id), sqlc.narg(contact_id), @version, @text, @channel, sqlc.narg(ip_address),
+  sqlc.narg(ip_country), sqlc.narg(ip_region), sqlc.narg(ip_city), @user_agent)
+RETURNING *;
+
+-- name: Consents :many
+SELECT * FROM quotes.consents WHERE id = ANY(@ids::uuid[]);
+
+-- name: InsertDocument :one
+-- The rendered documents of an acceptance, kept in Files; nothing when they're recorded already.
+INSERT INTO quotes.documents (acceptance_id, quote_id, template_version, content_type, presented_file_id,
+  presented_sha256, signed_file_id, signed_sha256)
+VALUES (@acceptance_id, @quote_id, @template_version, @content_type, @presented_file_id, @presented_sha256,
+  @signed_file_id, @signed_sha256)
+ON CONFLICT (tenant_id, acceptance_id) DO NOTHING
+RETURNING *;
+
+-- name: Documents :many
+SELECT * FROM quotes.documents WHERE quote_id = ANY(@quote_ids::uuid[]);
 
 -- name: SeededQuote :one
 -- A seeded quote's number, deleted or not, to keep it when the seed puts the quote back as written.
 SELECT number FROM quotes.quotes WHERE id = @id;
 
 -- name: PurgeSeededQuote :exec
--- A seeded quote, gone for good, its acceptance and lines with it, so the seed puts it back as written.
-WITH acceptance AS (DELETE FROM quotes.acceptances a WHERE a.quote_id = sqlc.arg(quote_id)::uuid),
+-- A seeded quote, gone for good, its acceptance, consent, documents and lines with it, so the seed puts it back as
+-- written.
+WITH documents AS (DELETE FROM quotes.documents d WHERE d.quote_id = sqlc.arg(quote_id)::uuid),
+  acceptance AS (DELETE FROM quotes.acceptances a WHERE a.quote_id = sqlc.arg(quote_id)::uuid),
+  consents AS (DELETE FROM quotes.consents c WHERE c.quote_id = sqlc.arg(quote_id)::uuid),
   lines AS (DELETE FROM quotes.lines l WHERE l.quote_id = sqlc.arg(quote_id)::uuid)
 DELETE FROM quotes.quotes q WHERE q.id = sqlc.arg(quote_id)::uuid;

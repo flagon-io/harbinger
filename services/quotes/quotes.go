@@ -33,6 +33,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/jobs"
@@ -45,6 +46,7 @@ import (
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
+	filesclient "github.com/flagon-io/harbinger/services/files/client"
 	quotesclient "github.com/flagon-io/harbinger/services/quotes/client"
 	"github.com/flagon-io/harbinger/services/quotes/internal/store"
 )
@@ -89,6 +91,10 @@ type (
 	Apps interface {
 		Installed(ctx context.Context, workspace uuid.UUID, app string) (bool, error)
 	}
+	// Files is the files service's client: where an acceptance's documents are kept, write-once.
+	Files interface {
+		Keep(ctx context.Context, k filesclient.Keep) (filesclient.Kept, error)
+	}
 	// Workspaces is the tenants service's client: the workspace's name, who a quote is from.
 	Workspaces interface {
 		WorkspaceName(ctx context.Context, workspace uuid.UUID) (name, slug string, err error)
@@ -110,6 +116,10 @@ type Service struct {
 	jobs       Jobs
 	apps       Apps
 	workspaces Workspaces
+	files      Files
+	locator    geoip.Locator
+	// only is the workspaces whose jobs the runner claims, for tests: none claims every workspace's.
+	only []uuid.UUID
 }
 
 // New returns the service, querying through pool as the app role. Its clients come with Using, and where its links
@@ -127,8 +137,19 @@ func (s *Service) Using(customers Customers, contacts Contacts, catalog Catalog,
 	return s
 }
 
+// WithFiles gives the service Files' client, which keeps each acceptance's documents. Without it, they wait.
+func (s *Service) WithFiles(files Files) *Service { s.files = files; return s }
+
+// WithWorkspaces returns the service's job runner claiming only these workspaces' jobs: for tests, which share one
+// database side by side.
+func (s *Service) WithWorkspaces(ids ...uuid.UUID) *Service { s.only = ids; return s }
+
 // WithSites sets where the app is, which a quote's link opens.
 func (s *Service) WithSites(sites config.Sites) *Service { s.sites = sites; return s }
+
+// WithLocator sets what places an acceptance's address, approximately, kept beside it as evidence. Without one, the
+// address is kept alone.
+func (s *Service) WithLocator(l geoip.Locator) *Service { s.locator = l; return s }
 
 // WithClock sets the clock, for tests: what's expired, and when.
 func (s *Service) WithClock(now func() time.Time) *Service { s.now = now; return s }
@@ -165,14 +186,20 @@ func (s *Service) Internal() http.Handler {
 
 var queue = jobs.NewQueue(Name)
 
-// Background implements service.Background: its job runner, which makes what accepted quotes sold.
+// Background implements service.Background: its job runner, which makes what accepted quotes sold and keeps their
+// documents.
 func (s *Service) Background(ctx context.Context) error {
 	return s.runner(jobs.NewPacer(s.pool)).Run(ctx)
 }
 
 func (s *Service) runner(pacer *jobs.Pacer) *jobs.Runner {
 	r := jobs.NewRunner(queue, s.pool, pacer, slog.Default())
-	r.Register(jobs.Kind{Name: fulfilKind, Handler: s.fulfilJob, Lease: 2 * time.Minute})
+	r.Register(jobs.Kind{Name: fulfilKind, Handler: s.fulfilJob, Lease: 2 * time.Minute},
+		jobs.Kind{Name: keepKind, Handler: s.keepJob, Lease: 2 * time.Minute, Backoff: time.Minute,
+			MaxBackoff: time.Hour})
+	for _, ws := range s.only {
+		r.Only = append(r.Only, map[string]string{"workspace_id": ws.String()})
+	}
 	return r
 }
 

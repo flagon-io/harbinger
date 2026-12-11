@@ -15,6 +15,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
@@ -45,6 +47,7 @@ type filesAPI struct {
 	t     *testing.T
 	mux   *http.ServeMux
 	files *filesservice.Service
+	pool  *pgxpool.Pool
 	user  uuid.UUID
 	now   time.Time
 }
@@ -68,7 +71,7 @@ func newFilesAPI(t *testing.T, bucket *storage.Bucket) *filesAPI {
 	keys := servicetoken.Ephemeral()
 	objectsClient := objectsclient.New(rpc.InProcess("objects", o.Internal(), keys))
 	r.WithObjects(objectsClient)
-	a := &filesAPI{t: t, mux: http.NewServeMux(), user: uuid.NewV7(), now: time.Now()}
+	a := &filesAPI{t: t, mux: http.NewServeMux(), user: uuid.NewV7(), now: time.Now(), pool: pool}
 	f.WithObjects(objectsClient, recordsclient.New(rpc.InProcess("records", r.Internal(), keys))).
 		WithBucket(bucket).WithScanner(filesservice.NoScanner).WithClock(func() time.Time { return a.now })
 	a.files = f

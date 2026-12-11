@@ -9,11 +9,22 @@ import { FactList, SettingsSection } from "@harbinger/ui/components/settings-sec
 import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
+import { OpenFile } from "@/app/[workspace]/(workspace)/_files/attach-files";
 import { QuoteLines } from "@/app/_quote/quote-lines";
 import { formatDay } from "@/lib/agreements";
 import { toSignIn } from "@/lib/api";
 import { addressLine } from "@/lib/jobs";
-import { isDraft, type Quote, type QuoteLine, quoteNumber, statusLabel, statusTone, totalsLine } from "@/lib/quotes";
+import {
+  type AcceptedDocuments,
+  acceptedFrom,
+  isDraft,
+  type Quote,
+  type QuoteLine,
+  quoteNumber,
+  statusLabel,
+  statusTone,
+  totalsLine,
+} from "@/lib/quotes";
 import { signedOut } from "@/lib/result";
 
 import { quoteOf } from "../../_quotes/data";
@@ -44,9 +55,10 @@ const FULFILMENT: Record<string, string> = {
 
 // One of the workspace's quotes (GET /workspaces/{id}/quotes/{quoteId}): where it stands and what can be done with it
 // there, its lines and totals, who it's for, when it was sent and answered, the evidence of its acceptance (the name
-// signed, the signature drawn, when, from where, and the hash of what was signed), and the agreements and the job
-// accepting it made. Every member sees and changes it. Another workspace's quote, a deleted one and an ID that isn't a
-// quote's are the workspace's 404. The layout has already turned away anyone who isn't in the workspace.
+// signed, the signature drawn, when, from where, the hash of what was signed, the consent to electronic records, and
+// the copies kept as shown and as signed), and the agreements and the job accepting it made. Every member sees and
+// changes it. Another workspace's quote, a deleted one and an ID that isn't a quote's are the workspace's 404. The
+// layout has already turned away anyone who isn't in the workspace.
 export default async function QuotePage({ params }: PageProps<"/[workspace]/quotes/[quoteId]">) {
   const { workspace: slug, quoteId } = await params;
   const { workspace, res } = await quoteOf(slug, quoteId);
@@ -137,7 +149,7 @@ export default async function QuotePage({ params }: PageProps<"/[workspace]/quot
                   />,
                 ],
                 ["Accepted", <LocalTime key="accepted" value={quote.acceptance.accepted_at} withTime />],
-                ["From", quote.acceptance.ip_address || "Unknown"],
+                ["From", acceptedFrom(quote.acceptance)],
                 ["Browser", quote.acceptance.user_agent || "Unknown"],
                 [
                   "Document hash",
@@ -146,6 +158,18 @@ export default async function QuotePage({ params }: PageProps<"/[workspace]/quot
                   </code>,
                 ],
                 ["Terms agreed", `Version ${quote.acceptance.consent_version}`],
+                [
+                  "Consent to electronic records",
+                  quote.acceptance.consent ? (
+                    <span key="consent">
+                      Version {quote.acceptance.consent.version}, given on the quote&apos;s link{" "}
+                      <LocalTime value={quote.acceptance.consent.given_at} withTime />
+                    </span>
+                  ) : (
+                    "Not kept apart"
+                  ),
+                ],
+                ...documentFacts(workspaceId, quote.id, quote.acceptance.documents),
               ]}
             />
           </SettingsSection>
@@ -218,4 +242,30 @@ function history(slug: string, quote: Quote): [string, ReactNode][] {
   if (quote.decline_reason) facts.push(["Why declined", quote.decline_reason]);
   if (quote.void_reason) facts.push(["Why void", quote.void_reason]);
   return facts;
+}
+
+/** The quote as the customer saw it and as they signed it, each a file kept as a record, with its hash and Open. */
+function documentFacts(
+  workspaceId: string,
+  quoteId: string,
+  documents: AcceptedDocuments | null,
+): [string, ReactNode][] {
+  if (!documents) {
+    return [["Copies kept", "Being kept: the copy as shown and the signed copy appear here once they're in Files."]];
+  }
+  const record = { workspaceId, object: "quotes.quote", recordId: quoteId };
+  const copy = (key: string, label: string, fileId: string, sha256: string): [string, ReactNode] => [
+    label,
+    <span key={key} className="flex flex-col items-start gap-2">
+      <span id={`quote-${key}-title`} className="sr-only">
+        {label}
+      </span>
+      <code className="font-mono text-xs break-all">SHA-256 {sha256}</code>
+      <OpenFile record={record} fileId={fileId} id={`quote-${key}-open`} titleId={`quote-${key}-title`} />
+    </span>,
+  ];
+  return [
+    copy("presented", "Copy as shown", documents.presented_file_id, documents.presented_sha256),
+    copy("signed", "Signed copy", documents.signed_file_id, documents.signed_sha256),
+  ];
 }

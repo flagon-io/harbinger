@@ -71,10 +71,38 @@ export type Acceptance = {
   /** the signature drawn, a PNG data URL */
   signature: string;
   accepted_at: string;
-  ip_address: string;
+  ip_address: string | null;
+  /** where the address's network is, approximately; null when it couldn't be placed */
+  ip_location: { country: string; region: string | null; city: string | null } | null;
   user_agent: string;
   document_sha256: string;
   consent_version: string;
+  /** consent to electronic records, its own record; null for an acceptance from before it was kept apart */
+  consent: GivenConsent | null;
+  /** the quote as shown and as signed, kept in Files write-once; null until they're kept, just after accepting */
+  documents: AcceptedDocuments | null;
+};
+
+/** Consent to electronic records, as it was given on the quote's link. */
+export type GivenConsent = {
+  version: string;
+  text: string;
+  channel: "quote_link";
+  given_at: string;
+  ip_address: string | null;
+  ip_location: Acceptance["ip_location"];
+  user_agent: string;
+};
+
+/** An acceptance's rendered documents: each a write-once file, with its SHA-256. */
+export type AcceptedDocuments = {
+  content_type: string;
+  template_version: string;
+  presented_file_id: string;
+  presented_sha256: string;
+  signed_file_id: string;
+  signed_sha256: string;
+  kept_at: string;
 };
 
 export type Quote = {
@@ -194,6 +222,18 @@ export function quoteNumber(quote: Pick<Quote, "number" | "revision">): string {
     return quote.revision > 1 ? `Draft, revision ${quote.revision}` : "Draft";
   }
   return quote.revision > 1 ? `Quote ${quote.number}, revision ${quote.revision}` : `Quote ${quote.number}`;
+}
+
+/**
+ * Where an acceptance came from: its address, and the place its network is in, approximately, as the server placed it
+ * ("203.0.113.7, near San Francisco, California, US"); "Unknown" without an address.
+ */
+export function acceptedFrom(acceptance: Pick<Acceptance, "ip_address" | "ip_location">): string {
+  if (!acceptance.ip_address) return "Unknown";
+  const l = acceptance.ip_location;
+  if (!l) return acceptance.ip_address;
+  const place = [l.city, l.region, l.country].filter(Boolean).join(", ");
+  return `${acceptance.ip_address}, near ${place}`;
 }
 
 /** How a line is billed, in words. */

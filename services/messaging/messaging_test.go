@@ -19,6 +19,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/events"
@@ -106,6 +108,7 @@ type api struct {
 	email *messaging.LogTransport
 	sms   messaging.Transport
 	dir   *directory
+	pool  *pgxpool.Pool
 }
 
 func newAPI(t *testing.T, sms messaging.Transport) *api {
@@ -119,11 +122,11 @@ func newAPI(t *testing.T, sms messaging.Transport) *api {
 	}
 	dir := &directory{contacts: map[uuid.UUID]map[uuid.UUID]contactsclient.Contact{}}
 	svc := messaging.New(pool).WithClock(c.now).WithTransports(email, sms).WithContacts(dir).
-		WithPublicURL(publicURL).WithSigning(twilioToken, resendSecret)
+		WithPublicURL(publicURL).WithSigning(twilioToken, resendSecret).WithLocator(locator(t))
 	mux := http.NewServeMux()
 	svc.Register(httpapi.New(mux, "", config.Sites{}))
 	svc.Routes(mux)
-	return &api{t: t, svc: svc, mux: mux, clock: c, email: email, sms: sms, dir: dir}
+	return &api{t: t, svc: svc, mux: mux, clock: c, email: email, sms: sms, dir: dir, pool: pool}
 }
 
 func (a *api) do(tenant uuid.UUID, method, path, body string, headers ...string) *httptest.ResponseRecorder {

@@ -506,6 +506,17 @@ A large or regulated tenant can then have a database of its own, and tenants can
   API believes that header only with the token. A service's process takes the address from the service token. Without an address, a request counts as "unknown", one client for all
   of them. Every setting, with the setups it serves:
   [Proxies](../../web/docs/content/docs/get-started/self-hosting/proxies.mdx).
+- **The client's location.** A record that keeps a client's address as evidence (a quote's acceptance, a consent in
+  messaging's ledger) keeps its approximate location beside it: the country, region and city its network is in, not
+  where the person was. The address comes from the request's context (`auth.ClientIPFrom`, the edge's), or, for a
+  consent, from the body that recorded the form; it's placed on our own servers, from a GeoIP database file read
+  behind one small interface ([`internal/geoip`](../../internal/geoip/geoip.go)), so no address leaves the API to be
+  looked up. Any city database in the MaxMind DB format will do, so the provider is a setting, `GEOIP_DATABASE`: the
+  API's image ships DB-IP's IP to City Lite (CC BY 4.0, credited on the privacy page), downloaded as it's built, and
+  a MaxMind GeoIP2 or GeoLite2 City file, fetched with its own license key and mounted, is the upgrade where that
+  isn't accurate enough; `none` keeps the address alone. The file is mapped, not read, so it costs the memory of the
+  pages lookups touch. The location is kept as long as its record and no longer. The security log keeps only a hash
+  of the client's network, never a location.
 - **The origin lock.** A deployment may take requests only through the proxy in front of it: the proxy adds a shared
   secret (`ORIGIN_SECRET`) to each request in a header the deployment names (`ORIGIN_LOCK_HEADER`). The API checks it
   in constant time and removes it before anything else reads the request

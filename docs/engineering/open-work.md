@@ -849,26 +849,31 @@ last part).
 
 ### The client's location, for evidence
 
-Every record that keeps a client's IP address as evidence keeps an approximate location beside it: audit events (as
-the privacy policy says), quote acceptances, and the consent ledger. Take the address from the request's context
-(`auth.WithClientIP`, set at the edge), never from a header read again. Look the location up on our own servers, from
-a GeoIP database file shipped with the API, read behind one small interface so the provider changes by configuration:
-DB-IP Lite, free, by default, and MaxMind GeoIP2 as the upgrade for a workspace or an install that needs it to be more
-accurate. DB-IP Lite is under CC BY 4.0, so credit it on the privacy page when it ships. Keep the address and location
-only as long as the record they're evidence for (the audit history: 90 days included, longer when a workspace pays for
-it, [Pricing](../product/pricing.md)).
+Audit events keep the client's address and its approximate location beside it, as the privacy policy says, placed as
+quote acceptances and consents are ([the client's location](architecture.md#requests), `internal/geoip`). Keep both
+only as long as the audit history (90 days included, longer when a workspace pays for it,
+[Pricing](../product/pricing.md)).
 
-**Waits on:** nothing for quotes and consent; the audit log itself for audit events. The security log keeps only a hash
-of the client's network, and stays that way.
+**Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
 
 ### Signatures: ours, or a provider's
 
-A quote is signed in our own ceremony by default, and a workspace can connect an e-signature provider instead, through
-a connector, per document type: the provider runs the signing, and completion is confirmed from its API or a verified
-webhook, never the browser's redirect, then the sealed document and its certificate are copied into Files straight
-away ([electronic signatures](https://www.syntaqx.com/docs/compliance/electronic-signatures#buy-the-ceremony)). Either
-way the evidence is the same list, and two pieces of it aren't built yet: the rendered document the signer saw, kept in
-Files write-once with its hash before and after signing, and consent to electronic records as its own versioned record
-per customer, captured before anything relies on it.
+A quote is signed in our own ceremony, and its evidence is kept: consent to electronic records as its own record,
+given before the acceptance relying on it, and the quote as shown and as signed, rendered and kept in Files write-once,
+each with its hash ([Quotes](../../services/quotes/README.md#the-documents-kept)). What's left:
 
-**Waits on:** the connectors' registry for the provider; nothing for the rendered document and the consent record.
+- **A provider instead of our ceremony.** A workspace connects an e-signature provider, per document type: the
+  provider runs the signing, completion is confirmed from its API or a verified webhook, never the browser's
+  redirect, and the sealed document and its certificate are copied into Files straight away
+  ([electronic signatures](https://www.syntaqx.com/docs/compliance/electronic-signatures#buy-the-ceremony)). Either
+  way the evidence is the same list. The contract a provider implements is the documents service's
+  ([the provider seam](forms-portal-documents.md#the-provider-seam)), and its connection a connector's: the
+  providers are listed among the planned connectors, under signatures, with a Test like every connection's.
+- **A PDF, sealed.** The kept documents are self-contained HTML pages. A tagged, archival PDF, sealed by the
+  install's key, comes with the documents service's renderer ([rendering](forms-portal-documents.md#rendering)), and
+  then the quote's documents are made through it.
+- **A standing consent.** Each acceptance records the consent it relied on. A standing consent per customer, which
+  later electronic notices rely on, and recording its withdrawal, are the consent ledger's.
+- **Delivering the signed copy** to the customer's own address, through Messaging, once Quotes sends mail.
+
+**Waits on:** the documents service, for the provider contract and the renderer; the consent ledger.

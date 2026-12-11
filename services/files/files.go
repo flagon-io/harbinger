@@ -171,6 +171,7 @@ func (s *Service) Background(ctx context.Context) error {
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+filesclient.RecordFilesPath, s.recordFilesEndpoint)
+	mux.HandleFunc("POST "+filesclient.KeepPath, s.keepEndpoint)
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
 	return mux
 }
