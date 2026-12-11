@@ -78,7 +78,7 @@ export function TakeVisit({
       variant="outline"
       size="sm"
       disabled={pending}
-      aria-label={`Take the visit at ${label}`}
+      aria-label={`Take it: the visit at ${label}`}
       onClick={async () => {
         setPending(true);
         const res = await takeVisit(workspaceId, visitId, version, userId, position);
