@@ -5,6 +5,7 @@ import { cache } from "react";
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { PageHeader } from "@harbinger/ui/components/page-header";
@@ -69,7 +70,7 @@ export default async function CatalogItemPage({ params }: PageProps<"/[workspace
       <PageHeader title={item.name}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge variant="secondary">{kindLabel(item.kind)}</Badge>
-          {!item.active && <Badge variant="outline">Inactive</Badge>}
+          {!item.active && <StatusBadge tone="settled">Inactive</StatusBadge>}
           <span>
             {formatRate(item.unit_price)}
             {item.kind === "service" && item.duration !== null && <> · {formatDuration(item.duration)}</>}

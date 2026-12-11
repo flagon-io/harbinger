@@ -169,8 +169,8 @@ export function DayBoard({
   return (
     <div className="overflow-x-auto rounded-lg border">
       <div className="min-w-4xl">
-        <div className="flex border-b bg-muted/40 text-xs text-muted-foreground" aria-hidden>
-          <div className="sticky left-0 z-20 w-40 shrink-0 border-r bg-muted px-3 py-2 font-medium">Hours</div>
+        <div className="flex border-b text-xs text-muted-foreground" aria-hidden>
+          <div className="sticky left-0 z-20 w-40 shrink-0 border-r bg-background px-3 py-2 font-medium">Hours</div>
           <div className="relative h-8 flex-1">
             {marks.slice(0, -1).map((h) => (
               <span key={h} className="absolute top-2 ps-1 whitespace-nowrap" style={{ left: at(h * 60) }}>

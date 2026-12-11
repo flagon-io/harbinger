@@ -5,7 +5,7 @@ import Link from "next/link";
 import { siteUrl } from "@harbinger/config";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
@@ -112,7 +112,7 @@ async function DirectorySync({ slug: asked }: { slug: Promise<string> }) {
               title={
                 <>
                   <span>Members</span>
-                  <Badge>Synced</Badge>
+                  <StatusBadge tone="live">Synced</StatusBadge>
                 </>
               }
               description="Each person your provider provisions becomes a member: at once if they have an account, else at their first single sign-on. Deactivated or deleted there, they're removed, unless they're the workspace's last owner. Members added by hand are left alone."
@@ -124,11 +124,9 @@ async function DirectorySync({ slug: asked }: { slug: Promise<string> }) {
                   <span id="scim-domains">Verified domains</span>
                   {verified !== undefined &&
                     (verified > 0 ? (
-                      <Badge>{verified === 1 ? "1 verified" : `${verified} verified`}</Badge>
+                      <StatusBadge tone="settled">{verified === 1 ? "1 verified" : `${verified} verified`}</StatusBadge>
                     ) : (
-                      <Badge variant="outline" className="text-muted-foreground">
-                        None yet
-                      </Badge>
+                      <StatusBadge tone="pending">None yet</StatusBadge>
                     ))}
                 </>
               }
@@ -149,9 +147,7 @@ async function DirectorySync({ slug: asked }: { slug: Promise<string> }) {
               title={
                 <>
                   <span>Groups</span>
-                  <Badge variant="outline" className="text-muted-foreground">
-                    Not yet
-                  </Badge>
+                  <StatusBadge tone="pending">Not yet</StatusBadge>
                 </>
               }
               description="Your provider's groups aren't synced yet, so they don't become teams: add members to teams by hand for now."

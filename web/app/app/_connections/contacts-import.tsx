@@ -3,8 +3,16 @@
 import { DownloadIcon, EyeIcon } from "lucide-react";
 import { useState } from "react";
 
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Button } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
@@ -77,14 +85,16 @@ export function ContactsImport({
       <FailedAlert title="The contacts weren't read" message={failed?.message} requestId={failed?.requestId} />
       {preview && <Preview result={preview} label={`${c.connector_name}'s contacts, as they'd be imported`} />}
       {done && (
-        <div className="flex flex-col gap-1 rounded-md border p-3 text-sm">
-          <p className="flex flex-wrap items-center gap-2">
-            <Badge>Imported</Badge>
-            {done.test && <Badge variant="outline">Test data</Badge>}
-          </p>
-          <p>{done.message}</p>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>{done.message}</CardTitle>
+            <CardAction className="flex flex-wrap gap-2">
+              <StatusBadge tone="live">Imported</StatusBadge>
+              {done.test && <StatusBadge tone="pending">Test data</StatusBadge>}
+            </CardAction>
+          </CardHeader>
           <Announce text={done.message} />
-        </div>
+        </Card>
       )}
     </div>
   );
@@ -98,49 +108,53 @@ function Preview({ result: r, label }: { result: ContactImport; label: string })
     { term: "Skipped: address already listed", value: r.skipped_duplicates },
   ];
   return (
-    <div className="flex flex-col gap-3 rounded-md border p-3 text-sm">
-      <p className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">Preview</Badge>
-        {r.test && <Badge variant="outline">Test data</Badge>}
-        <span>{r.message}</span>
-      </p>
-      {!r.available && (
-        <p className="text-muted-foreground">
-          Contacts isn&apos;t available in this workspace yet, so nothing can be imported: this preview shows what would
-          be.
-        </p>
-      )}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-        {facts.map((f) => (
-          <div key={f.term} className="contents">
-            <dt className="text-muted-foreground">{f.term}</dt>
-            <dd className="tabular-nums">{f.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {r.sample.length > 0 && (
-        <Table aria-label={label}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Company</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {r.sample.map((s, i) => (
-              <TableRow key={`${s.email}-${i}`}>
-                <TableCell>{s.name || "—"}</TableCell>
-                <TableCell>{s.email || "—"}</TableCell>
-                <TableCell>{s.phone || "—"}</TableCell>
-                <TableCell>{s.company || "—"}</TableCell>
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>{r.message}</CardTitle>
+        {!r.available && (
+          <CardDescription>
+            Contacts isn&apos;t available in this workspace yet, so nothing can be imported: this preview shows what
+            would be.
+          </CardDescription>
+        )}
+        <CardAction className="flex flex-wrap gap-2">
+          <StatusBadge tone="pending">Preview</StatusBadge>
+          {r.test && <StatusBadge tone="pending">Test data</StatusBadge>}
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+          {facts.map((f) => (
+            <div key={f.term} className="contents">
+              <dt className="text-muted-foreground">{f.term}</dt>
+              <dd className="tabular-nums">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {r.sample.length > 0 && (
+          <Table aria-label={label}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Phone</TableHead>
+                <TableHead>Company</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      <Announce text={r.message} />
-    </div>
+            </TableHeader>
+            <TableBody>
+              {r.sample.map((s, i) => (
+                <TableRow key={`${s.email}-${i}`}>
+                  <TableCell>{s.name || "—"}</TableCell>
+                  <TableCell>{s.email || "—"}</TableCell>
+                  <TableCell>{s.phone || "—"}</TableCell>
+                  <TableCell>{s.company || "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <Announce text={r.message} />
+      </CardContent>
+    </Card>
   );
 }

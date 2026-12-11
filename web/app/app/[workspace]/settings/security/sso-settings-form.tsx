@@ -6,12 +6,15 @@ import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
+  Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
+  FieldTitle,
 } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
@@ -122,16 +125,14 @@ export function SSOSettingsForm({
             {protocols.map((p) => {
               const id = `sso-protocol-${p.value}`;
               return (
-                <FieldLabel
-                  key={p.value}
-                  htmlFor={id}
-                  className="w-full cursor-pointer items-start gap-3 rounded-lg border p-4 font-normal has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-checked:border-brand has-data-checked:bg-transparent has-data-checked:ring-2 has-data-checked:ring-brand/30 dark:has-data-checked:bg-transparent"
-                >
-                  <RadioGroupItem id={id} value={p.value} className="mt-0.5" />
-                  <span className="flex min-w-0 flex-col gap-1">
-                    <span className="text-sm font-medium">{protocolName(p.value)}</span>
-                    <span className="text-sm text-muted-foreground">{p.description}</span>
-                  </span>
+                <FieldLabel key={p.value} htmlFor={id}>
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldTitle>{protocolName(p.value)}</FieldTitle>
+                      <FieldDescription>{p.description}</FieldDescription>
+                    </FieldContent>
+                    <RadioGroupItem id={id} value={p.value} />
+                  </Field>
                 </FieldLabel>
               );
             })}
@@ -241,16 +242,14 @@ function OIDCFields({
           className="flex flex-col gap-2 sm:max-w-xl"
         >
           {METHODS.map((m) => (
-            <FieldLabel
-              key={m.value}
-              htmlFor={`sso-auth-${m.value}`}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal has-data-checked:border-primary"
-            >
-              <RadioGroupItem id={`sso-auth-${m.value}`} value={m.value} className="mt-0.5" />
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-sm font-medium">{m.label}</span>
-                <span className="text-xs text-muted-foreground">{m.description}</span>
-              </span>
+            <FieldLabel key={m.value} htmlFor={`sso-auth-${m.value}`}>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>{m.label}</FieldTitle>
+                  <FieldDescription>{m.description}</FieldDescription>
+                </FieldContent>
+                <RadioGroupItem id={`sso-auth-${m.value}`} value={m.value} />
+              </Field>
             </FieldLabel>
           ))}
         </RadioGroup>

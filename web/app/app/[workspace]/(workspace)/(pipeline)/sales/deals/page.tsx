@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
@@ -144,9 +144,13 @@ export default async function DealsPage({ params, searchParams }: PageProps<"/[w
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={d.stage_category === "open" ? "outline" : "secondary"}>
+                        <StatusBadge
+                          tone={
+                            d.stage_category === "open" ? "pending" : d.stage_category === "won" ? "live" : "settled"
+                          }
+                        >
                           {stageLabel(pipelineById.get(d.pipeline_id), d.stage)}
-                        </Badge>
+                        </StatusBadge>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {d.value ? formatMoney(d.value) : <span className="text-muted-foreground">None</span>}

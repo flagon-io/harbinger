@@ -147,10 +147,14 @@ export default async function PipelinePage({ params, searchParams }: PageProps<"
       {deals.ok ? (
         <>
           {deals.data.length === 0 && (
-            <p className="mb-4 text-sm text-muted-foreground">
-              No deals yet. Add the first with New deal, and it starts in{" "}
-              {pipeline.stages[0]?.label ?? "the first stage"}.
-            </p>
+            <Empty className="mb-4 border">
+              <EmptyHeader>
+                <EmptyTitle>No deals yet</EmptyTitle>
+                <EmptyDescription>
+                  Add the first with New deal, and it starts in {pipeline.stages[0]?.label ?? "the first stage"}.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
           <Board slug={slug} workspaceId={workspaceId} pipeline={pipeline} deals={cards} />
         </>

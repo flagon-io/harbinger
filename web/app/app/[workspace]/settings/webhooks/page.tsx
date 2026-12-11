@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import {
   Empty,
@@ -112,11 +112,7 @@ async function Webhooks({ params, searchParams }: PageProps<"/[workspace]/settin
                       >
                         {w.url}
                       </Link>
-                      {!w.active && (
-                        <Badge variant="outline" className="text-muted-foreground">
-                          Inactive
-                        </Badge>
-                      )}
+                      {!w.active && <StatusBadge tone="settled">Inactive</StatusBadge>}
                     </>
                   }
                   description={

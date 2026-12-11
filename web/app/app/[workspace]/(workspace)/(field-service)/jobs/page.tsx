@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
@@ -20,7 +20,7 @@ import {
   jobsPath,
   jobsQuery,
   statusLabel,
-  statusVariant,
+  statusTone,
   visitWhen,
 } from "@/lib/jobs";
 import { signedOut } from "@/lib/result";
@@ -99,7 +99,7 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[wo
                       >
                         {job.summary}
                       </Link>
-                      <Badge variant={statusVariant(job.status)}>{statusLabel(job.status)}</Badge>
+                      <StatusBadge tone={statusTone(job.status)}>{statusLabel(job.status)}</StatusBadge>
                     </>
                   }
                   description={

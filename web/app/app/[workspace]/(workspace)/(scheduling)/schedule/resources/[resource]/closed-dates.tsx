@@ -5,6 +5,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
@@ -86,7 +87,12 @@ export function ClosedDates({ workspaceId, resource }: { workspaceId: string; re
           ))}
         </SettingsList>
       ) : (
-        <p className="text-sm text-muted-foreground">No closed dates: it keeps its week&apos;s hours every day.</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No closed dates</EmptyTitle>
+            <EmptyDescription>It keeps its week&apos;s hours every day.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       )}
       <form ref={form} onSubmit={add} className="flex flex-col gap-4" aria-label="Close a date">
         <FailedAlert

@@ -1,10 +1,10 @@
-import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { PageHeader } from "@harbinger/ui/components/page-header";
 import {
   ButtonSkeleton,
   FactsSkeleton,
+  ListSkeleton,
   SettingsLoading,
   TitleSkeleton,
 } from "@/app/(account)/settings/_settings/settings-header";
@@ -20,15 +20,7 @@ export default function Loading() {
         <FactsSkeleton terms={["Token", "Made by", "Created", "Last used", "Expires"]} />
       </SettingsSection>
       <SettingsSection {...accessTokenScopesSection}>
-        <ul className="flex flex-col rounded-lg border">
-          <li className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-4">
-            <SkeletonText className="w-32 sm:w-48 sm:shrink-0" />
-            <span>
-              <SkeletonText className="w-64" />
-              <SkeletonText className="w-24 sm:hidden" />
-            </span>
-          </li>
-        </ul>
+        <ListSkeleton label="Scopes" rows={[[]]} wrap="description" />
       </SettingsSection>
     </SettingsLoading>
   );

@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
@@ -81,7 +82,7 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
                         {item.name}
                       </Link>
                       <Badge variant="secondary">{kindLabel(item.kind)}</Badge>
-                      {!item.active && <Badge variant="outline">Inactive</Badge>}
+                      {!item.active && <StatusBadge tone="settled">Inactive</StatusBadge>}
                     </>
                   }
                   description={

@@ -5,6 +5,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
@@ -30,7 +31,12 @@ export function JobLines({ workspaceId, job, items }: { workspaceId: string; job
   return (
     <div className="flex flex-col gap-4">
       {job.lines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing yet.</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No lines yet</EmptyTitle>
+            <EmptyDescription>Add the services and products the job sells, from the catalog.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <SettingsList label="Lines">
           {job.lines.map((line) => (
@@ -152,9 +158,14 @@ function AddLine({ workspaceId, job, items }: { workspaceId: string; job: Job; i
 
   if (items.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        The catalog has no active items to add: add the services and products you sell there first.
-      </p>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>No items to add</EmptyTitle>
+          <EmptyDescription>
+            The catalog has no active items: add the services and products you sell there first.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   return (

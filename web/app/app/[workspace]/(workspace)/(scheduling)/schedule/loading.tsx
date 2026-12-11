@@ -1,4 +1,5 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { PageHeader } from "@harbinger/ui/components/page-header";
@@ -17,18 +18,20 @@ export default function Loading() {
         </PageHeader>
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="me-auto flex flex-col gap-1">
-            <SkeletonText className="w-64" />
-            <SkeletonText className="w-40" />
+      <SettingsSection
+        id="schedule-day"
+        title={<SkeletonText className="w-64" />}
+        description={<SkeletonText className="w-40" />}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <ButtonSkeleton className="w-24" />
+            <ButtonSkeleton className="w-16" />
+            <ButtonSkeleton className="w-16" />
+            <ButtonSkeleton className="w-28" />
+            <ButtonSkeleton className="w-28" />
           </div>
-          <ButtonSkeleton className="w-24" />
-          <ButtonSkeleton className="w-16" />
-          <ButtonSkeleton className="w-16" />
-          <ButtonSkeleton className="w-28" />
-          <ButtonSkeleton className="w-28" />
-        </div>
+        }
+      >
         <div className="overflow-hidden rounded-lg border">
           <Skeleton className="h-8 rounded-none" />
           {[0, 1, 2].map((i) => (
@@ -40,7 +43,7 @@ export default function Loading() {
             </div>
           ))}
         </div>
-      </div>
+      </SettingsSection>
     </SettingsLoading>
   );
 }

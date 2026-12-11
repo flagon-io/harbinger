@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConicalIcon, FolderSyncIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
+import { ArrowLeftRightIcon, FlaskConicalIcon, FolderSyncIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 
@@ -9,7 +9,7 @@ import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-f
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewSecret } from "@harbinger/ui/components/new-secret";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
   Dialog,
@@ -139,7 +139,7 @@ export function TestDirectorySync({ workspaceId }: { workspaceId: string }) {
       {test && (
         <>
           <p className="flex flex-wrap items-center gap-2 text-sm">
-            {test.passed ? <Badge>Passed</Badge> : <Badge variant="destructive">Failed</Badge>}
+            <StatusBadge tone={test.passed ? "live" : "failed"}>{test.passed ? "Passed" : "Failed"}</StatusBadge>
             <span className="text-muted-foreground">
               <LocalTime value={test.at} />
             </span>
@@ -167,26 +167,38 @@ export function RecentRequests({
   }
   if (requests.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        No requests yet: they&apos;re listed here once your identity provider sends one, or you test it.
-      </p>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>No requests yet</EmptyTitle>
+          <EmptyDescription>
+            They&apos;re listed here once your identity provider sends one, or you test it.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   return (
-    <ul aria-label="Recent directory sync requests" className="flex flex-col divide-y rounded-lg border">
+    <SettingsList label="Recent directory sync requests">
       {requests.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-          <span className="min-w-40 text-muted-foreground">
-            <LocalTime value={r.received_at} />
-          </span>
-          <span className="font-medium">{scimRequestName(r)}</span>
-          <Badge variant={r.outcome === "succeeded" ? "secondary" : r.outcome === "failed" ? "destructive" : "outline"}>
-            {r.outcome === "succeeded" ? "Succeeded" : r.outcome === "failed" ? "Failed" : "Refused"} · {r.status}
-          </Badge>
-          <span className="text-muted-foreground">{scimRequestSender(r, tokens)}</span>
-        </li>
+        <ListRow
+          key={r.id}
+          icon={<ArrowLeftRightIcon />}
+          title={
+            <>
+              <span>{scimRequestName(r)}</span>
+              <StatusBadge tone={r.outcome === "succeeded" ? "live" : r.outcome === "failed" ? "failed" : "pending"}>
+                {r.outcome === "succeeded" ? "Succeeded" : r.outcome === "failed" ? "Failed" : "Refused"} · {r.status}
+              </StatusBadge>
+            </>
+          }
+          description={
+            <>
+              <LocalTime value={r.received_at} /> · {scimRequestSender(r, tokens)}
+            </>
+          }
+        />
       ))}
-    </ul>
+    </SettingsList>
   );
 }
 

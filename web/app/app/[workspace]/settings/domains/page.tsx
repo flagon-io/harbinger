@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
@@ -118,13 +118,11 @@ function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; do
             <span className="font-mono text-sm break-all text-muted-foreground">{d.domain}</span>
           )}
           {verified && d.failing_since ? (
-            <Badge variant="destructive">Record missing</Badge>
+            <StatusBadge tone="failed">Record missing</StatusBadge>
           ) : verified ? (
-            <Badge>Verified</Badge>
+            <StatusBadge tone="settled">Verified</StatusBadge>
           ) : (
-            <Badge variant="outline" className="text-muted-foreground">
-              Unverified
-            </Badge>
+            <StatusBadge tone="pending">Unverified</StatusBadge>
           )}
         </>
       }

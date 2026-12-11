@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
@@ -88,7 +88,7 @@ export default async function ResourcesPage({ params, searchParams }: PageProps<
                         >
                           {resource.name}
                         </Link>
-                        {!resource.active && <Badge variant="outline">Inactive</Badge>}
+                        {!resource.active && <StatusBadge tone="settled">Inactive</StatusBadge>}
                       </>
                     }
                     description={
