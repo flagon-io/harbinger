@@ -161,6 +161,11 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.webhook.updated": () => "Changed a webhook",
   "workspace.webhook.deleted": () => "Removed a webhook",
   "workspace.webhook.secret_rotated": () => "Rotated a webhook's secret",
+  "workspace.workflow.created": () => "Made a workflow",
+  "workspace.workflow.updated": () => "Changed a workflow",
+  "workspace.workflow.paused": () => "Paused a workflow",
+  "workspace.workflow.resumed": () => "Resumed a workflow",
+  "workspace.workflow.deleted": () => "Deleted a workflow",
   "workspace.connection.connected": () => "Connected an account through a connector",
   "workspace.connection.disconnected": () => "Disconnected an account from a connector",
   "workspace.connection.contacts_imported": () => "Imported contacts through a connector",
@@ -212,6 +217,7 @@ export const ACTION_AREAS: readonly { prefix: string; label: string }[] = [
   { prefix: "workspace.sso", label: "Single sign-on" },
   { prefix: "workspace.team", label: "Teams" },
   { prefix: "workspace.webhook", label: "Webhooks" },
+  { prefix: "workspace.workflow", label: "Workflows" },
 ];
 
 /** An action, or the start of one at a dot, as the API takes it. */

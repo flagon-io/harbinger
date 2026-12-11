@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/messaging/internal/store"
@@ -16,13 +17,41 @@ import (
 
 // Internal is the service's internal endpoints, for other services through its client (services/messaging/client), in
 // process or over the private network: never on the public API. Each acts in the workspace the call's service token
-// carries, as the request it's made for does.
+// carries, as the request it's made for does, but a send as a workspace, which names its own.
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+messagingclient.SendsPath, s.sendEndpoint)
+	mux.HandleFunc("POST "+messagingclient.WorkspaceSendsPath, s.workspaceSendEndpoint)
 	mux.HandleFunc("POST "+messagingclient.TimelinesPath, s.timelineEndpoint)
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
 	return mux
+}
+
+// workspaceSendEndpoint sends a message as the workspace it names, for a service acting for it with no request behind
+// it (a workflow's run): checked and sent as any other send, by no person.
+func (s *Service) workspaceSendEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in messagingclient.WorkspaceSend
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil || in.Workspace.IsZero() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := tenancy.WithTenant(r.Context(), in.Workspace.UUID())
+	row, created, err := s.send(ctx, in.Send, false)
+	var se huma.StatusError
+	switch {
+	case errors.As(err, &se):
+		writeJSON(w, se.GetStatus(), se)
+		return
+	case err != nil:
+		logError(ctx, "sending a message as a workspace", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	status := http.StatusAccepted
+	if !created {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, messagingclient.Sent{Message: typeid.OutboundMessageID(row.ID), State: row.State})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
