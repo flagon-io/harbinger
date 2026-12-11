@@ -151,4 +151,14 @@ async function openDialog(tab: Tab, page: Page) {
   // A dialog that loads what it offers once it's open says so (aria-busy) until it has: scanned before then, it's
   // half drawn, and what's checked depends on how fast the answer came.
   await expect(dialog.locator("[aria-busy=true]")).toHaveCount(0);
+  // Its opening animation (a fade and a zoom) finished: scanned mid-fade, its colors are blended with what's behind,
+  // and contrast is judged on colors nobody sees once it's open. Only those that end: a spinner's never does.
+  await dialog.evaluate((el) =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  );
 }
