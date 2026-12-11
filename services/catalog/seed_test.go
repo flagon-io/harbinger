@@ -9,7 +9,7 @@ import (
 	"github.com/flagon-io/harbinger/services/catalog"
 )
 
-// The demo's catalog seeds, again and again: each item once, priced as written.
+// The demo's catalog seeds, again and again: each item once.
 func TestSeed(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
@@ -24,7 +24,15 @@ func TestSeed(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
 		t.Fatalf("%d %s: %v", rec.Code, rec.Body, err)
 	}
-	if len(items) != len(seed.DemoItems) {
-		t.Errorf("seeded %d items, want %d: %s", len(items), len(seed.DemoItems), rec.Body)
+	// Each demo item once, by its fixed ID; the demo's other parts may add items of their own to the same workspace,
+	// and the tests share one database.
+	seen := map[string]int{}
+	for _, it := range items {
+		seen[it.ID.String()]++
+	}
+	for _, want := range seed.DemoItems {
+		if seen[want.ID.String()] != 1 {
+			t.Errorf("%s (%s) seeded %d times, want once: %s", want.Name, want.ID, seen[want.ID.String()], rec.Body)
+		}
 	}
 }
