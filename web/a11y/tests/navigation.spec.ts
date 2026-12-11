@@ -82,13 +82,16 @@ test("another section starts at the top of its list", async ({ page }) => {
 
 // The header holds still: its top row (the name and search) is whole at the top of a long page and at its very end,
 // where the footer shows, and the page doesn't bounce past its ends, which would slide the sticky header up and out of
-// view. Losing the search and the way home at the end of a page leaves a reader nowhere to go from there.
+// view. Losing the search and the way home at the end of a page leaves a reader nowhere to go from there. The sidebar
+// stays just under the header there too, never pushed up under it by the footer.
 test("the header stays whole at the end of a long page", async ({ page }) => {
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.goto(`${origins.docs}/engineering/architecture`);
   const row = page.getByRole("banner").locator(":scope > div").first();
   const top = await row.boundingBox();
   expect(top?.y).toBe(0);
+  const rail = page.locator("aside").first();
+  const stuck = await rail.evaluate((el) => parseFloat(getComputedStyle(el).top));
   // To the end with the wheel, as someone would, then End.
   await page.getByRole("main").hover();
   const atEnd = () => page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
@@ -97,5 +100,6 @@ test("the header stays whole at the end of a long page", async ({ page }) => {
   await expect(page.getByRole("contentinfo")).toBeInViewport();
   expect(await page.evaluate(() => scrollY), "the page scrolled").toBeGreaterThan(1000);
   expect(await row.boundingBox(), "where it was at the top").toEqual(top);
+  expect((await rail.boundingBox())?.y, "the sidebar just under the header").toBeCloseTo(stuck, 0);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe("none");
 });

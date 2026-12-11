@@ -135,8 +135,8 @@ test("each page says where it sits, a settings page's group only where its name 
   assert.equal(trail("settings/webhooks"), "Settings / Webhooks");
   assert.equal(trail("members"), "People / Members");
   assert.equal(trail(""), "Overview");
-  assert.equal(trail("settings/installations"), "Settings / Third-party access / Apps");
-  assert.equal(trail("settings/apps"), "Settings / Developer settings / Apps");
+  assert.equal(trail("settings/installations"), "Settings / Authorized apps");
+  assert.equal(trail("settings/apps"), "Settings / Apps");
   assert.equal(all.find((p) => p.path === "settings/webhooks")?.icon, "icon:webhooks");
   assert.equal(all.find((p) => p.path === "teams")?.icon, "teams");
 });
@@ -150,7 +150,7 @@ test("each page's line says where it sits, then what it's for", () => {
   assert.equal(line(""), "What's happening in the workspace, and where to start");
   assert.equal(
     line("settings/installations"),
-    "Settings / Third-party access · The apps that can reach the workspace, and what each may do",
+    "Settings · The apps that can reach the workspace, and what each may do",
   );
   assert.equal(pageLine({ path: "nowhere", trail: ["People"] }), "People");
   assert.equal(pageLine({ path: "nowhere", trail: [] }), "");
@@ -199,9 +199,9 @@ test("a page matches when every word is in its name, trail or group, its name be
 test("matching pages are best first, keeping the sidebars' order between equals", () => {
   const all = pagesFor("owner", true);
   assert.deepEqual(matchPages(all, "apps").map(trailOf), [
-    "Settings / Third-party access / Apps",
-    "Settings / Developer settings / Apps",
+    "Settings / Apps",
     "Add apps",
+    "Settings / Authorized apps",
     "Settings / Installed apps",
   ]);
   assert.deepEqual(

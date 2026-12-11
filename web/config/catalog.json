@@ -75,7 +75,7 @@
         "name": "Pipeline",
         "area": "sales",
         "summary": "Deals by stage, and what moves them along.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "app"
       },
       {

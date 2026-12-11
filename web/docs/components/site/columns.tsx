@@ -14,9 +14,10 @@ import { cn } from "@harbinger/ui/lib/utils";
 // where it was, as you go from page to page; the middle and the right are each page's (Content).
 
 // Each side column stays in view under the header as the page scrolls, and scrolls on its own when it's taller than
-// the window.
+// the window less the footer: a sticky column stops at the end of the row it's in, which ends at the footer, so one
+// as tall as the window under the header would be pushed up under the header at the end of a page.
 const side = "sticky top-[calc(var(--header-row)+var(--tabs-row))] hidden h-fit shrink-0";
-const tall = "max-h-[calc(100svh-var(--header-row)-var(--tabs-row))]";
+const tall = "max-h-[calc(100svh-var(--header-row)-var(--tabs-row)-var(--footer-row))]";
 
 /** The row the columns sit in, with the left column. */
 export function Frame({ rail, children }: { rail?: ReactNode; children: ReactNode }) {

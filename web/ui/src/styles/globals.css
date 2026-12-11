@@ -40,6 +40,8 @@
   --container: 86rem;
   --header-row: 4rem;
   --tabs-row: 3rem;
+  /* The compact footer's height from md up, in one row: its padding (3rem), its mark's link (1.75rem) and its rule. */
+  --footer-row: calc(4.75rem + 1px);
   --rail: 16rem;
   --toc: 16rem;
   --measure: 45rem;

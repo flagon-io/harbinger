@@ -17,7 +17,7 @@ import { MembersOnly } from "../../members-only";
 import { withAccessSection } from "./apps-sections";
 import { AuthorizedAppsList } from "./authorized-apps-list";
 
-export const metadata: Metadata = { title: "Apps · Settings" };
+export const metadata: Metadata = { title: "Authorized apps" };
 
 // The apps that reach the workspace, a section each kind: for now, those its members have authorized to act as them
 // in it (GET /workspaces/{id}/authorized-apps), by app, each with who authorized it, what it may do, whether it came
@@ -47,7 +47,7 @@ async function Apps({
   }
   const { id, name, role } = workspace.data;
   const header = (
-    <SettingsHeader title="Apps">
+    <SettingsHeader title="Authorized apps">
       <p>The apps that can reach {name}, and what each may do here.</p>
     </SettingsHeader>
   );

@@ -25,7 +25,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Automation", ["Webhooks"]],
     ["Integrations", ["Integrations"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
-    ["Third-party access", ["Apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
+    ["Third-party access", ["Authorized apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
     ["Archive", ["Security log", "Import and export"]],
     ["Developer settings", ["Apps"]],
   ]);
@@ -94,7 +94,7 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   assert.equal(current("/acme/settings/profile"), "General");
   assert.equal(current("/acme/settings/ai"), "AI");
   assert.equal(current("/acme/settings/domains"), "Verified domains");
-  assert.equal(current("/acme/settings/installations"), "Apps");
+  assert.equal(current("/acme/settings/installations"), "Authorized apps");
   assert.equal(current("/acme/settings/installed-apps"), "Installed apps");
   assert.equal(current("/acme/settings/access-tokens/new"), "Access tokens");
   assert.equal(current("/acme/settings/access-tokens/019b0a4e"), "Access tokens");

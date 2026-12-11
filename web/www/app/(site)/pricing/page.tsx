@@ -265,7 +265,7 @@ function Allowance() {
       <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">
         The same allowance on both, every month
       </h2>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:grid-cols-7">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         {freeAllowance.map((a) => (
           <div key={a.name} className="flex flex-col gap-1">
             <dt className="order-last text-sm text-muted-foreground">{a.name}</dt>

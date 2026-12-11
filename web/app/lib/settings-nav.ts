@@ -97,7 +97,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     {
       title: "Third-party access",
       sections: [
-        { label: "Apps", icon: "apps", href: `${base}/installations`, who: "managers" },
+        { label: "Authorized apps", icon: "apps", href: `${base}/installations`, who: "managers" },
         { label: "Installed apps", icon: "installed-apps", href: `${base}/installed-apps` },
         { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens`, who: "managers" },
         { label: "Token lifetime", icon: "token-lifetime", href: `${base}/token-lifetime` },

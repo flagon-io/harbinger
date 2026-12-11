@@ -101,7 +101,8 @@ function Column({
 }
 
 /**
- * The workspace's apps: those installed, each linking to its screen. None yet says so, with the way to add some.
+ * The workspace's apps: those installed, each linking to its screen. None yet says the workspace has only what every
+ * workspace comes with (the foundation, never listed as apps), with the way to add some.
  * Unavailable, it says so rather than showing it wrong.
  */
 function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | null }) {
@@ -118,7 +119,9 @@ function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | nu
       {apps === null ? (
         <p className="text-sm text-muted-foreground">The workspace&apos;s apps can&apos;t be shown just now.</p>
       ) : apps.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No apps are installed yet.</p>
+        <p className="text-sm text-muted-foreground">
+          Only what every workspace comes with, so far: add apps for the rest of the business.
+        </p>
       ) : (
         <ul className="flex flex-col divide-y">
           {apps.map((a) => (
@@ -131,11 +134,6 @@ function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | nu
           ))}
         </ul>
       )}
-      <div>
-        <Link href={addAppsBase(slug)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Browse the marketplace
-        </Link>
-      </div>
     </Column>
   );
 }
