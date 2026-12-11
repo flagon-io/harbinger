@@ -15,6 +15,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -34,7 +35,7 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, jobs.Migrations(agreements.Name),
+	pool := databasetest.Open(t, jobs.Migrations(agreements.Name), events.Migrations(agreements.Name),
 		migrate.Source{Schema: agreements.Name, FS: agreements.New(nil).Migrations()})
 	svc := agreements.New(pool).WithClock(func() time.Time { return now })
 	mux := http.NewServeMux()

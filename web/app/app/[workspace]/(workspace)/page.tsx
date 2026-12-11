@@ -24,12 +24,14 @@ import {
   ItemTitle,
 } from "@harbinger/ui/components/ui/item";
 
-import { aiPolicy, availableApps, currentUser, setupPlan, workspaceBySlug, type Workspace } from "@/lib/api";
+import { aiPolicy, api, availableApps, currentUser, setupPlan, workspaceBySlug, type Workspace } from "@/lib/api";
 import { addAppsBase, type InstallableApp, inUse } from "@/lib/apps";
 import { askState } from "@/lib/palette";
+import { type CardValue, type Dashboard, dashboardsPath } from "@/lib/reports";
 import { planWords, type SetupStep, setupSteps } from "@/lib/setup-plan";
 
 import { OverviewSearch, RecentPages } from "../_palette/overview";
+import { DashboardCards } from "./reports/dashboard-cards";
 
 // Titled by the workspace's name, for its members only: anyone else gets the 404's title, the same as for a workspace
 // that doesn't exist, never the name. The same lookup as the layout's and the page's, asked once.
@@ -40,7 +42,8 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]">): P
 }
 
 // A workspace's own page (docs/engineering/assistant.md#the-overview): a welcome, the command palette's field (finding
-// a page, an app or a team, and asking Ask, are all the palette's), then the workspace's apps beside the pages this
+// a page, an app or a team, and asking Ask, are all the palette's), the first numbers of the workspace's dashboard,
+// then the workspace's apps beside the pages this
 // person opened lately, and what's still to do to set it up, from its setup plan, each a card. The layout has already
 // turned away anyone who isn't in it; loading.tsx stands in while it's asked for.
 export default async function WorkspaceHome({ params }: PageProps<"/[workspace]">) {
@@ -50,11 +53,12 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
     return null;
   }
   const workspace = res.data;
-  const [user, policy, plan, apps] = await Promise.all([
+  const [user, policy, plan, apps, dashboard] = await Promise.all([
     currentUser(),
     aiPolicy(workspace.id),
     setupPlan(workspace.id),
     availableApps(workspace.id),
+    defaultDashboard(workspace.id),
   ]);
   const ask = askState(policy.ok ? policy.data : null);
   const manages = workspace.role !== "member";
@@ -76,6 +80,7 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
       </PageHeader>
       <div className="flex flex-col gap-6">
         <OverviewSearch ask={ask} />
+        <DashboardSection slug={workspace.slug} dashboard={dashboard} />
         <div className="grid gap-6 md:grid-cols-2">
           <AppsSection slug={workspace.slug} apps={apps.ok ? inUse(apps.data) : null} />
           <Column id="recents" title="Recents">
@@ -92,6 +97,60 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
         <SetupSection workspace={workspace} steps={steps} plan={planLine} manages={manages} />
       </div>
     </>
+  );
+}
+
+/** How many of the default dashboard's cards the overview shows: its first row or two, the rest on Dashboards. */
+const OVERVIEW_CARDS = 6;
+
+/**
+ * The workspace's default dashboard (GET .../dashboards, the one every workspace has) and its cards' numbers, or null
+ * when either can't be had: the overview says so quietly rather than failing.
+ */
+async function defaultDashboard(workspaceId: string): Promise<{ dashboard: Dashboard; values: CardValue[] } | null> {
+  const list = await api<Dashboard[]>("GET", dashboardsPath(workspaceId));
+  const dashboard = list.ok ? list.data.find((d) => d.is_default) : undefined;
+  if (!dashboard) {
+    return null;
+  }
+  const values = await api<CardValue[]>("GET", dashboardsPath(workspaceId, dashboard.id, "card-values"));
+  return values.ok ? { dashboard, values: values.data } : null;
+}
+
+/**
+ * The first of the default dashboard's numbers, each a tile, with the way to every dashboard. Unavailable, it says so
+ * rather than showing it wrong; a dashboard with no cards isn't shown.
+ */
+function DashboardSection({
+  slug,
+  dashboard,
+}: {
+  slug: string;
+  dashboard: { dashboard: Dashboard; values: CardValue[] } | null;
+}) {
+  if (dashboard && dashboard.dashboard.cards.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="dashboard-heading" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="dashboard-heading" className="text-base font-medium">
+          {dashboard?.dashboard.name ?? "Dashboard"}
+        </h2>
+        <Link href={`/${slug}/dashboards`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Dashboards
+        </Link>
+      </div>
+      {dashboard === null ? (
+        <p className="text-muted-foreground">The workspace&apos;s numbers can&apos;t be shown just now.</p>
+      ) : (
+        <DashboardCards
+          cards={dashboard.dashboard.cards.slice(0, OVERVIEW_CARDS)}
+          values={dashboard.values.slice(0, OVERVIEW_CARDS)}
+          headingLevel={3}
+        />
+      )}
+    </section>
   );
 }
 

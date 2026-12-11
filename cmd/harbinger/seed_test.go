@@ -195,6 +195,14 @@ func TestSeedTheAccounts(t *testing.T) {
 			}
 		}
 	}
+	// Reporting has caught up with what was seeded: the demo's done jobs are counted, so its dashboards have numbers.
+	var counted int
+	if err := database.InTenant(t.Context(), pool, seed.Demo.ID.UUID(), func(tx pgx.Tx) error {
+		return tx.QueryRow(t.Context(), `SELECT count(*) FROM reporting.visits WHERE status = 'completed' AND amount > 0`).
+			Scan(&counted)
+	}); err != nil || counted == 0 {
+		t.Errorf("reporting counts %d of the demo's done visits (%v), want some", counted, err)
+	}
 	// Each of Harbinger's own apps seed.Installs names is installed once on its workspace: the demo's Field service too.
 	for _, in := range seed.Installs {
 		var installed int

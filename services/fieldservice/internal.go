@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/events"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 )
@@ -16,6 +17,7 @@ import (
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
+	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
 	return mux
 }
 

@@ -93,6 +93,7 @@ import (
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/applicationrecords"
+	applicationrecordsclient "github.com/flagon-io/harbinger/services/applicationrecords/client"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
@@ -106,6 +107,7 @@ import (
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/fieldservice"
+	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	filesservice "github.com/flagon-io/harbinger/services/files"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
@@ -113,7 +115,9 @@ import (
 	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
 	"github.com/flagon-io/harbinger/services/records"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
+	"github.com/flagon-io/harbinger/services/reporting"
 	"github.com/flagon-io/harbinger/services/routing"
+	routingclient "github.com/flagon-io/harbinger/services/routing/client"
 	"github.com/flagon-io/harbinger/services/sales"
 	"github.com/flagon-io/harbinger/services/scheduling"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
@@ -154,8 +158,10 @@ type platform struct {
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
 	fieldservice *fieldservice.Service
 	// files keeps the files attached to any record, in the private bucket.
-	files  *filesservice.Service
-	limits *ratelimit.Limiter
+	files *filesservice.Service
+	// reporting is the core's dashboards and reports, built from the other services' events.
+	reporting *reporting.Service
+	limits    *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -189,6 +195,11 @@ type platform struct {
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
+	// fieldserviceClient, routingClient and applicationRecordsClient are how reporting follows their events, the
+	// same way.
+	fieldserviceClient       *fieldserviceclient.Client
+	routingClient            *routingclient.Client
+	applicationRecordsClient *applicationrecordsclient.Client
 	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
 	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
@@ -240,7 +251,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
-		files:  filesservice.New(ps.of("files")),
+		files: filesservice.New(ps.of("files")), reporting: reporting.New(ps.of(reporting.Name)),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
@@ -264,6 +275,10 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
+	p.fieldserviceClient = fieldserviceclient.New(rpc.InProcess("fieldservice", p.fieldservice.Internal(), keys))
+	p.routingClient = routingclient.New(rpc.InProcess("routing", p.routing.Internal(), keys))
+	p.applicationRecordsClient = applicationrecordsclient.New(rpc.InProcess(applicationrecords.Name,
+		p.applicationRecords.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -305,6 +320,10 @@ func (p platform) wire() {
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
 	p.routing.WithAgreements(p.agreementsClient)
+	p.reporting.WithSources(reporting.Sources{Agreements: p.agreementsClient.Events(),
+		FieldService: p.fieldserviceClient.Events(), Routing: p.routingClient.Events(),
+		ApplicationRecords: p.applicationRecordsClient.Events()}).
+		WithNames(reportingNames(p.identityClient, p.schedulingClient))
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
@@ -331,12 +350,13 @@ var calls = map[string][]string{
 	"routing":      {"agreements"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
 	"files":        {"objects", "records"},
+	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice, p.files}
+		p.catalog, p.scheduling, p.fieldservice, p.files, p.reporting}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -344,6 +364,32 @@ func (p platform) services() []service.Service {
 func (p platform) hosts() []service.Service { return append(p.services(), p.log) }
 
 // people is how the security log names who acted and whom it was done to (securitylog.People): the identity client.
+// reportingNames names the technicians reporting groups by: members through identity, resources through scheduling.
+func reportingNames(identity *identityclient.Client, scheduling *schedulingclient.Client) reporting.Names {
+	return reporting.Names{
+		People: func(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+			found, err := identity.People(ctx, ids)
+			out := make(map[uuid.UUID]string, len(found))
+			for id, person := range found {
+				if person.Name != nil && *person.Name != "" {
+					out[id] = *person.Name
+				} else {
+					out[id] = person.Email
+				}
+			}
+			return out, err
+		},
+		Resources: func(ctx context.Context, ids []typeid.ResourceID) (map[typeid.ResourceID]string, error) {
+			found, err := scheduling.Resources(ctx, ids)
+			out := make(map[typeid.ResourceID]string, len(found))
+			for id, r := range found {
+				out[id] = r.Name
+			}
+			return out, err
+		},
+	}
+}
+
 type people struct{ identity *identityclient.Client }
 
 func (p people) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]securitylog.Person, error) {
@@ -486,6 +532,16 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["scheduling"]; u != "" {
 		p.schedulingClient = schedulingclient.New(rpc.Remote("scheduling", u, p.keys.Signer))
 	}
+	if u := in.URLs["fieldservice"]; u != "" {
+		p.fieldserviceClient = fieldserviceclient.New(rpc.Remote("fieldservice", u, p.keys.Signer))
+	}
+	if u := in.URLs["routing"]; u != "" {
+		p.routingClient = routingclient.New(rpc.Remote("routing", u, p.keys.Signer))
+	}
+	if u := in.URLs[applicationrecords.Name]; u != "" {
+		p.applicationRecordsClient = applicationrecordsclient.New(rpc.Remote(applicationrecords.Name, u,
+			p.keys.Signer))
+	}
 	p.wire()
 	return p
 }
@@ -499,7 +555,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
 		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(),
-		"files": p.files.Internal()}
+		"files": p.files.Internal(), "routing": p.routing.Internal(),
+		applicationrecords.Name: p.applicationRecords.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -996,6 +1053,9 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
 		return err
 	}
+	if err := p.catchUpReports(ctx); err != nil {
+		return err
+	}
 	version := getenv("VERSION")
 	if version == "" {
 		version = "dev"
@@ -1004,6 +1064,18 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(everyone), "apps", len(seed.Apps),
 			"owners", owners.Owners+len(ownerAccounts), "owners_invited", owners.Invited)
 	return nil
+}
+
+// catchUpReports relays what the seed recorded in the producers' logs and brings reporting's read models up to them,
+// so the seeded workspaces' dashboards count what was just seeded rather than waiting for a server's follower.
+func (p platform) catchUpReports(ctx context.Context) error {
+	for _, l := range []*events.Log{p.agreements.EventLog(), p.fieldservice.EventLog(), p.routing.EventLog(),
+		p.applicationRecords.EventLog()} {
+		if err := l.Settle(ctx); err != nil {
+			return fmt.Errorf("relaying %s's events: %w", l.Name(), err)
+		}
+	}
+	return p.reporting.CatchUp(ctx)
 }
 
 // release is staging's release command, run before a deploy's new code starts: migrate, then seed whatever seeded

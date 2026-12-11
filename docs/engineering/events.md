@@ -484,16 +484,22 @@ security log proves it happened, an event tells others ([the playbook's rule](#w
 
 ### What records them
 
-| Service   | Type                            | Visibility, scope         | Recorded when                                                                                                       |
-| --------- | ------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `tenants` | `workspace.created`             | Internal                  | A workspace is made, beside its first owner's `workspace.member.added`                                              |
-| `tenants` | `workspace.updated`             | Public, `workspaces:read` | Its name or address changes: both, as they are after                                                                |
-| `tenants` | `workspace.member.added`        | Public, `members:read`    | Someone becomes a member: by making it, an invitation, a verified domain or directory sync (`via`), with their role |
-| `tenants` | `workspace.member.role_changed` | Public, `members:read`    | A member's role changes, ownership granted included, with the role before                                           |
-| `tenants` | `workspace.member.removed`      | Public, `members:read`    | Someone stops being a member: removed, left, deprovisioned or their account closed (`reason`), with their role      |
+| Service              | Type                            | Visibility, scope                  | Recorded when                                                                                                       |
+| -------------------- | ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `tenants`            | `workspace.created`             | Internal                           | A workspace is made, beside its first owner's `workspace.member.added`                                              |
+| `tenants`            | `workspace.updated`             | Public, `workspaces:read`          | Its name or address changes: both, as they are after                                                                |
+| `tenants`            | `workspace.member.added`        | Public, `members:read`             | Someone becomes a member: by making it, an invitation, a verified domain or directory sync (`via`), with their role |
+| `tenants`            | `workspace.member.role_changed` | Public, `members:read`             | A member's role changes, ownership granted included, with the role before                                           |
+| `tenants`            | `workspace.member.removed`      | Public, `members:read`             | Someone stops being a member: removed, left, deprovisioned or their account closed (`reason`), with their role      |
+| `agreements`         | `agreement.changed`             | Public, `agreements:read`          | Any write to an agreement: the agreement as it now stands, its yearly amount included                               |
+| `agreements`         | `agreement.visit.changed`       | Public, `agreements:read`          | Any write to a visit: the visit as it now stands, with its local day, technician and price                          |
+| `fieldservice`       | `job.changed`                   | Public, `jobs:read`                | Any write to a job, its lines or its status: the job as it now stands, with its total and when it was done          |
+| `routing`            | `route.plan.made`               | Public, `routes:read`              | A day's route plan is made: each technician's stops, driving and time at stops                                      |
+| `applicationrecords` | `application_record.recorded`   | Public, `application-records:read` | An application record is made, a correction included                                                                |
 
-Seeding an install's workspaces (`harbinger seed`, `release`) writes their rows directly and records none: a follower
-that keeps a copy of memberships backfills from tenants' state.
+Seeding an install's workspaces (`harbinger seed`, `release`) writes tenants' rows directly and records none: a
+follower that keeps a copy of memberships backfills from tenants' state. The apps' seeds write through the same path
+as their API, so they record their events, and Field service's tells once of jobs written before it had events.
 
 ### What it guarantees
 
@@ -534,7 +540,7 @@ type Subscription struct {
     Handle     Handler
     OnPoison   Poison        // Park (the default) or Halt
     Partitions int           // 1 unless it needs more: see below
-    Start      Start         // where a new one starts: FromHead (the default), or Backfill(fn)
+    Start      Start         // where a new one starts: FromHead (the default), FromStart, or Backfill(fn)
     Rebuild    func(ctx context.Context, tx pgx.Tx) error // empties what it keeps, for a rebuild
 }
 
@@ -632,6 +638,10 @@ An event a handler keeps failing on stops nothing else for long:
   an internal endpoint every producer of state offers), writing its rows under `subject_version`; then it follows from
   the head it read first. An event that arrives during the backfill is applied again, harmlessly older or newer by
   `subject_version`. So history needn't be kept forever for a follower added years later.
+- **From the horizon** (built): `Start: events.FromStart` starts a new subscription at the oldest event the log still
+  holds, for a read model that wants what the log has (reporting's), until it has a backfill.
+- **Catching up** (built): `Follower.CatchUp` brings every subscription up to its producer's head and returns, for a
+  process that can't wait for the runner: the seed, which then finishes with reporting counting what it wrote.
 - **Replay** (next, with `harbinger events`) is resetting a cursor, by an operator, in one transaction with whatever rebuilds the
   read model: `harbinger events reset --consumer webhooks --subscription webhooks.deliveries --to start|head|<position>|<time>`.
   A cursor is never set forward by hand to skip something: that's what parking is for.

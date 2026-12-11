@@ -442,6 +442,28 @@ export async function apiStream(path: string, body: unknown, signal: AbortSignal
   }
 }
 
+/**
+ * Calls the API for a file to download, as whoever's signed in: GET path, accepting accept (text/csv), its answer
+ * handed back unread, for a route handler to pass on as it comes. null when the API couldn't be reached in time.
+ */
+export async function apiDownload(path: string, accept: string): Promise<Response | null> {
+  await connection();
+  const incoming = await incomingHeaders();
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const headers: Record<string, string> = {
+    Accept: accept,
+    ...forwardedClient(incoming, clientSource(process.env), internalToken(process.env)),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  try {
+    return await fetch(apiOrigin() + path, { headers, cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  } catch {
+    return null;
+  }
+}
+
 // What a page asks the API for is asked once a request, however many of its parts (layouts, the page, its metadata)
 // need it: each lookup below is wrapped in React's cache(), which lasts the request and no longer. Nothing is kept
 // between requests: every answer depends on who's asking, and is read fresh.

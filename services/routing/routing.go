@@ -22,10 +22,12 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	engine "github.com/flagon-io/harbinger/internal/routing"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
+	routingclient "github.com/flagon-io/harbinger/services/routing/client"
 	"github.com/flagon-io/harbinger/services/routing/internal/store"
 )
 
@@ -42,11 +44,13 @@ type Service struct {
 	solver     engine.Solver
 	roads      bool
 	agreements *agreementsclient.Client
+	events     *events.Log
 }
 
 // New returns the service, querying through pool as the app role, planning on straight lines until WithSolver.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, keys: idempotency.New(pool, Name), solver: engine.Straight()}
+	return &Service{pool: pool, keys: idempotency.New(pool, Name), solver: engine.Straight(),
+		events: events.NewLog(pool, Name, routingclient.EventTypes()...)}
 }
 
 // WithSolver sets the routing engine plans are made with, and whether it travels by road (an engine) rather than
