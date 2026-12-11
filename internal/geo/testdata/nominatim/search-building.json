@@ -1,0 +1,30 @@
+[
+  {
+    "place_id": 405749905,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "way",
+    "osm_id": 628183781,
+    "lat": "39.7465220",
+    "lon": "-75.5470170",
+    "category": "place",
+    "type": "house",
+    "place_rank": 30,
+    "importance": 9.99999999995449e-6,
+    "addresstype": "place",
+    "name": "",
+    "display_name": "1100, North Market Street, Midtown Brandywine, Wilmington, New Castle County, Delaware, 19801, United States",
+    "address": {
+      "house_number": "1100",
+      "road": "North Market Street",
+      "neighbourhood": "Midtown Brandywine",
+      "city": "Wilmington",
+      "county": "New Castle County",
+      "state": "Delaware",
+      "ISO3166-2-lvl4": "US-DE",
+      "postcode": "19801",
+      "country": "United States",
+      "country_code": "us"
+    },
+    "boundingbox": ["39.7464720", "39.7465720", "-75.5470670", "-75.5469670"]
+  }
+]

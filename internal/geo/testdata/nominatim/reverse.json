@@ -1,0 +1,28 @@
+{
+  "place_id": 406296662,
+  "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+  "osm_type": "way",
+  "osm_id": 627708099,
+  "lat": "39.7458973",
+  "lon": "-75.5466000",
+  "category": "place",
+  "type": "house",
+  "place_rank": 30,
+  "importance": 9.99999999995449e-6,
+  "addresstype": "place",
+  "name": "",
+  "display_name": "1079, North King Street, Rodney Square Historic District, Wilmington, New Castle County, Delaware, 19801, United States",
+  "address": {
+    "house_number": "1079",
+    "road": "North King Street",
+    "neighbourhood": "Rodney Square Historic District",
+    "city": "Wilmington",
+    "county": "New Castle County",
+    "state": "Delaware",
+    "ISO3166-2-lvl4": "US-DE",
+    "postcode": "19801",
+    "country": "United States",
+    "country_code": "us"
+  },
+  "boundingbox": ["39.7458473", "39.7459473", "-75.5466500", "-75.5465500"]
+}

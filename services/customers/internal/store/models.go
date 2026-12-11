@@ -64,6 +64,10 @@ type CustomersPlace struct {
 	ChangeXid         pgtype.Uint64
 	Longitude         *float64
 	Latitude          *float64
+	AddressID         *uuid.UUID
+	PointPrecision    *string
+	PointSource       *string
+	Zone              *string
 }
 
 type CustomersRole struct {
