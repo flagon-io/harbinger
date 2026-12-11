@@ -23,7 +23,7 @@ const notSettings: Record<string, string> = {
 };
 
 // The packages tests alone import, which read the test run's own settings (HARBINGER_TEST_*, CI).
-const testOnly = new Set(["internal/databasetest", "internal/storagetest"]);
+const testOnly = new Set(["internal/databasetest", "internal/storagetest", "services/documents/typeset/typesettest"]);
 
 const skip = new Set(["node_modules", ".next", "generated", "testdata"]);
 
