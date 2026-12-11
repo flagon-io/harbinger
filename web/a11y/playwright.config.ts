@@ -118,6 +118,8 @@ const apiEnv = {
   FILES_AWS_ACCESS_KEY_ID: "a11y-never-reaches-storage",
   FILES_AWS_SECRET_ACCESS_KEY: "a11y-never-reaches-storage",
   FILES_SCANNER: "none",
+  // No typesetter: no page checked renders a document.
+  DOCUMENTS_TYPESETTER: "none",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its
