@@ -74,7 +74,7 @@ export type InstallableApp = {
   /** for one of Harbinger's own, the official catalog's area */
   area: string;
   /** for one of Harbinger's own, how far along it is; empty for anyone else's */
-  progress: "" | "in-development" | "planned";
+  progress: "" | Progress;
   /** the apps it builds on: foundation apps, which every workspace has, and those it brings */
   requires: RequiredApp[];
   /** the version of the configuration it installs as data, or null for none */
@@ -106,8 +106,23 @@ export type AppListing = {
 /** app; or bundle: apps put together for a kind of business. */
 export type AppKind = "app" | "bundle";
 
-/** An app another builds on: a foundation app, which every workspace has, or one installed with it. */
-export type RequiredApp = { slug: string; name: string; foundation: boolean; scopes: InstallScope[] };
+/**
+ * How far along one of Harbinger's own apps is: planned does nothing yet and can't be installed; in development works
+ * once installed, with more to come; available is finished.
+ */
+export type Progress = "planned" | "in-development" | "available";
+
+/**
+ * An app another builds on: a foundation app, which every workspace has, or one installed with it; planned, it's left
+ * out until it's built.
+ */
+export type RequiredApp = {
+  slug: string;
+  name: string;
+  foundation: boolean;
+  progress: Progress;
+  scopes: InstallScope[];
+};
 
 /** The app an installation, or a request, is of. */
 export type InstalledApp = {
@@ -331,28 +346,44 @@ export function addAppsBase(workspaceSlug: string, appSlug?: string): string {
   return appSlug === undefined ? base : `${base}/${encodeURIComponent(appSlug)}`;
 }
 
-/** What installing an app comes to: the apps it brings, those of them installed already, and those every workspace has. */
-export type InstallPlan = { brings: RequiredApp[]; installed: RequiredApp[]; included: RequiredApp[] };
+/**
+ * What installing an app comes to: the apps it brings, those of them installed already, those every workspace has,
+ * and those still planned, which aren't installed until they're built.
+ */
+export type InstallPlan = {
+  brings: RequiredApp[];
+  installed: RequiredApp[];
+  included: RequiredApp[];
+  coming: RequiredApp[];
+};
 
 /**
  * What installing an app comes to in a workspace, from the workspace's list: each app it requires is included (a
- * foundation app), installed already, or brought with it. Requirements are always Harbinger's own apps.
+ * foundation app), installed already, brought with it, or coming (planned: a bundle leaves it out, and a planned
+ * foundation app isn't in any workspace yet). Requirements are always Harbinger's own apps.
  */
 export function installPlan(
   app: Pick<InstallableApp, "requires">,
   list: readonly Pick<InstallableApp, "slug" | "by_harbinger" | "installation_id">[],
 ): InstallPlan {
-  const plan: InstallPlan = { brings: [], installed: [], included: [] };
+  const plan: InstallPlan = { brings: [], installed: [], included: [], coming: [] };
   for (const r of app.requires) {
     if (r.foundation) {
-      plan.included.push(r);
+      (r.progress === "planned" ? plan.coming : plan.included).push(r);
     } else if (list.some((a) => a.by_harbinger && a.slug === r.slug && a.installation_id !== null)) {
       plan.installed.push(r);
+    } else if (r.progress === "planned") {
+      plan.coming.push(r);
     } else {
       plan.brings.push(r);
     }
   }
   return plan;
+}
+
+/** Whether one of Harbinger's own apps is planned: it does nothing yet, so it can't be installed or asked for. */
+export function isPlanned(app: Pick<InstallableApp, "by_harbinger" | "progress">): boolean {
+  return app.by_harbinger && app.progress === "planned";
 }
 
 /** Names in a sentence: "Pipeline", "Pipeline and Quotes", "Pipeline, Quotes and CRM". */
