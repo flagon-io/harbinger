@@ -65,6 +65,9 @@ kill_timeout = 15
   # Billing (docs/engineering/billing.md): none until the environment's Stripe account, its webhook endpoint and its
   # keys exist. Then stripe, with STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set as secrets.
   BILLING_PROVIDER = "none"
+  # Workspace payments: the built-in test provider, which moves no money, so the Demo workspace has a payment account
+  # and anyone can try taking a payment. Production refuses to start with it on.
+  PAYMENTS_TEST_PROVIDER = "on"
   # Workspace messaging (docs/engineering/messaging.md): the log, which records each message and marks it delivered,
   # sending nothing, until the environment's provider accounts exist. Then resend and twilio, with their keys set as
   # secrets.
