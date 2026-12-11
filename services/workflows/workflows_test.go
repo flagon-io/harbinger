@@ -388,7 +388,7 @@ func TestOwnerLeaves(t *testing.T) {
 	mine := a.create(ws, webhookWorkflow("Mine", `[]`))
 	theirs := a.create(other, webhookWorkflow("Theirs", `[]`))
 
-	removed := memberAdded(ws, owner, `{"user":"`+typeid.UserID(owner).String()+`","role":"admin","reason":"left"}`)
+	removed := memberAdded(ws, owner, `{"user_id":"`+typeid.UserID(owner).String()+`","role":"admin","reason":"left"}`)
 	removed.Type = tenantsclient.WorkspaceMemberRemoved.Name
 	a.apply(removed)
 	a.apply(removed) // a replay: nothing more
