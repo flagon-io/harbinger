@@ -92,5 +92,10 @@ quote makes nothing: there's no customer yet, and a recurring line needs a place
   `delivered: false`, and the seller hands the link over. Delivering it, and the signed copy after acceptance, is
   Messaging's, through its client, once Quotes calls it.
 - **A rendered document.** The printable view is the app's page, and the evidence is the hash of the quote's JSON as
-  shown, not a stored PDF.
+  shown. The rendered file, kept in Files write-once with its hashes, and consent to electronic records as its own
+  record, are next ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
+- **An e-signature provider.** Signing is our own ceremony; a workspace connecting a provider instead comes with the
+  connectors' registry.
+- **The address's location.** The client's address is kept; its approximate location, from a GeoIP file, comes with
+  [the client's location](../../docs/engineering/open-work.md#the-clients-location-for-evidence).
 - **Options and approvals.** One set of lines a quote: no good-better-best options, and no discount approval bands.
