@@ -114,6 +114,7 @@ func newPlatformAPIOn(t *testing.T, pool *pgxpool.Pool, remote []string, mode co
 		tenants: p.tenantsClient}, nil
 	h := server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...)
 	p.ai.WithActions(h)
+	p.workflows.WithDispatcher(h)
 	return &platformAPI{t: t, client: newClient(), h: h, p: p, db: pool, inbox: box, processes: servers}
 }
 

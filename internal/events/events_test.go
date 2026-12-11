@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -166,7 +167,7 @@ func TestRecordedEventsReachTheLogInTheirWorkspaces(t *testing.T) {
 		}
 		if e.Workspace != tenant || e.Type != teamChanged.Name || e.Version != 1 || e.Source != schema ||
 			e.Subject != "team/"+team.String() || e.SubjectID != team.UUID() || e.SubjectVersion != 1 ||
-			e.Actor != (events.Actor{Kind: events.ActorUser, ID: person}) || e.Subjects["user_id"] != other.UUID() ||
+			!reflect.DeepEqual(e.Actor, events.Actor{Kind: events.ActorUser, ID: person}) || e.Subjects["user_id"] != other.UUID() ||
 			data.N != 1 || e.Position <= start || e.OccurredAt.IsZero() || e.OccurredAt.Location() != time.UTC {
 			t.Errorf("event %d: %+v (data %+v), want the whole envelope, in %s", i, e, data, tenant)
 		}
@@ -525,13 +526,49 @@ func TestTheEnvelope(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.OccurredAt = e.OccurredAt.UTC()
-	if !same(back, e) || back.SubjectID != team || back.Actor != e.Actor {
+	if !same(back, e) || back.SubjectID != team || !reflect.DeepEqual(back.Actor, e.Actor) {
 		t.Errorf("read back %+v, want %+v", back, e)
 	}
 	e.Workspace = uuid.Nil()
 	raw, _ = json.Marshal(e)
 	if !strings.Contains(string(raw), `"workspace_id":null`) {
 		t.Errorf("no workspace: %s, want workspace_id null", raw)
+	}
+}
+
+// A workflow's change names the workflow as who did it, its owner beside it, its run, and the chain of workflows that
+// led to it, on the wire and read back.
+func TestAWorkflowActor(t *testing.T) {
+	t.Parallel()
+	workflow, upstream, owner, run, team := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	e := events.Event{ID: uuid.NewV7(), Type: "test.team.changed", Version: 1, Source: "tenants", Position: 1,
+		Workspace: uuid.NewV7(), Actor: events.Actor{Kind: events.ActorWorkflow, ID: workflow, User: owner, Run: run,
+			Chain: []uuid.UUID{upstream, workflow}},
+		Subject: "team/" + typeid.TeamID(team).String(), SubjectID: team, SubjectVersion: 1,
+		Subjects: map[string]uuid.UUID{}, OccurredAt: time.Now().UTC(), Data: []byte(`{}`)}
+	raw, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields struct {
+		Actor map[string]any `json:"actor"`
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	a := fields.Actor
+	chain, _ := a["chain"].([]any)
+	if a["kind"] != "workflow" || a["id"] != typeid.WorkflowID(workflow).String() ||
+		a["user_id"] != typeid.UserID(owner).String() || a["run_id"] != typeid.WorkflowRunID(run).String() ||
+		len(chain) != 2 || chain[0] != typeid.WorkflowID(upstream).String() {
+		t.Errorf("actor is %v", a)
+	}
+	var back events.Event
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back.Actor, e.Actor) {
+		t.Errorf("read back %+v, want %+v", back.Actor, e.Actor)
 	}
 }
 

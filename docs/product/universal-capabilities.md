@@ -577,11 +577,11 @@ timeout); create or change records in any object; send a message; notify; make a
 app's action or a URL; an AI step.
 
 - **Needed by:** all six. Journeys are workflows at the scale of every person in an audience.
-- **In Harbinger:** a new `automation` service, durable: each run's state in Postgres, timers, retries with idempotency
+- **In Harbinger:** the `workflows` service, durable: each run's state in Postgres, timers, retries with idempotency
   keys, each run on the version of the workflow it started with. A workflow acts as a principal of its own, with the
   permissions its owner gave it, and its steps call operations through the edge, as MCP tools do. Runs are metered,
   and concurrency is per plan ([Pricing](pricing.md#where-the-plans-differ)).
-- **Status:** Planned ([workflows and automation](../engineering/workflows.md)).
+- **Status:** Built in part: event and date triggers, conditions, five actions taken as the workflow, runs, retries and loop guards ([what's built](../engineering/workflows.md#whats-built)).
 - **On employees' events,** in wave 5 with Employees: joiner, mover and leaver journeys, whose steps run across apps
   and connectors (accounts opened and closed, devices issued, equipment returned).
 - **Hard questions:** one engine for both workflows and journeys (recommended below). Loops: a workflow changing the
@@ -603,7 +603,7 @@ limit), by members, roles, teams or a manager, in sequence or together, from the
 
 - **Needed by:** the suite (discounts), field service (estimates), operations (purchase orders, invoices, expenses),
   journeys (content before it's sent), placement (time, approved by the organization), the CRM. Every plan includes it ([Pricing](pricing.md)).
-- **In Harbinger:** `automation`; a stage or an action waits on it.
+- **In Harbinger:** `workflows`; a stage or an action waits on it.
 - **Status:** Planned ([approvals](../engineering/approvals.md)).
 - **With budgets,** in wave 5: rules by amount, department, category and risk, and budget commitments checked before
   anything is spent. Core, because Purchasing, Access's requests, Help desk's service catalog and Agreements all need
@@ -759,7 +759,7 @@ A/B and multivariate tests and holdouts: assignment by a hash of the subject and
 goals as conditions, results with their uncertainty.
 
 - **Needed by:** journeys, the suite.
-- **In Harbinger:** `automation`, as a primitive any step, message or portal page can use.
+- **In Harbinger:** `workflows`, as a primitive any step, message or portal page can use.
 - **Status:** New.
 
 ### Time and place
@@ -1406,7 +1406,7 @@ filtered to the tenant, kept by plan.
 
 Records, file storage, API and MCP requests, automation runs, notification email, envelopes for signature, AI, audit
 history, and SMS later ([Pricing](pricing.md)). Counted where the core already stands: the edge counts requests,
-`automation` runs, `messaging` sends, `files` bytes and envelopes, `records` the directory's records. An app adds no meter of its own without a change
+`workflows` runs, `messaging` sends, `files` bytes and envelopes, `records` the directory's records. An app adds no meter of its own without a change
 to pricing.
 
 - **Needed by:** Harbinger Cloud, so every workspace.

@@ -10,7 +10,7 @@ import (
 	"uuid"
 )
 
-type AutomationDateTimer struct {
+type WorkflowsDateTimer struct {
 	TenantID   uuid.UUID
 	WorkflowID uuid.UUID
 	SubjectID  uuid.UUID
@@ -19,10 +19,11 @@ type AutomationDateTimer struct {
 	EventID    uuid.UUID
 	EventType  string
 	Document   []byte
+	Causation  []uuid.UUID
 	UpdatedAt  time.Time
 }
 
-type AutomationIdempotencyKey struct {
+type WorkflowsIdempotencyKey struct {
 	TenantID    uuid.UUID
 	Key         []byte
 	Fingerprint []byte
@@ -33,7 +34,7 @@ type AutomationIdempotencyKey struct {
 	Body        []byte
 }
 
-type AutomationRun struct {
+type WorkflowsRun struct {
 	TenantID        uuid.UUID
 	ID              uuid.UUID
 	WorkflowID      uuid.UUID
@@ -44,6 +45,7 @@ type AutomationRun struct {
 	Subject         string
 	SubjectID       uuid.UUID
 	Document        []byte
+	Causation       []uuid.UUID
 	Status          string
 	Position        int32
 	Error           *string
@@ -52,7 +54,7 @@ type AutomationRun struct {
 	FinishedAt      *time.Time
 }
 
-type AutomationRunStep struct {
+type WorkflowsRunStep struct {
 	TenantID      uuid.UUID
 	RunID         uuid.UUID
 	Position      int32
@@ -68,13 +70,13 @@ type AutomationRunStep struct {
 	FinishedAt    *time.Time
 }
 
-type AutomationTrigger struct {
+type WorkflowsTrigger struct {
 	TenantID   uuid.UUID
 	EventType  string
 	WorkflowID uuid.UUID
 }
 
-type AutomationWorkflow struct {
+type WorkflowsWorkflow struct {
 	TenantID          uuid.UUID
 	ID                uuid.UUID
 	Name              string
@@ -82,6 +84,7 @@ type AutomationWorkflow struct {
 	Status            string
 	Definition        []byte
 	DefinitionVersion int32
+	OwnerID           uuid.UUID
 	CreatedBy         *uuid.UUID
 	UpdatedBy         *uuid.UUID
 	Version           int64
@@ -91,7 +94,7 @@ type AutomationWorkflow struct {
 	ChangedXact       string
 }
 
-type AutomationWorkflowVersion struct {
+type WorkflowsWorkflowVersion struct {
 	TenantID   uuid.UUID
 	WorkflowID uuid.UUID
 	Version    int32

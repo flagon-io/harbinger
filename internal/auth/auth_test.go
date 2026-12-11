@@ -119,3 +119,40 @@ func TestWorkspaceTakesWorkspaceAccessTokens(t *testing.T) {
 		}()
 	}
 }
+
+// Lower is the lesser of two roles, and no role when either is one nobody has, so a workflow never acts above its
+// owner, and an unknown role never lets anyone by.
+func TestLower(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ a, b, want Role }{
+		{RoleOwner, RoleOwner, RoleOwner}, {RoleAdmin, RoleOwner, RoleAdmin}, {RoleOwner, RoleAdmin, RoleAdmin},
+		{RoleAdmin, RoleMember, RoleMember}, {RoleMember, RoleAdmin, RoleMember}, {RoleAdmin, "", ""},
+		{"root", RoleOwner, ""},
+	} {
+		if got := Lower(c.a, c.b); got != c.want {
+			t.Errorf("Lower(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// A workflow acting is a workspace's principal naming its workflow, the workflow's owner and its run; without any of
+// them it's no workflow.
+func TestAsWorkflow(t *testing.T) {
+	t.Parallel()
+	w := Principal{Kind: credential.WorkspaceAccessToken, CredentialID: uuid.NewV7(), Workspace: uuid.NewV7(),
+		Role: RoleAdmin, Workflow: WorkflowActor{ID: uuid.NewV7(), Owner: uuid.NewV7(), Run: uuid.NewV7()}}
+	if !w.AsWorkflow() {
+		t.Errorf("a workflow: %+v", w)
+	}
+	for _, p := range []Principal{
+		{Kind: w.Kind, CredentialID: w.CredentialID, Workspace: w.Workspace, Role: w.Role},
+		{Kind: w.Kind, CredentialID: w.CredentialID, Workspace: w.Workspace, Role: w.Role,
+			Workflow: WorkflowActor{ID: w.Workflow.ID, Run: w.Workflow.Run}},
+		{Kind: w.Kind, CredentialID: w.CredentialID, Workspace: w.Workspace, Role: w.Role,
+			Workflow: WorkflowActor{ID: w.Workflow.ID, Owner: w.Workflow.Owner}},
+	} {
+		if p.AsWorkflow() {
+			t.Errorf("no workflow: %+v", p)
+		}
+	}
+}
