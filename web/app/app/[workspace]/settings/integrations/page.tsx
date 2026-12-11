@@ -56,7 +56,7 @@ async function Integrations({ slug: asked }: { slug: Promise<string> }) {
   }
   const base = `/workspaces/${encodeURIComponent(id)}`;
   const [connectors, connections, notice] = await Promise.all([
-    api<Connector[]>("GET", `${base}/connectors`),
+    api<Connector[]>("GET", `${base}/connectors?limit=100`),
     api<Connection[]>("GET", `${base}/connections?owner=workspace`),
     connectionNotice(),
   ]);

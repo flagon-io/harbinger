@@ -45,7 +45,11 @@ const (
 type Connector struct {
 	Slug     string `json:"slug" doc:"The connector's slug, its app's." example:"google-calendar"`
 	Name     string `json:"name" doc:"Its name, naming the system it connects to." example:"Google Calendar"`
-	Provider string `json:"provider" enum:"google,microsoft,test" doc:"Who it connects to: the provider whose OAuth app the install registers, or test, the built-in test provider." example:"google"`
+	Provider string `json:"provider" enum:"google,microsoft,test,none" doc:"Who it connects to: the provider whose OAuth app the install registers; test, the built-in test provider; or none, for a connector that's planned and not built yet." example:"google"`
+	// Category is what a business keeps the system for, which the app groups connectors by.
+	Category string `json:"category" enum:"calendar,contacts,payments,cards,banking,accounting,payroll,communication,email,signatures,files,developer,support,commerce,tax" doc:"What a business keeps the system for, which connectors are grouped by: calendar, contacts, payments, cards (corporate cards and spend), banking, accounting, payroll (and HR), communication (messaging and calls), email (and marketing), signatures, files, developer (tools), support, commerce or tax." example:"calendar"`
+	// Planned marks a connector to come: listed, never connectable yet.
+	Planned bool `json:"planned" doc:"Whether it's planned and not built yet: listed so a workspace sees what's coming, with available false, and refused if connected." example:"false"`
 	// Capabilities and Owners are what it does, and whose its connections may be.
 	Capabilities []string `json:"capabilities" nullable:"false" enum:"calendar,contacts" doc:"What it does: calendar syncs a member's calendar both ways; contacts imports contacts once." example:"[\"calendar\"]"`
 	Owners       []string `json:"owners" nullable:"false" enum:"member,workspace" doc:"Whose its connections may be: member, a member's own, linked among their connected accounts; workspace, the workspace's, among its integrations." example:"[\"member\"]"`
@@ -70,14 +74,15 @@ func (c Connector) Supports(owner string) bool { return slices.Contains(c.Owners
 
 // catalog is every connector the binary has.
 var catalog = []Connector{
-	{Slug: "google-calendar", Name: "Google Calendar", Provider: providerGoogle, Capabilities: []string{CapabilityCalendar},
+	{Slug: "google-calendar", Name: "Google Calendar", Provider: providerGoogle, Category: CategoryCalendar,
+		Capabilities: []string{CapabilityCalendar},
 		Owners: []string{OwnerMember}, Publisher: "Harbinger",
 		Description: "Your busy times block your availability, and what's assigned to you appears on your Google " +
 			"Calendar.",
 		Asks: []string{"Your Google account's address, to show which account is connected",
 			"See and change events on your calendars, to read when you're busy and add what's assigned to you"},
 		scopes: []string{"openid", "email", "https://www.googleapis.com/auth/calendar.events"}},
-	{Slug: "microsoft-calendar", Name: "Microsoft 365 calendar", Provider: providerMicrosoft,
+	{Slug: "microsoft-calendar", Name: "Microsoft 365 calendar", Provider: providerMicrosoft, Category: CategoryCalendar,
 		Capabilities: []string{CapabilityCalendar}, Owners: []string{OwnerMember}, Publisher: "Harbinger",
 		Description: "Your busy times block your availability, and what's assigned to you appears on your Outlook " +
 			"calendar.",
@@ -85,13 +90,14 @@ var catalog = []Connector{
 			"Read and write your calendars, to read when you're busy and add what's assigned to you",
 			"Stay connected, to keep your calendar in sync while you're away"},
 		scopes: []string{"openid", "email", "offline_access", "User.Read", "Calendars.ReadWrite"}},
-	{Slug: "google-contacts", Name: "Google Contacts", Provider: providerGoogle, Capabilities: []string{CapabilityContacts},
+	{Slug: "google-contacts", Name: "Google Contacts", Provider: providerGoogle, Category: CategoryContacts,
+		Capabilities: []string{CapabilityContacts},
 		Owners: []string{OwnerWorkspace}, Publisher: "Harbinger",
 		Description: "Import your Google contacts into the workspace's Contacts, previewed first.",
 		Asks: []string{"Your Google account's address, to show which account is connected",
 			"See your contacts, to import them"},
 		scopes: []string{"openid", "email", "https://www.googleapis.com/auth/contacts.readonly"}},
-	{Slug: "microsoft-contacts", Name: "Microsoft 365 contacts", Provider: providerMicrosoft,
+	{Slug: "microsoft-contacts", Name: "Microsoft 365 contacts", Provider: providerMicrosoft, Category: CategoryContacts,
 		Capabilities: []string{CapabilityContacts}, Owners: []string{OwnerWorkspace}, Publisher: "Harbinger",
 		Description: "Import your Outlook contacts into the workspace's Contacts, previewed first.",
 		Asks: []string{"Your Microsoft account's address, to show which account is connected",
@@ -101,7 +107,7 @@ var catalog = []Connector{
 
 // connectorBySlug is the catalog's connector with this slug.
 func connectorBySlug(slug string) (Connector, bool) {
-	all := slices.Concat(catalog, testConnectors)
+	all := slices.Concat(catalog, testConnectors, planned)
 	i := slices.IndexFunc(all, func(c Connector) bool { return c.Slug == slug })
 	if i < 0 {
 		return Connector{}, false
@@ -146,6 +152,10 @@ func (s *Service) configured(c Connector) bool {
 
 // availability is why c can't be connected on this server, or nil when it can.
 func (s *Service) availability(c Connector) *Availability {
+	if c.Planned {
+		return &Availability{Reason: comingSoon, Note: "Harbinger doesn't connect to " + c.Name + " yet: it's planned.",
+			Settings: []string{}}
+	}
 	if s.configured(c) {
 		return nil
 	}
@@ -164,9 +174,13 @@ func (s *Service) availability(c Connector) *Availability {
 
 // notAvailable is the 422 for connecting c when it can't be connected: the catalog's reason and note.
 func notAvailable(c Connector, why *Availability) error {
+	detail := "isn't set up on this Harbinger yet"
+	if c.Planned {
+		detail = "isn't built yet"
+	}
 	return httpapi.NewError(http.StatusUnprocessableEntity, c.Name+" can't be connected: it's "+
 		strings.ToLower(why.Reason[:1])+why.Reason[1:]+". "+why.Note,
-		&huma.ErrorDetail{Location: "body.connector", Message: "isn't set up on this Harbinger yet", Value: c.Slug})
+		&huma.ErrorDetail{Location: "body.connector", Message: detail, Value: c.Slug})
 }
 
 // provider is c's provider.

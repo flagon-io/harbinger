@@ -24,7 +24,7 @@ func TestAvailability(t *testing.T) {
 
 	list := func(workspace uuid.UUID) (map[string]connectors.Connector, string) {
 		t.Helper()
-		rec := a.do(workspace, pat, auth.RoleMember, http.MethodGet, "/connectors", "")
+		rec := a.do(workspace, pat, auth.RoleMember, http.MethodGet, "/connectors?limit=100", "")
 		body := rec.Body.String()
 		var cs []connectors.Connector
 		decode(t, rec, &cs)
@@ -47,7 +47,13 @@ func TestAvailability(t *testing.T) {
 	// Microsoft's app unset: its connectors are still listed, not available, saying why and what to set.
 	a.svc.WithProviders(connectors.NewMicrosoft(config.OAuthApp{}, connectors.MicrosoftURLs{}))
 	got, body := list(ws)
-	if len(got) != 4 {
+	built := 0
+	for _, c := range got {
+		if !c.Planned {
+			built++
+		}
+	}
+	if built != 4 {
 		t.Fatalf("an unavailable connector isn't listed: %+v", got)
 	}
 	for _, slug := range []string{"google-calendar", "google-contacts"} {
@@ -100,5 +106,36 @@ func TestAvailability(t *testing.T) {
 	// The other workspace reads the same server's answer.
 	if got, _ := list(other); got["microsoft-calendar"].Available || !got["google-calendar"].Available {
 		t.Fatalf("the other workspace's catalog: %+v", got)
+	}
+}
+
+// A planned connector is listed in its category, the workspace's, "Coming soon", with no settings that would make it
+// available, and connecting it is refused, saying why.
+func TestPlannedConnectors(t *testing.T) {
+	t.Parallel()
+	ws, other := databasetest.NewTenant(), databasetest.NewTenant()
+	a := newAPI(t, ws, other)
+	pat := uuid.NewV7()
+	rec := a.do(ws, pat, auth.RoleMember, http.MethodGet, "/connectors?limit=100", "")
+	var cs []connectors.Connector
+	decode(t, rec, &cs)
+	var stripe *connectors.Connector
+	for i, c := range cs {
+		if c.Category == "" {
+			t.Errorf("%s has no category", c.Slug)
+		}
+		if c.Slug == "stripe" {
+			stripe = &cs[i]
+		}
+	}
+	if stripe == nil || !stripe.Planned || stripe.Available || stripe.Category != "payments" ||
+		stripe.Unavailable == nil || stripe.Unavailable.Reason != "Coming soon" || len(stripe.Unavailable.Settings) != 0 ||
+		!slices.Equal(stripe.Owners, []string{"workspace"}) || stripe.Provider != "none" {
+		t.Fatalf("stripe: %+v", stripe)
+	}
+	rec = a.do(ws, pat, auth.RoleOwner, http.MethodPost, "/connection-requests",
+		`{"connector":"stripe","owner":"workspace"}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "isn't built yet") {
+		t.Fatalf("connecting a planned connector: %d %s", rec.Code, rec.Body)
 	}
 }

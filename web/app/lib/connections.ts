@@ -11,11 +11,50 @@ export type Capability = "calendar" | "contacts";
 /** Whose a connection is: a member's own (connected accounts), or the workspace's (integrations). */
 export type Owner = "member" | "workspace";
 
+/** What a business keeps a connected system for, in the order a page groups connectors by, each with its heading. */
+export const categories = [
+  ["calendar", "Calendars"],
+  ["contacts", "Contacts"],
+  ["payments", "Payments"],
+  ["cards", "Corporate cards and spend"],
+  ["banking", "Banking"],
+  ["accounting", "Accounting"],
+  ["payroll", "Payroll and HR"],
+  ["communication", "Messaging and calls"],
+  ["email", "Email and marketing"],
+  ["signatures", "E-signature"],
+  ["files", "Files and storage"],
+  ["developer", "Developer tools"],
+  ["support", "Support"],
+  ["commerce", "Commerce"],
+  ["tax", "Tax"],
+] as const;
+
+/** A connector's category. */
+export type Category = (typeof categories)[number][0];
+
+/** connectors grouped by category, in categories' order, each group in the registry's order; empty groups left out. */
+export function byCategory(
+  connectors: Connector[],
+): { category: Category; heading: string; connectors: Connector[] }[] {
+  return categories
+    .map(([category, heading]) => ({
+      category,
+      heading,
+      connectors: connectors.filter((c) => c.category === category),
+    }))
+    .filter((g) => g.connectors.length > 0);
+}
+
 /** A connector the server has (GET /workspaces/{id}/connectors): an entry in its registry. */
 export type Connector = {
   slug: string;
   name: string;
-  provider: "google" | "microsoft" | "test";
+  /** none: a planned connector, not built yet */
+  provider: "google" | "microsoft" | "test" | "none";
+  category: Category;
+  /** planned and not built yet: listed so a workspace sees what's coming, never connectable */
+  planned: boolean;
   capabilities: Capability[];
   /** whose its connections may be */
   owners: Owner[];

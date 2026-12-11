@@ -1,4 +1,23 @@
-import { CalendarIcon, ContactIcon, PlugIcon, PlugZapIcon } from "lucide-react";
+import {
+  BanknoteIcon,
+  CalculatorIcon,
+  CalendarIcon,
+  CodeIcon,
+  ContactIcon,
+  CreditCardIcon,
+  FolderIcon,
+  LandmarkIcon,
+  LifeBuoyIcon,
+  MailIcon,
+  MessageSquareIcon,
+  PenLineIcon,
+  PercentIcon,
+  PlugIcon,
+  PlugZapIcon,
+  StoreIcon,
+  UsersIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
@@ -7,11 +26,12 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import {
-  type Capability,
+  type Category,
   type Connection,
   type Connector,
   type Notice,
   type Owner,
+  byCategory,
   healthLabel,
   unavailableWords,
 } from "@/lib/connections";
@@ -23,7 +43,9 @@ import { ContactsImport } from "./contacts-import";
 // nothing written for one connector: what's linked, each with how it stands, when it last worked and why it last
 // failed, and its checks; then what can be linked, each connector the owner may link that isn't yet, or, where the
 // server hasn't its OAuth app, saying so with the guide to set it up and its button disabled. A test connector, and
-// its connection, says it's a test, with what that means. Drawn the same on a member's connected accounts (owner
+// its connection, says it's a test, with what that means. What can be linked is grouped by what a business keeps it
+// for (its category), and a connector that's planned, not built yet, is listed there too, "Coming soon", its button
+// disabled. Drawn the same on a member's connected accounts (owner
 // member: "Link an account") and a workspace's integrations (owner workspace: "Connect an integration").
 
 /** The guide to setting up a connector's OAuth app, on the docs site, or undefined where the install has none. */
@@ -74,37 +96,57 @@ export function ConnectionsList({
         </SettingsList>
       )}
       {open.length > 0 && (
-        <section aria-labelledby={headingId} className="flex flex-col gap-3">
+        <section aria-labelledby={headingId} className="flex flex-col gap-4">
           <h3 id={headingId} className="text-sm font-medium">
             {linking[owner].heading}
           </h3>
-          <SettingsList label={`${linking[owner].heading}: ${label}`}>
-            {open.map((c) => (
-              <ConnectorRow
-                key={c.slug}
-                workspaceId={workspaceId}
-                owner={owner}
-                connector={c}
-                returnTo={returnTo}
-                guide={guide}
-              />
-            ))}
-          </SettingsList>
+          {byCategory(open).map((g) => (
+            <div key={g.category} className="flex flex-col gap-2">
+              <h4 id={`${headingId}-${g.category}`} className="text-xs font-medium text-muted-foreground">
+                {g.heading}
+              </h4>
+              <SettingsList label={`${linking[owner].heading}, ${g.heading}: ${label}`}>
+                {g.connectors.map((c) => (
+                  <ConnectorRow
+                    key={c.slug}
+                    workspaceId={workspaceId}
+                    owner={owner}
+                    connector={c}
+                    returnTo={returnTo}
+                    guide={guide}
+                  />
+                ))}
+              </SettingsList>
+            </div>
+          ))}
         </section>
       )}
     </div>
   );
 }
 
-/** A connector's or a connection's icon, by its first capability. */
-function icon(capabilities: Capability[]) {
-  return capabilities[0] === "calendar" ? (
-    <CalendarIcon />
-  ) : capabilities[0] === "contacts" ? (
-    <ContactIcon />
-  ) : (
-    <PlugIcon />
-  );
+/** Each category's icon. */
+const icons: Record<Category, ReactNode> = {
+  calendar: <CalendarIcon />,
+  contacts: <ContactIcon />,
+  payments: <BanknoteIcon />,
+  cards: <CreditCardIcon />,
+  banking: <LandmarkIcon />,
+  accounting: <CalculatorIcon />,
+  payroll: <UsersIcon />,
+  communication: <MessageSquareIcon />,
+  email: <MailIcon />,
+  signatures: <PenLineIcon />,
+  files: <FolderIcon />,
+  developer: <CodeIcon />,
+  support: <LifeBuoyIcon />,
+  commerce: <StoreIcon />,
+  tax: <PercentIcon />,
+};
+
+/** A connector's icon, by its category. */
+function icon(category: Category | undefined) {
+  return (category && icons[category]) ?? <PlugIcon />;
 }
 
 function ConnectorRow({
@@ -125,21 +167,26 @@ function ConnectorRow({
   const why = c.available ? null : c.unavailable;
   return (
     <ListRow
-      icon={icon(c.capabilities)}
+      icon={icon(c.category)}
       title={
         <>
           <span id={titleId}>{c.name}</span>
           {c.test && <TestBadge />}
           {why && (
             <Badge variant="outline" className="text-muted-foreground">
-              Not available
+              {c.planned ? "Coming soon" : "Not available"}
             </Badge>
           )}
         </>
       }
       description={c.description}
       warning={
-        why && (
+        why &&
+        (c.planned ? (
+          <span id={whyId} className="sr-only">
+            {unavailableWords(why)}
+          </span>
+        ) : (
           <p id={whyId} className="mt-1 text-sm text-muted-foreground">
             {unavailableWords(why)}{" "}
             {guide && (
@@ -148,7 +195,7 @@ function ConnectorRow({
               </NewTabLink>
             )}
           </p>
-        )
+        ))
       }
       actions={
         <ConnectButton
@@ -179,7 +226,7 @@ function ConnectionRow({
   const titleId = `connection-${c.id}`;
   return (
     <ListRow
-      icon={connector?.test ? <PlugZapIcon /> : icon(c.capabilities)}
+      icon={connector?.test ? <PlugZapIcon /> : icon(connector?.category)}
       title={
         <>
           <span id={titleId}>{c.connector_name}</span>

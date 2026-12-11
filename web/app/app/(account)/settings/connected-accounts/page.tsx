@@ -48,7 +48,7 @@ export default async function ConnectedAccountsPage() {
 async function WorkspaceAccounts({ workspace: w, guide }: { workspace: Workspace; guide?: string }) {
   const base = `/workspaces/${encodeURIComponent(w.id)}`;
   const [connectors, connections] = await Promise.all([
-    api<Connector[]>("GET", `${base}/connectors`),
+    api<Connector[]>("GET", `${base}/connectors?limit=100`),
     api<Connection[]>("GET", `${base}/connections?owner=me`),
   ]);
   if (signedOut(connectors) || signedOut(connections)) {
