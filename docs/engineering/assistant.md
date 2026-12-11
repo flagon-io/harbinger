@@ -364,6 +364,13 @@ business may keep and the apps each does the work of. It's the `apps` service's 
 `web/config/catalog.json` by `make generate`, a test keeping the copy current. The public site's pages, the onboarding
 form, the assistant's tools and the recommendation tests all read it.
 
+How far along an app is, its `status`, is one of three stages: `planned` (designed, not built, never installed),
+`in-development` (its services and pages work once installed, with more to come) or `available` (finished)
+([how far along an app is](../product/core-and-apps.md#how-far-along-an-app-is)). An app is past planned once it has
+real services and pages: today Contacts, Customers, Catalog, Agreements, Scheduling, Pipeline and Field service, and
+the core's API, Apps, MCP and agents, Webhooks, Connectors, Sync, Import and export, Custom objects and the
+Marketplace, are in development; nothing is available yet. A recommended bundle installs only its apps past planned.
+
 The recommendation is deterministic: each bundle scores two for each of the business's activities that points to it,
 and those that score are recommended, best first, at most three, with the reason of the first. A tool the business
 keeps lowers each bundle with an app it does the work of, and the reason says Harbinger connects to it instead; a

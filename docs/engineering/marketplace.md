@@ -382,7 +382,17 @@ job that doesn't need the app.
   Harbinger, not apps to find or install. They're never listed, searched or shown as apps: not in the catalog, the
   workspace's list (`available-apps`) or the install screens' (`installable-apps`, by slug too), so their slugs have
   no install screen. Installing one or asking for one is 422, no installation is ever made of one, and the security
-  log never records one installed.
+  log never records one installed. A planned one (Invoicing, Inventory, Time, Employees and Inbox) does nothing yet,
+  so it's on in no workspace (`FoundationAppsOn`) until it's in development.
+- **Planned apps aren't installed.** Each of Harbinger's own apps is planned, in development or available
+  ([how far along an app is](../product/core-and-apps.md#how-far-along-an-app-is)), and an entry's `progress` says
+  which. A planned app is listed, so a workspace sees what's coming, but installing it, or asking for it, is 409, saying
+  it's planned; so is installing anyone's app that requires one. A bundle brings its apps that aren't planned and
+  leaves the planned ones out, naming them as coming; one whose apps are all planned is planned, and 409 too. An app's
+  next stage doesn't reach a bundle installed before: the bundle's next version does, bringing what's no longer planned.
+  An installation made before an app went back to planned stays, and stays on. A first-party app past planned never
+  requires a planned app that isn't foundation, and the seed installs none (`TestFirstPartyRegistry`,
+  `TestSeedingInstalls`).
 - **The catalog.** `harbinger migrate` lists each of Harbinger's apps and bundles as it publishes them
   (`publishListings`): its name and purpose from the catalog, its area as its category. A foundation app has no
   listing, and publishing takes away any one had. Anyone else's app is
@@ -407,10 +417,11 @@ job that doesn't need the app.
   lists them. A revision is read and decided in its publisher's tenant, and publishing copies it into the catalog's
   listing.
 - **The install screen**, at `/<workspace>/apps/<slug>`: what it is and who it's for, the records it keeps and the
-  pages it adds, its configuration's version and how far along it is (a planned app does nothing yet, and the screen
-  says so; one in development, such as Field service, works once installed), the apps installed with it (each with what it may do), those installed already, the foundation
-  apps it builds on, named in a line as included in every workspace (never as added), and what it may do, each scope
-  with its reason. An owner or admin installs it after confirming, or removes it; a member asks them.
+  pages it adds, its configuration's version and how far along it is (one in development, such as Field service, works
+  once installed), the apps installed with it (each with what it may do), those installed already, the foundation
+  apps it builds on, named in a line as included in every workspace (never as added), those still planned, named as
+  coming, and what it may do, each scope with its reason. An owner or admin installs it after confirming, or removes
+  it; a member asks them. A planned app's screen says it does nothing yet, and offers neither.
 - **Requirements.** Any app's manifest may require Harbinger's own apps (`requires`, each with a range `>=N`), never a
   bundle. Installing resolves them as a graph, deepest first, and installs those the workspace lacks in the same
   transaction, each its own installation (`via = requirement`) and its own `installation.created` entry naming the app
@@ -419,8 +430,8 @@ job that doesn't need the app.
   install, approval or removal at a time a workspace, so nothing required is removed under an install that needs it.
 - **How it came.** An installation records where it was chosen (`via`: `marketplace` for the Marketplace and Harbinger's
   apps, `link`, `own_workspace`, `requirement`) and the configuration version it installed (`configuration_version`).
-- **Installed is checked** through apps' client (`Installed`, `InstalledApps`): the foundation apps and the
-  workspace's active installations. Tenants' entitlements say them (`apps`), and an operation that declares its app
+- **Installed is checked** through apps' client (`Installed`, `InstalledApps`): the foundation apps past planned and
+  the workspace's active installations. Tenants' entitlements say them (`apps`), and an operation that declares its app
   (`httpapi.App`) is 404 at the edge in a workspace without it.
 - **An app's pages follow its installation.** A group of the workspace's sidebar can name its app (`app` in
   `web/app/app/[workspace]/nav.ts`), and is listed only where the app is installed; the app's pages sit under a route
