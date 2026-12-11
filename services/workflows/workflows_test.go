@@ -318,7 +318,7 @@ func TestWorkflows(t *testing.T) {
 	// The feed holds back what's newer than the oldest transaction still running anywhere, another test's included:
 	// asked again until it's there.
 	var changes []workflows.Workflow
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/workflows/changes", ""), &changes)
 		if len(changes) > 0 || time.Now().After(deadline) {
 			break

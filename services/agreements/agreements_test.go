@@ -628,11 +628,11 @@ func TestChangesFeed(t *testing.T) {
 	}
 }
 
-// await asks get until its page holds at least want items, for up to five seconds: a changes feed holds back what's
+// await asks get until its page holds at least want items, for up to thirty seconds: a changes feed holds back what's
 // newer than the oldest transaction still running, and the tests running beside this one keep some open.
 func (a *api) await(want int, get func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 	a.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		rec := get()
 		var page []jsontext.Value

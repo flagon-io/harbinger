@@ -487,9 +487,9 @@ func TestDashboards(t *testing.T) {
 		t.Fatalf("a deleted dashboard: %d", rec.Code)
 	}
 	// A changes feed holds back what's newer than the oldest transaction still running, and the tests beside this
-	// one keep some open: ask until both are there, for up to five seconds.
+	// one keep some open: ask until both are there, for up to thirty seconds.
 	var changes []reporting.Dashboard
-	for deadline := time.Now().Add(5 * time.Second); len(changes) < 2 && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(30 * time.Second); len(changes) < 2 && time.Now().Before(deadline); {
 		changes = decode[[]reporting.Dashboard](t, w.do(member, http.MethodGet, "/dashboards/changes", ""))
 		if len(changes) < 2 {
 			time.Sleep(50 * time.Millisecond)
