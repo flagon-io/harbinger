@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -184,9 +185,15 @@ func (s *Service) assigned(ctx context.Context, a fieldserviceclient.VisitAssign
 		row, err = q.GetJob(ctx, a.JobID.UUID())
 		return err
 	})
-	if err != nil || row.Version == a.Version || row.ResourceID == nil || *row.ResourceID != a.ResourceID.UUID() ||
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // gone: the write says so
+	}
+	if err != nil {
+		return false, err
+	}
+	if row.Version == a.Version || row.ResourceID == nil || *row.ResourceID != a.ResourceID.UUID() ||
 		row.RoutePosition == nil || *row.RoutePosition != a.RoutePosition || row.BookingID == nil {
-		return false, nil // a read that fails is found again by the write, which answers it
+		return false, nil
 	}
 	have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{typeid.BookingID(*row.BookingID)})
 	if err != nil {
@@ -197,6 +204,6 @@ func (s *Service) assigned(ctx context.Context, a fieldserviceclient.VisitAssign
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, what string, err error) {
-	slog.ErrorContext(r.Context(), what, "error", err.Error())
+	slog.ErrorContext(r.Context(), "fieldservice: an internal call failed", "doing", what, "error", err.Error())
 	w.WriteHeader(http.StatusInternalServerError)
 }
