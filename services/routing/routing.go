@@ -3,17 +3,22 @@
 // (internal/routing): travel on real roads where one is configured (ROUTING_TRAVEL_URL), straight lines where it's
 // none. An engine that's configured but doesn't answer is 503, never a plan on straight lines.
 //
-// The visits are Agreements', through its client (services/agreements/client): Routing asks for a day's visits not
-// yet started, places each in a territory (by its postal code, or its point inside the territory's area), plans them
-// for the territory's technicians from its depot within their shift, and, applied, assigns each visit its technician,
-// its place in their day and its start. A plan is appended and never changed: planning the day again makes a new one,
-// and the newest is the day's.
+// The visits are Field service's, through its client (services/fieldservice/client), and the technicians
+// Scheduling's resources, through its (services/scheduling/client): never either's tables. Routing asks for a day's
+// visits, places each in a territory (by its postal code, or its point inside the territory's area), and plans them
+// for the resources on the road that day: each one's shift and breaks from its calendar, its skills (a license's
+// while valid), and its home, or the depot, as where its day starts and ends; each visit's arrival windows, skills,
+// priority and pin, and the visits locked or under way kept where they are. Applied, each visit is booked with its
+// technician, its place in their day and its start, if it hasn't changed since the plan read it. A plan is appended:
+// planning the day again makes a new one, and the newest is the day's; the one change a plan takes is being applied,
+// once.
 package routing
 
 import (
 	"context"
 	"embed"
 	"io/fs"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -25,8 +30,9 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	engine "github.com/flagon-io/harbinger/internal/routing"
 	"github.com/flagon-io/harbinger/internal/tenancy"
-	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
+	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/routing/internal/store"
+	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
 )
 
 // Name is the service's name and its schema's.
@@ -35,13 +41,28 @@ const Name = "routing"
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// The services it plans through, by their clients.
+type (
+	// Jobs is Field service's client: a day's visits, and the assignments a plan makes.
+	Jobs interface {
+		PlanningVisits(ctx context.Context, from, until time.Time) ([]fieldserviceclient.PlanningVisit, error)
+		AssignVisits(ctx context.Context, as []fieldserviceclient.VisitAssignment) (fieldserviceclient.AssignedVisits,
+			error)
+	}
+	// Scheduling is Scheduling's client: who's on the road, with their calendars, skills and homes.
+	Scheduling interface {
+		Roster(ctx context.Context, q schedulingclient.RosterQuery) ([]schedulingclient.RosterResource, error)
+	}
+)
+
 // Service is the Routing app.
 type Service struct {
 	pool       *pgxpool.Pool
 	keys       *idempotency.Keys
 	solver     engine.Solver
 	roads      bool
-	agreements *agreementsclient.Client
+	jobs       Jobs
+	scheduling Scheduling
 }
 
 // New returns the service, querying through pool as the app role, planning on straight lines until WithSolver.
@@ -56,9 +77,10 @@ func (s *Service) WithSolver(solver engine.Solver, roads bool) *Service {
 	return s
 }
 
-// WithAgreements sets the client of Agreements, whose visits are planned.
-func (s *Service) WithAgreements(c *agreementsclient.Client) *Service {
-	s.agreements = c
+// Using sets the clients of Field service, whose visits are planned, and Scheduling, whose resources they're planned
+// for.
+func (s *Service) Using(jobs Jobs, scheduling Scheduling) *Service {
+	s.jobs, s.scheduling = jobs, scheduling
 	return s
 }
 

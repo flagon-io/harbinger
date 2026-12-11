@@ -26,6 +26,8 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.JobCreationsPath, s.jobCreationsEndpoint)
+	mux.HandleFunc("POST "+fieldserviceclient.PlanningVisitsPath, s.planningVisitsEndpoint)
+	mux.HandleFunc("POST "+fieldserviceclient.VisitAssignmentsPath, s.visitAssignmentsEndpoint)
 	return mux
 }
 

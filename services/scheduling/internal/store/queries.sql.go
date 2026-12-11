@@ -237,21 +237,27 @@ func (q *Queries) CreateBooking(ctx context.Context, arg CreateBookingParams) (C
 
 const createResource = `-- name: CreateResource :one
 
-INSERT INTO scheduling.resources (id, name, user_id, calendar, active, create_digest, created_by, updated_by)
-VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6,
-  $7, $7)
+INSERT INTO scheduling.resources (id, name, user_id, calendar, active, skills, licenses, home_longitude, home_latitude,
+  create_digest, created_by, updated_by)
+VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6::text[],
+  $7, $8, $9, $10, $11,
+  $11)
 ON CONFLICT ON CONSTRAINT resources_pkey DO NOTHING
-RETURNING id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+RETURNING id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude
 `
 
 type CreateResourceParams struct {
-	ID           *uuid.UUID
-	Name         string
-	UserID       *uuid.UUID
-	Calendar     []byte
-	Active       bool
-	CreateDigest []byte
-	CreatedBy    *uuid.UUID
+	ID            *uuid.UUID
+	Name          string
+	UserID        *uuid.UUID
+	Calendar      []byte
+	Active        bool
+	Skills        []string
+	Licenses      []byte
+	HomeLongitude *float64
+	HomeLatitude  *float64
+	CreateDigest  []byte
+	CreatedBy     *uuid.UUID
 }
 
 // A deleted row is a tombstone: every read but the changes feeds passes it by.
@@ -263,6 +269,10 @@ func (q *Queries) CreateResource(ctx context.Context, arg CreateResourceParams) 
 		arg.UserID,
 		arg.Calendar,
 		arg.Active,
+		arg.Skills,
+		arg.Licenses,
+		arg.HomeLongitude,
+		arg.HomeLatitude,
 		arg.CreateDigest,
 		arg.CreatedBy,
 	)
@@ -282,6 +292,10 @@ func (q *Queries) CreateResource(ctx context.Context, arg CreateResourceParams) 
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Skills,
+		&i.Licenses,
+		&i.HomeLongitude,
+		&i.HomeLatitude,
 	)
 	return i, err
 }
@@ -442,7 +456,7 @@ func (q *Queries) GetBookings(ctx context.Context, ids []uuid.UUID) ([]GetBookin
 }
 
 const getResource = `-- name: GetResource :one
-SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM scheduling.resources WHERE id = $1 AND deleted_at IS NULL
+SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude FROM scheduling.resources WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (SchedulingResource, error) {
@@ -463,12 +477,16 @@ func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (SchedulingReso
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Skills,
+		&i.Licenses,
+		&i.HomeLongitude,
+		&i.HomeLatitude,
 	)
 	return i, err
 }
 
 const getResources = `-- name: GetResources :many
-SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM scheduling.resources WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude FROM scheduling.resources WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 func (q *Queries) GetResources(ctx context.Context, ids []uuid.UUID) ([]SchedulingResource, error) {
@@ -495,6 +513,10 @@ func (q *Queries) GetResources(ctx context.Context, ids []uuid.UUID) ([]Scheduli
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Skills,
+			&i.Licenses,
+			&i.HomeLongitude,
+			&i.HomeLatitude,
 		); err != nil {
 			return nil, err
 		}
@@ -601,7 +623,7 @@ func (q *Queries) ListBookings(ctx context.Context, arg ListBookingsParams) ([]L
 }
 
 const listResources = `-- name: ListResources :many
-SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM scheduling.resources
+SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude FROM scheduling.resources
 WHERE deleted_at IS NULL
   AND ($1::boolean IS NULL OR active = $1)
   AND ($2::uuid IS NULL OR user_id = $2)
@@ -651,6 +673,10 @@ func (q *Queries) ListResources(ctx context.Context, arg ListResourcesParams) ([
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Skills,
+			&i.Licenses,
+			&i.HomeLongitude,
+			&i.HomeLatitude,
 		); err != nil {
 			return nil, err
 		}
@@ -748,7 +774,7 @@ func (q *Queries) ResetResource(ctx context.Context, arg ResetResourceParams) er
 }
 
 const resourceChanges = `-- name: ResourceChanges :many
-SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM scheduling.resources r
+SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude FROM scheduling.resources r
 WHERE r.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND ($1::xid8 IS NULL OR (r.change_xid, r.id) > ($1::xid8, $2::uuid))
 ORDER BY r.change_xid, r.id
@@ -787,6 +813,10 @@ func (q *Queries) ResourceChanges(ctx context.Context, arg ResourceChangesParams
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Skills,
+			&i.Licenses,
+			&i.HomeLongitude,
+			&i.HomeLatitude,
 		); err != nil {
 			return nil, err
 		}
@@ -808,6 +838,58 @@ func (q *Queries) ResourceDigest(ctx context.Context, id uuid.UUID) ([]byte, err
 	var create_digest []byte
 	err := row.Scan(&create_digest)
 	return create_digest, err
+}
+
+const resourcesOnRoster = `-- name: ResourcesOnRoster :many
+SELECT id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude FROM scheduling.resources
+WHERE deleted_at IS NULL AND active
+  AND (id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[]))
+ORDER BY lower(name), id
+`
+
+type ResourcesOnRosterParams struct {
+	Ids     []uuid.UUID
+	UserIds []uuid.UUID
+}
+
+// The active resources named, or those of the members named: who a route plan may plan a day for.
+func (q *Queries) ResourcesOnRoster(ctx context.Context, arg ResourcesOnRosterParams) ([]SchedulingResource, error) {
+	rows, err := q.db.Query(ctx, resourcesOnRoster, arg.Ids, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SchedulingResource
+	for rows.Next() {
+		var i SchedulingResource
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.UserID,
+			&i.Calendar,
+			&i.Active,
+			&i.Version,
+			&i.ChangeXid,
+			&i.DeletedAt,
+			&i.CreateDigest,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Skills,
+			&i.Licenses,
+			&i.HomeLongitude,
+			&i.HomeLatitude,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const seedBooking = `-- name: SeedBooking :exec
@@ -874,6 +956,86 @@ func (q *Queries) SeedResource(ctx context.Context, arg SeedResourceParams) erro
 		arg.Calendar,
 	)
 	return err
+}
+
+const subjectBookings = `-- name: SubjectBookings :many
+SELECT id, tenant_id, resource_id, start_local, end_local, zone, start_at, end_at, title, subject_object, subject_id, subject_prefix,
+  version, change_xid, deleted_at, created_at, updated_at
+FROM scheduling.bookings
+WHERE deleted_at IS NULL AND subject_object = $1 AND start_at >= $2 AND start_at < $3
+ORDER BY start_at, id
+LIMIT $4
+`
+
+type SubjectBookingsParams struct {
+	SubjectObject *string
+	FromAt        time.Time
+	UntilAt       time.Time
+	RowLimit      int32
+}
+
+type SubjectBookingsRow struct {
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	ResourceID    uuid.UUID
+	StartLocal    time.Time
+	EndLocal      time.Time
+	Zone          string
+	StartAt       time.Time
+	EndAt         time.Time
+	Title         string
+	SubjectObject *string
+	SubjectID     *uuid.UUID
+	SubjectPrefix *string
+	Version       int32
+	ChangeXid     pgtype.Uint64
+	DeletedAt     *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// The live bookings for one object's records starting in [from, until), by start: a day's visits of every job.
+func (q *Queries) SubjectBookings(ctx context.Context, arg SubjectBookingsParams) ([]SubjectBookingsRow, error) {
+	rows, err := q.db.Query(ctx, subjectBookings,
+		arg.SubjectObject,
+		arg.FromAt,
+		arg.UntilAt,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubjectBookingsRow
+	for rows.Next() {
+		var i SubjectBookingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ResourceID,
+			&i.StartLocal,
+			&i.EndLocal,
+			&i.Zone,
+			&i.StartAt,
+			&i.EndAt,
+			&i.Title,
+			&i.SubjectObject,
+			&i.SubjectID,
+			&i.SubjectPrefix,
+			&i.Version,
+			&i.ChangeXid,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateBooking = `-- name: UpdateBooking :one
@@ -959,19 +1121,28 @@ SET name = coalesce($1, name),
     user_id = CASE WHEN $2::boolean THEN NULL ELSE coalesce($3, user_id) END,
     calendar = coalesce($4, calendar),
     active = coalesce($5, active),
-    version = version + 1, change_xid = pg_current_xact_id(), updated_by = $6, updated_at = now()
-WHERE id = $7 AND deleted_at IS NULL
-RETURNING id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+    skills = coalesce($6::text[], skills),
+    licenses = coalesce($7, licenses),
+    home_longitude = CASE WHEN $8::boolean THEN NULL ELSE coalesce($9, home_longitude) END,
+    home_latitude = CASE WHEN $8::boolean THEN NULL ELSE coalesce($10, home_latitude) END,
+    version = version + 1, change_xid = pg_current_xact_id(), updated_by = $11, updated_at = now()
+WHERE id = $12 AND deleted_at IS NULL
+RETURNING id, tenant_id, name, user_id, calendar, active, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, skills, licenses, home_longitude, home_latitude
 `
 
 type UpdateResourceParams struct {
-	Name        *string
-	ClearUserID bool
-	UserID      *uuid.UUID
-	Calendar    []byte
-	Active      *bool
-	UpdatedBy   *uuid.UUID
-	ID          uuid.UUID
+	Name          *string
+	ClearUserID   bool
+	UserID        *uuid.UUID
+	Calendar      []byte
+	Active        *bool
+	Skills        []string
+	Licenses      []byte
+	ClearHome     bool
+	HomeLongitude *float64
+	HomeLatitude  *float64
+	UpdatedBy     *uuid.UUID
+	ID            uuid.UUID
 }
 
 func (q *Queries) UpdateResource(ctx context.Context, arg UpdateResourceParams) (SchedulingResource, error) {
@@ -981,6 +1152,11 @@ func (q *Queries) UpdateResource(ctx context.Context, arg UpdateResourceParams) 
 		arg.UserID,
 		arg.Calendar,
 		arg.Active,
+		arg.Skills,
+		arg.Licenses,
+		arg.ClearHome,
+		arg.HomeLongitude,
+		arg.HomeLatitude,
 		arg.UpdatedBy,
 		arg.ID,
 	)
@@ -1000,6 +1176,10 @@ func (q *Queries) UpdateResource(ctx context.Context, arg UpdateResourceParams) 
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Skills,
+		&i.Licenses,
+		&i.HomeLongitude,
+		&i.HomeLatitude,
 	)
 	return i, err
 }

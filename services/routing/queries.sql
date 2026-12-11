@@ -49,12 +49,29 @@ ORDER BY changed_xact, id
 LIMIT sqlc.arg(row_limit);
 
 -- name: InsertPlan :execrows
-INSERT INTO routing.plans (id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start,
-  shift_end, applied, travel, routes, unassigned, created_by)
+INSERT INTO routing.plans (id, day, zone, territory_id, technician_ids, resource_ids, depot_longitude, depot_latitude,
+  shift_start, shift_end, applied, applied_at, applied_by, travel, routes, unassigned, off, created_by)
 VALUES (sqlc.arg(id), sqlc.arg(day), sqlc.arg(zone), sqlc.narg(territory_id), sqlc.arg(technician_ids)::uuid[],
-  sqlc.arg(depot_longitude), sqlc.arg(depot_latitude), sqlc.arg(shift_start), sqlc.arg(shift_end), sqlc.arg(applied),
-  sqlc.arg(travel), sqlc.arg(routes), sqlc.arg(unassigned), sqlc.narg(created_by))
+  sqlc.arg(resource_ids)::uuid[], sqlc.arg(depot_longitude), sqlc.arg(depot_latitude), sqlc.arg(shift_start),
+  sqlc.arg(shift_end), sqlc.arg(applied), sqlc.narg(applied_at), sqlc.narg(created_by), sqlc.arg(travel),
+  sqlc.arg(routes), sqlc.arg(unassigned), sqlc.arg(off), sqlc.narg(created_by))
 ON CONFLICT (tenant_id, id) DO NOTHING;
+
+-- name: LockPlan :one
+SELECT * FROM routing.plans WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: ApplyPlan :execrows
+-- A plan made without applying, applied: the one change a plan takes, once.
+UPDATE routing.plans
+SET applied = true, applied_at = now(), applied_by = sqlc.narg(applied_by), skipped = sqlc.arg(skipped)
+WHERE id = sqlc.arg(id) AND NOT applied;
+
+-- name: NewestPlan :one
+-- The day's newest plan of a territory, or of no territory: the one in force.
+SELECT id FROM routing.plans
+WHERE day = sqlc.arg(day) AND territory_id IS NOT DISTINCT FROM sqlc.narg(territory_id)::uuid
+ORDER BY id DESC
+LIMIT 1;
 
 -- name: GetPlan :one
 SELECT * FROM routing.plans WHERE id = sqlc.arg(id);

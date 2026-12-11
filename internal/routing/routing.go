@@ -1,6 +1,6 @@
 // Package routing orders and assigns stops for vehicles on the road: which vehicle visits which stop, in what order,
-// and when, within each stop's time windows, each vehicle's shift, skills, capacity and most stops in a day
-// (docs/engineering/routing.md).
+// and when, within each stop's time windows and priority, each vehicle's shift, breaks, skills, capacity and most
+// stops in a day (docs/engineering/routing.md).
 //
 // The model is ours, in Go, so no engine's model leaks into the product. Two solvers stand behind one interface,
 // Solver:
@@ -48,6 +48,15 @@ type Stop struct {
 	Vehicle string
 	// Load is how much of a vehicle's Capacity the stop takes. Zero takes none.
 	Load int
+	// Priority is how much placing the stop matters, 0 to 100: when not every stop fits, those of a higher priority
+	// are placed first. Zero is the least.
+	Priority int
+}
+
+// Break is time off the road in a vehicle's shift, such as lunch: it starts within Window and lasts Length.
+type Break struct {
+	Window Window
+	Length time.Duration
 }
 
 // Vehicle is someone on the road for the day, and what they can do.
@@ -65,6 +74,8 @@ type Vehicle struct {
 	Capacity int
 	// MaxStops is the most stops in the day. Zero is no limit.
 	MaxStops int
+	// Breaks are the vehicle's breaks in the shift, each taken once, between stops.
+	Breaks []Break
 }
 
 // Problem is a day to plan: the vehicles on the road and the stops to visit. A single vehicle is ordering stops from
@@ -93,6 +104,8 @@ type Route struct {
 	Distance int // meters
 	Service  time.Duration
 	Waiting  time.Duration
+	// Breaks are the breaks taken, in order: when each starts and ends.
+	Breaks []Window
 }
 
 // Visit is a stop on a route: when the vehicle arrives, when the job starts (after waiting for its window) and when

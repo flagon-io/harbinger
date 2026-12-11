@@ -196,12 +196,18 @@ func (k *Keys) middleware(api huma.API, o options) func(huma.Context, func(huma.
 	}
 }
 
+// Unclaimed is ctx with no key for Claim to claim: for an internal endpoint whose writes run several operations' code,
+// called in process with the caller's context, whose key is the caller's to claim in its own write, once.
+func Unclaimed(ctx context.Context) context.Context {
+	return context.WithValue(ctx, claimKey{}, (*claim)(nil))
+}
+
 // Claim claims the request's key in tx, the transaction of the operation's write, so the key is kept exactly when the
 // write is. With no key sent, or on an operation that doesn't accept them, it does nothing. A key another request has
 // claimed meanwhile is ErrInProgress: returned from the transaction, it rolls the write back.
 func Claim(ctx context.Context, tx pgx.Tx) error {
 	c, ok := ctx.Value(claimKey{}).(*claim)
-	if !ok {
+	if !ok || c == nil {
 		return nil
 	}
 	// A key past Retention is taken afresh; a few others past it are cleared on the way, so the table holds only

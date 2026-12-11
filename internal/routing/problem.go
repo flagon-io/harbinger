@@ -29,6 +29,12 @@ func validate(p Problem) error {
 		if v.Capacity < 0 || v.MaxStops < 0 {
 			return fmt.Errorf("%w: vehicle %q's capacity or most stops is negative", ErrInvalid, v.ID)
 		}
+		for _, b := range v.Breaks {
+			if b.Length < 0 || b.Window.End.Before(b.Window.Start) {
+				return fmt.Errorf("%w: vehicle %q has a break ending before it starts, or of a negative length",
+					ErrInvalid, v.ID)
+			}
+		}
 	}
 	stops := map[string]bool{}
 	for _, s := range p.Stops {
@@ -44,6 +50,9 @@ func validate(p Problem) error {
 		}
 		if s.Service < 0 || s.Load < 0 {
 			return fmt.Errorf("%w: stop %q's service or load is negative", ErrInvalid, s.ID)
+		}
+		if s.Priority < 0 || s.Priority > 100 {
+			return fmt.Errorf("%w: stop %q's priority isn't 0 to 100", ErrInvalid, s.ID)
 		}
 		for _, w := range s.Windows {
 			if w.End.Before(w.Start) {
