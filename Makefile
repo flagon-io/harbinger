@@ -60,8 +60,12 @@ down:
 dev:
 	@$(MAKE) -j5 dev-api dev-www dev-app dev-docs dev-sudo
 
+# A .env, if there is one (gitignored; .env.example lists every setting), gives the API settings beyond the local
+# defaults, such as the assistant's key. Only the targets that need them read it, never the tests.
+LOAD_ENV := set -a; if [ -f .env ]; then . ./.env; fi; set +a
+
 dev-api: migrate
-	APP_ENV=local go run ./cmd/harbinger serve
+	@$(LOAD_ENV); APP_ENV=local go run ./cmd/harbinger serve
 
 dev-www:
 	cd web/www && APP_ENV=local pnpm dev
@@ -140,7 +144,7 @@ test-split:
 ## in the environment (docs/engineering/assistant.md#evaluating-recommendations): it calls a live model, so CI never
 ## runs it
 eval-ai:
-	HARBINGER_EVAL_AI=1 go test -count=1 -run TestEvalRecommendations -v ./cmd/harbinger
+	@$(LOAD_ENV); HARBINGER_EVAL_AI=1 go test -count=1 -run TestEvalRecommendations -v ./cmd/harbinger
 
 # The web workspaces' tests and their type checks, side by side, every workspace at once: none waits on another's
 # (--no-sort), and node --test runs each workspace's test files in parallel already.
