@@ -35,6 +35,10 @@
 /services/agreements/
 /web/app/app/*/(workspace)/(agreements)/
 
+# invoicing (Invoicing)
+/services/invoicing/
+/web/app/app/*/(workspace)/(invoicing)/
+
 # scheduling (Scheduling)
 /services/scheduling/
 /web/app/app/*/(workspace)/(scheduling)/

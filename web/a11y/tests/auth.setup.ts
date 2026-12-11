@@ -132,6 +132,19 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
     label: "Main office",
     address: { country: "US", lines: ["1 Example Way"], locality: "Wilmington", region: "DE", postal_code: "19801" },
   });
+  // An invoice's page needs an invoice: a draft for the customer, a line written in, made through the API as the
+  // place above is; the invoices list links to it.
+  await asMember("POST", `/workspaces/${workspaceId}/invoices`, {
+    customer_id: placed.id,
+    currency: "USD",
+    lines: [
+      {
+        description: "Accessibility review",
+        quantity: { value: "1", unit: "each" },
+        unit_price: { amount: "12500", currency: "USD", per: "each" },
+      },
+    ],
+  });
   await visit(page, `${origins.app}/${workspace}/agreements/new`);
   await page.getByLabel("Customer", { exact: true }).selectOption({ label: "Accessibility Partners" });
   await expect(page.getByLabel("Place", { exact: true })).toBeEnabled();

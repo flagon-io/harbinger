@@ -380,6 +380,136 @@ func (q *Queries) ApplyOutcome(ctx context.Context, arg ApplyOutcomeParams) (Agr
 	return i, err
 }
 
+const billableAgreements = `-- name: BillableAgreements :many
+SELECT id, tenant_id, customer_id, customer_name, place_id, address, longitude, latitude, service_id, service_name, visit_duration_seconds, recurrence, zone, initial_local, initial_amount, price_amount, currency, price_per, starts_on, ends_on, horizon_days, status, status_reason, paused_until, notes, created_by, version, created_at, updated_at, deleted_at, changed_xact, job_horizon_days, arrival_window_seconds FROM agreements.agreements
+WHERE deleted_at IS NULL AND status <> 'cancelled' AND price_per <> 'visit' AND customer_id IS NOT NULL
+  AND starts_on < $1::date
+  AND (ends_on IS NULL OR ends_on >= $2::date)
+ORDER BY id
+LIMIT $3
+`
+
+type BillableAgreementsParams struct {
+	UntilOn  time.Time
+	FromOn   time.Time
+	RowLimit int32
+}
+
+// Agreements billed by the period, with a customer, running at some point in [from, until): Invoicing bills each
+// period that starts in the span.
+func (q *Queries) BillableAgreements(ctx context.Context, arg BillableAgreementsParams) ([]AgreementsAgreement, error) {
+	rows, err := q.db.Query(ctx, billableAgreements, arg.UntilOn, arg.FromOn, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgreementsAgreement
+	for rows.Next() {
+		var i AgreementsAgreement
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.Address,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ServiceID,
+			&i.ServiceName,
+			&i.VisitDurationSeconds,
+			&i.Recurrence,
+			&i.Zone,
+			&i.InitialLocal,
+			&i.InitialAmount,
+			&i.PriceAmount,
+			&i.Currency,
+			&i.PricePer,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.HorizonDays,
+			&i.Status,
+			&i.StatusReason,
+			&i.PausedUntil,
+			&i.Notes,
+			&i.CreatedBy,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ChangedXact,
+			&i.JobHorizonDays,
+			&i.ArrivalWindowSeconds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const billableOccurrences = `-- name: BillableOccurrences :many
+SELECT o.id, o.agreement_id, a.customer_id, a.place_id, o.service_name, o.price_amount, o.currency::text AS currency,
+  o.completed_at
+FROM agreements.visits o
+JOIN agreements.agreements a ON a.id = o.agreement_id
+WHERE o.deleted_at IS NULL AND o.status = 'completed' AND o.price_amount IS NOT NULL AND a.customer_id IS NOT NULL
+  AND o.completed_at >= $1::timestamptz AND o.completed_at < $2::timestamptz
+ORDER BY o.id
+LIMIT $3
+`
+
+type BillableOccurrencesParams struct {
+	FromAt   time.Time
+	UntilAt  time.Time
+	RowLimit int32
+}
+
+type BillableOccurrencesRow struct {
+	ID          uuid.UUID
+	AgreementID uuid.UUID
+	CustomerID  *uuid.UUID
+	PlaceID     *uuid.UUID
+	ServiceName string
+	PriceAmount *int64
+	Currency    string
+	CompletedAt *time.Time
+}
+
+// Occurrences completed in [from, until) on agreements billed by the visit, with a customer: completed, and when, as
+// Field service's events said of the occurrence's visit.
+func (q *Queries) BillableOccurrences(ctx context.Context, arg BillableOccurrencesParams) ([]BillableOccurrencesRow, error) {
+	rows, err := q.db.Query(ctx, billableOccurrences, arg.FromAt, arg.UntilAt, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BillableOccurrencesRow
+	for rows.Next() {
+		var i BillableOccurrencesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgreementID,
+			&i.CustomerID,
+			&i.PlaceID,
+			&i.ServiceName,
+			&i.PriceAmount,
+			&i.Currency,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cancelFutureOccurrences = `-- name: CancelFutureOccurrences :execrows
 UPDATE agreements.visits SET status = 'cancelled', version = version + 1
 WHERE agreement_id = $1 AND status IN ('upcoming', 'open', 'booked')

@@ -174,7 +174,6 @@ book, and open slots. Left for after its first use:
 catalog, a technician and a visit booked through Scheduling, the status from new to done, a dispatch board and a
 week of demo jobs. Left for after its first use:
 
-- **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
 - **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
   feed entry carries the visit as it is when read.
 - **Crews**: a visit has one technician.
@@ -249,8 +248,6 @@ its occurrences' jobs in Field service and hears how their visits went from its 
   `visit_events`, and its old `technician_id`, `route_position` and assignment columns unused); a migration a deploy
   later renames it `occurrences` and drops what's unused. Field service's `work_jobs` keeps `resource_id`,
   `booking_id` and `route_position`, now each visit's, to drop the same way.
-- **Invoicing.** Bill occurrences priced per visit when completed, and agreements priced per period on their period,
-  with autopay through the payment connector.
 - **Renewals.** An agreement's end date and its renewal terms, through the agreements deadline engine.
 - **Export and import.** Agreements and occurrences as Agreements' part of a workspace's export, through
   [`internal/export`](../../internal/export/export.go), served on its internal listener and added to `exportParts` in
@@ -788,14 +785,22 @@ daily job per workspace purges them, and the feeds refuse a cursor from before t
 
 **Waits on:** nothing.
 
-### A payments connector
+### Payments and Invoicing, what's next
 
-Card on file and invoice payment links behind a provider contract, test mode first, hosted fields so card data never
-reaches us. Billing's provider already speaks to the payment provider's API, and stripe-mock runs in CI; the connector
-adds the workspace's own account (connected, not ours), a test-mode provider labeled Test beside the real one, and a
-signed-webhook fake for its events. Invoicing calls it for a payment link when it lands.
+[Payments](../../services/payments/README.md) takes money through a workspace's own provider account, test mode
+only, and [Invoicing](../../services/invoicing/README.md) bills through it. Left for after their first use:
 
-**Waits on:** Invoicing.
+- **Live mode.** Accept live keys once an owner has reviewed going live: the account's mode, a live webhook, and a
+  check that a test key never charges a live customer.
+- **Payment links.** An invoice's link to pay it on a hosted page, sent with the invoice.
+- **The connector card.** Stripe is still a planned connector in the integrations list; connect it there, opening
+  Payments' account settings, with its test.
+- **A tax provider.** The tax contract (`internal/tax`) has one provider, the workspace's own rates; a hosted tax
+  service plugs in behind it.
+- **Sending invoices.** A document and an email per invoice, through generated documents, in the customer's language.
+- **Changes feeds** for tax rates and customers' autopay, and the invoicing parts of a workspace's export.
+
+**Waits on:** nothing.
 
 ### Application records, the rest
 

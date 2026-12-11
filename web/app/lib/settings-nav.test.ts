@@ -25,6 +25,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Communication", ["Messaging"]],
     ["Automation", ["Webhooks"]],
     ["Integrations", ["Integrations"]],
+    ["Payments", ["Payment provider", "Invoicing"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
     ["Third-party access", ["Authorized apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
     ["Archive", ["Security log", "Import and export"]],
@@ -48,6 +49,8 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/messaging",
     "/acme/settings/webhooks",
     "/acme/settings/integrations",
+    "/acme/settings/payments",
+    "/acme/settings/invoicing",
     "/acme/settings/security",
     "/acme/settings/domains",
     "/acme/settings/directory-sync",
@@ -162,7 +165,7 @@ const forEveryoneFirst: Record<string, string> = {
 test("each workspace settings page's audience is the one its page decides", () => {
   const app = join(import.meta.dirname, "..", "app", "[workspace]", "settings");
   const gates = {
-    managers: /can\(role, "(manageMembers|seeDomains|manageAccessTokens)"\)|ForAppManagers/,
+    managers: /can\(role, "(manageMembers|seeDomains|manageAccessTokens|managePayments)"\)|ForAppManagers/,
     owners: /if \(role !== "owner"\)/,
   };
   for (const s of workspaceSettingsGroups("acme", { billing: true }).flatMap((g) => g.sections)) {

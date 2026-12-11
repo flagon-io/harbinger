@@ -96,7 +96,7 @@ func TestFirstPartyRegistry(t *testing.T) {
 		t.Errorf("a bundle of an available app and one in development: %s", got)
 	}
 	// A planned foundation app is on nowhere until it's built.
-	if on := FoundationAppsOn(); slices.Contains(on, "invoicing") || !slices.Contains(on, "contacts") {
+	if on := FoundationAppsOn(); slices.Contains(on, "inventory") || !slices.Contains(on, "contacts") {
 		t.Errorf("foundation apps on: %v", on)
 	}
 	var got []string
@@ -206,7 +206,7 @@ func TestInstallingFirstParty(t *testing.T) {
 	}
 	slices.Sort(coming)
 	if !slices.Equal(brings, []string{"pipeline", "quotes"}) ||
-		!slices.Equal(coming, []string{"forecasting", "inbox", "invoicing"}) ||
+		!slices.Equal(coming, []string{"forecasting", "inbox"}) ||
 		!slices.Contains(included, "contacts") || !slices.Contains(included, "catalog") {
 		t.Errorf("what it brings: %v, what's coming: %v, and what's included: %v", brings, coming, included)
 	}
@@ -250,7 +250,7 @@ func TestInstallingFirstParty(t *testing.T) {
 		t.Errorf("acme's apps on: %v, %v", on, err)
 	}
 	fresh, err := svc.InstalledApps(t.Context(), uuid.NewV7()) // a workspace made this moment
-	if err != nil || !slices.Equal(fresh, FoundationAppsOn()) || slices.Contains(fresh, "invoicing") {
+	if err != nil || !slices.Equal(fresh, FoundationAppsOn()) || slices.Contains(fresh, "inventory") {
 		t.Errorf("a new workspace's apps on: %v, %v, want every foundation app past planned", fresh, err)
 	}
 	if theirs, _ := svc.InstalledApps(t.Context(), d.globex); slices.Contains(theirs, "pipeline") {

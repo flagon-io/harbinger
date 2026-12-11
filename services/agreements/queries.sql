@@ -208,6 +208,28 @@ UPDATE agreements.visits SET
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
+-- name: BillableAgreements :many
+-- Agreements billed by the period, with a customer, running at some point in [from, until): Invoicing bills each
+-- period that starts in the span.
+SELECT * FROM agreements.agreements
+WHERE deleted_at IS NULL AND status <> 'cancelled' AND price_per <> 'visit' AND customer_id IS NOT NULL
+  AND starts_on < sqlc.arg(until_on)::date
+  AND (ends_on IS NULL OR ends_on >= sqlc.arg(from_on)::date)
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
+-- name: BillableOccurrences :many
+-- Occurrences completed in [from, until) on agreements billed by the visit, with a customer: completed, and when, as
+-- Field service's events said of the occurrence's visit.
+SELECT o.id, o.agreement_id, a.customer_id, a.place_id, o.service_name, o.price_amount, o.currency::text AS currency,
+  o.completed_at
+FROM agreements.visits o
+JOIN agreements.agreements a ON a.id = o.agreement_id
+WHERE o.deleted_at IS NULL AND o.status = 'completed' AND o.price_amount IS NOT NULL AND a.customer_id IS NOT NULL
+  AND o.completed_at >= sqlc.arg(from_at)::timestamptz AND o.completed_at < sqlc.arg(until_at)::timestamptz
+ORDER BY o.id
+LIMIT sqlc.arg(row_limit);
+
 -- name: AgreementsWrittenHere :many
 -- The agreements this transaction wrote, for the events it records about them: none when it has written nothing.
 SELECT * FROM agreements.agreements

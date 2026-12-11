@@ -733,6 +733,17 @@ test("everything over HTTPS outside local and test", () => {
   );
 });
 
+test("only the app's payment pages let Stripe.js in: its script, its frames and its API, nothing else", () => {
+  const none = directives(contentSecurityPolicy("production", "abc123=="));
+  assert.equal(none.has("frame-src"), false);
+  const csp = directives(contentSecurityPolicy("production", "abc123==", false, null, false, true));
+  assert.deepEqual(csp.get("script-src"), ["'nonce-abc123=='", "'strict-dynamic'", "https://js.stripe.com"]);
+  assert.deepEqual(csp.get("frame-src"), ["https://js.stripe.com", "https://hooks.stripe.com"]);
+  assert.deepEqual(csp.get("connect-src"), ["'self'", "https://api.stripe.com"]);
+  assert.deepEqual(csp.get("frame-ancestors"), ["'none'"]);
+  assert.deepEqual(csp.get("default-src"), ["'self'"]);
+});
+
 test("people's pictures are shown, and uploaded, only from the origins configured", () => {
   const none = directives(contentSecurityPolicy("staging", "abc123=="));
   assert.deepEqual(none.get("img-src"), ["'self'", "data:", "blob:"]);

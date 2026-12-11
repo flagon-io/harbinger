@@ -710,6 +710,16 @@ export function createNonce(): string {
 }
 
 /**
+ * Where Stripe.js comes from and talks to, which the app's payment pages load to take a payment method in Stripe's
+ * own fields: its script, the frames its fields and card authentication are drawn in, and its API.
+ */
+export const stripeOrigins = {
+  script: "https://js.stripe.com",
+  frame: ["https://js.stripe.com", "https://hooks.stripe.com"],
+  connect: "https://api.stripe.com",
+} as const;
+
+/**
  * The Content-Security-Policy for one response of a web app, everywhere. A script runs only if this response's nonce
  * is on it ('strict-dynamic' then trusts what that script loads, Next's chunks): an injected script, inline or not,
  * never runs. The page loads styles, fonts and images from its own site only, talks only to its own site (www to its
@@ -732,6 +742,9 @@ export function createNonce(): string {
  *
  * userContent, from userContentOrigins, adds where people's pictures are shown from (img-src) and where the browser
  * uploads a file to (connect-src), and nothing else.
+ *
+ * payments, for the app alone, lets in Stripe.js (stripeOrigins): a customer's card or bank details are typed into
+ * Stripe's own fields, framed from its origin, and go from the browser to Stripe, never to Harbinger (PCI DSS SAQ A).
  */
 export function contentSecurityPolicy(
   environment: Environment,
@@ -739,6 +752,7 @@ export function contentSecurityPolicy(
   dev = false,
   userContent: { content: string; upload: string } | null = null,
   overHttp = false,
+  payments = false,
 ): string {
   if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(nonce)) {
     throw new Error("the nonce is not base64");
@@ -746,13 +760,16 @@ export function contentSecurityPolicy(
   const devServer = dev && environment === "local";
   return [
     "default-src 'self'",
-    `script-src 'nonce-${nonce}' 'strict-dynamic'${devServer ? " 'unsafe-eval'" : ""}`,
+    // A browser that knows 'strict-dynamic' ignores a host beside it, and trusts Stripe.js as loaded by a nonced
+    // script; an older one goes by the host.
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${devServer ? " 'unsafe-eval'" : ""}${payments ? ` ${stripeOrigins.script}` : ""}`,
     // A nonce would make the browser ignore 'unsafe-inline', so the dev server's styles go without one.
     `style-src 'self' ${devServer ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     "style-src-attr 'unsafe-inline'",
     `img-src 'self' data: blob:${userContent ? ` ${userContent.content}` : ""}`,
     "font-src 'self'",
-    `connect-src 'self'${userContent ? ` ${userContent.upload}` : ""}`,
+    `connect-src 'self'${userContent ? ` ${userContent.upload}` : ""}${payments ? ` ${stripeOrigins.connect}` : ""}`,
+    ...(payments ? [`frame-src ${stripeOrigins.frame.join(" ")}`] : []),
     // A map's worker (MapLibre GL's), loaded from the site itself: never a blob's, or another site's.
     "worker-src 'self'",
     "object-src 'none'",

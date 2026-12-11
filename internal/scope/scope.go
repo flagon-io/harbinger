@@ -72,6 +72,14 @@ const (
 	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
 	RoutesRead  = "routes:read"
 	RoutesWrite = "routes:write"
+	// InvoicesRead and InvoicesWrite are a workspace's invoices, what's applied to them, its customers' balances and
+	// autopay, and its invoicing settings (services/invoicing).
+	InvoicesRead  = "invoices:read"
+	InvoicesWrite = "invoices:write"
+	// PaymentsRead and PaymentsWrite are a workspace's payments: its provider's account, its customers' payment
+	// methods on file, the payments taken and refunded (services/payments).
+	PaymentsRead  = "payments:read"
+	PaymentsWrite = "payments:write"
 	// WorkflowsRead and WorkflowsWrite are a workspace's workflows and their runs (services/workflows).
 	WorkflowsRead  = "workflows:read"
 	WorkflowsWrite = "workflows:write"
@@ -315,6 +323,18 @@ var catalog = []Scope{
 		"to receive, and the ledger it's kept in.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: ConsentsWrite, Description: "Record an address or number agreeing to messages, or taking it back, with " +
 		"how and where.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: InvoicesRead, Description: "Read a workspace's invoices, their lines, payments and credit notes, its " +
+		"customers' balances and aging, and its invoicing settings and tax rates.", Level: LevelWorkspace,
+		Kinds: workspaceTokens},
+	{Name: InvoicesWrite, Description: "Make, issue, void and credit a workspace's invoices, record payments on " +
+		"them, turn customers' autopay on and off, and change its invoicing settings and tax rates.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: PaymentsRead, Description: "Read a workspace's payments and refunds, its customers' payment methods on " +
+		"file (never their numbers), and its payment provider's account.", Level: LevelWorkspace,
+		Kinds: workspaceTokens},
+	{Name: PaymentsWrite, Description: "Take payments from customers' payment methods on file, refund them, add and " +
+		"remove payment methods, and connect the workspace's payment provider.", Level: LevelWorkspace,
+		Kinds: workspaceTokens},
 }
 
 // All is every scope, by name.

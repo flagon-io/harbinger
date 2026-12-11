@@ -299,3 +299,15 @@ WHERE j.deleted_at IS NULL AND j.status IN ('new', 'scheduled')
       AND v.starts_at >= @from_at AND v.starts_at < @until_at)))
 ORDER BY j.window_from, j.id
 LIMIT @row_limit;
+
+-- name: DoneJobs :many
+-- Requested jobs done in [from, until), by when their last completed visit ended, at most row_limit: what a batch
+-- bills. An occurrence's job is billed through its agreement, never here.
+SELECT j.* FROM fieldservice.work_jobs j
+WHERE j.deleted_at IS NULL AND j.status = 'done' AND j.source = 'request'
+  AND (SELECT max(v.completed_at) FROM fieldservice.visits v
+    WHERE v.job_id = j.id AND v.status = 'completed') >= sqlc.arg(from_at)::timestamptz
+  AND (SELECT max(v.completed_at) FROM fieldservice.visits v
+    WHERE v.job_id = j.id AND v.status = 'completed') < sqlc.arg(until_at)::timestamptz
+ORDER BY j.id
+LIMIT sqlc.arg(row_limit);

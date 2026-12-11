@@ -73,6 +73,7 @@ var Resources = Registry{
 	{Root, "workspaces", "tenants", ""}, // /workspaces and /workspaces/{workspaceId}, and the workspace's space
 	{Root, "connection-notifications", "connectors", ""},
 	{Root, "field-types", "objects", ""},
+	{Root, "payment-events", "payments", ""},
 	// A quote as its customer reaches it, by the link it was sent: no session, the link's token alone.
 	{Root, "quote-links", "quotes", "quotes"},
 	// Planned: docs/engineering/marketplace.md.
@@ -243,6 +244,18 @@ var Resources = Registry{
 	{Workspace, "tool-calls", "apps", ""},
 	{Workspace, "jobs", "fieldservice", "field-service"},
 	{Workspace, "visits", "fieldservice", "field-service"},
+	// Payments: the workspace's payment provider, its customers' payment methods, payments and refunds.
+	{Workspace, "customer-payment-methods", "payments", ""},
+	{Workspace, "customer-payment-setups", "payments", ""},
+	{Workspace, "payment-accounts", "payments", ""},
+	{Workspace, "payments", "payments", ""},
+	// Invoicing: invoices, what's applied to them, and what customers owe.
+	{Workspace, "customer-balances", "invoicing", "invoicing"},
+	{Workspace, "invoice-batches", "invoicing", "invoicing"},
+	{Workspace, "invoices", "invoicing", "invoicing"},
+	{Workspace, "invoicing-settings", "invoicing", "invoicing"},
+	{Workspace, "receivables", "invoicing", "invoicing"},
+	{Workspace, "tax-rates", "invoicing", "invoicing"},
 	// Quotes: priced offers to customers, sent, then accepted and signed, or declined.
 	{Workspace, "quotes", "quotes", "quotes"},
 }

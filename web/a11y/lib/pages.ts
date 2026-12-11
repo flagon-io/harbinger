@@ -269,6 +269,21 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/customers/[customerId]/edit": visit(`/${workspace}/customers/[customerId]/edit`, "member", {
     from: `/${workspace}/customers`,
   }),
+  // A customer's billing: their balance, no payment methods (no provider is connected in this run), autopay and
+  // their invoices.
+  "/[workspace]/customers/[customerId]/billing": visit(`/${workspace}/customers/[customerId]/billing`, "member", {
+    from: `/${workspace}/customers`,
+  }),
+  // The invoices, with the draft the member makes as they sign in (auth.setup.ts), and with the Bill completed work
+  // dialog open over them; the form for a new one; and the draft's own page.
+  "/[workspace]/invoices": [
+    { path: `/${workspace}/invoices`, as: "member" },
+    { path: `/${workspace}/invoices`, as: "member", state: "billing completed work", open: "Bill completed work" },
+  ],
+  "/[workspace]/invoices/new": visit(`/${workspace}/invoices/new`, "member"),
+  "/[workspace]/invoices/[invoiceId]": visit(`/${workspace}/invoices/[invoiceId]`, "member", {
+    from: `/${workspace}/invoices`,
+  }),
   "/[workspace]/sales": visit(`/${workspace}/sales`, "member"),
   "/[workspace]/sales/deals": visit(`/${workspace}/sales/deals`, "member"),
   "/[workspace]/sales/deals/new": visit(`/${workspace}/sales/deals/new`, "member"),
@@ -291,6 +306,13 @@ export const productRoutes: Record<string, Say> = {
     },
   ],
   "/[workspace]/settings/security": visit(`/${workspace}/settings/security`, "member"),
+  // Its payment provider, for its owner, the member: none connected in this run, so the form to connect one.
+  "/[workspace]/settings/payments": visit(`/${workspace}/settings/payments`, "member"),
+  // Its invoicing terms and tax rates, for its owner, the member: none yet, and with the dialog to add one open.
+  "/[workspace]/settings/invoicing": [
+    { path: `/${workspace}/settings/invoicing`, as: "member" },
+    { path: `/${workspace}/settings/invoicing`, as: "member", state: "adding a tax rate", open: "Add a tax rate" },
+  ],
   // Directory sync, for its owner, the member: its endpoint, no tokens yet, the test and no requests.
   "/[workspace]/settings/directory-sync": visit(`/${workspace}/settings/directory-sync`, "member"),
   // For its owner, the member: its apps' objects, and with the New object dialog open over it.

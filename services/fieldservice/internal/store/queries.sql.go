@@ -257,6 +257,79 @@ func (q *Queries) DeleteJob(ctx context.Context, arg DeleteJobParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const doneJobs = `-- name: DoneJobs :many
+SELECT j.id, j.tenant_id, j.summary, j.notes, j.status, j.customer_id, j.customer_name, j.place_id, j.place_label, j.address, j.resource_id, j.booking_id, j.version, j.change_xid, j.deleted_at, j.create_digest, j.created_by, j.updated_by, j.created_at, j.updated_at, j.source, j.agreement_id, j.occurrence_id, j.longitude, j.latitude, j.arrival_windows, j.window_from, j.window_until, j.required_skills, j.priority, j.locked, j.pinned_resource_id, j.route_position FROM fieldservice.work_jobs j
+WHERE j.deleted_at IS NULL AND j.status = 'done' AND j.source = 'request'
+  AND (SELECT max(v.completed_at) FROM fieldservice.visits v
+    WHERE v.job_id = j.id AND v.status = 'completed') >= $1::timestamptz
+  AND (SELECT max(v.completed_at) FROM fieldservice.visits v
+    WHERE v.job_id = j.id AND v.status = 'completed') < $2::timestamptz
+ORDER BY j.id
+LIMIT $3
+`
+
+type DoneJobsParams struct {
+	FromAt   time.Time
+	UntilAt  time.Time
+	RowLimit int32
+}
+
+// Requested jobs done in [from, until), by when their last completed visit ended, at most row_limit: what a batch
+// bills. An occurrence's job is billed through its agreement, never here.
+func (q *Queries) DoneJobs(ctx context.Context, arg DoneJobsParams) ([]FieldserviceJob, error) {
+	rows, err := q.db.Query(ctx, doneJobs, arg.FromAt, arg.UntilAt, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceJob
+	for rows.Next() {
+		var i FieldserviceJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Summary,
+			&i.Notes,
+			&i.Status,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.PlaceLabel,
+			&i.Address,
+			&i.ResourceID,
+			&i.BookingID,
+			&i.Version,
+			&i.ChangeXid,
+			&i.DeletedAt,
+			&i.CreateDigest,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Source,
+			&i.AgreementID,
+			&i.OccurrenceID,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ArrivalWindows,
+			&i.WindowFrom,
+			&i.WindowUntil,
+			&i.RequiredSkills,
+			&i.Priority,
+			&i.Locked,
+			&i.PinnedResourceID,
+			&i.RoutePosition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getJob = `-- name: GetJob :one
 SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id, longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked, pinned_resource_id, route_position FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL
 `

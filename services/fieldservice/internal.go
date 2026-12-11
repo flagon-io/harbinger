@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -27,12 +28,43 @@ import (
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
+	mux.HandleFunc("POST "+fieldserviceclient.DoneJobsPath, s.doneJobsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.OccurrenceJobsPath, s.occurrenceJobsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.JobCreationsPath, s.jobCreationsEndpoint)
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
 	mux.HandleFunc("POST "+fieldserviceclient.PlanningVisitsPath, s.planningVisitsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.VisitAssignmentsPath, s.visitAssignmentsEndpoint)
 	return mux
+}
+
+func (s *Service) doneJobsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in fieldserviceclient.DoneJobsQuery
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
+		!in.From.Before(in.Until) || in.Until.Sub(in.From) > 93*24*time.Hour {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	var views []view
+	err := s.run(ctx, func(q *store.Queries) error {
+		rows, err := q.DoneJobs(ctx, store.DoneJobsParams{FromAt: in.From, UntilAt: in.Until,
+			RowLimit: fieldserviceclient.MaxDoneJobs + 1})
+		if err != nil {
+			return err
+		}
+		views, err = assemble(ctx, q, rows)
+		return err
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "listing done jobs", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	if len(views) > fieldserviceclient.MaxDoneJobs {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	s.writeJobs(w, r, views)
 }
 
 // jobCreationsEndpoint makes a job for work sold elsewhere, its lines at the prices they were sold at, in the
@@ -166,6 +198,12 @@ func (s *Service) jobLookupsEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+	s.writeJobs(w, r, views)
+}
+
+// writeJobs answers jobs as other services read them.
+func (s *Service) writeJobs(w http.ResponseWriter, r *http.Request, views []view) {
+	ctx := r.Context()
 	out := fieldserviceclient.JobLookupAnswer{Jobs: make([]fieldserviceclient.Job, 0, len(views))}
 	for _, v := range views {
 		j, err := toJob(v)

@@ -34,7 +34,7 @@ var Official = described(Catalog{
 		{Slug: "inventory", Tier: Foundation, Area: "commerce", Name: "Inventory", Summary: "What's on hand, where, and when to reorder.", Status: Planned},
 		{Slug: "agreements", Tier: Foundation, Area: "commerce", Name: "Agreements", Summary: "Recurring commitments to customers: how often, at what price.", Status: InDevelopment, Services: []string{"agreements"}},
 		{Slug: "purchasing", Tier: Installable, Area: "commerce", Name: "Purchasing", Summary: "Suppliers, purchase orders and what's arriving.", Status: Planned},
-		{Slug: "invoicing", Tier: Foundation, Area: "commerce", Name: "Invoicing", Summary: "Bill customers and take their payments.", Status: Planned},
+		{Slug: "invoicing", Tier: Foundation, Area: "commerce", Name: "Invoicing", Summary: "Bill customers and take their payments.", Status: InDevelopment, Services: []string{"invoicing"}},
 		{Slug: "projects", Tier: Installable, Area: "work", Name: "Projects", Summary: "Plans with owners, milestones and a finish line.", Status: Planned},
 		{Slug: "tasks", Tier: Core, Area: "work", Name: "Tasks", Summary: "Who's doing what, and by when.", Status: InDevelopment},
 		{Slug: "scheduling", Tier: Foundation, Area: "work", Name: "Scheduling", Summary: "Calendars, appointments and jobs, assigned.", Status: InDevelopment, Services: []string{"scheduling"}},

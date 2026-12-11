@@ -84,6 +84,8 @@ export default async function proxy(request: NextRequest) {
     userContentOrigins(process.env),
     // Plain HTTP only at a loopback address (siteUrl), where an upgrade to HTTPS would break the app's own links.
     siteUrl(process.env, "app").startsWith("http:"),
+    // A customer's payment method is added in Stripe's own fields (a customer's Billing page): Stripe.js may load.
+    true,
   );
   const forwarded = new Headers(request.headers);
   forwarded.set(nonceHeader, nonce);
