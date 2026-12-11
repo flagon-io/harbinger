@@ -53,7 +53,6 @@ export default function SidebarDemo() {
                     <SidebarMenuButton
                       isActive={i === 1}
                       tooltip={label}
-                      className="data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand"
                       render={<a href={`#${label.toLowerCase()}`} aria-current={i === 1 ? "page" : undefined} />}
                     >
                       <Icon />

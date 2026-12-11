@@ -8,42 +8,42 @@
        nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
 
        Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
-       the brand's own values, bone or void as the system asks. Each has one role:
+       the same values as the design system's neutral palette, light or dark. Each has one role:
          foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
          background, card, muted       the canvas, a box, a group
          border                        every outline
-         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         brand (the brand's green)     the primary path, a person's request through the product, and nothing else
          agent (ice)                   anything an agent does
        A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
     .hb-diagram {
-      --dg-background: #ece6da;
-      --dg-card: #f6f2ea;
-      --dg-muted: #e3dccd;
-      --dg-foreground: #0b0a0c;
-      --dg-muted-foreground: #5c574f;
-      --dg-border: rgb(11 10 12 / 16%);
+      --dg-background: #ffffff;
+      --dg-card: #ffffff;
+      --dg-muted: #f5f5f5;
+      --dg-foreground: #0a0a0a;
+      --dg-muted-foreground: #737373;
+      --dg-border: #e5e5e5;
       --dg-brand: #4e7300;
       --dg-agent: #1f4e9a;
     }
     @media (prefers-color-scheme: dark) {
       .hb-diagram:not(:where(.light *)) {
-        --dg-background: #0b0a0c;
-        --dg-card: #16141a;
-        --dg-muted: #1c1a20;
-        --dg-foreground: #ece6da;
-        --dg-muted-foreground: #a39d92;
-        --dg-border: rgb(236 230 218 / 16%);
+        --dg-background: #0a0a0a;
+        --dg-card: #171717;
+        --dg-muted: #262626;
+        --dg-foreground: #fafafa;
+        --dg-muted-foreground: #a1a1a1;
+        --dg-border: rgb(255 255 255 / 10%);
         --dg-brand: #c6ff3d;
         --dg-agent: #a9d3f0;
       }
     }
     :where(.dark) .hb-diagram {
-      --dg-background: #0b0a0c;
-      --dg-card: #16141a;
-      --dg-muted: #1c1a20;
-      --dg-foreground: #ece6da;
-      --dg-muted-foreground: #a39d92;
-      --dg-border: rgb(236 230 218 / 16%);
+      --dg-background: #0a0a0a;
+      --dg-card: #171717;
+      --dg-muted: #262626;
+      --dg-foreground: #fafafa;
+      --dg-muted-foreground: #a1a1a1;
+      --dg-border: rgb(255 255 255 / 10%);
       --dg-brand: #c6ff3d;
       --dg-agent: #a9d3f0;
     }
