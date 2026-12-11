@@ -37,6 +37,11 @@ UPDATE routing.territories SET
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
+-- name: RestoreSeededTerritory :execrows
+-- A seeded territory someone deleted, back out of the trash: what seeding's reset does before putting it back.
+UPDATE routing.territories SET deleted_at = NULL, version = version + 1
+WHERE id = sqlc.arg(id) AND deleted_at IS NOT NULL;
+
 -- name: DeleteTerritory :exec
 UPDATE routing.territories SET deleted_at = now(), version = version + 1 WHERE id = sqlc.arg(id);
 

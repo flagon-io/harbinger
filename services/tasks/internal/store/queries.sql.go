@@ -247,6 +247,20 @@ func (q *Queries) LockTask(ctx context.Context, id uuid.UUID) (TasksTask, error)
 	return i, err
 }
 
+const restoreSeededTask = `-- name: RestoreSeededTask :execrows
+UPDATE tasks.tasks SET deleted_at = NULL, version = version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// A seeded task someone deleted, back out of the trash: what seeding's reset does before putting it back as written.
+func (q *Queries) RestoreSeededTask(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreSeededTask, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const saveTask = `-- name: SaveTask :one
 UPDATE tasks.tasks
 SET title = $1, description = $2, status = $3, owner_id = $4,

@@ -56,6 +56,11 @@ UPDATE agreements.agreements SET deleted_at = now(), version = version + 1
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING *;
 
+-- name: RestoreSeededAgreement :execrows
+-- A seeded agreement someone deleted, back out of the trash: what seeding's reset does, before its status is put back.
+UPDATE agreements.agreements SET deleted_at = NULL, version = version + 1
+WHERE id = sqlc.arg(id) AND deleted_at IS NOT NULL;
+
 -- name: AgreementChanges :many
 -- What changed after the cursor, tombstones included, in commit order, never past the oldest transaction still
 -- running: one committing late can't land behind a cursor already handed out.

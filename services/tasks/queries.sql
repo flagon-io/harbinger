@@ -42,6 +42,11 @@ SET title = @title, description = @description, status = @status, owner_id = sql
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
 
+-- name: RestoreSeededTask :execrows
+-- A seeded task someone deleted, back out of the trash: what seeding's reset does before putting it back as written.
+UPDATE tasks.tasks SET deleted_at = NULL, version = version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE id = @id AND deleted_at IS NOT NULL;
+
 -- name: DeleteTask :execrows
 -- Leaves a tombstone: the row stays, deleted, for the changes feed to report.
 UPDATE tasks.tasks

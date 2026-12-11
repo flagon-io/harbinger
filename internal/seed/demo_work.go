@@ -32,7 +32,8 @@ type Item struct {
 	Duration int64
 }
 
-// DemoItems are the demo's catalog: four services and three products, in US dollars.
+// DemoItems are the demo's catalog: five services and three products, in US dollars. The plan visit is what the
+// monthly and every-other-week agreements (DemoAgreements) provide.
 var DemoItems = []Item{
 	{typeid.ItemID(fixed(3, 1)), "service", "Seasonal maintenance visit",
 		"A full check and clean of the system, twice a year on the plan.", "14900", "each", 5400},
@@ -48,6 +49,8 @@ var DemoItems = []Item{
 		"each", 0},
 	{typeid.ItemID(fixed(3, 7)), "product", "Smart thermostat", "Fitted and set up on the customer's network.",
 		"18900", "each", 0},
+	{typeid.ItemID(fixed(3, 8)), "service", "Plan visit",
+		"A regular visit on a service plan: check, clean, and a written report.", "6500", "each", 3600},
 }
 
 // Resource is one of the demo's technicians as Scheduling books them: the member, and their hours.

@@ -83,6 +83,7 @@ type api struct {
 	t     *testing.T
 	mux   *http.ServeMux
 	world *world
+	svc   *tasks.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -91,10 +92,12 @@ func newAPI(t *testing.T) *api {
 	sources := append(svc.Components(), migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 	pool := databasetest.Open(t, sources...)
 	w := &world{members: map[uuid.UUID][]uuid.UUID{}, recs: map[uuid.UUID]map[uuid.UUID]string{}}
-	dir := recordref.NewDirectory(recordref.Object{Key: "customers.customer", Prefix: "customer", Owner: w})
+	dir := recordref.NewDirectory(recordref.Object{Key: "customers.customer", Prefix: "customer", Owner: w},
+		recordref.Object{Key: "fieldservice.job", Prefix: "job", Owner: w})
 	mux := http.NewServeMux()
-	tasks.New(pool).WithDirectory(dir).WithMembers(w).Register(httpapi.New(mux, "", config.Sites{}))
-	return &api{t: t, mux: mux, world: w}
+	svc = tasks.New(pool).WithDirectory(dir).WithMembers(w)
+	svc.Register(httpapi.New(mux, "", config.Sites{}))
+	return &api{t: t, mux: mux, world: w, svc: svc}
 }
 
 func (a *api) do(ws, user uuid.UUID, method, path, body string, headers ...string) *httptest.ResponseRecorder {
