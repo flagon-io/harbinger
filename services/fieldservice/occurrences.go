@@ -96,7 +96,7 @@ func (s *Service) releaseCancelled(ctx context.Context, items []fieldserviceclie
 	var bookings []typeid.BookingID
 	err := s.run(ctx, func(q *store.Queries) error {
 		for _, it := range items {
-			if it.Want == fieldserviceclient.WantOpen {
+			if it.Want != fieldserviceclient.WantCancelled {
 				continue
 			}
 			job, err := q.LockOccurrenceJob(ctx, new(it.OccurrenceID.UUID()))
@@ -141,15 +141,21 @@ func (s *Service) occurrenceJob(ctx context.Context, tx pgx.Tx, it fieldservicec
 		return st, err
 	}
 	var visit *store.FieldserviceVisit
+	tripped := false
 	if exists {
 		if visit, err = openVisit(ctx, q, job.ID); err != nil {
 			return st, err
 		}
+		if tripped, err = hadTrip(ctx, q, job.ID); err != nil {
+			return st, err
+		}
 	}
-	untouched := exists && job.Status == StatusNew && (visit == nil || visit.ResourceID == nil)
+	// Untouched: new, its visit nobody's, and no technician has been out for it yet.
+	untouched := exists && job.Status == StatusNew && (visit == nil || visit.ResourceID == nil) && !tripped
 	customerAsked := "customer_asked"
 	now := time.Now().UTC()
 	switch it.Want {
+	case fieldserviceclient.WantState:
 	case fieldserviceclient.WantCancelled:
 		switch {
 		case !exists || job.DeletedAt != nil || job.Status == StatusCancelled:
@@ -247,6 +253,17 @@ func (s *Service) occurrenceJob(ctx context.Context, tx pgx.Tx, it fieldservicec
 		}
 	}
 	return s.stateOf(ctx, q, st, it.OccurrenceID)
+}
+
+// hadTrip says whether anyone went out for the job: a visit of it ended completed or not completed.
+func hadTrip(ctx context.Context, q *store.Queries, job uuid.UUID) (bool, error) {
+	visits, err := q.JobVisits(ctx, []uuid.UUID{job})
+	for _, v := range visits {
+		if v.Status == VisitCompleted || v.Status == VisitNotCompleted {
+			return true, err
+		}
+	}
+	return false, err
 }
 
 // stateOf fills st with the occurrence's job as it now stands.

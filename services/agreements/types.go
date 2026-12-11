@@ -65,14 +65,26 @@ type Price struct {
 
 // AgreementCustomer is who an agreement is for.
 type AgreementCustomer struct {
-	ID   *typeid.CustomerID `json:"id" required:"false" doc:"The customer, Customers', or null when the agreement names its customer only by name." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Name string             `json:"name" minLength:"1" maxLength:"200" doc:"The customer's name, as it stood when the agreement was made or last changed." example:"Dana Whitfield"`
+	ID   typeid.CustomerID `json:"id" doc:"The customer, Customers'." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Name string            `json:"name" doc:"The customer's name, as Customers had it when the agreement was made or last changed." example:"Dana Whitfield"`
 }
 
 // Provided is what an agreement provides at each visit.
 type Provided struct {
-	Name            string `json:"name" minLength:"1" maxLength:"200" doc:"The service, as Catalog names it." example:"Quarterly exterior service"`
-	DurationSeconds int32  `json:"duration_seconds" minimum:"60" maximum:"86400" doc:"How long a visit takes, in seconds." example:"2700"`
+	ID              *typeid.ItemID `json:"id" doc:"The service, the Catalog's; null only for an agreement made before services were the Catalog's." example:"item_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Name            string         `json:"name" doc:"The service, as the Catalog named it when the agreement was made or last changed." example:"Quarterly exterior service"`
+	DurationSeconds int32          `json:"duration_seconds" doc:"How long a visit takes, in seconds." example:"2700"`
+}
+
+// ServiceInput is the service an agreement provides, as a write names it.
+type ServiceInput struct {
+	ID              typeid.ItemID `json:"id" doc:"The service, one of the Catalog's active services." example:"item_01kc54x3swfmn9p7jcbnq7z2mv"`
+	DurationSeconds int32         `json:"duration_seconds,omitempty" required:"false" minimum:"60" maximum:"86400" doc:"How long a visit takes, in seconds: the service's own time unless it says." example:"2700"`
+}
+
+// CustomerInput is who an agreement is for, as a write names them.
+type CustomerInput struct {
+	ID typeid.CustomerID `json:"id" doc:"The customer, Customers'." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
 }
 
 // Initial is an agreement's first visit, apart from its recurrence.
@@ -83,26 +95,28 @@ type Initial struct {
 
 // Agreement is a service agreement as the API shows it.
 type Agreement struct {
-	ID           typeid.AgreementID `json:"id" doc:"The agreement's ID." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Customer     AgreementCustomer  `json:"customer"`
-	PlaceID      *typeid.PlaceID    `json:"place_id" doc:"The place served, Customers', or null when the agreement names it only by its address." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Address      AgreementAddress   `json:"address" doc:"Where the visits are, as it stood when the agreement was made or last changed."`
-	Point        *offline.Point     `json:"point" doc:"The address's point, or null until it's known."`
-	Service      Provided           `json:"service"`
-	Recurrence   recurrence.Rule    `json:"recurrence" doc:"How often: an RFC 5545 rule anchored at a local time."`
-	Initial      *Initial           `json:"initial" doc:"The first visit, apart from the recurrence, or null."`
-	Price        Price              `json:"price"`
-	StartsOn     string             `json:"starts_on" format:"date" doc:"The first day it covers." example:"2027-01-04"`
-	EndsOn       *string            `json:"ends_on" format:"date" doc:"The last day it covers, or null to run until cancelled." example:"2027-12-31"`
-	HorizonDays  int32              `json:"horizon_days" doc:"How far ahead its visits are made, in days." example:"90"`
-	Status       string             `json:"status" enum:"active,paused,cancelled" doc:"Active makes visits; paused makes none until resumed (or until paused_until); cancelled is for good." example:"active"`
-	StatusReason *string            `json:"status_reason" doc:"Why it was paused or cancelled, or null." example:"Away for the winter"`
-	PausedUntil  *string            `json:"paused_until" format:"date" doc:"A pause's last day: it resumes on its own the day after. Null when it waits to be resumed." example:"2027-03-01"`
-	Notes        string             `json:"notes" doc:"Anything the people doing the visits should know." example:"Side gate code with the customer."`
-	Version      int64              `json:"version" doc:"One more on every change: send it as If-Match to change it only if it hasn't changed since." example:"1"`
-	CreatedAt    time.Time          `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T09:30:00Z"`
-	UpdatedAt    time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-10T09:30:00Z"`
-	DeletedAt    *time.Time         `json:"deleted_at" doc:"When it was deleted, or null: a changes feed shows deleted agreements as tombstones." example:"2027-01-12T14:50:00Z"`
+	ID                   typeid.AgreementID `json:"id" doc:"The agreement's ID." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Customer             AgreementCustomer  `json:"customer"`
+	PlaceID              *typeid.PlaceID    `json:"place_id" doc:"The place served, one of the customer's places in Customers'; null only for an agreement made before places were." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Address              AgreementAddress   `json:"address" doc:"Where the visits are, as it stood when the agreement was made or last changed."`
+	Point                *offline.Point     `json:"point" doc:"The address's point, or null until it's known."`
+	Service              Provided           `json:"service"`
+	Recurrence           recurrence.Rule    `json:"recurrence" doc:"How often: an RFC 5545 rule anchored at a local time."`
+	Initial              *Initial           `json:"initial" doc:"The first visit, apart from the recurrence, or null."`
+	Price                Price              `json:"price"`
+	StartsOn             string             `json:"starts_on" format:"date" doc:"The first day it covers." example:"2027-01-04"`
+	EndsOn               *string            `json:"ends_on" format:"date" doc:"The last day it covers, or null to run until cancelled." example:"2027-12-31"`
+	HorizonDays          int32              `json:"horizon_days" doc:"How far ahead its occurrences are made, in days." example:"365"`
+	JobHorizonDays       int32              `json:"job_horizon_days" doc:"How far ahead each occurrence becomes a job in Field service, in days." example:"28"`
+	ArrivalWindowSeconds *int32             `json:"arrival_window_seconds" doc:"The arrival window promised, in seconds, starting at each occurrence's time; null for none." example:"14400"`
+	Status               string             `json:"status" enum:"active,paused,cancelled" doc:"Active makes visits; paused makes none until resumed (or until paused_until); cancelled is for good." example:"active"`
+	StatusReason         *string            `json:"status_reason" doc:"Why it was paused or cancelled, or null." example:"Away for the winter"`
+	PausedUntil          *string            `json:"paused_until" format:"date" doc:"A pause's last day: it resumes on its own the day after. Null when it waits to be resumed." example:"2027-03-01"`
+	Notes                string             `json:"notes" doc:"Anything the people doing the visits should know." example:"Side gate code with the customer."`
+	Version              int64              `json:"version" doc:"One more on every change: send it as If-Match to change it only if it hasn't changed since." example:"1"`
+	CreatedAt            time.Time          `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T09:30:00Z"`
+	UpdatedAt            time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-10T09:30:00Z"`
+	DeletedAt            *time.Time         `json:"deleted_at" doc:"When it was deleted, or null: a changes feed shows deleted agreements as tombstones." example:"2027-01-12T14:50:00Z"`
 }
 
 func datePtr(t *time.Time) *string {
@@ -120,12 +134,15 @@ func toAgreement(a store.AgreementsAgreement) Agreement {
 		Service:  Provided{Name: a.ServiceName, DurationSeconds: a.VisitDurationSeconds},
 		Price:    Price{Amount: a.PriceAmount, Currency: a.Currency, Per: a.PricePer},
 		StartsOn: a.StartsOn.Format(dateLayout), EndsOn: datePtr(a.EndsOn), HorizonDays: a.HorizonDays,
+		JobHorizonDays: a.JobHorizonDays, ArrivalWindowSeconds: a.ArrivalWindowSeconds,
 		Status: a.Status, StatusReason: a.StatusReason, PausedUntil: datePtr(a.PausedUntil), Notes: a.Notes,
 		Version: a.Version, CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(),
 	}
 	if a.CustomerID != nil {
-		id := typeid.CustomerID(*a.CustomerID)
-		out.Customer.ID = &id
+		out.Customer.ID = typeid.CustomerID(*a.CustomerID)
+	}
+	if a.ServiceID != nil {
+		out.Service.ID = new(typeid.ItemID(*a.ServiceID))
 	}
 	if a.PlaceID != nil {
 		id := typeid.PlaceID(*a.PlaceID)
@@ -156,29 +173,30 @@ func toAgreement(a store.AgreementsAgreement) Agreement {
 	return out
 }
 
-// Visit is one visit an agreement made.
-type Visit struct {
-	ID              typeid.VisitID     `json:"id" doc:"The visit's ID." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
-	AgreementID     typeid.AgreementID `json:"agreement_id" doc:"The agreement that made it." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Occurrence      string             `json:"occurrence" doc:"The occurrence of the agreement's recurrence it is, by its original local time, whatever it's moved to since." example:"2027-01-12T09:00:00"`
-	Kind            string             `json:"kind" enum:"initial,recurring" doc:"The agreement's first visit, or one of its recurrence's." example:"recurring"`
-	Scheduled       LocalTime          `json:"scheduled" doc:"When it's planned for, where it is."`
-	ScheduledAt     time.Time          `json:"scheduled_at" doc:"The same, as an instant in UTC." example:"2027-01-12T14:00:00Z"`
-	DurationSeconds int32              `json:"duration_seconds" doc:"How long it takes, in seconds." example:"2700"`
-	ServiceName     string             `json:"service_name" doc:"What's done, as it stood when the visit was made." example:"Quarterly exterior service"`
-	CustomerName    string             `json:"customer_name" doc:"Who it's for, as it stood when the visit was made." example:"Dana Whitfield"`
-	Address         AgreementAddress   `json:"address" doc:"Where it is, as it stood when the visit was made."`
-	Point           *offline.Point     `json:"point" doc:"The address's point, or null until it's known."`
-	Price           *Amount            `json:"price" doc:"What the visit costs, or null when the agreement is priced by period."`
-	Status          string             `json:"status" enum:"scheduled,in_progress,completed,skipped,cancelled" doc:"Where it's got to." example:"scheduled"`
-	TechnicianID    *typeid.UserID     `json:"technician_id" doc:"The member who's to do it, or null while nobody is." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
-	RoutePosition   *int32             `json:"route_position" doc:"Its place in its technician's day, from 1, or null." example:"3"`
-	StartedAt       *time.Time         `json:"started_at" doc:"When it was started, by the device's clock, or null." example:"2027-01-12T14:50:00Z"`
-	CompletedAt     *time.Time         `json:"completed_at" doc:"When it was completed, by the device's clock, or null." example:"2027-01-12T14:50:00Z"`
-	Version         int64              `json:"version" doc:"One more on every change: send it as If-Match." example:"1"`
-	CreatedAt       time.Time          `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T09:30:00Z"`
-	UpdatedAt       time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-10T09:30:00Z"`
-	DeletedAt       *time.Time         `json:"deleted_at" doc:"When it was taken back, or null." example:"2027-01-12T14:50:00Z"`
+// Occurrence is one occurrence of an agreement's recurrence, or its initial visit: the promise of a visit, with its own
+// state. Its work order is a job in Field service (job_id), and the trip that does it the job's visit there.
+type Occurrence struct {
+	ID              typeid.OccurrenceID `json:"id" doc:"The occurrence's ID." example:"occurrence_01kc54x3swfmn9p7jcbnq7z2mv"`
+	AgreementID     typeid.AgreementID  `json:"agreement_id" doc:"The agreement whose occurrence it is." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Occurrence      string              `json:"occurrence" doc:"Which occurrence of the agreement's recurrence it is, by its original local time, whatever it's moved to since." example:"2027-01-12T09:00:00"`
+	Kind            string              `json:"kind" enum:"initial,recurring" doc:"The agreement's first visit, or one of its recurrence's." example:"recurring"`
+	Due             LocalTime           `json:"due" doc:"When it's due, where it is."`
+	DueAt           time.Time           `json:"due_at" doc:"The same, as an instant in UTC." example:"2027-01-12T14:00:00Z"`
+	DurationSeconds int32               `json:"duration_seconds" doc:"How long its visit takes, in seconds." example:"2700"`
+	ServiceName     string              `json:"service_name" doc:"What's done, as it stood when the occurrence was made." example:"Quarterly exterior service"`
+	CustomerName    string              `json:"customer_name" doc:"Who it's for, as it stood when the occurrence was made." example:"Dana Whitfield"`
+	Address         AgreementAddress    `json:"address" doc:"Where it is, as it stood when the occurrence was made."`
+	Point           *offline.Point      `json:"point" doc:"The address's point, or null until it's known."`
+	Price           *Amount             `json:"price" doc:"What its visit costs, or null when the agreement is priced by period."`
+	Status          string              `json:"status" enum:"upcoming,open,booked,completed,skipped,missed,cancelled" doc:"Where the promise stands: upcoming (made ahead, no job yet), open (a job in Field service, nobody booked), booked (its visit assigned), completed, skipped (the customer called it off), missed (its window closed with it undone) or cancelled (the agreement paused or ended)." example:"booked"`
+	StatusReason    *string             `json:"status_reason" doc:"Why its last visit ended undone, from Field service's reasons, or null." example:"not_home"`
+	JobID           *typeid.JobID       `json:"job_id" doc:"Its work order, a job in Field service, or null while it's upcoming." example:"job_01kc54x3swfmn9p7jcbnq7z2mv"`
+	VisitID         *typeid.VisitID     `json:"visit_id" doc:"Its job's latest visit Agreements has heard of, in Field service, or null." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
+	CompletedAt     *time.Time          `json:"completed_at" doc:"When its visit was completed, by the technician's device, or null." example:"2027-01-12T14:50:00Z"`
+	Version         int64               `json:"version" doc:"One more on every change." example:"1"`
+	CreatedAt       time.Time           `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T09:30:00Z"`
+	UpdatedAt       time.Time           `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-10T09:30:00Z"`
+	DeletedAt       *time.Time          `json:"deleted_at" doc:"When it was taken back, or null." example:"2027-01-12T14:50:00Z"`
 }
 
 func utcPtr(t *time.Time) *time.Time {
@@ -189,15 +207,21 @@ func utcPtr(t *time.Time) *time.Time {
 	return &u
 }
 
-func toVisit(v store.AgreementsVisit) Visit {
-	out := Visit{
-		ID: typeid.VisitID(v.ID), AgreementID: typeid.AgreementID(v.AgreementID),
+// The old statuses, before occurrences had their own: read as their new ones.
+var legacyStatus = map[string]string{"scheduled": "upcoming", "in_progress": "booked"}
+
+func toOccurrence(v store.AgreementsVisit) Occurrence {
+	out := Occurrence{
+		ID: typeid.OccurrenceID(v.ID), AgreementID: typeid.AgreementID(v.AgreementID),
 		Occurrence: v.Occurrence.Format(recurrence.LocalLayout), Kind: v.Kind,
-		Scheduled:   LocalTime{Local: v.ScheduledLocal.Format(recurrence.LocalLayout), Zone: v.Zone},
-		ScheduledAt: v.ScheduledAt.UTC(), DurationSeconds: v.DurationSeconds, ServiceName: v.ServiceName,
-		CustomerName: v.CustomerName, Status: v.Status, RoutePosition: v.RoutePosition,
-		StartedAt: utcPtr(v.StartedAt), CompletedAt: utcPtr(v.CompletedAt), Version: v.Version,
+		Due:   LocalTime{Local: v.ScheduledLocal.Format(recurrence.LocalLayout), Zone: v.Zone},
+		DueAt: v.ScheduledAt.UTC(), DurationSeconds: v.DurationSeconds, ServiceName: v.ServiceName,
+		CustomerName: v.CustomerName, Status: v.Status, StatusReason: v.StatusReason,
+		CompletedAt: utcPtr(v.CompletedAt), Version: v.Version,
 		CreatedAt: v.CreatedAt.UTC(), UpdatedAt: v.UpdatedAt.UTC(), DeletedAt: utcPtr(v.DeletedAt),
+	}
+	if s, ok := legacyStatus[v.Status]; ok {
+		out.Status = s
 	}
 	_ = json.Unmarshal(v.Address, &out.Address)
 	if v.Longitude != nil && v.Latitude != nil {
@@ -206,46 +230,12 @@ func toVisit(v store.AgreementsVisit) Visit {
 	if v.PriceAmount != nil {
 		out.Price = &Amount{Amount: *v.PriceAmount, Currency: v.Currency}
 	}
-	if v.TechnicianID != nil {
-		id := typeid.UserID(*v.TechnicianID)
-		out.TechnicianID = &id
+	if v.JobID != nil && v.Status != "upcoming" {
+		out.JobID = new(typeid.JobID(*v.JobID))
 	}
-	return out
-}
-
-// VisitEvent is something recorded at a visit.
-type VisitEvent struct {
-	ID         typeid.VisitEventID `json:"id" doc:"The event's ID, the client's own when it made one." example:"visitevent_01kc54x3swfmn9p7jcbnq7z2mv"`
-	VisitID    typeid.VisitID      `json:"visit_id" doc:"The visit." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Kind       string              `json:"kind" enum:"started,completed,skipped,note" doc:"What was recorded." example:"completed"`
-	Recorded   offline.Recorded    `json:"recorded" doc:"When and where, by the device."`
-	ReceivedAt time.Time           `json:"received_at" doc:"When the server got it, in UTC." example:"2026-12-10T15:42:11Z"`
-	ActorID    *typeid.UserID      `json:"actor_id" doc:"Who recorded it." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Note       string              `json:"note" doc:"What they wrote." example:"Treated the perimeter; no activity inside."`
-	SignedBy   string              `json:"signed_by,omitzero" doc:"A completion's signer's name, as they gave it." example:"Dana Whitfield"`
-	Signature  string              `json:"signature,omitzero" doc:"A completion's signature, as an image's data URL." example:"data:image/png;base64,iVBORw0KGgo="`
-}
-
-// eventData is what a kind adds to an event, kept in its data.
-type eventData struct {
-	SignedBy  string `json:"signed_by,omitzero"`
-	Signature string `json:"signature,omitzero"`
-}
-
-func toEvent(e store.AgreementsVisitEvent) VisitEvent {
-	out := VisitEvent{ID: typeid.VisitEventID(e.ID), VisitID: typeid.VisitID(e.VisitID), Kind: e.Kind,
-		Recorded:   offline.Recorded{At: e.RecordedAt.UTC(), Accuracy: e.AccuracyMeters},
-		ReceivedAt: e.ReceivedAt.UTC(), Note: e.Note}
-	if e.Longitude != nil && e.Latitude != nil {
-		out.Recorded.Point = &offline.Point{Longitude: *e.Longitude, Latitude: *e.Latitude}
+	if v.FieldVisitID != nil {
+		out.VisitID = new(typeid.VisitID(*v.FieldVisitID))
 	}
-	if e.ActorID != nil {
-		id := typeid.UserID(*e.ActorID)
-		out.ActorID = &id
-	}
-	var d eventData
-	_ = json.Unmarshal(e.Data, &d)
-	out.SignedBy, out.Signature = d.SignedBy, d.Signature
 	return out
 }
 

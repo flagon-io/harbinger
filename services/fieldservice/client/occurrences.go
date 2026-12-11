@@ -30,6 +30,9 @@ const (
 	// WantWithdrawn is a job that shouldn't exist (the occurrence was taken back): deleted if nobody has touched it,
 	// kept otherwise. A job never made stays unmade.
 	WantWithdrawn = "withdrawn"
+	// WantState changes nothing: it only answers how the occurrence's job stands, for a caller making sure it missed
+	// no event.
+	WantState = "state"
 )
 
 // OccurrenceJobs names the occurrences' jobs: at most MaxOccurrenceJobs.

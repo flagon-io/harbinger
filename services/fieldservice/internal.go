@@ -76,7 +76,8 @@ func (s *Service) jobLookupsEndpoint(w http.ResponseWriter, r *http.Request) {
 	_ = json.MarshalWrite(w, out)
 }
 
-var wants = []string{fieldserviceclient.WantOpen, fieldserviceclient.WantCancelled, fieldserviceclient.WantWithdrawn}
+var wants = []string{fieldserviceclient.WantOpen, fieldserviceclient.WantCancelled, fieldserviceclient.WantWithdrawn,
+	fieldserviceclient.WantState}
 
 func (s *Service) occurrenceJobsEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in fieldserviceclient.OccurrenceJobs
