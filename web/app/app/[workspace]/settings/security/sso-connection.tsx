@@ -8,7 +8,15 @@ import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
@@ -146,19 +154,25 @@ export function SSOConnectionView({
 function LastTest({ test, by, announce }: { test: SSOTestResult; by?: string; announce: boolean }) {
   const steps = ssoSteps(test);
   return (
-    <section aria-labelledby="sso-last-test" className="flex flex-col gap-3 rounded-lg border p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id="sso-last-test" className="text-sm font-medium">
-          Last test{test.pending ? " of the settings waiting for one" : ""}
-        </h3>
-        {test.passed ? <Badge>Passed</Badge> : <Badge variant="destructive">Failed</Badge>}
-        <span className="text-sm text-muted-foreground">
-          <LocalTime value={test.at} />
-          {by && <> by {by}</>}
-        </span>
-      </div>
-      <ConnectionSteps label="The last test's checks" steps={steps} />
-      {announce && <Announce text={resultSentence("Single sign-on", steps)} />}
+    <section aria-labelledby="sso-last-test">
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>
+            <h3 id="sso-last-test">Last test{test.pending ? " of the settings waiting for one" : ""}</h3>
+          </CardTitle>
+          <CardDescription>
+            <LocalTime value={test.at} />
+            {by && <> by {by}</>}
+          </CardDescription>
+          <CardAction>
+            <StatusBadge tone={test.passed ? "live" : "failed"}>{test.passed ? "Passed" : "Failed"}</StatusBadge>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <ConnectionSteps label="The last test's checks" steps={steps} />
+          {announce && <Announce text={resultSentence("Single sign-on", steps)} />}
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -217,9 +231,9 @@ function CertificatesExpiry({ expiresAt, now }: { expiresAt: string; now: number
   return (
     <span className="flex flex-wrap items-center gap-2">
       {expiry === "expired" ? (
-        <Badge variant="destructive">Expired</Badge>
+        <StatusBadge tone="failed">Expired</StatusBadge>
       ) : expiry === "soon" ? (
-        <Badge variant="outline">Expires soon</Badge>
+        <StatusBadge tone="pending">Expires soon</StatusBadge>
       ) : null}
       <span>
         {expiry === "expired" ? "Expired" : "Expires"} <LocalTime value={expiresAt} />
@@ -240,16 +254,14 @@ function TestStatus({ connection: c, testedBy }: { connection: SSOConnection; te
   if (!c.tested_at) {
     return (
       <span className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline" className="text-muted-foreground">
-          Not tested
-        </Badge>
+        <StatusBadge tone="pending">Not tested</StatusBadge>
         <span className="text-muted-foreground">Test it before it can be required.</span>
       </span>
     );
   }
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Badge>Tested</Badge>
+      <StatusBadge tone="live">Tested</StatusBadge>
       <span>
         <LocalTime value={c.tested_at} />
         {testedBy && <> by {testedBy}</>}

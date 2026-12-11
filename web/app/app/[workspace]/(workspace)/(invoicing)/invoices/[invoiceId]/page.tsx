@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
@@ -30,7 +31,6 @@ import { signedOut } from "@/lib/result";
 import { formatDay } from "@/lib/sales";
 
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { apiPath, invoiceAt, todayOf } from "@/app/[workspace]/(workspace)/(invoicing)/_invoicing/data";
 import { InvoiceStatusBadge } from "@/app/[workspace]/(workspace)/(invoicing)/_invoicing/status-badge";
 import { deleteInvoice } from "../actions";
@@ -106,9 +106,8 @@ export default async function InvoicePage({ params }: PageProps<"/[workspace]/in
 
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title={titleOf(inv)}
-        badges={<InvoiceStatusBadge status={inv.status} overdue={overdue} />}
         actions={
           <InvoiceActionsBar
             workspaceId={workspaceId}
@@ -134,10 +133,13 @@ export default async function InvoicePage({ params }: PageProps<"/[workspace]/in
           />
         }
       >
-        <p>
-          To {customerLink} · {formatAmount(inv.balance)} {inv.status === "draft" ? "once issued" : "left to pay"}
+        <p className="flex flex-wrap items-center gap-2">
+          <InvoiceStatusBadge status={inv.status} overdue={overdue} />
+          <span>
+            To {customerLink} · {formatAmount(inv.balance)} {inv.status === "draft" ? "once issued" : "left to pay"}
+          </span>
         </p>
-      </RecordHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...summarySection}>
           <FactList

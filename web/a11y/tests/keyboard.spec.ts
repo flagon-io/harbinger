@@ -555,6 +555,59 @@ test.describe("signed in", () => {
     });
   }
 
+  // An address is found as it's typed, from the geocoder (the fake one, here), picked by arrows and Enter, which fills
+  // in its parts; typing it in yourself is always offered last; and where it is on the map is said in words.
+  test("an address is found as it's typed, chosen by keyboard, and placed on the map", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/customers`);
+    await page.getByRole("link", { name: "Accessibility Works" }).first().click();
+    await page.waitForURL(/\/customers\/customer_[0-9a-z]{26}$/);
+    const keys = new Keyboard(page);
+    await keys.tabTo(named("Add a place"));
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Add a place" });
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Name" });
+    await page.keyboard.type("Office");
+    await keys.tabTo(named("Find the address"));
+    await page.keyboard.type("1000 King");
+    const options = page.getByRole("option");
+    await expect(options.first()).toHaveText(/1000 N King St/);
+    await expect(options.last()).toHaveText("Enter the address yourself");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByLabel("Address line 1")).toHaveValue("1000 N King St");
+    await expect(dialog.getByLabel("Town or city")).toHaveValue("Wilmington");
+    await keys.tabTo(named("Find it on the map"));
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText(/^To the building, at 39\.\d{6}, -75\.\d{6}\.$/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
+  // Recording products applied, by keyboard: the form correcting the record the member made as they signed in
+  // (auth.setup.ts) opens on its product, keeps focus through its fields, and gives it back to Correct on Escape.
+  test("the products applied form takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/application-records`);
+    await page
+      .getByRole("link", { name: /^Sample concentrate/ })
+      .first()
+      .click();
+    await page.waitForURL((url) => /\/application-records\/apprecord_[0-9a-z]{26}$/.test(url.pathname));
+    const keys = new Keyboard(page);
+    await keys.tabTo(named("Correct"));
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: /^Correct the record of / });
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Product" });
+    for (let i = 0; i < 30; i++) {
+      const f = await keys.press(i < 20 ? "Tab" : "Shift+Tab");
+      expect(f?.inDialog, "Tab kept focus in the dialog").toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await focused(page))?.name).toBe("Correct");
+  });
+
   // A highlighted menu row recolors what's inside it; a workspace's tile keeps its own colors, hovered or focused by
   // the keyboard, in both themes.
   for (const scheme of ["light", "dark"] as const) {
@@ -580,9 +633,39 @@ test.describe("signed in", () => {
     });
   }
 
+  // A map is worked by its buttons, never by pointing alone: zoom in and out and show everything, each showing focus,
+  // and drawing an area corner by corner at the map's center, taking one back and clearing it, each said as it's done.
+  test("a map's controls and drawing an area, by keyboard", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/territories/new`);
+    const controls = page.getByRole("group", { name: "Map controls" });
+    await expect(controls.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+    // From the form's last field before the map, past the map itself, which takes focus to pan by the arrow keys.
+    await page.locator("#territory-postal-codes").focus();
+    const keys = new Keyboard(page);
+    const seen = await keys.tabTo(named("Zoom in"), 5);
+    expect(seen.map((f) => f.name)).toEqual(["The territory's area", "Zoom in"]);
+    await page.keyboard.press("Enter");
+    expect((await keys.press("Tab"))?.name).toBe("Zoom out");
+    await page.keyboard.press("Enter");
+    expect((await keys.press("Tab"))?.name).toBe("Show everything");
+    await page.keyboard.press("Enter");
+
+    const said = page.getByText(/^(No area drawn|\d+ corners? drawn)\.$/);
+    await expect(said).toHaveText("No area drawn.");
+    await keys.tabTo(named("Add corner at the center"));
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+    await expect(said).toHaveText("3 corners drawn.");
+    expect((await keys.press("Tab"))?.name).toBe("Take back a corner");
+    await page.keyboard.press("Enter");
+    await expect(said).toHaveText("2 corners drawn.");
+    expect((await keys.press("Tab"))?.name).toBe("Clear the area");
+    await page.keyboard.press("Enter");
+    await expect(said).toHaveText("No area drawn.");
+  });
+
   // Every page is a link. Collapsed to icons, each row, the first under a group's hidden label included, still names
-  // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales once installed) and its
-  // people, each group under its heading; what configures it is in its settings, grouped under their headings, every
+  // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales and Field service once
+  // installed, as the member's workspace has them) and its people, each group under its heading; what configures it is in its settings, grouped under their headings, every
   // one of them built.
   test("a workspace's sidebar and its settings link every page", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
@@ -590,13 +673,15 @@ test.describe("signed in", () => {
     for (const name of [
       "Overview",
       "Agreements",
-      "My day",
       "Contacts",
       "Customers",
       "Pipeline",
       "Deals",
       "Catalog",
       "Schedule",
+      "Jobs",
+      "Dispatch",
+      "My day",
       "Members",
       "Invitations",
       "Teams",
@@ -606,7 +691,7 @@ test.describe("signed in", () => {
     ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    for (const name of ["Service", "Relationships", "Sales", "Operations", "People"]) {
+    for (const name of ["Service", "Relationships", "Sales", "Operations", "Field service", "People"]) {
       await expect(nav.getByRole("heading", { name, exact: true })).toBeVisible();
     }
 

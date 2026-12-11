@@ -263,7 +263,7 @@ var reserved = []string{
 	"new", "oauth", "settings", "sso", "callback", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
 	"saml", "invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog", "cloud",
-	"open-source", "platform", "connections",
+	"open-source", "platform", "connections", "map",
 }
 
 var (

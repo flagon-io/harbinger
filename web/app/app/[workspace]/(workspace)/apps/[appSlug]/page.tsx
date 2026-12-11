@@ -1,11 +1,16 @@
+import { ArrowLeftIcon, BlocksIcon, KeyRoundIcon, ShieldCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
+import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
+import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { availableApps, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   addAppsBase,
@@ -13,6 +18,7 @@ import {
   type InstallableApp,
   type InstallScope,
   installPlan,
+  isPlanned,
   listed,
   managesApps,
   type RequiredApp,
@@ -35,8 +41,9 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
 // and those every workspace has, never shown as added) and what it may do in the workspace, each scope with its
 // reason; then, for an owner or admin, installing it after confirming, or removing it, which the API refuses while
 // another app requires it; a member asks them instead. The foundation apps every workspace has are part of Harbinger,
-// not apps: their slugs aren't in the list, so they're 404 here. None of Harbinger's own apps does anything yet, and
-// the screen says so.
+// not apps: their slugs aren't in the list, so they're 404 here. One of Harbinger's own that's planned does nothing
+// yet: the screen says so, and offers neither installing it nor asking for it, as the API refuses both; a bundle names
+// its planned apps as coming, left out until they're built.
 export default async function InstallScreen({ params }: PageProps<"/[workspace]/apps/[appSlug]">) {
   const { workspace: slug, appSlug } = await params;
   const workspace = await workspaceBySlug(slug);
@@ -51,7 +58,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Apps" />
+        <PageHeader title="Apps" />
         <LoadError title="This app can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -64,24 +71,30 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   const plan = installPlan(app, res.data);
   return (
     <>
-      <SettingsHeader title={app.name}>
+      <PageHeader
+        title={app.name}
+        actions={
+          <Link href={addAppsBase(slug)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <ArrowLeftIcon aria-hidden data-icon="inline-start" />
+            Back to the marketplace
+          </Link>
+        }
+      >
         <div className="flex flex-col gap-3">
           <p>{app.description || "Its owner hasn't said what it does."}</p>
           <div className="flex flex-wrap items-center gap-2">
             <AppBadges app={app} />
           </div>
-          <p className="text-sm">
-            <Link href={addAppsBase(slug)} className="underline underline-offset-4">
-              Back to the marketplace
-            </Link>
-          </p>
         </div>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection id="adds" {...installSections.adds}>
           <Adds app={app} />
         </SettingsSection>
-        {(plan.brings.length > 0 || plan.installed.length > 0 || plan.included.length > 0) && (
+        {(plan.brings.length > 0 ||
+          plan.installed.length > 0 ||
+          plan.included.length > 0 ||
+          plan.coming.length > 0) && (
           <SettingsSection id="needs" {...installSections.needs}>
             <Needs plan={plan} />
           </SettingsSection>
@@ -105,43 +118,34 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
 // Who an app is for, the records it keeps and the pages it adds, from its listing.
 function ListingFacts({ listing }: { listing: AppListing }) {
   return (
-    <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
-      <dt className="text-muted-foreground">Who it&apos;s for</dt>
-      <dd>{listing.audience}</dd>
-      {listing.objects.length > 0 && (
-        <>
-          <dt className="text-muted-foreground">Records it keeps</dt>
-          <dd>{listed(listing.objects)}</dd>
-        </>
-      )}
-      {listing.pages.length > 0 && (
-        <>
-          <dt className="text-muted-foreground">Pages it adds</dt>
-          <dd>{listed(listing.pages)}</dd>
-        </>
-      )}
-    </dl>
+    <FactList
+      facts={[
+        ["Who it's for", listing.audience],
+        ...(listing.objects.length > 0 ? [["Records it keeps", listed(listing.objects)] as const] : []),
+        ...(listing.pages.length > 0 ? [["Pages it adds", listed(listing.pages)] as const] : []),
+      ]}
+    />
   );
 }
 
-// What installing it adds: for Harbinger's own apps, its configuration's version and how far along it is, since
-// installing one records the installation and nothing more yet.
+// What installing it adds: for Harbinger's own apps, its configuration's version and how far along it is: a planned
+// one does nothing yet, so it can't be installed.
 function Adds({ app }: { app: InstallableApp }) {
+  const configuration = app.configuration_version !== null && (
+    <>, with version {app.configuration_version} of its configuration</>
+  );
   return (
-    <div className="flex flex-col gap-2 text-sm">
+    <div className="flex flex-col gap-4 text-sm">
       {app.listing && <ListingFacts listing={app.listing} />}
-      {app.by_harbinger && app.progress === "planned" ? (
+      {isPlanned(app) ? (
+        <p>It&apos;s planned: it does nothing yet, so it can&apos;t be installed until it&apos;s in development.</p>
+      ) : app.by_harbinger && app.progress === "in-development" ? (
         <p>
-          It&apos;s planned: installing it records it on the workspace
-          {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
-          and what it does arrives as it&apos;s built. Nothing else changes yet.
+          It&apos;s in development: installing it turns on its pages in the workspace now{configuration}, and more
+          arrives as it&apos;s built.
         </p>
       ) : app.by_harbinger ? (
-        <p>
-          It&apos;s in development: installing it turns on its pages in the workspace now
-          {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
-          and more arrives as it&apos;s built.
-        </p>
+        <p>Installing it turns on its pages in the workspace{configuration}.</p>
       ) : (
         <p>
           Version {app.version.version}, by {app.workspace_name || "its owner"}.
@@ -156,19 +160,19 @@ function Adds({ app }: { app: InstallableApp }) {
   );
 }
 
-// The apps it builds on: those it brings, each with what it may do; those installed already; and those every
-// workspace has, which are never installed.
+// The apps it builds on: those it brings, each with what it may do; those installed already; those every workspace
+// has, which are never installed; and those still planned, coming once they're built.
 function Needs({ plan }: { plan: ReturnType<typeof installPlan> }) {
   return (
     <div className="flex flex-col gap-4 text-sm">
       {plan.brings.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="font-medium">Installed with it</h3>
-          <ul className="flex flex-col divide-y rounded-lg border">
+          <SettingsList label="Installed with it">
             {plan.brings.map((r) => (
               <Brought key={r.slug} app={r} />
             ))}
-          </ul>
+          </SettingsList>
         </div>
       )}
       {plan.installed.length > 0 && (
@@ -183,46 +187,71 @@ function Needs({ plan }: { plan: ReturnType<typeof installPlan> }) {
           {listed(plan.included.map((r) => r.name))}. Nothing to install.
         </p>
       )}
+      {plan.coming.length > 0 && (
+        <p>
+          <span className="font-medium">Coming: </span>
+          {listed(plan.coming.map((r) => r.name))}, planned and left out until{" "}
+          {plan.coming.length > 1 ? "they're" : "it's"} built.
+        </p>
+      )}
     </div>
   );
 }
 
 function Brought({ app }: { app: RequiredApp }) {
   return (
-    <li className="flex flex-col gap-1 px-3 py-2">
-      <span className="font-medium">{app.name}</span>
-      {app.scopes.length > 0 ? (
-        <span className="text-muted-foreground">
-          May use <span className="font-mono">{app.scopes.map((s) => s.name).join(", ")}</span>.
-        </span>
-      ) : (
-        <span className="text-muted-foreground">Asks nothing more of the workspace.</span>
-      )}
-    </li>
+    <ListRow
+      icon={<BlocksIcon />}
+      title={app.name}
+      description={
+        app.scopes.length > 0 ? (
+          <>
+            May use <span className="font-mono">{app.scopes.map((s) => s.name).join(", ")}</span>.
+          </>
+        ) : (
+          "Asks nothing more of the workspace."
+        )
+      }
+    />
   );
 }
 
 function Scopes({ scopes }: { scopes: readonly InstallScope[] }) {
   if (scopes.length === 0) {
-    return <p className="text-sm text-muted-foreground">It asks nothing of the workspace.</p>;
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ShieldCheckIcon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>No access asked for</EmptyTitle>
+          <EmptyDescription>It asks nothing of the workspace.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
   return (
-    <ul className="flex flex-col divide-y rounded-lg border text-sm">
+    <SettingsList label="Scopes">
       {scopes.map((s) => (
-        <li key={s.name} className="flex flex-col gap-1 px-3 py-2">
-          <code className="font-mono font-medium">{s.name}</code>
-          <span className="text-muted-foreground">{s.description}</span>
-          <span>
-            <span className="text-muted-foreground">Why: </span>
-            {s.reason}
-          </span>
-        </li>
+        <ListRow
+          key={s.name}
+          icon={<KeyRoundIcon />}
+          title={<code className="font-mono">{s.name}</code>}
+          description={
+            <>
+              {s.description}
+              <br />
+              Why: {s.reason}
+            </>
+          }
+        />
       ))}
-    </ul>
+    </SettingsList>
   );
 }
 
-// What can be done with it here: install it, ask for it, or remove it.
+// What can be done with it here: install it, ask for it, or remove it; one of Harbinger's own that's planned, none of
+// those until it's built, unless it was installed before.
 function Offer({
   workspaceId,
   app,
@@ -242,6 +271,14 @@ function Offer({
       </div>
     ) : (
       <p className="text-sm">It&apos;s installed. Owners and admins may remove it.</p>
+    );
+  }
+  if (isPlanned(app)) {
+    return (
+      <div className="flex flex-col items-start gap-3 text-sm">
+        <StatusBadge tone="pending">Planned</StatusBadge>
+        <p>It does nothing yet, so it can&apos;t be installed. It can be once it&apos;s in development.</p>
+      </div>
     );
   }
   return manages ? (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { aiPolicy, workspaceBySlug } from "@/lib/api";
 import { choiceLabel, type ModelPolicy } from "@/lib/assistant";
@@ -40,10 +41,15 @@ async function AI({ slug }: { slug: Promise<string> }) {
     return (
       <>
         <AIHeader />
-        <p className="text-sm text-muted-foreground">
-          This installation has no model provider, so there&apos;s no AI to set up: new workspaces answer their setup
-          questions as a form.
-        </p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No AI to set up</EmptyTitle>
+            <EmptyDescription>
+              This installation has no model provider, so there&apos;s no AI to set up: new workspaces answer their
+              setup questions as a form.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </>
     );
   }

@@ -7,8 +7,8 @@ import { cn } from "@harbinger/ui/lib/utils";
 
 import { type Section, sectionOf } from "@/lib/sections";
 
-// The sections as tabs: the public ones from the left, the team's pushed to the right. The
-// current one is underlined in the brand's color.
+// The sections as tabs, drawn as shadcn's line tabs: the public ones from the left, the team's pushed to the right.
+// The current one is underlined in the text's color.
 export function SectionTabs({ sections }: { sections: readonly Section[] }) {
   const current = sectionOf(usePathname())?.url;
   const publicSections = sections.filter((s) => !s.team);
@@ -36,7 +36,7 @@ function Tab({ section, current }: { section: Section; current: boolean }) {
       aria-current={current ? "page" : undefined}
       className={cn(
         "-mb-px flex items-center border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground",
-        current && "border-brand font-medium text-foreground",
+        current && "border-foreground font-medium text-foreground",
       )}
     >
       {section.title}

@@ -7,7 +7,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
-import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";

@@ -188,6 +188,45 @@ export function ItemFieldset({
           )}
         </FormField>
       )}
+      {values.kind === "product" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            id={`${idPrefix}-registration-number`}
+            label="Registration number"
+            description="Optional: a regulated product's number with its regulator, as its label gives it."
+            error={errorFor(errors, "registration_number")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                name="registration_number"
+                autoComplete="off"
+                maxLength={100}
+                spellCheck={false}
+                value={values.registration_number}
+                onChange={(e) => onChange({ registration_number: e.target.value })}
+              />
+            )}
+          </FormField>
+          <FormField
+            id={`${idPrefix}-active-ingredient`}
+            label="Active ingredients"
+            description="Optional: each with its share, as the label gives them."
+            error={errorFor(errors, "active_ingredient")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                name="active_ingredient"
+                autoComplete="off"
+                maxLength={500}
+                value={values.active_ingredient}
+                onChange={(e) => onChange({ active_ingredient: e.target.value })}
+              />
+            )}
+          </FormField>
+        </div>
+      )}
       <FormField
         id={`${idPrefix}-tax-behavior`}
         label="Tax"

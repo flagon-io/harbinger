@@ -2,6 +2,7 @@ package routing
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"slices"
@@ -173,6 +174,10 @@ func TestSolversRefuseAnInvalidProblem(t *testing.T) {
 		"window backwards":      func(p *Problem) { p.Stops[3].Windows[0].End = at(12, 0) },
 		"off the earth":         func(p *Problem) { p.Stops[0].Location.Lat = 91 },
 		"negative service time": func(p *Problem) { p.Stops[0].Service = -time.Minute },
+		"priority over 100":     func(p *Problem) { p.Stops[0].Priority = 101 },
+		"break backwards": func(p *Problem) {
+			p.Vehicles[0].Breaks = []Break{{Window: Window{Start: at(13, 0), End: at(12, 0)}, Length: time.Hour}}
+		},
 	} {
 		p := problem()
 		change(&p)
@@ -214,6 +219,150 @@ func TestStraightOrdersNearestFirstAndKeepsTheRules(t *testing.T) {
 	}
 	if len(plan.Unassigned) != 1 || plan.Unassigned[0].Stop != "stop_3" {
 		t.Errorf("unassigned %+v, want stop_3", plan.Unassigned)
+	}
+}
+
+// Every rule of the problem reaches VROOM as VROOM spells it: each window of a stop, its service, skills, pin, load and
+// priority; each vehicle's shift, start and end, skills, capacity, most stops and breaks. And the breaks VROOM takes
+// come back on the route.
+func TestEngineTranslatesEveryRule(t *testing.T) {
+	t.Parallel()
+	valhalla, vroom := &fakeValhalla{}, &fakeVROOM{}
+	e := NewEngine(NewValhalla(valhalla.server(t).URL, nil), vroom.server(t).URL, nil)
+	depot, home := Location{Lat: 39.74, Lon: -75.60}, Location{Lat: 39.70, Lon: -75.60}
+	p := Problem{
+		Vehicles: []Vehicle{
+			{ID: "vehicle_a", Start: home, Shift: Window{Start: at(7, 30), End: at(16, 30)}, Skills: []string{"ladder"},
+				Capacity: 40, MaxStops: 6,
+				Breaks: []Break{{Window: Window{Start: at(11, 0), End: at(13, 30)}, Length: 30 * time.Minute}}},
+			{ID: "vehicle_b", Start: depot, End: &depot, Shift: Window{Start: at(8, 0), End: at(17, 0)}},
+		},
+		Stops: []Stop{
+			{ID: "stop_1", Location: Location{Lat: 39.75, Lon: -75.60}, Service: 45 * time.Minute, Load: 10,
+				Windows: []Window{{Start: at(8, 0), End: at(10, 0)}, {Start: at(14, 0), End: at(16, 0)}},
+				Skills:  []string{"ladder"}, Priority: 100},
+			{ID: "stop_2", Location: Location{Lat: 39.76, Lon: -75.60}, Service: 20 * time.Minute, Vehicle: "vehicle_b"},
+		},
+	}
+	plan, err := e.Solve(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Vehicles []map[string]any `json:"vehicles"`
+		Jobs     []map[string]any `json:"jobs"`
+	}
+	if err := json.Unmarshal(vroom.raw[0], &sent); err != nil {
+		t.Fatal(err)
+	}
+	// The clock starts at the problem's earliest time, 07:30: 08:00 is 1800.
+	a, b := sent.Vehicles[0], sent.Vehicles[1]
+	want := func(what string, got any, want string) {
+		t.Helper()
+		g, _ := json.Marshal(got, json.Deterministic(true))
+		if string(g) != want {
+			t.Errorf("%s: %s, want %s", what, g, want)
+		}
+	}
+	want("vehicle_a's shift", a["time_window"], "[0,32400]")
+	want("vehicle_a's start", a["start_index"], "0")
+	want("vehicle_a's end, none", a["end_index"], "null")
+	want("vehicle_a's capacity", a["capacity"], "[40]")
+	want("vehicle_a's most stops", a["max_tasks"], "6")
+	want("vehicle_a's break", a["breaks"], `[{"id":1,"service":1800,"time_windows":[[12600,21600]]}]`)
+	want("vehicle_b's end", b["end_index"], "2")
+	want("vehicle_b's capacity, none", b["capacity"], "[1000000000]")
+	want("vehicle_b's breaks, none", b["breaks"], "null")
+	j1, j2 := sent.Jobs[0], sent.Jobs[1]
+	want("stop_1's windows", j1["time_windows"], "[[1800,9000],[23400,30600]]")
+	want("stop_1's service", j1["service"], "2700")
+	want("stop_1's load", j1["delivery"], "[10]")
+	want("stop_1's priority", j1["priority"], "100")
+	want("stop_2's priority, none", j2["priority"], "null")
+	want("stop_2's windows, none", j2["time_windows"], "null")
+	// Skills are numbered: stop_1's ladder is a skill vehicle_a has; stop_2's pin one only vehicle_b has.
+	q := vroom.problems[0]
+	if len(q.Jobs[0].Skills) != 1 || !slices.Contains(q.Vehicles[0].Skills, q.Jobs[0].Skills[0]) ||
+		slices.Contains(q.Vehicles[1].Skills, q.Jobs[0].Skills[0]) {
+		t.Errorf("stop_1's skills %v, vehicles' %v and %v", q.Jobs[0].Skills, q.Vehicles[0].Skills, q.Vehicles[1].Skills)
+	}
+	if len(q.Jobs[1].Skills) != 1 || slices.Contains(q.Vehicles[0].Skills, q.Jobs[1].Skills[0]) ||
+		!slices.Contains(q.Vehicles[1].Skills, q.Jobs[1].Skills[0]) {
+		t.Errorf("stop_2's pin %v, vehicles' %v and %v", q.Jobs[1].Skills, q.Vehicles[0].Skills, q.Vehicles[1].Skills)
+	}
+
+	if len(plan.Routes) != 2 || len(plan.Routes[0].Breaks) != 1 || !plan.Routes[0].Breaks[0].Start.Equal(at(11, 0)) ||
+		!plan.Routes[0].Breaks[0].End.Equal(at(11, 30)) || len(plan.Routes[1].Breaks) != 0 {
+		t.Errorf("routes %+v, want vehicle_a's break 11:00 to 11:30", plan.Routes)
+	}
+}
+
+// When not every stop fits, the fallback places the higher priority first, however far.
+func TestStraightPlacesUrgentWorkFirst(t *testing.T) {
+	t.Parallel()
+	p := problem()
+	p.Vehicles = p.Vehicles[1:]
+	p.Vehicles[0].MaxStops = 1
+	p.Stops = []Stop{
+		{ID: "near", Location: Location{Lat: 39.75, Lon: -75.60}, Service: 30 * time.Minute},
+		{ID: "far_and_urgent", Location: Location{Lat: 39.79, Lon: -75.60}, Service: 30 * time.Minute, Priority: 100},
+	}
+	plan, err := Straight().Solve(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Routes) != 1 || !slices.Equal(stops(plan.Routes[0]), []string{"far_and_urgent"}) ||
+		len(plan.Unassigned) != 1 || plan.Unassigned[0].Stop != "near" {
+		t.Errorf("plan %+v, want the urgent stop placed and the near one not", plan)
+	}
+}
+
+// The fallback takes a break before a job that would run past the break's latest start, and no job overlaps it.
+func TestStraightTakesBreaks(t *testing.T) {
+	t.Parallel()
+	p := problem()
+	p.Vehicles = p.Vehicles[1:]
+	p.Vehicles[0].Breaks = []Break{{Window: Window{Start: at(10, 0), End: at(10, 30)}, Length: 30 * time.Minute}}
+	p.Stops = []Stop{
+		{ID: "one", Location: Location{Lat: 39.75, Lon: -75.60}, Service: 90 * time.Minute},
+		{ID: "two", Location: Location{Lat: 39.76, Lon: -75.60}, Service: 90 * time.Minute},
+	}
+	plan, err := Straight().Solve(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Routes) != 1 || len(plan.Routes[0].Visits) != 2 || len(plan.Routes[0].Breaks) != 1 {
+		t.Fatalf("plan %+v, want both stops and a break", plan)
+	}
+	br := plan.Routes[0].Breaks[0]
+	if br.Start.Before(at(10, 0)) || br.Start.After(at(10, 30)) || br.End.Sub(br.Start) != 30*time.Minute {
+		t.Errorf("break %+v, want 30 minutes starting 10:00 to 10:30", br)
+	}
+	for _, v := range plan.Routes[0].Visits {
+		if v.Start.Before(br.End) && br.Start.Before(v.Departure) {
+			t.Errorf("visit %+v overlaps the break %+v", v, br)
+		}
+	}
+}
+
+// The fallback never takes work that would push a visit kept at its time out of it, however urgent the work.
+func TestStraightKeepsBookedTimes(t *testing.T) {
+	t.Parallel()
+	p := problem()
+	p.Vehicles = p.Vehicles[1:]
+	p.Stops = []Stop{
+		{ID: "urgent_later", Location: Location{Lat: 39.75, Lon: -75.60}, Service: 30 * time.Minute, Priority: 100,
+			Windows: []Window{{Start: at(13, 0), End: at(14, 0)}}},
+		{ID: "booked", Location: Location{Lat: 39.76, Lon: -75.60}, Service: 30 * time.Minute,
+			Vehicle: p.Vehicles[0].ID, Windows: []Window{{Start: at(10, 0), End: at(10, 0)}}},
+	}
+	plan, err := Straight().Solve(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Routes) != 1 || !slices.Equal(stops(plan.Routes[0]), []string{"booked", "urgent_later"}) ||
+		!plan.Routes[0].Visits[0].Start.Equal(at(10, 0)) {
+		t.Errorf("plan %+v, want the booked visit at 10:00, then the urgent one", plan)
 	}
 }
 

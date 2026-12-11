@@ -1,18 +1,19 @@
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@harbinger/ui/components/ui/card";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { ButtonSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { pipelineIntro } from "./sales-sections";
 
-// The board while it loads: the page's title, line and buttons, then four columns, each a stage's name and total over
-// a card or two, as the board draws them.
+// The board while it loads: the page's title, line and buttons, then four columns, each a stage's card, its name and
+// total over a deal's card or two, as the board draws them.
 export default function Loading() {
   return (
     <LoadingRegion className="flex flex-col">
       <div className="max-w-4xl">
-        <RecordHeader
+        <PageHeader
           title="Pipeline"
           actions={
             <>
@@ -22,20 +23,26 @@ export default function Loading() {
           }
         >
           <p>{pipelineIntro}</p>
-        </RecordHeader>
+        </PageHeader>
       </div>
       <div className="-mx-4 overflow-hidden px-4 md:mx-0 md:px-0">
         <div className="flex w-max gap-4">
           {[2, 1, 2, 1].map((cards, i) => (
-            <div key={i} className="flex w-72 shrink-0 flex-col gap-3 rounded-lg border bg-muted/40 p-3">
-              <div className="flex flex-col gap-0.5">
-                <SkeletonText className="w-24 text-sm" />
-                <SkeletonText className="w-16 text-xs" />
-              </div>
-              {Array.from({ length: cards }, (_, j) => (
-                <Skeleton key={j} className="h-24 w-full rounded-md" />
-              ))}
-            </div>
+            <Card key={i} size="sm" className="w-72 shrink-0">
+              <CardHeader>
+                <CardTitle>
+                  <SkeletonText className="w-24" />
+                </CardTitle>
+                <CardDescription>
+                  <SkeletonText className="w-16" />
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {Array.from({ length: cards }, (_, j) => (
+                  <Skeleton key={j} className="h-24 w-full rounded-xl" />
+                ))}
+              </CardContent>
+            </Card>
           ))}
         </div>
       </div>

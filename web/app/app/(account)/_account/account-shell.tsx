@@ -6,6 +6,7 @@ import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/comp
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
@@ -146,7 +147,7 @@ async function workspacesOrUnknown(): Promise<Workspace[] | null> {
 function RowSkeleton() {
   return (
     <SidebarMenu>
-      <SidebarMenuButton size="default" className="pointer-events-none max-md:h-11" render={<div aria-hidden />}>
+      <SidebarMenuButton size="default" className={`pointer-events-none ${tapHeight}`} render={<div aria-hidden />}>
         <Skeleton className="size-4 rounded-sm" />
         <Skeleton className="h-3.5 w-28" />
       </SidebarMenuButton>

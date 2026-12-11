@@ -1,10 +1,10 @@
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { ButtonSkeleton, SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { FactsLoading } from "@/app/[workspace]/(workspace)/(invoicing)/_invoicing/form-skeleton";
 import { linesSection, summarySection, totalsSection } from "../invoices-sections";
 
@@ -14,7 +14,7 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <RecordHeader
+        <PageHeader
           title={<TitleSkeleton />}
           actions={
             <>
@@ -24,7 +24,7 @@ export default function Loading() {
           }
         >
           <SkeletonText className="w-72 max-w-full" />
-        </RecordHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...summarySection}>

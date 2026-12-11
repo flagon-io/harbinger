@@ -35,6 +35,8 @@ const blank: ItemFields = {
   duration: "",
   tax_behavior: "exclusive",
   tax_code: "",
+  registration_number: "",
+  active_ingredient: "",
 };
 
 const fields = ["kind", "name", "description", "unit_price", "duration", "tax_behavior"];

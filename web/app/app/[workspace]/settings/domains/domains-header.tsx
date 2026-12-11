@@ -1,15 +1,15 @@
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 
 // The domains page's title and what it's for, written once for the page and its loading state.
 export function DomainsHeader({ name }: { name?: string }) {
   return (
-    <SettingsHeader title="Verified domains">
+    <PageHeader title="Verified domains">
       <p>
         Prove {name ?? "this workspace"} owns a domain by publishing a DNS record at it. Invitations to addresses at a
         verified domain aren&apos;t limited to 5 a day, and single sign-on will be required of it. A domain is verified
         by one workspace at a time.
       </p>
-    </SettingsHeader>
+    </PageHeader>
   );
 }
 

@@ -53,10 +53,12 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
-  # RustFS, S3-compatible object storage, for the files the API keeps (internal/storage): avatars. Hosted, it's Tigris
-  # (docs/engineering/deployment.md). Pinned to a release: RustFS publishes no major or minor tags. On every start,
-  # compose/rustfs/bootstrap makes the harbinger-avatars bucket if it's missing, lets anyone read what's under
-  # avatars/ (and nothing else), and lets the app on :3002 upload to it from the browser. Its console is at
+  # RustFS, S3-compatible object storage, for the files the API keeps (internal/storage): avatars, the files attached
+  # to records, and the maps' tiles (`make map-tiles`). Hosted, it's Tigris (docs/engineering/deployment.md). Pinned to
+  # a release: RustFS publishes no major or minor tags. On every start, compose/rustfs/bootstrap makes the
+  # harbinger-avatars and harbinger-files buckets if they're missing, lets anyone read what's under harbinger-avatars'
+  # avatars/ and maps/ (and nothing else; every file is read through a signed link), and lets the app on :3002 upload
+  # to both from the browser. Its console is at
   # http://localhost:9001, as harbinger and the secret below.
   rustfs:
     image: rustfs/rustfs:1.0.7
@@ -108,6 +110,21 @@ services:
       dockerfile: .docker/routing-solver.Dockerfile
     ports:
       - "127.0.0.1:${HARBINGER_ROUTING_SOLVER_PORT:-3100}:3000"
+
+  # The geocoder (docs/engineering/places.md), only when asked for: `make geocoder` (docker compose --profile geocoder
+  # up -d), then run the API with GEOCODER_URL=http://127.0.0.1:8088. Without it, locally, addresses are placed by
+  # the fake geocoder, which calls nothing. Nominatim over the same region's extract as the routing engine: its first
+  # start imports it, a few minutes, before it answers; a container made again imports again.
+  geocoder:
+    profiles: [geocoder]
+    image: mediagis/nominatim:5.3
+    environment:
+      PBF_URL: https://download.geofabrik.de/north-america/us/delaware-261201.osm.pbf
+      # Addresses and streets, what placing an address needs, without the rest of the map's features.
+      IMPORT_STYLE: address
+    shm_size: 1gb
+    ports:
+      - "127.0.0.1:${HARBINGER_GEOCODER_PORT:-8088}:8080"
 
 volumes:
   postgres:

@@ -1,8 +1,17 @@
-import { CircleCheckIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
+import { BanIcon, CircleCheckIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Progress, ProgressLabel } from "@harbinger/ui/components/ui/progress";
 import {
   Table,
@@ -55,62 +64,66 @@ export function ImportDetail({
   const imported = i.kinds.filter((k) => k.imported);
   const skipped = i.kinds.filter((k) => !k.imported);
   return (
-    <article aria-labelledby={`import-${i.id}`} className="flex flex-col gap-5 rounded-lg border p-4">
-      <header className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 id={`import-${i.id}`} className="font-medium">
-            {i.source ? `Archive of ${i.source.workspace_name}` : "Uploaded archive"}
-          </h3>
-          <StateBadge tone={importTone(i)}>{importStateLabel(i)}</StateBadge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {i.source && (
-            <>
-              Exported <LocalTime value={i.source.exported_at} withTime /> ·{" "}
-            </>
+    <article aria-labelledby={`import-${i.id}`}>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3 id={`import-${i.id}`}>{i.source ? `Archive of ${i.source.workspace_name}` : "Uploaded archive"}</h3>
+          </CardTitle>
+          <CardDescription>
+            {i.source && (
+              <>
+                Exported <LocalTime value={i.source.exported_at} withTime /> ·{" "}
+              </>
+            )}
+            {formatBytes(i.size_bytes)} · Uploaded <LocalTime value={i.created_at} withTime />
+          </CardDescription>
+          <CardAction>
+            <StateBadge tone={importTone(i)}>{importStateLabel(i)}</StateBadge>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="gap-5">
+          <Status imported={i} />
+          {imported.length > 0 && <Summary kinds={imported} applied={done} />}
+          {skipped.length > 0 && <NotImported kinds={skipped} />}
+          {results && (
+            <section aria-labelledby={`changes-${i.id}`} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h4 id={`changes-${i.id}`} className="text-sm font-medium">
+                  {done ? "What it changed" : "What it would change"}
+                </h4>
+                <p className="text-sm text-muted-foreground">
+                  Each row of the archive that creates or updates a record, or that can&apos;t be imported, with its
+                  fields before and after. Rows already here as they are aren&apos;t listed.
+                </p>
+              </div>
+              {results.ok ? (
+                <ImportResults
+                  key={`${i.id}/${i.state}`}
+                  workspaceId={workspaceId}
+                  importId={i.id}
+                  results={results.data}
+                  next={results.cursor}
+                />
+              ) : (
+                <Alert variant="destructive">
+                  <TriangleAlertIcon aria-hidden />
+                  <AlertTitle>The changes can&apos;t be loaded just now</AlertTitle>
+                  <AlertDescription>Harbinger didn&apos;t answer as it should. Try again in a moment.</AlertDescription>
+                </Alert>
+              )}
+            </section>
           )}
-          {formatBytes(i.size_bytes)} · Uploaded <LocalTime value={i.created_at} withTime />
-        </p>
-      </header>
-      <Status imported={i} />
-      {imported.length > 0 && <Summary kinds={imported} applied={done} />}
-      {skipped.length > 0 && <NotImported kinds={skipped} />}
-      {results && (
-        <section aria-labelledby={`changes-${i.id}`} className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <h4 id={`changes-${i.id}`} className="text-sm font-medium">
-              {done ? "What it changed" : "What it would change"}
-            </h4>
-            <p className="text-sm text-muted-foreground">
-              Each row of the archive that creates or updates a record, or that can&apos;t be imported, with its fields
-              before and after. Rows already here as they are aren&apos;t listed.
-            </p>
-          </div>
-          {results.ok ? (
-            <ImportResults
-              key={`${i.id}/${i.state}`}
-              workspaceId={workspaceId}
-              importId={i.id}
-              results={results.data}
-              next={results.cursor}
-            />
-          ) : (
-            <Alert variant="destructive">
-              <TriangleAlertIcon aria-hidden />
-              <AlertTitle>The changes can&apos;t be loaded just now</AlertTitle>
-              <AlertDescription>Harbinger didn&apos;t answer as it should. Try again in a moment.</AlertDescription>
-            </Alert>
-          )}
-        </section>
-      )}
-      <ImportActions
-        workspaceId={workspaceId}
-        importId={i.id}
-        state={i.state}
-        phase={i.phase}
-        workspaceName={workspaceName}
-        applySummary={applySummary(totals)}
-      />
+        </CardContent>
+        <ImportActions
+          workspaceId={workspaceId}
+          importId={i.id}
+          state={i.state}
+          phase={i.phase}
+          workspaceName={workspaceName}
+          applySummary={applySummary(totals)}
+        />
+      </Card>
     </article>
   );
 }
@@ -221,7 +234,7 @@ function Working({ label }: { label: string }) {
   return (
     <div aria-live="polite">
       <Progress value={null}>
-        <ProgressLabel className="font-normal text-muted-foreground">{label}</ProgressLabel>
+        <ProgressLabel>{label}</ProgressLabel>
       </Progress>
     </div>
   );
@@ -323,19 +336,23 @@ function NotImported({ kinds }: { kinds: ImportKind[] }) {
   return (
     <section aria-label="Not imported" className="flex flex-col gap-2">
       <h4 className="text-sm font-medium">Not imported</h4>
-      <ul className="flex flex-col rounded-lg border">
+      <SettingsList label="Kinds not imported">
         {kinds.map((k) => (
-          <li key={`${k.part}/${k.kind}`} className="flex flex-col gap-0.5 border-b px-4 py-2 text-sm last:border-b-0">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-medium">{k.kind}</span>
-              <span className="text-xs text-muted-foreground">
-                {partLabel(k.part)} · {plural(k.rows, "row")}
-              </span>
-            </span>
-            <span className="text-muted-foreground">{k.note || k.description}</span>
-          </li>
+          <ListRow
+            key={`${k.part}/${k.kind}`}
+            icon={<BanIcon />}
+            title={
+              <>
+                <span>{k.kind}</span>
+                <span className="text-xs text-muted-foreground">
+                  {partLabel(k.part)} · {plural(k.rows, "row")}
+                </span>
+              </>
+            }
+            description={k.note || k.description}
+          />
         ))}
-      </ul>
+      </SettingsList>
     </section>
   );
 }

@@ -6,13 +6,14 @@ import { cache } from "react";
 
 import { siteUrl } from "@harbinger/config";
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
@@ -30,7 +31,6 @@ import { signedOut } from "@/lib/result";
 import { formatDay } from "@/lib/sales";
 
 import { recordAt } from "@/app/[workspace]/(workspace)/_crm/data";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { apiPath, todayOf } from "@/app/[workspace]/(workspace)/(invoicing)/_invoicing/data";
 import { InvoiceStatusBadge } from "@/app/[workspace]/(workspace)/(invoicing)/_invoicing/status-badge";
 import {
@@ -115,7 +115,7 @@ export default async function CustomerBillingPage({
   return (
     <>
       {setupId && <FinishSetup workspaceId={workspaceId} setupId={setupId} base={base} />}
-      <RecordHeader
+      <PageHeader
         title="Billing"
         actions={
           <Link
@@ -134,7 +134,7 @@ export default async function CustomerBillingPage({
           </Link>
           . {billingIntro}
         </p>
-      </RecordHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...balanceSection}>
           {balance.ok ? (

@@ -50,7 +50,7 @@ INSERT INTO applicationrecords.records (
   temperature_value, temperature_unit, wind_speed_value, wind_speed_unit, wind_direction, weather_conditions,
   applied_at, zone, applicator_id, applicator_name, applicator_license, customer_id, customer_name, place_id, address,
   longitude, latitude, visit_id, notes, recorded_at, recorded_longitude, recorded_latitude, recorded_accuracy_meters,
-  created_by, create_digest
+  created_by, create_digest, job_id, location
 ) VALUES (
   sqlc.arg(id), sqlc.narg(corrects_id), sqlc.arg(jurisdiction), sqlc.narg(product_item_id), sqlc.arg(product_name),
   sqlc.arg(product_registration_number), sqlc.arg(product_active_ingredient), sqlc.arg(amount_value),
@@ -61,7 +61,8 @@ INSERT INTO applicationrecords.records (
   sqlc.arg(applicator_license), sqlc.narg(customer_id), sqlc.arg(customer_name), sqlc.narg(place_id),
   sqlc.narg(address), sqlc.narg(longitude), sqlc.narg(latitude), sqlc.narg(visit_id), sqlc.arg(notes),
   sqlc.arg(recorded_at), sqlc.narg(recorded_longitude), sqlc.narg(recorded_latitude),
-  sqlc.narg(recorded_accuracy_meters), sqlc.narg(created_by), sqlc.arg(create_digest)
+  sqlc.narg(recorded_accuracy_meters), sqlc.narg(created_by), sqlc.arg(create_digest), sqlc.narg(job_id),
+  sqlc.arg(location)
 )
 ON CONFLICT (tenant_id, id) DO NOTHING;
 
@@ -80,7 +81,7 @@ SELECT EXISTS (SELECT 1 FROM applicationrecords.records WHERE id = sqlc.arg(id))
 
 -- name: ListRecords :many
 -- Newest first, a page at a time: the latest of each chain of corrections, unless it asks for the corrected too;
--- narrowed to a jurisdiction or a visit.
+-- narrowed to a jurisdiction, a visit, a job, who applied it, what was applied, and when it was applied.
 -- corrected_by is the nil UUID for none.
 SELECT sqlc.embed(r), coalesce(cb.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS corrected_by
 FROM applicationrecords.records r
@@ -91,6 +92,11 @@ WHERE (sqlc.arg(include_corrected)::boolean
     OR NOT EXISTS (SELECT 1 FROM applicationrecords.records c WHERE c.corrects_id = r.id))
   AND (sqlc.narg(jurisdiction)::text IS NULL OR r.jurisdiction = sqlc.narg(jurisdiction)::text)
   AND (sqlc.narg(visit_id)::uuid IS NULL OR r.visit_id = sqlc.narg(visit_id)::uuid)
+  AND (sqlc.narg(job_id)::uuid IS NULL OR r.job_id = sqlc.narg(job_id)::uuid)
+  AND (sqlc.narg(applicator_id)::uuid IS NULL OR r.applicator_id = sqlc.narg(applicator_id)::uuid)
+  AND (sqlc.narg(product_item_id)::uuid IS NULL OR r.product_item_id = sqlc.narg(product_item_id)::uuid)
+  AND (sqlc.narg(applied_from)::timestamptz IS NULL OR r.applied_at >= sqlc.narg(applied_from)::timestamptz)
+  AND (sqlc.narg(applied_until)::timestamptz IS NULL OR r.applied_at < sqlc.narg(applied_until)::timestamptz)
   AND (sqlc.narg(after)::uuid IS NULL OR r.id < sqlc.narg(after)::uuid)
 ORDER BY r.id DESC
 LIMIT sqlc.arg(row_limit);

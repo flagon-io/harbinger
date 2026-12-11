@@ -63,12 +63,20 @@ kill_timeout = 15
   # Billing (docs/engineering/billing.md): none until the environment's Stripe account, its webhook endpoint and its
   # keys exist. Then stripe, with STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set as secrets.
   BILLING_PROVIDER = "none"
+  # Workspace messaging (docs/engineering/messaging.md): the log, which records each message and marks it delivered,
+  # sending nothing, until the environment's provider accounts exist. Then resend and twilio, with their keys set as
+  # secrets.
+  MESSAGING_EMAIL_PROVIDER = "log"
+  MESSAGING_SMS_PROVIDER = "log"
   # The assistant's models (docs/engineering/assistant.md): Anthropic's, with ANTHROPIC_API_KEY set as a secret.
   AI_PROVIDER = "anthropic"
   # The routing engine (docs/engineering/routing.md): Valhalla's travel times and VROOM's solves, each its own app on
   # Flycast alone, stopped when idle and started by the first request.
   ROUTING_TRAVEL_URL = "http://harbinger-staging-routing.flycast"
   ROUTING_SOLVER_URL = "http://harbinger-staging-routing-solver.flycast"
+  # The geocoder (docs/engineering/places.md): none until a Nominatim app runs on Flycast, so addresses are placed by
+  # people's pins alone.
+  GEOCODER_URL = "none"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
   # Every email's footer ends with who makes Harbinger.

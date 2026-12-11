@@ -737,6 +737,9 @@ export const stripeOrigins = {
  * and test, the browser is also told to fetch everything over HTTPS, but for a site served over plain HTTP (overHttp:
  * its address is a loopback one, such as an install tried on one machine), where that would break its own links.
  *
+ * A map draws its tiles in a worker, MapLibre GL's, which the page loads from the site (worker-src 'self'): with
+ * 'strict-dynamic' in script-src, 'self' wouldn't reach a worker otherwise. Its tiles come from the site too (/map).
+ *
  * userContent, from userContentOrigins, adds where people's pictures are shown from (img-src) and where the browser
  * uploads a file to (connect-src), and nothing else.
  *
@@ -767,6 +770,8 @@ export function contentSecurityPolicy(
     "font-src 'self'",
     `connect-src 'self'${userContent ? ` ${userContent.upload}` : ""}${payments ? ` ${stripeOrigins.connect}` : ""}`,
     ...(payments ? [`frame-src ${stripeOrigins.frame.join(" ")}`] : []),
+    // A map's worker (MapLibre GL's), loaded from the site itself: never a blob's, or another site's.
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
+import { Eyebrow } from "@/components/site/eyebrow";
 import { ReferenceShell } from "@/components/reference/shell";
 
 // A group of operations while the API's document is read (the first time a server reads it): the way back to the
@@ -12,12 +13,12 @@ export default function Loading() {
   return (
     <ReferenceShell>
       <LoadingRegion>
-        <p className="text-sm font-semibold tracking-wide text-brand uppercase">
+        <Eyebrow>
           <Link href="/api/reference" className="hover:underline hover:underline-offset-4">
             API reference
           </Link>
-        </p>
-        <SkeletonText className="mt-2 w-48 type-heading text-4xl" />
+        </Eyebrow>
+        <SkeletonText className="mt-2 w-48 text-4xl font-semibold tracking-tight" />
         <SkeletonText className="mt-3 w-full max-w-md text-lg" />
         <div className="mt-8 mb-4 flex max-w-measure flex-col rounded-xl border p-2">
           {[0, 1, 2].map((row) => (

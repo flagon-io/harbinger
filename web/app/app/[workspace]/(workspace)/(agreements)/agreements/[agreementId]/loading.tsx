@@ -9,8 +9,8 @@ import {
 } from "@/app/(account)/settings/_settings/settings-header";
 
 import { FactsLoading } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/form-skeleton";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/record-header";
-import { historySection, summarySection, upcomingSection } from "../agreements-sections";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { historySection, occurrencesSection, summarySection } from "../agreements-sections";
 
 // An agreement while it loads: its customer's name (the API's), its line and its buttons, its summary's rows, and its
 // visits' and history's sections in their words, with rows.
@@ -18,7 +18,7 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <RecordHeader
+        <PageHeader
           title={<TitleSkeleton />}
           actions={
             <>
@@ -29,14 +29,14 @@ export default function Loading() {
           }
         >
           <SkeletonText className="w-80" />
-        </RecordHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...summarySection}>
-        <FactsLoading rows={11} />
+        <FactsLoading rows={12} />
       </SettingsSection>
-      <SettingsSection {...upcomingSection}>
-        <ListSkeleton label="Upcoming visits" rows={[["w-32"], ["w-32"], ["w-32"]]} />
+      <SettingsSection {...occurrencesSection}>
+        <ListSkeleton label="Visits" rows={[["w-32"], ["w-32"], ["w-32"]]} />
       </SettingsSection>
       <SettingsSection {...historySection}>
         <ListSkeleton label="History" rows={[[]]} />

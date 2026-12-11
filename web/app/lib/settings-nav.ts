@@ -15,6 +15,7 @@ export type SettingsIcon =
   | "ai"
   | "billing"
   | "webhooks"
+  | "messaging"
   | "authentication"
   | "domains"
   | "directory"
@@ -74,6 +75,11 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
       ],
     },
     ...(billing ? [accessGroup(slug)] : []),
+    // What it says to its own contacts: the email and texts it sends them, who they're from, and their templates.
+    {
+      title: "Communication",
+      sections: [{ label: "Messaging", icon: "messaging", href: `${base}/messaging` }],
+    },
     // What the workspace tells other systems when something happens in it.
     {
       title: "Automation",

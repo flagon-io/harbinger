@@ -13,10 +13,12 @@ import {
   installedSlugs,
   installLink,
   installPlan,
+  isPlanned,
   listed,
   managesApps,
   memberName,
   oauthScopes,
+  type Progress,
   progressLabel,
   reasonField,
   scopeField,
@@ -187,7 +189,13 @@ test("The marketplace is the workspace's, and each app's install screen is under
 });
 
 test("installing lists foundation apps as included, never as brought, and what's installed already apart", () => {
-  const req = (slug: string, foundation = false) => ({ slug, name: slug, foundation, scopes: [] });
+  const req = (slug: string, foundation = false) => ({
+    slug,
+    name: slug,
+    foundation,
+    progress: "in-development" as const,
+    scopes: [],
+  });
   const app = { requires: [req("contacts", true), req("pipeline"), req("quotes")] };
   const list = [
     { slug: "pipeline", by_harbinger: true, installation_id: "inst_1" },
@@ -208,6 +216,48 @@ test("installing lists foundation apps as included, never as brought, and what's
     ["quotes"],
     "someone else's app of the same slug isn't Harbinger's",
   );
+  assert.deepEqual(plan.coming, []);
+});
+
+test("a planned app is coming, never brought or included, unless it's installed already", () => {
+  const req = (slug: string, progress: Progress, foundation = false) => ({
+    slug,
+    name: slug,
+    foundation,
+    progress,
+    scopes: [],
+  });
+  const bundle = {
+    requires: [
+      req("contacts", "in-development", true),
+      req("invoicing", "planned", true),
+      req("pipeline", "in-development"),
+      req("quotes", "planned"),
+      req("forecasting", "planned"),
+    ],
+  };
+  const list = [{ slug: "forecasting", by_harbinger: true, installation_id: "inst_1" }];
+  const plan = installPlan(bundle, list);
+  assert.deepEqual(
+    plan.coming.map((r) => r.slug),
+    ["invoicing", "quotes"],
+  );
+  assert.deepEqual(
+    plan.brings.map((r) => r.slug),
+    ["pipeline"],
+  );
+  assert.deepEqual(
+    plan.included.map((r) => r.slug),
+    ["contacts"],
+  );
+  assert.deepEqual(
+    plan.installed.map((r) => r.slug),
+    ["forecasting"],
+  );
+  assert.equal(isPlanned({ by_harbinger: true, progress: "planned" }), true);
+  assert.equal(isPlanned({ by_harbinger: true, progress: "in-development" }), false);
+  assert.equal(isPlanned({ by_harbinger: true, progress: "available" }), false);
+  assert.equal(isPlanned({ by_harbinger: false, progress: "" }), false);
 });
 
 test("names read as a sentence, and progress as a badge", () => {
@@ -216,6 +266,7 @@ test("names read as a sentence, and progress as a badge", () => {
   assert.equal(listed(["Pipeline", "Quotes", "CRM"]), "Pipeline, Quotes and CRM");
   assert.equal(progressLabel("planned"), "Planned");
   assert.equal(progressLabel("in-development"), "In development");
+  assert.equal(progressLabel("available"), null, "a finished app needs no badge");
   assert.equal(progressLabel(""), null);
 });
 

@@ -226,7 +226,7 @@ func (s *Service) billableAgreements(ctx context.Context, source string, from, u
 	}
 	var out []billable
 	if source == "visits" {
-		for _, v := range b.Visits {
+		for _, v := range b.Occurrences {
 			a := draftArgs{customer: v.CustomerID.UUID(), currency: v.Price.Currency,
 				prepriced: []draftLine{oneOf(v.ServiceName+", "+v.CompletedAt.Format("January 2, 2006"), v.Price,
 					"free")}}

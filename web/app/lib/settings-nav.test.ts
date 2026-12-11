@@ -22,6 +22,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
   assert.deepEqual(shape(workspaceSettingsGroups("acme", { billing: true })), [
     ["", ["General", "AI"]],
     ["Access", ["Billing and plans"]],
+    ["Communication", ["Messaging"]],
     ["Automation", ["Webhooks"]],
     ["Integrations", ["Integrations"]],
     ["Payments", ["Payment provider", "Invoicing"]],
@@ -45,6 +46,7 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/profile",
     "/acme/settings/ai",
     "/acme/settings/billing",
+    "/acme/settings/messaging",
     "/acme/settings/webhooks",
     "/acme/settings/integrations",
     "/acme/settings/payments",
@@ -157,6 +159,7 @@ test("every listed setting is a page in the app", () => {
 // something before it tells them who to ask is for everyone: those are named, with what they show.
 const forEveryoneFirst: Record<string, string> = {
   "Agents and MCP": "the MCP server's address, and how to connect a client to it",
+  Messaging: "its sending settings, senders and templates, which owners and admins change",
 };
 
 test("each workspace settings page's audience is the one its page decides", () => {

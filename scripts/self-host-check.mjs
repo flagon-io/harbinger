@@ -55,6 +55,7 @@ writeFileSync(
     "TERMS_OF_SERVICE_URL=none",
     "PRIVACY_POLICY_URL=none",
     "SECURITY_POLICY_URL=none",
+    "MAP_TILES_URL=none",
     "MAIL_FROM=Harbinger <hello@example.test>",
     "SMTP_URL=smtp://mailpit:1025",
     `HARBINGER_API_PORT=${ports.api}`,

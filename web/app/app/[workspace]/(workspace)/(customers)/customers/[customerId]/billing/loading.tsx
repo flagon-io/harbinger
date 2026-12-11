@@ -9,7 +9,7 @@ import {
   SettingsLoading,
 } from "@/app/(account)/settings/_settings/settings-header";
 
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { autopaySection, balanceSection, customerInvoicesSection, methodsSection } from "../../customers-sections";
 
 // A customer's billing while it loads: its title's place, then its balance, its payment methods with the add button,
@@ -18,9 +18,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <RecordHeader title="Billing" actions={<ButtonSkeleton className="w-32" />}>
+        <PageHeader title="Billing" actions={<ButtonSkeleton className="w-32" />}>
           <SkeletonText className="w-96 max-w-full" />
-        </RecordHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...balanceSection}>

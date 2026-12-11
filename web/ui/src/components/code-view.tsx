@@ -19,9 +19,8 @@ import { cn } from "@harbinger/ui/lib/utils";
 export type CodePane = { label: string; code: string; lines: ReactNode };
 
 /**
- * The frame every code block in the design system shares, on shadcn's Code Block (its look is globals.css's
- * code-block-frame): a header with the block's title after the module's square, a tab for each pane when there are
- * several, and the copy button, which copies the pane that's showing and never sits over the code. The code scrolls
+ * The frame every code block in the design system shares, shadcn's Code Block as it draws it: a header with the
+ * block's title, a tab for each pane when there are several (shadcn's line tabs), and the copy button, which copies the pane that's showing and never sits over the code. The code scrolls
  * sideways in its own box, never the page; while it overflows, that box is a labeled region that takes focus, so the
  * arrow keys can scroll it, and one that fits is no tab stop. Highlighting happens before this: components/code.tsx
  * highlights on the server and hands it the lines, so it's the same for a client component's code.
@@ -47,20 +46,16 @@ export function CodeView({
     <CodeBlockHeader>
       <CodeBlockTitle>{title}</CodeBlockTitle>
       {tabbed && (
-        <TabsList variant="line" className="ms-auto h-10 gap-0 p-0">
+        <TabsList variant="line" className="ms-auto">
           {panes.map((p) => (
-            <TabsTrigger
-              key={p.label}
-              value={p.label}
-              className="text-muted-foreground after:bg-brand data-active:text-foreground h-full flex-none rounded-none px-2.5 text-xs group-data-horizontal/tabs:after:bottom-0"
-            >
+            <TabsTrigger key={p.label} value={p.label}>
               {p.label}
             </TabsTrigger>
           ))}
         </TabsList>
       )}
       {copy && showing && (
-        <CodeBlockActions className={cn("my-0 me-0", tabbed && "ms-1")}>
+        <CodeBlockActions className={cn(tabbed && "ms-1")}>
           <CodeBlockCopyButton value={showing.code} />
         </CodeBlockActions>
       )}

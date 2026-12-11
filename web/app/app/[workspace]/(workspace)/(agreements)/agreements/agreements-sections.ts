@@ -1,7 +1,7 @@
 // The agreements' pages' words, for each page and its loading state alike.
 
 export const agreementsIntro =
-  "Recurring service for a customer at a place: what's done, how often and at what price. Each agreement plans its visits ahead.";
+  "Recurring service for a customer at a place: what's done, how often and at what price. Each agreement promises its visits ahead, and each becomes a job in Field service.";
 
 export const allAgreementsSection = {
   id: "agreements",
@@ -10,17 +10,18 @@ export const allAgreementsSection = {
 };
 
 export const newAgreementIntro =
-  "Who it's for and where, what's done at each visit, how often, and at what price. Its visits are planned as soon as it's made.";
+  "Who it's for and where, which service is done at each visit, how often, and at what price. Its visits are promised as soon as it's made.";
 
 export const editAgreementIntro =
-  "Changing the place, the service, how often or the price plans the visits nobody is assigned yet again. Visits already assigned or done stay as they are.";
+  "Changing the customer, the place, the service, how often, the price or the arrival window promises the visits still to come again. Visits already done stay as they are.";
 
 export const summarySection = { id: "agreement-summary", title: "Summary" };
 
-export const upcomingSection = {
-  id: "agreement-visits",
-  title: "Upcoming visits",
-  description: "The visits planned so far, soonest first, and who's to do each.",
+export const occurrencesSection = {
+  id: "agreement-occurrences",
+  title: "Visits",
+  description:
+    "The visits it promises, soonest first, with where each stands. Book a technician for one on its job, in Field service.",
 };
 
 export const historySection = {
@@ -31,9 +32,9 @@ export const historySection = {
 
 /** The form's parts, in order: what its loading state draws too. */
 export const formParts = [
-  { legend: "Customer", fields: 1 },
-  { legend: "Place", fields: 4 },
+  { legend: "Customer", fields: 2 },
   { legend: "Service", fields: 2 },
   { legend: "How often", fields: 3 },
   { legend: "Price", fields: 3 },
+  { legend: "Jobs", fields: 2 },
 ];

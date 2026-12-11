@@ -65,9 +65,13 @@ type installed struct {
 
 // install installs a at version (its manifest m) on ws, as p, in tx: first every app it requires that ws doesn't
 // have (bring), then a itself, whose entry in the security log is the caller's to write. It returns a's installation
-// and those it brought. A requirement that can't be met is 422 at field.
+// and those it brought. A requirement that can't be met is 422 at field; one of Harbinger's own apps that's planned,
+// or a bundle whose apps all are, is 409 (errPlanned).
 func (s *Service) install(ctx context.Context, tx pgx.Tx, p auth.Principal, ws uuid.UUID, a installable,
 	version uuid.UUID, m *manifest.Manifest, how, field string) (installed, []installed, error) {
+	if a.Source == sourceFirstParty && planned(a.Slug) {
+		return installed{}, nil, errPlanned(a.Name)
+	}
 	q := store.New(tx)
 	if err := q.LockInstallations(ctx); err != nil {
 		return installed{}, nil, err
@@ -147,7 +151,8 @@ type requirement struct {
 // requirements are the apps slug (named name, its manifest m) brings, deepest first: what it requires, and what
 // those require, as published now, foundation apps left out, since every workspace has them. Each must be one of
 // Harbinger's own apps, active, at a version in the range asked, and the requirements mustn't loop: otherwise it's
-// 422 at field, saying which.
+// 422 at field, saying which. A planned app is left out of a bundle, which brings its other apps now and that one
+// once it's built; any other app that requires one is 409, since it can't work without it.
 func requirements(ctx context.Context, q *store.Queries, slug, name string, m *manifest.Manifest, field string) (
 	[]requirement, error) {
 	found := map[string]requirement{}
@@ -156,6 +161,14 @@ func requirements(ctx context.Context, q *store.Queries, slug, name string, m *m
 		for _, r := range mf.Requires {
 			if IsFoundation(r.App) {
 				continue
+			}
+			if planned(r.App) {
+				if isBundle(mf.Slug) {
+					continue
+				}
+				a, _ := firstPartyApp(r.App)
+				return huma.Error409Conflict(by + " needs " + a.Manifest.Name + ", which is planned: it does " +
+					"nothing yet, so it can't be installed until it's in development.")
 			}
 			if seen, ok := found[r.App]; ok {
 				if !r.Satisfies(seen.Version) {

@@ -80,4 +80,6 @@ type ApplicationrecordsRecord struct {
 	CreatedBy                 *uuid.UUID
 	CreateDigest              []byte
 	ChangedXact               string
+	JobID                     *uuid.UUID
+	Location                  string
 }

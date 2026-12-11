@@ -11,7 +11,8 @@ import (
 )
 
 // CoreNamespaces are the nouns the platform's own events begin with, which no app may take as its key.
-var CoreNamespaces = []string{"workspace", "user", "app", "webhook", "record", "billing", "payment"}
+var CoreNamespaces = []string{"workspace", "user", "app", "webhook", "record", "billing", "message", "consent",
+	"payment"}
 
 // Registered is a type as the registry holds it: its declaration, and the producer that records it.
 type Registered struct {

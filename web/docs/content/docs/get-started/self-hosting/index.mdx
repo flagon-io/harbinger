@@ -45,6 +45,8 @@ Three things, and that's a whole install:
   `ANTHROPIC_API_KEY`). Without one there's no Ask panel, and a new workspace's first questions are a short form.
 - **The routing engine**: off, with `ROUTING_TRAVEL_URL=none`, and routes are ordered on straight lines; or the engine's
   travel times, for routes on real roads.
+- **The geocoder**: off, with `GEOCODER_URL=none`, and addresses are typed in full and placed by people's pins; or
+  Nominatim, which you run over the map's data, for suggestions while typing and a point for every address.
 
 Each of these is said outright, even to say there's none: `none` and `off` are values you set. A setting left out
 stops the process, so nothing is ever off because someone forgot it.

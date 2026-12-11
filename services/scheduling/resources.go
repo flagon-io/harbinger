@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/calendar"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/offline"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/scheduling/internal/store"
@@ -34,7 +35,8 @@ func (s *Service) registerResources(api huma.API) {
 		Description: "Adds something the workspace books: a member who does the work (a technician: send their " +
 			"`user_id`), or equipment or a room. Its `calendar` says when it's open: weekly local hours in an IANA " +
 			"zone, and exceptions by date; open slots are found only in those hours. A member has one resource at " +
-			"most. Send `id` to give it the ID you made (a `resource_` TypeID over a UUIDv7): the same create sent " +
+			"most. `skills` say what it can do, `licenses` what it may do while each is valid (each grants a skill), " +
+			"and `home` where a route planned for it starts and ends. Send `id` to give it the ID you made (a `resource_` TypeID over a UUIDv7): the same create sent " +
 			"again answers 200 with it, changing nothing, and an ID taken by anything else is 409. Answers 201 with " +
 			"the resource. Send an `Idempotency-Key` to retry safely.",
 	}), s.createResource)
@@ -62,7 +64,7 @@ func (s *Service) registerResources(api huma.API) {
 		Description: "Changes only the fields sent, as a JSON merge patch. A `calendar` sent replaces the whole " +
 			"calendar (its zone, weekly hours and exceptions); bookings already made stay where they are, even " +
 			"outside the new hours. `active` false stops it being offered for new bookings; `user_id` null unlinks " +
-			"the member. Send `If-Match` with the version you saw to be refused (412) if it changed since, and an " +
+			"the member. `skills` and `licenses` sent replace the whole list; `home` null clears it. Send `If-Match` with the version you saw to be refused (412) if it changed since, and an " +
 			"`Idempotency-Key` to retry safely. Answers with the resource.",
 	}), s.updateResource)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
@@ -93,6 +95,9 @@ type Resource struct {
 	UserID    *typeid.UserID    `json:"user_id" nullable:"true" doc:"The member it is, for a person; null for equipment or a room."`
 	Calendar  calendar.Calendar `json:"calendar" doc:"When it's open: weekly local hours in its zone, and exceptions by date."`
 	Active    bool              `json:"active" doc:"Whether it can be booked: an inactive one keeps its bookings, but isn't offered." example:"true"`
+	Skills    []string          `json:"skills" nullable:"false" doc:"What it can do: a job needing a skill goes only to a resource with it." example:"[\"ladder\",\"lift_certified\"]"`
+	Licenses  []License         `json:"licenses" nullable:"false" doc:"Its licenses for regulated work: each grants its skill while it's valid."`
+	Home      *offline.Point    `json:"home" doc:"Where a route planned for it starts and ends, such as a technician's home; null for the territory's depot."`
 	Version   int32             `json:"version" doc:"How many times it's been written: 1 when made. Send it in If-Match." example:"1"`
 	CreatedAt time.Time         `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
 	UpdatedAt time.Time         `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
@@ -107,7 +112,17 @@ type ResourceChange struct {
 
 func toResource(r store.SchedulingResource) (Resource, error) {
 	out := Resource{ID: typeid.ResourceID(r.ID), Name: r.Name, Active: r.Active, Version: r.Version,
-		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
+		Skills: r.Skills, Home: home(r.HomeLongitude, r.HomeLatitude), CreatedAt: r.CreatedAt.UTC(),
+		UpdatedAt: r.UpdatedAt.UTC()}
+	if out.Skills == nil {
+		out.Skills = []string{}
+	}
+	if err := json.Unmarshal(r.Licenses, &out.Licenses); err != nil {
+		return out, err
+	}
+	if out.Licenses == nil {
+		out.Licenses = []License{}
+	}
 	if r.UserID != nil {
 		u := typeid.UserID(*r.UserID)
 		out.UserID = &u
@@ -143,6 +158,9 @@ type resourceBody struct {
 	UserID   *typeid.UserID     `json:"user_id,omitempty" required:"false" doc:"The member it is, for a person."`
 	Calendar calendar.Calendar  `json:"calendar" doc:"When it's open: weekly local hours in an IANA zone, and exceptions by date."`
 	Active   *bool              `json:"active,omitempty" required:"false" doc:"Whether it can be booked: true unless it says." example:"true"`
+	Skills   []string           `json:"skills,omitempty" required:"false" maxItems:"50" doc:"What it can do: lowercase letters, digits, _ and -." example:"[\"ladder\"]"`
+	Licenses []License          `json:"licenses,omitempty" required:"false" maxItems:"50" doc:"Its licenses for regulated work, each granting a skill while it's valid."`
+	Home     *offline.Point     `json:"home,omitempty" required:"false" doc:"Where a route planned for it starts and ends; the territory's depot when left out."`
 }
 
 type resourceOutput struct {
@@ -167,10 +185,13 @@ type updateResourceInput struct {
 	ResourceID typeid.ResourceID `path:"resourceId" doc:"The resource's ID."`
 	httpapi.Precondition
 	Body struct {
-		Name     httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"200" doc:"Its name." example:"Morgan Hale"`
-		UserID   httpapi.Patch[string] `json:"user_id" required:"false" doc:"The member it is (a user_ TypeID), or null to unlink them." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
-		Calendar *calendar.Calendar    `json:"calendar,omitempty" required:"false" doc:"Its whole working calendar, replacing the one it has."`
-		Active   httpapi.Patch[bool]   `json:"active" required:"false" doc:"Whether it can be booked." example:"false"`
+		Name     httpapi.Patch[string]        `json:"name" required:"false" minLength:"1" maxLength:"200" doc:"Its name." example:"Morgan Hale"`
+		UserID   httpapi.Patch[string]        `json:"user_id" required:"false" doc:"The member it is (a user_ TypeID), or null to unlink them." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
+		Calendar *calendar.Calendar           `json:"calendar,omitempty" required:"false" doc:"Its whole working calendar, replacing the one it has."`
+		Active   httpapi.Patch[bool]          `json:"active" required:"false" doc:"Whether it can be booked." example:"false"`
+		Skills   httpapi.Patch[[]string]      `json:"skills" required:"false" maxItems:"50" doc:"What it can do, replacing the list; null or [] for none." example:"[\"ladder\"]"`
+		Licenses httpapi.Patch[[]License]     `json:"licenses" required:"false" maxItems:"50" doc:"Its licenses, replacing the list; null or [] for none."`
+		Home     httpapi.Patch[offline.Point] `json:"home" required:"false" doc:"Where a route planned for it starts and ends; null for the territory's depot."`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -215,6 +236,15 @@ func (s *Service) createResource(ctx context.Context, in *createResourceInput) (
 	}
 	params := store.CreateResourceParams{Name: name, Calendar: cal, Active: b.Active == nil || *b.Active,
 		CreateDigest: digest, CreatedBy: who(ctx)}
+	if params.Skills, err = checkSkills("body.skills", b.Skills); err != nil {
+		return nil, err
+	}
+	if params.Licenses, err = checkLicenses("body.licenses", b.Licenses); err != nil {
+		return nil, err
+	}
+	if b.Home != nil {
+		params.HomeLongitude, params.HomeLatitude = &b.Home.Longitude, &b.Home.Latitude
+	}
 	if b.UserID != nil {
 		u := b.UserID.UUID()
 		params.UserID = &u
@@ -370,6 +400,26 @@ func (s *Service) updateResource(ctx context.Context, in *updateResourceInput) (
 	}
 	if b.Active.Set() {
 		params.Active = &b.Active.Value
+	}
+	if b.Skills.Sent {
+		skills, err := checkSkills("body.skills", b.Skills.Value)
+		if err != nil {
+			return nil, err
+		}
+		params.Skills = skills
+	}
+	if b.Licenses.Sent {
+		licenses, err := checkLicenses("body.licenses", b.Licenses.Value)
+		if err != nil {
+			return nil, err
+		}
+		params.Licenses = licenses
+	}
+	if b.Home.Sent {
+		params.ClearHome = b.Home.Null
+		if b.Home.Set() {
+			params.HomeLongitude, params.HomeLatitude = &b.Home.Value.Longitude, &b.Home.Value.Latitude
+		}
 	}
 	var row store.SchedulingResource
 	err := s.write(ctx, in.Precondition, func(q *store.Queries) (int32, error) {

@@ -20,8 +20,8 @@ import (
 	"github.com/flagon-io/harbinger/services/routing"
 )
 
-// Planning a day reaches Agreements, so its tests run on the whole platform (cmd/harbinger's route_plans_test.go);
-// these are Routing's own.
+// Routing serves alone here, with Field service and Scheduling stood in for (plans_test.go); cmd/harbinger's
+// route_plans_test.go plans on the whole platform.
 
 type api struct {
 	t   *testing.T

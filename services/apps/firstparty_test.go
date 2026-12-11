@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"encoding/json/v2"
 	"net/http"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
@@ -63,7 +65,39 @@ func TestFirstPartyRegistry(t *testing.T) {
 			if a.Kind == KindFoundation && !IsFoundation(r) {
 				t.Errorf("foundation app %s requires %s, which isn't one", a.Slug, r)
 			}
+			// An app past planned works once installed, so what it brings must too: only a bundle leaves a planned
+			// app out, and a foundation app is never brought.
+			if a.Kind == KindApp && a.Status != Planned && planned(r) && !IsFoundation(r) {
+				t.Errorf("app %s is %s but requires %s, which is planned", a.Slug, a.Status, r)
+			}
 		}
+	}
+	// A bundle is planned only when every app it puts together is; otherwise as far along as the least finished of
+	// the rest.
+	for slug, want := range map[string]AppStatus{"crm" + BundleSuffix: InDevelopment,
+		"field-service" + BundleSuffix: InDevelopment, "team" + BundleSuffix: Planned} {
+		if a, _ := firstPartyApp(slug); a.Status != want {
+			t.Errorf("bundle %s: %s, want %s", slug, a.Status, want)
+		}
+	}
+	all := func(s AppStatus) []CatalogApp {
+		return []CatalogApp{{Slug: "a", Tier: Installable, Status: s}, {Slug: "b", Tier: Foundation, Status: Planned},
+			{Slug: "c", Tier: Core, Status: InDevelopment}}
+	}
+	b := Bundle{Apps: []string{"a", "b", "c"}}
+	for s, want := range map[AppStatus]AppStatus{Planned: Planned, InDevelopment: InDevelopment, Available: Available} {
+		if got := bundleStatus(Catalog{Apps: all(s)}, b); got != want {
+			t.Errorf("a bundle whose one app beyond the core is %s: %s, want %s", s, got, want)
+		}
+	}
+	mixed := Catalog{Apps: []CatalogApp{{Slug: "a", Tier: Installable, Status: Available},
+		{Slug: "b", Tier: Foundation, Status: InDevelopment}}}
+	if got := bundleStatus(mixed, Bundle{Apps: []string{"a", "b"}}); got != InDevelopment {
+		t.Errorf("a bundle of an available app and one in development: %s", got)
+	}
+	// A planned foundation app is on nowhere until it's built.
+	if on := FoundationAppsOn(); slices.Contains(on, "inventory") || !slices.Contains(on, "contacts") {
+		t.Errorf("foundation apps on: %v", on)
 	}
 	var got []string
 	for _, a := range FirstParty {
@@ -126,9 +160,9 @@ func (d *devs) publishFirstParty() {
 }
 
 // Installing a bundle installs the apps it requires that the workspace lacks, each its own installation, came as a
-// requirement, and in the workspace's security log; foundation apps are never installed, and never logged. Each
-// workspace sees only its own. Nothing another installed app requires can be removed until that one is; a member can
-// neither install nor remove.
+// requirement, and in the workspace's security log, leaving out those still planned (CRM's Quotes and Forecasting);
+// foundation apps are never installed, and never logged. Each workspace sees only its own. Nothing another installed
+// app requires can be removed until that one is; a member can neither install nor remove.
 func TestInstallingFirstParty(t *testing.T) {
 	t.Parallel()
 	d := newDevs(t)
@@ -156,18 +190,24 @@ func TestInstallingFirstParty(t *testing.T) {
 		!slices.Contains(bundle.Listing.Tags.Activities, "sell") {
 		t.Errorf("the CRM bundle: %+v", bundle)
 	}
-	var brings, included []string
+	if bundle.Progress != "in-development" {
+		t.Errorf("the CRM bundle's progress: %q, want in-development, Pipeline being so", bundle.Progress)
+	}
+	var brings, coming, included []string
 	for _, r := range bundle.Requires {
-		if r.Foundation {
+		switch {
+		case r.Progress == "planned":
+			coming = append(coming, r.Slug)
+		case r.Foundation:
 			included = append(included, r.Slug)
-		} else {
+		default:
 			brings = append(brings, r.Slug)
 		}
 	}
-	slices.Sort(brings)
-	if !slices.Equal(brings, []string{"forecasting", "pipeline", "quotes"}) ||
+	slices.Sort(coming)
+	if !slices.Equal(brings, []string{"pipeline"}) || !slices.Equal(coming, []string{"forecasting", "inbox", "quotes"}) ||
 		!slices.Contains(included, "contacts") || !slices.Contains(included, "catalog") {
-		t.Errorf("what it brings: %v, and what's included: %v", brings, included)
+		t.Errorf("what it brings: %v, what's coming: %v, and what's included: %v", brings, coming, included)
 	}
 
 	post := func(who uuid.UUID, workspace uuid.UUID, app InstallableApp) (int, Installation) {
@@ -190,12 +230,11 @@ func TestInstallingFirstParty(t *testing.T) {
 	for _, i := range installs {
 		vias[i.App.Slug] = i.Via
 	}
-	if len(vias) != 4 || vias["pipeline"] != "requirement" || vias["quotes"] != "requirement" ||
-		vias["forecasting"] != "requirement" || vias["crm-bundle"] != "marketplace" {
-		t.Errorf("acme's installations: %v", vias)
+	if len(vias) != 2 || vias["pipeline"] != "requirement" || vias["crm-bundle"] != "marketplace" {
+		t.Errorf("acme's installations: %v, want the bundle and Pipeline, and nothing planned", vias)
 	}
-	if n := d.logged(d.acme, securitylog.InstallationCreated); n != 4 {
-		t.Errorf("acme's log: %d installed, want 4, and no foundation app", n)
+	if n := d.logged(d.acme, securitylog.InstallationCreated); n != 2 {
+		t.Errorf("acme's log: %d installed, want 2, and no foundation or planned app", n)
 	}
 	var theirs []Installation
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installations", nil, &theirs)
@@ -209,16 +248,15 @@ func TestInstallingFirstParty(t *testing.T) {
 		t.Errorf("acme's apps on: %v, %v", on, err)
 	}
 	fresh, err := svc.InstalledApps(t.Context(), uuid.NewV7()) // a workspace made this moment
-	if err != nil || !slices.Equal(fresh, FoundationApps()) {
-		t.Errorf("a new workspace's apps on: %v, %v, want every foundation app", fresh, err)
+	if err != nil || !slices.Equal(fresh, FoundationAppsOn()) || slices.Contains(fresh, "inventory") {
+		t.Errorf("a new workspace's apps on: %v, %v, want every foundation app past planned", fresh, err)
 	}
 	if theirs, _ := svc.InstalledApps(t.Context(), d.globex); slices.Contains(theirs, "pipeline") {
 		t.Errorf("globex has acme's apps on: %v", theirs)
 	}
 
 	d.do(alice, http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list)
-	if p := availableApp(t, list, "pipeline"); p.InstallationID == nil || !slices.Contains(p.UsedBy, "Quotes") ||
-		!slices.Contains(p.UsedBy, "CRM") {
+	if p := availableApp(t, list, "pipeline"); p.InstallationID == nil || !slices.Equal(p.UsedBy, []string{"CRM"}) {
 		t.Errorf("pipeline in acme's list: %+v", p)
 	}
 	var globexList []InstallableApp
@@ -240,20 +278,91 @@ func TestInstallingFirstParty(t *testing.T) {
 		rec := d.do(session(p, time.Minute), http.MethodDelete, ws(d.acme)+"/installations/"+id(slug), nil, nil)
 		return rec.Code, rec.Body.String()
 	}
-	if code, body := remove(d.alice, "pipeline"); code != http.StatusConflict || !strings.Contains(body, "Quotes") ||
-		!strings.Contains(body, "Forecasting") || !strings.Contains(body, "CRM") {
+	if code, body := remove(d.alice, "pipeline"); code != http.StatusConflict || !strings.Contains(body, "CRM") {
 		t.Errorf("removing what others require: %d %s", code, body)
 	}
 	if code, _ := remove(d.carol, "crm-bundle"); code != http.StatusForbidden {
 		t.Errorf("a member removing: %d, want 403", code)
 	}
-	for _, slug := range []string{"crm-bundle", "quotes", "forecasting", "pipeline"} {
+	for _, slug := range []string{"crm-bundle", "pipeline"} {
 		if code, body := remove(d.alice, slug); code != http.StatusNoContent {
 			t.Errorf("removing %s: %d %s", slug, code, body)
 		}
 	}
-	if n := d.logged(d.acme, securitylog.InstallationRemoved); n != 4 {
-		t.Errorf("acme's log: %d removed, want 4", n)
+	if n := d.logged(d.acme, securitylog.InstallationRemoved); n != 2 {
+		t.Errorf("acme's log: %d removed, want 2", n)
+	}
+}
+
+// One of Harbinger's own apps that's planned does nothing yet, so it's listed, never installed: installing it, or a
+// bundle whose apps are all planned, is 409 saying so, as is asking for one, and so is installing anyone's app that
+// requires one. Nothing is installed or logged in either workspace. An installation made before an app went back to
+// planned stays, and stays on.
+func TestPlannedAppsAreNotInstalled(t *testing.T) {
+	t.Parallel()
+	d := newDevs(t)
+	d.publishFirstParty()
+	for _, c := range []struct{ owner, workspace uuid.UUID }{{d.alice, d.acme}, {d.bob, d.globex}} {
+		var list []InstallableApp
+		d.do(session(c.owner, time.Minute), http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
+		for _, slug := range []string{"quotes", "team-bundle"} {
+			a := availableApp(t, list, slug)
+			if a.Progress != "planned" {
+				t.Errorf("%s's progress: %q, want planned", slug, a.Progress)
+			}
+			rec := d.do(session(c.owner, time.Minute), http.MethodPost, ws(c.workspace)+"/installations",
+				map[string]string{"app_id": a.ID.String(), "app_version_id": a.Version.ID.String()}, nil)
+			var body struct {
+				Message string `json:"message"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			if rec.Code != http.StatusConflict || !strings.Contains(body.Message, a.Name+" is planned") {
+				t.Errorf("installing %s: %d %s, want 409 saying it's planned", slug, rec.Code, rec.Body)
+			}
+		}
+	}
+	var list []InstallableApp
+	d.do(session(d.carol, time.Minute), http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list)
+	quotes := availableApp(t, list, "quotes")
+	if rec := d.do(session(d.carol, time.Minute), http.MethodPost, ws(d.acme)+"/installation-requests",
+		map[string]string{"app_id": quotes.ID.String()}, nil); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "planned") {
+		t.Errorf("a member asking for a planned app: %d %s, want 409", rec.Code, rec.Body)
+	}
+
+	// Anyone's app may require a planned app, and waits for it: installing it is 409, naming what it needs.
+	app := d.register(session(d.alice, time.Minute), d.acme, map[string]any{"visibility": "public",
+		"requires": []map[string]string{{"app": "quotes", "version": ">=1"}}})
+	v := d.publish(session(d.alice, time.Minute), app)
+	if rec := d.do(session(d.bob, time.Minute), http.MethodPost, ws(d.globex)+"/installations",
+		map[string]string{"app_id": app.ID.String(), "app_version_id": v.ID.String()}, nil); rec.Code !=
+		http.StatusConflict || !strings.Contains(rec.Body.String(), "needs Quotes, which is planned") {
+		t.Errorf("installing an app that requires a planned one: %d %s", rec.Code, rec.Body)
+	}
+
+	for _, w := range []uuid.UUID{d.acme, d.globex} {
+		if n := d.logged(w, securitylog.InstallationCreated); n != 0 {
+			t.Errorf("%s's log: %d installed, want none", w, n)
+		}
+		if n := d.logged(w, securitylog.InstallationRequested); n != 0 {
+			t.Errorf("%s's log: %d asked for, want none", w, n)
+		}
+	}
+
+	// One installed before it went back to planned stays installed, and on; the other workspace has nothing of it.
+	if err := database.InTenant(t.Context(), d.pool, d.acme, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `INSERT INTO apps.installations (app_id, app_version_id, scopes, events,
+			installed_by, via) SELECT a.id, a.current_version_id, '{}', '{}', $1, 'marketplace'
+			FROM apps.apps a WHERE a.slug = 'quotes' AND a.source = 'first_party'`, d.alice)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := New(d.pool).InstalledApps(t.Context(), d.acme); err != nil || !slices.Contains(on, "quotes") {
+		t.Errorf("acme's apps on, with Quotes installed before: %v, %v", on, err)
+	}
+	if on, _ := New(d.pool).InstalledApps(t.Context(), d.globex); slices.Contains(on, "quotes") {
+		t.Errorf("globex's apps on: %v, want no Quotes", on)
 	}
 }
 

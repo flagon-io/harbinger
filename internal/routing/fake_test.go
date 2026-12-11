@@ -52,13 +52,15 @@ func (f *fakeValhalla) server(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// fakeVROOM speaks VROOM's problem and solution, and solves like a very plain VROOM: jobs in order, each to the first
-// vehicle that has its skills, room under max_tasks and capacity, and a window it reaches in its shift, driving by the
-// problem's own matrix.
+// fakeVROOM speaks VROOM's problem and solution, and solves like a very plain VROOM: jobs by priority, highest first,
+// then in order, each to the first vehicle that has its skills, room under max_tasks and capacity, and a window it
+// reaches in its shift, driving by the problem's own matrix; then each break of a vehicle with jobs, at its window's
+// start.
 type fakeVROOM struct {
 	mu       sync.Mutex
 	problems []vroomProblem
-	status   int // answer this instead, when set
+	raw      [][]byte // each problem as it came
+	status   int      // answer this instead, when set
 }
 
 func (f *fakeVROOM) server(t *testing.T) *httptest.Server {
@@ -87,6 +89,7 @@ func (f *fakeVROOM) server(t *testing.T) *httptest.Server {
 		}
 		f.mu.Lock()
 		f.problems = append(f.problems, q)
+		f.raw = append(f.raw, body)
 		f.mu.Unlock()
 		_ = json.MarshalWrite(w, solveLikeVROOM(q))
 	}))
@@ -106,7 +109,9 @@ func solveLikeVROOM(q vroomProblem) map[string]any {
 			steps: []map[string]any{{"type": "start", "arrival": v.TimeWindow[0], "duration": 0, "distance": 0}}}
 	}
 	var unassigned []map[string]any
-	for _, j := range q.Jobs {
+	jobs := slices.Clone(q.Jobs)
+	slices.SortStableFunc(jobs, func(a, b vroomJob) int { return b.Priority - a.Priority })
+	for _, j := range jobs {
 		done := false
 		for i, v := range q.Vehicles {
 			s := states[i]
@@ -145,6 +150,10 @@ func solveLikeVROOM(q vroomProblem) map[string]any {
 		s := states[i]
 		if len(s.steps) == 1 {
 			continue
+		}
+		for _, b := range v.Breaks {
+			s.steps = append(s.steps, map[string]any{"type": "break", "id": b.ID, "arrival": b.TimeWindows[0][0],
+				"duration": s.travel, "distance": s.dist, "service": b.Service, "waiting_time": 0})
 		}
 		if v.EndIndex != nil {
 			s.travel += m.Durations[s.at][*v.EndIndex]

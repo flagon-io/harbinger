@@ -26,6 +26,8 @@ const item: Item = {
   tax_code: "general",
   duration: 5400,
   active: true,
+  registration_number: "",
+  active_ingredient: "",
   version: 3,
   created_at: "2026-12-08T09:30:00Z",
   updated_at: "2026-12-08T09:30:00Z",
@@ -90,6 +92,8 @@ test("an item's form starts with its price in major units and its duration in mi
     duration: "90",
     tax_behavior: "exclusive",
     tax_code: "general",
+    registration_number: "",
+    active_ingredient: "",
   });
   assert.equal(itemFields({ ...item, duration: null }).duration, "");
 });
@@ -160,4 +164,25 @@ test("a patch sends only what changed, clearing with null", () => {
 test("a patch's price and duration are checked before asking", () => {
   assert.ok("errors" in itemPatch(item, { ...itemFields(item), price: "-1" }));
   assert.ok("errors" in itemPatch(item, { ...itemFields(item), duration: "x" }));
+});
+
+test("a product carries its registration number and active ingredients; a service never does", () => {
+  const product: Item = { ...item, kind: "product", duration: null };
+  const fields = { ...itemFields(product), registration_number: "12345-678", active_ingredient: "Ingredient A 7.9%" };
+  const made = newItemBody(fields);
+  assert.ok("body" in made);
+  assert.equal(made.body.registration_number, "12345-678");
+  assert.equal(made.body.active_ingredient, "Ingredient A 7.9%");
+  const service = newItemBody({ ...fields, kind: "service" });
+  assert.ok("body" in service);
+  assert.equal(service.body.registration_number, undefined);
+
+  const regulated: Item = { ...product, registration_number: "12345-678", active_ingredient: "Ingredient A 7.9%" };
+  assert.deepEqual(itemPatch(regulated, itemFields(regulated)), { patch: {} });
+  assert.deepEqual(itemPatch(regulated, { ...itemFields(regulated), registration_number: "" }), {
+    patch: { registration_number: null },
+  });
+  assert.deepEqual(itemPatch(regulated, { ...itemFields(regulated), kind: "service" }), {
+    patch: { kind: "service", registration_number: null, active_ingredient: null },
+  });
 });

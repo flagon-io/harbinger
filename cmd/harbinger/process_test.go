@@ -21,7 +21,7 @@ func processEnv() map[string]string {
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test",
 		"RESEND_API_KEY": "set", "BREACH_CHECK_URL": "https://pwned.example.test", "POSTHOG_KEY": "off",
-		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ROUTING_TRAVEL_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
+		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"DATABASE_DIRECT_URL": testDirectURL}
 }
 
@@ -45,10 +45,15 @@ func TestServeChecksTheProcess(t *testing.T) {
 		"FIELDSERVICE_URL":       "http://fieldservice-x7q.internal:8081",
 		"PAYMENTS_URL":           "http://payments-x7q.internal:8081",
 		"INVOICING_URL":          "http://invoicing-x7q.internal:8081",
+		"TASKS_URL":              "http://tasks-x7q.internal:8081",
+		"ACTIVITY_URL":           "http://activity-x7q.internal:8081",
+		"FILES_URL":              "http://files-x7q.internal:8081",
 		"OBJECTS_URL":            "http://objects-x7q.internal:8081",
 		"RECORDS_URL":            "http://records-x7q.internal:8081",
 		"CONNECTORS_URL":         "http://connectors-x7q.internal:8081",
-		"ROUTING_URL":            "http://routing-x7q.internal:8081"}
+		"ROUTING_URL":            "http://routing-x7q.internal:8081",
+		"PLACES_URL":             "http://places-x7q.internal:8081",
+		"MESSAGING_URL":          "http://messaging-x7q.internal:8081"}
 	for _, tc := range []struct {
 		name  string
 		flag  string
@@ -63,20 +68,20 @@ func TestServeChecksTheProcess(t *testing.T) {
 		{"the API alone, nowhere to reach identity", "", map[string]string{"SERVICES": "api"}, "IDENTITY_URL"},
 		{"tenants alone, nowhere to reach billing", "", map[string]string{"SERVICES": "tenants", "INTERNAL_PORT": "8081",
 			"IDENTITY_URL": urls["IDENTITY_URL"], "APPS_URL": urls["APPS_URL"]}, "BILLING_URL"},
-		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,payments,invoicing",
+		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,files,tasks,activity,messaging,places,payments,invoicing",
 			"TENANTS_URL": "http://tenants-x7q.internal:8081/tenants"}, "TENANTS_URL"},
-		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,payments,invoicing",
+		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,files,tasks,activity,messaging,places,payments,invoicing",
 			"TENANTS_URL": urls["TENANTS_URL"]}, servicetoken.SigningKeySetting},
 		{"calls in without public keys", "", map[string]string{"SERVICES": "all", "INTERNAL_PORT": "8081"},
 			servicetoken.PublicKeysSetting},
 		// Process groups share their settings: a URL for a service this process runs is another process's to use.
-		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,payments,invoicing", map[string]string{
-			"SERVICES": "tenants", "TENANTS_URL": urls["TENANTS_URL"], "IDENTITY_URL": urls["IDENTITY_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "AI_URL": urls["AI_URL"], "CONNECTORS_URL": urls["CONNECTORS_URL"], "CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"], "EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "OBJECTS_URL": urls["OBJECTS_URL"], "RECORDS_URL": urls["RECORDS_URL"], "APPLICATIONRECORDS_URL": urls["APPLICATIONRECORDS_URL"], "ROUTING_URL": urls["ROUTING_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], "FIELDSERVICE_URL": urls["FIELDSERVICE_URL"], "PAYMENTS_URL": urls["PAYMENTS_URL"], "INVOICING_URL": urls["INVOICING_URL"],
+		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,files,tasks,activity,messaging,places,payments,invoicing", map[string]string{
+			"SERVICES": "tenants", "TENANTS_URL": urls["TENANTS_URL"], "IDENTITY_URL": urls["IDENTITY_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "AI_URL": urls["AI_URL"], "CONNECTORS_URL": urls["CONNECTORS_URL"], "CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"], "EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "OBJECTS_URL": urls["OBJECTS_URL"], "RECORDS_URL": urls["RECORDS_URL"], "APPLICATIONRECORDS_URL": urls["APPLICATIONRECORDS_URL"], "ROUTING_URL": urls["ROUTING_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], "FIELDSERVICE_URL": urls["FIELDSERVICE_URL"], "FILES_URL": urls["FILES_URL"], "TASKS_URL": urls["TASKS_URL"], "ACTIVITY_URL": urls["ACTIVITY_URL"], "MESSAGING_URL": urls["MESSAGING_URL"], "PLACES_URL": urls["PLACES_URL"], "PAYMENTS_URL": urls["PAYMENTS_URL"], "INVOICING_URL": urls["INVOICING_URL"],
 			servicetoken.SigningKeySetting: seed}, "DATABASE_URL"},
-		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,payments,invoicing",
+		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,connectors,contacts,customers,sales,exports,agreements,objects,records,applicationrecords,routing,catalog,scheduling,fieldservice,files,tasks,activity,messaging,places,payments,invoicing",
 			"TENANTS_URL": urls["TENANTS_URL"], servicetoken.SigningKeySetting: devKey(t)}, "development key"},
 		{"a whole split API process, to the database", "", map[string]string{"SERVICES": "api",
-			"TENANTS_URL": urls["TENANTS_URL"], "IDENTITY_URL": urls["IDENTITY_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "AI_URL": urls["AI_URL"], "CONNECTORS_URL": urls["CONNECTORS_URL"], "CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"], "EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "OBJECTS_URL": urls["OBJECTS_URL"], "RECORDS_URL": urls["RECORDS_URL"], "APPLICATIONRECORDS_URL": urls["APPLICATIONRECORDS_URL"], "ROUTING_URL": urls["ROUTING_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], "FIELDSERVICE_URL": urls["FIELDSERVICE_URL"], "PAYMENTS_URL": urls["PAYMENTS_URL"], "INVOICING_URL": urls["INVOICING_URL"],
+			"TENANTS_URL": urls["TENANTS_URL"], "IDENTITY_URL": urls["IDENTITY_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "AI_URL": urls["AI_URL"], "CONNECTORS_URL": urls["CONNECTORS_URL"], "CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"], "EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "OBJECTS_URL": urls["OBJECTS_URL"], "RECORDS_URL": urls["RECORDS_URL"], "APPLICATIONRECORDS_URL": urls["APPLICATIONRECORDS_URL"], "ROUTING_URL": urls["ROUTING_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], "FIELDSERVICE_URL": urls["FIELDSERVICE_URL"], "FILES_URL": urls["FILES_URL"], "TASKS_URL": urls["TASKS_URL"], "ACTIVITY_URL": urls["ACTIVITY_URL"], "MESSAGING_URL": urls["MESSAGING_URL"], "PLACES_URL": urls["PLACES_URL"], "PAYMENTS_URL": urls["PAYMENTS_URL"], "INVOICING_URL": urls["INVOICING_URL"],
 			servicetoken.SigningKeySetting: seed},
 			"DATABASE_URL"},
 		{"a whole service process, to the database", "", map[string]string{"SERVICES": "tenants", "INTERNAL_PORT": "8081",

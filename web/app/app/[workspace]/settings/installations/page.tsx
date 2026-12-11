@@ -4,9 +4,9 @@ import type { Metadata } from "next";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type WorkspaceAuthorizedApp, workspaceAppsPath } from "@/lib/authorized-apps";
 import { signedOut } from "@/lib/result";
@@ -47,9 +47,9 @@ async function Apps({
   }
   const { id, name, role } = workspace.data;
   const header = (
-    <SettingsHeader title="Authorized apps">
+    <PageHeader title="Authorized apps">
       <p>The apps that can reach {name}, and what each may do here.</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!can(role, "manageMembers")) {
     return (

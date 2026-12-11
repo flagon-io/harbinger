@@ -2,14 +2,22 @@
 
 import { type ReactNode, useId, useState, useTransition } from "react";
 
+import { catalog, type Choice } from "@harbinger/config/catalog";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
-import { FieldGroup, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@harbinger/ui/components/ui/field";
 import { Label } from "@harbinger/ui/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
-import { catalog, type Choice } from "@harbinger/config/catalog";
 
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import { AppList } from "@/app/_setup/plan-items";
@@ -206,26 +214,19 @@ function Pick({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3">
+    <Field orientation="horizontal">
       <Checkbox
         id={id}
         checked={checked}
         onCheckedChange={(on) => onChange(on)}
         aria-describedby={reason ? `${id}-reason` : undefined}
-        className="mt-0.5"
       />
-      <div className="flex flex-col gap-0.5">
-        <Label htmlFor={id} className="font-normal">
-          {label}
-        </Label>
-        {reason && (
-          <p id={`${id}-reason`} className="text-sm text-muted-foreground">
-            {reason}
-          </p>
-        )}
-        {children && <div className="mt-1 text-sm">{children}</div>}
-      </div>
-    </div>
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {reason && <FieldDescription id={`${id}-reason`}>{reason}</FieldDescription>}
+        {children && <div className="text-sm">{children}</div>}
+      </FieldContent>
+    </Field>
   );
 }
 
@@ -248,12 +249,10 @@ function OneOf({
       <FieldLegend>{legend}</FieldLegend>
       <RadioGroup name={name} value={value} onValueChange={(v) => onChange(String(v))} className="flex flex-col gap-2">
         {choices.map((c) => (
-          <div key={c.slug} className="flex items-center gap-3">
+          <Field key={c.slug} orientation="horizontal">
             <RadioGroupItem id={`${name}-${c.slug}`} value={c.slug} />
-            <Label htmlFor={`${name}-${c.slug}`} className="font-normal">
-              {c.label}
-            </Label>
-          </div>
+            <FieldLabel htmlFor={`${name}-${c.slug}`}>{c.label}</FieldLabel>
+          </Field>
         ))}
       </RadioGroup>
     </FieldSet>

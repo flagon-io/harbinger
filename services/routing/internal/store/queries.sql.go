@@ -53,6 +53,27 @@ func (q *Queries) AllTerritories(ctx context.Context) ([]RoutingTerritory, error
 	return items, nil
 }
 
+const applyPlan = `-- name: ApplyPlan :execrows
+UPDATE routing.plans
+SET applied = true, applied_at = now(), applied_by = $1, skipped = $2
+WHERE id = $3 AND NOT applied
+`
+
+type ApplyPlanParams struct {
+	AppliedBy *uuid.UUID
+	Skipped   []byte
+	ID        uuid.UUID
+}
+
+// A plan made without applying, applied: the one change a plan takes, once.
+func (q *Queries) ApplyPlan(ctx context.Context, arg ApplyPlanParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyPlan, arg.AppliedBy, arg.Skipped, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteTerritory = `-- name: DeleteTerritory :exec
 UPDATE routing.territories SET deleted_at = now(), version = version + 1 WHERE id = $1
 `
@@ -63,7 +84,7 @@ func (q *Queries) DeleteTerritory(ctx context.Context, id uuid.UUID) error {
 }
 
 const getPlan = `-- name: GetPlan :one
-SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact FROM routing.plans WHERE id = $1
+SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact, resource_ids, off, applied_at, applied_by, skipped FROM routing.plans WHERE id = $1
 `
 
 func (q *Queries) GetPlan(ctx context.Context, id uuid.UUID) (RoutingPlan, error) {
@@ -87,6 +108,11 @@ func (q *Queries) GetPlan(ctx context.Context, id uuid.UUID) (RoutingPlan, error
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.ChangedXact,
+		&i.ResourceIds,
+		&i.Off,
+		&i.AppliedAt,
+		&i.AppliedBy,
+		&i.Skipped,
 	)
 	return i, err
 }
@@ -120,11 +146,12 @@ func (q *Queries) GetTerritory(ctx context.Context, id uuid.UUID) (RoutingTerrit
 }
 
 const insertPlan = `-- name: InsertPlan :execrows
-INSERT INTO routing.plans (id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start,
-  shift_end, applied, travel, routes, unassigned, created_by)
+INSERT INTO routing.plans (id, day, zone, territory_id, technician_ids, resource_ids, depot_longitude, depot_latitude,
+  shift_start, shift_end, applied, applied_at, applied_by, travel, routes, unassigned, off, created_by)
 VALUES ($1, $2, $3, $4, $5::uuid[],
-  $6, $7, $8, $9, $10,
-  $11, $12, $13, $14)
+  $6::uuid[], $7, $8, $9,
+  $10, $11, $12, $13, $14,
+  $15, $16, $17, $13)
 ON CONFLICT (tenant_id, id) DO NOTHING
 `
 
@@ -134,15 +161,18 @@ type InsertPlanParams struct {
 	Zone           string
 	TerritoryID    *uuid.UUID
 	TechnicianIds  []uuid.UUID
+	ResourceIds    []uuid.UUID
 	DepotLongitude float64
 	DepotLatitude  float64
 	ShiftStart     int32
 	ShiftEnd       int32
 	Applied        bool
+	AppliedAt      *time.Time
+	CreatedBy      *uuid.UUID
 	Travel         string
 	Routes         []byte
 	Unassigned     []byte
-	CreatedBy      *uuid.UUID
+	Off            []byte
 }
 
 func (q *Queries) InsertPlan(ctx context.Context, arg InsertPlanParams) (int64, error) {
@@ -152,15 +182,18 @@ func (q *Queries) InsertPlan(ctx context.Context, arg InsertPlanParams) (int64, 
 		arg.Zone,
 		arg.TerritoryID,
 		arg.TechnicianIds,
+		arg.ResourceIds,
 		arg.DepotLongitude,
 		arg.DepotLatitude,
 		arg.ShiftStart,
 		arg.ShiftEnd,
 		arg.Applied,
+		arg.AppliedAt,
+		arg.CreatedBy,
 		arg.Travel,
 		arg.Routes,
 		arg.Unassigned,
-		arg.CreatedBy,
+		arg.Off,
 	)
 	if err != nil {
 		return 0, err
@@ -209,7 +242,7 @@ func (q *Queries) InsertTerritory(ctx context.Context, arg InsertTerritoryParams
 }
 
 const listPlans = `-- name: ListPlans :many
-SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact FROM routing.plans
+SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact, resource_ids, off, applied_at, applied_by, skipped FROM routing.plans
 WHERE ($1::date IS NULL OR day = $1::date)
   AND ($2::uuid IS NULL OR territory_id = $2::uuid)
   AND ($3::uuid IS NULL OR id < $3::uuid)
@@ -257,6 +290,11 @@ func (q *Queries) ListPlans(ctx context.Context, arg ListPlansParams) ([]Routing
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.ChangedXact,
+			&i.ResourceIds,
+			&i.Off,
+			&i.AppliedAt,
+			&i.AppliedBy,
+			&i.Skipped,
 		); err != nil {
 			return nil, err
 		}
@@ -320,6 +358,40 @@ func (q *Queries) ListTerritories(ctx context.Context, arg ListTerritoriesParams
 	return items, nil
 }
 
+const lockPlan = `-- name: LockPlan :one
+SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact, resource_ids, off, applied_at, applied_by, skipped FROM routing.plans WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockPlan(ctx context.Context, id uuid.UUID) (RoutingPlan, error) {
+	row := q.db.QueryRow(ctx, lockPlan, id)
+	var i RoutingPlan
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Day,
+		&i.Zone,
+		&i.TerritoryID,
+		&i.TechnicianIds,
+		&i.DepotLongitude,
+		&i.DepotLatitude,
+		&i.ShiftStart,
+		&i.ShiftEnd,
+		&i.Applied,
+		&i.Travel,
+		&i.Routes,
+		&i.Unassigned,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ChangedXact,
+		&i.ResourceIds,
+		&i.Off,
+		&i.AppliedAt,
+		&i.AppliedBy,
+		&i.Skipped,
+	)
+	return i, err
+}
+
 const lockTerritory = `-- name: LockTerritory :one
 SELECT id, tenant_id, name, color, postal_codes, area, route_days, technician_ids, depot_longitude, depot_latitude, version, created_at, updated_at, deleted_at, changed_xact FROM routing.territories WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
@@ -348,8 +420,28 @@ func (q *Queries) LockTerritory(ctx context.Context, id uuid.UUID) (RoutingTerri
 	return i, err
 }
 
+const newestPlan = `-- name: NewestPlan :one
+SELECT id FROM routing.plans
+WHERE day = $1 AND territory_id IS NOT DISTINCT FROM $2::uuid
+ORDER BY id DESC
+LIMIT 1
+`
+
+type NewestPlanParams struct {
+	Day         time.Time
+	TerritoryID *uuid.UUID
+}
+
+// The day's newest plan of a territory, or of no territory: the one in force.
+func (q *Queries) NewestPlan(ctx context.Context, arg NewestPlanParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, newestPlan, arg.Day, arg.TerritoryID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const planChanges = `-- name: PlanChanges :many
-SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact FROM routing.plans
+SELECT id, tenant_id, day, zone, territory_id, technician_ids, depot_longitude, depot_latitude, shift_start, shift_end, applied, travel, routes, unassigned, created_by, created_at, changed_xact, resource_ids, off, applied_at, applied_by, skipped FROM routing.plans
 WHERE (changed_xact, id) > ($1::text::xid8, $2::uuid)
   AND changed_xact < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY changed_xact, id
@@ -389,6 +481,11 @@ func (q *Queries) PlanChanges(ctx context.Context, arg PlanChangesParams) ([]Rou
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.ChangedXact,
+			&i.ResourceIds,
+			&i.Off,
+			&i.AppliedAt,
+			&i.AppliedBy,
+			&i.Skipped,
 		); err != nil {
 			return nil, err
 		}

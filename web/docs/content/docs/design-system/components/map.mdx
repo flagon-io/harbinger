@@ -1,0 +1,97 @@
+---
+title: Map
+description: Places, routes and areas over OpenStreetMap's streets, drawn by MapLibre GL in the theme's colors.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+<ComponentPreview name="map/demo" />
+
+A map shows where things are: a day's stops and the route between them, a territory's area, a depot. `MapView` draws
+OpenStreetMap's streets from the app's own PMTiles archive (served by the app at `/map/`, from the storage
+`MAP_TILES_URL` names), with [maplibre-gl](https://maplibre.org) in the browser, colored from the tokens, light or
+dark as the theme is. Over them go areas (polygons, filled faintly and outlined), lines (routes, cased so they read
+over the streets) and points (markers, a stop's number inside). It fits itself around what it shows.
+
+MapLibre is loaded only once a map is on the page, so a page without one never downloads it. Without tiles (a server
+with `MAP_TILES_URL=none`, or this gallery) it draws the places on a blank background and says so.
+
+**Not for:** an address alone; write it out, and link it to the device's maps app for directions. A map is never the
+only way to read what it shows: list the stops, name the territories, beside it.
+
+```tsx
+import { MapView } from "@harbinger/ui/components/map";
+import { mapSource } from "@harbinger/config/maps";
+
+<MapView label="Map of the routes" source={mapSource(process.env)} points={points} lines={lines} areas={areas} />;
+```
+
+## Examples
+
+### Drawing an area
+
+<ComponentPreview name="map/drawing" />
+
+## Props
+
+<PropsTable
+  of="MapView"
+  props={[
+    {
+      name: "label",
+      type: "string",
+      description: "What the map shows, in words: its name for a screen reader, when the map itself has focus.",
+    },
+    {
+      name: "source",
+      type: "{ tiles: string; glyphs: string | null } | null",
+      description:
+        "Where the streets come from, on the page's own site: mapSource(process.env) on the server. Null draws the places alone.",
+    },
+    {
+      name: "points",
+      type: "MapPoint[]",
+      description:
+        "Markers: each with its id, position ([longitude, latitude]), title, and optionally a label inside, a color and kind depot (square).",
+    },
+    {
+      name: "lines",
+      type: "MapLine[]",
+      description: "Routes: each through its positions in order, in its color, solid or dashed.",
+    },
+    {
+      name: "areas",
+      type: "MapArea[]",
+      description: "Areas: each a GeoJSON polygon's rings, its outer ring then any holes, each closed, in its color.",
+    },
+    {
+      name: "drawing",
+      type: "{ corners: Position[]; onChange: (corners: Position[]) => void; color?: string }",
+      description:
+        "Draws an area: a click adds a corner, and buttons add one at the center, take one back and clear them.",
+    },
+    {
+      name: "view",
+      type: "{ center: Position; zoom: number }",
+      default: "the United States",
+      description: "Where it looks with nothing to show.",
+    },
+    { name: "className", type: "string", description: "Its size: 20rem high unless you give it a height." },
+  ]}
+/>
+
+## Accessibility
+
+- Its controls are buttons a keyboard reaches: zoom in, zoom out, and show everything; drawing adds a corner at the
+  center, takes one back, and clears them. The map itself takes focus too, named by `label`, and the arrow keys pan it.
+- Every point has a title, and the page lists what the map shows in text beside it: the map is a picture of it.
+- Colors are never the only difference: a route's stops are numbered, a depot is square and marked D.
+- The streets are credited to OpenStreetMap's contributors under the map, as their license asks.
+
+## House rules
+
+- Colors are tokens (`var(--chart-1)` to `var(--chart-5)`, or a territory's own), which the map reads from the page.
+- Give it a height that suits the page (`h-96` for a list's map) and the list of what it shows beside it.
+- Tiles come only from the app's own `/map/` route: the Content-Security-Policy adds nothing for them but
+  `worker-src 'self'`, for MapLibre's worker.

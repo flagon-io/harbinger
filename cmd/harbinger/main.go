@@ -71,6 +71,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
+	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
@@ -89,6 +90,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/activity"
 	"github.com/flagon-io/harbinger/services/agreements"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
@@ -107,20 +109,28 @@ import (
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
+	filesservice "github.com/flagon-io/harbinger/services/files"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/invoicing"
 	invoicingclient "github.com/flagon-io/harbinger/services/invoicing/client"
+	"github.com/flagon-io/harbinger/services/messaging"
+	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/objects"
 	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
 	"github.com/flagon-io/harbinger/services/payments"
 	paymentsclient "github.com/flagon-io/harbinger/services/payments/client"
+	"github.com/flagon-io/harbinger/services/places"
+	placesclient "github.com/flagon-io/harbinger/services/places/client"
 	"github.com/flagon-io/harbinger/services/records"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/routing"
 	"github.com/flagon-io/harbinger/services/sales"
+	salesclient "github.com/flagon-io/harbinger/services/sales/client"
 	"github.com/flagon-io/harbinger/services/scheduling"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
+	"github.com/flagon-io/harbinger/services/tasks"
+	tasksclient "github.com/flagon-io/harbinger/services/tasks/client"
 	"github.com/flagon-io/harbinger/services/tenants"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/webhooks"
@@ -144,15 +154,19 @@ type platform struct {
 	customers  *customers.Service
 	catalog    *catalog.Service
 	scheduling *scheduling.Service
+	// messaging is the core's messaging: email and texts to the people a workspace deals with, and their consent.
+	messaging *messaging.Service
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
-	// agreements is the Agreements foundation app: service agreements and the visits they make.
+	// agreements is the Agreements foundation app: service agreements and the occurrences they promise.
 	agreements *agreements.Service
 	objects    *objects.Service
 	records    *records.Service
 	// applicationRecords keeps regulated application records, a core record type.
 	applicationRecords *applicationrecords.Service
+	// places is the core's addresses: each place once in a workspace, with its stored point, precision and source.
+	places *places.Service
 	// routing is the Routing app: territories, and days planned into each technician's route.
 	routing *routing.Service
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
@@ -161,7 +175,13 @@ type platform struct {
 	payments *payments.Service
 	// invoicing is the Invoicing foundation app: invoices, payments applied, credit notes, autopay.
 	invoicing *invoicing.Service
-	limits    *ratelimit.Limiter
+	// tasks and activity are a record's life, with records' tags (docs/engineering/records-life.md): tasks, and
+	// comments and the timeline, on a record of any object.
+	tasks    *tasks.Service
+	activity *activity.Service
+	// files keeps the files attached to any record, in the private bucket.
+	files  *filesservice.Service
+	limits *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -180,6 +200,8 @@ type platform struct {
 	// contactsClient is how Customers (and the apps on it) reach Contacts; customersClient how apps reach Customers.
 	contactsClient  *contactsclient.Client
 	customersClient *customersclient.Client
+	// placesClient is how Customers (and every service keeping an address) reaches Places, the same way.
+	placesClient *placesclient.Client
 	// direct are the hosted services' databases straight to Postgres, by pool, for LISTEN alone (loadDirects): empty
 	// where nothing listens.
 	direct directs
@@ -190,16 +212,23 @@ type platform struct {
 	// object's definitions, and the records service, to check references, the same way.
 	objectsClient *objectsclient.Client
 	recordsClient *recordsclient.Client
-	// agreementsClient is Routing's way to Agreements' visits, the same way.
-	agreementsClient *agreementsclient.Client
+	// fieldserviceClient is Routing's and Agreements' way to Field service's jobs and visits, and a record's life's to
+	// jobs, the same way.
+	fieldserviceClient *fieldserviceclient.Client
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
-	// paymentsClient, fieldserviceClient and invoicingClient are how Invoicing takes payments and reads done jobs, and
-	// how webhooks follow payments' and Invoicing's events, the same way.
-	paymentsClient     *paymentsclient.Client
-	fieldserviceClient *fieldserviceclient.Client
-	invoicingClient    *invoicingclient.Client
+	// paymentsClient, agreementsClient and invoicingClient are how Invoicing takes payments and reads what agreements
+	// bill, and how webhooks follow payments' and Invoicing's events, the same way.
+	paymentsClient   *paymentsclient.Client
+	agreementsClient *agreementsclient.Client
+	invoicingClient  *invoicingclient.Client
+	// salesClient is how a record's life reaches deals, to check them and name them; tasksClient is activity's way to
+	// the tasks service's events, the same way.
+	salesClient *salesclient.Client
+	tasksClient *tasksclient.Client
+	// messagingClient is how apps and workflows send messages, the same way.
+	messagingClient *messagingclient.Client
 	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
 	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
@@ -246,12 +275,15 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		connectors: connectors.New(ps.of("connectors")).WithSecrets(sealing),
 		contacts:   contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
-		sales:   sales.New(ps.of("sales")),
+		sales: sales.New(ps.of("sales")), messaging: messaging.New(ps.of("messaging")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
 		payments: payments.New(ps.of("payments")), invoicing: invoicing.New(ps.of("invoicing")),
+		places: places.New(ps.of("places")),
+		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
+		files:  filesservice.New(ps.of("files")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
@@ -269,15 +301,19 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(p.parts["contacts"])
 	p.customersClient = customersclient.New(p.parts["customers"])
+	p.placesClient = placesclient.New(rpc.InProcess("places", p.places.Internal(), keys))
 	p.objectsClient = objectsclient.New(rpc.InProcess("objects", p.objects.Internal(), keys))
 	p.recordsClient = recordsclient.New(rpc.InProcess("records", p.records.Internal(), keys))
 	p.declareObjects()
-	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
+	p.fieldserviceClient = fieldserviceclient.New(rpc.InProcess("fieldservice", p.fieldservice.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.paymentsClient = paymentsclient.New(rpc.InProcess("payments", p.payments.Internal(), keys))
-	p.fieldserviceClient = fieldserviceclient.New(rpc.InProcess("fieldservice", p.fieldservice.Internal(), keys))
+	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.invoicingClient = invoicingclient.New(rpc.InProcess("invoicing", p.invoicing.Internal(), keys))
+	p.salesClient = salesclient.New(p.parts["sales"])
+	p.tasksClient = tasksclient.New(rpc.InProcess("tasks", p.tasks.Internal(), keys))
+	p.messagingClient = messagingclient.New(rpc.InProcess("messaging", p.messaging.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -301,7 +337,8 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
-	p.customers.WithContacts(p.contactsClient)
+	p.customers.WithContacts(p.contactsClient).WithPlaces(p.placesClient)
+	p.messaging.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
 	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
@@ -309,6 +346,7 @@ func (p platform) wire() {
 	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
 	p.payments.WithCustomers(p.customersClient)
 	p.invoicing.Using(p.customersClient, p.catalogClient, p.paymentsClient, p.fieldserviceClient, p.agreementsClient)
+	p.files.WithObjects(p.objectsClient, p.recordsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient})
@@ -319,8 +357,15 @@ func (p platform) wire() {
 		parts = append(parts, export.Remote(name, p.parts[name]))
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
-	p.routing.WithAgreements(p.agreementsClient)
+	p.routing.Using(p.fieldserviceClient, p.schedulingClient)
+	p.agreements.Using(p.customersClient, p.catalogClient, p.fieldserviceClient)
+	lives := p.recordDirectory()
+	p.records.WithDirectory(lives)
+	p.tasks.WithDirectory(lives).WithMembers(p.tenantsClient)
+	p.activity.WithDirectory(lives).WithMembers(p.tenantsClient).WithTasks(p.tasksClient.Events())
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
+		webhooks.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
+		webhooks.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()},
 		webhooks.Producer{Source: p.paymentsClient.Events(), Types: paymentsclient.EventTypes()},
 		webhooks.Producer{Source: p.invoicingClient.Events(), Types: invoicingclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
@@ -338,23 +383,29 @@ var calls = map[string][]string{
 	"apps":         {"tenants", "identity"},
 	"tenants":      {"identity", "apps", "billing"},
 	"billing":      {"tenants"},
-	"customers":    {"contacts"},
+	"customers":    {"contacts", "places"},
+	"messaging":    {"contacts"},
 	"sales":        {"contacts", "customers"},
 	"ai":           {"tenants", "apps", "identity"},
 	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"webhooks":     {"tenants"},
+	"webhooks":     {"tenants", "tasks", "messaging"},
 	"connectors":   {"tenants"},
-	"records":      {"objects", "tenants"},
-	"routing":      {"agreements"},
+	"records":      {"objects", "tenants", "customers", "contacts", "sales", "fieldservice"},
+	"routing":      {"fieldservice", "scheduling"},
+	"agreements":   {"customers", "catalog", "fieldservice"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
 	"payments":     {"customers"},
 	"invoicing":    {"customers", "catalog", "payments", "fieldservice", "agreements"},
+	"tasks":        {"tenants", "customers", "contacts", "sales", "fieldservice", "records"},
+	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
+	"files":        {"objects", "records"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
-		p.customers, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice, p.payments, p.invoicing}
+		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
+		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.payments,
+		p.invoicing}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -489,14 +540,17 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["customers"] != "" {
 		p.customersClient = customersclient.New(p.parts["customers"])
 	}
+	if u := in.URLs["places"]; u != "" {
+		p.placesClient = placesclient.New(rpc.Remote("places", u, p.keys.Signer))
+	}
 	if u := in.URLs["objects"]; u != "" {
 		p.objectsClient = objectsclient.New(rpc.Remote("objects", u, p.keys.Signer))
 	}
 	if u := in.URLs["records"]; u != "" {
 		p.recordsClient = recordsclient.New(rpc.Remote("records", u, p.keys.Signer))
 	}
-	if u := in.URLs["agreements"]; u != "" {
-		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
+	if u := in.URLs["fieldservice"]; u != "" {
+		p.fieldserviceClient = fieldserviceclient.New(rpc.Remote("fieldservice", u, p.keys.Signer))
 	}
 	if u := in.URLs["catalog"]; u != "" {
 		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))
@@ -507,11 +561,20 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["payments"]; u != "" {
 		p.paymentsClient = paymentsclient.New(rpc.Remote("payments", u, p.keys.Signer))
 	}
-	if u := in.URLs["fieldservice"]; u != "" {
-		p.fieldserviceClient = fieldserviceclient.New(rpc.Remote("fieldservice", u, p.keys.Signer))
+	if u := in.URLs["agreements"]; u != "" {
+		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
 	}
 	if u := in.URLs["invoicing"]; u != "" {
 		p.invoicingClient = invoicingclient.New(rpc.Remote("invoicing", u, p.keys.Signer))
+	}
+	if in.URLs["sales"] != "" {
+		p.salesClient = salesclient.New(p.parts["sales"])
+	}
+	if u := in.URLs["tasks"]; u != "" {
+		p.tasksClient = tasksclient.New(rpc.Remote("tasks", u, p.keys.Signer))
+	}
+	if u := in.URLs["messaging"]; u != "" {
+		p.messagingClient = messagingclient.New(rpc.Remote("messaging", u, p.keys.Signer))
 	}
 	p.wire()
 	return p
@@ -525,8 +588,9 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
 		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
 		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
-		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(),
-		"payments": p.payments.Internal(), "invoicing": p.invoicing.Internal()}
+		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(), "files": p.files.Internal(),
+		"tasks": p.tasks.Internal(), "activity": p.activity.Internal(), "messaging": p.messaging.Internal(),
+		"places": p.places.Internal(), "payments": p.payments.Internal(), "invoicing": p.invoicing.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -920,9 +984,11 @@ func command(cmd string) error {
 		return runHealthcheck(ctx, os.Getenv, args)
 	case "routing":
 		return runRouting(ctx, os.Getenv, args, os.Stdout)
+	case "map-tiles":
+		return runMapTiles(ctx, os.Getenv, args, os.Stdout)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
-			"listings, operators, import-client-document, service-token-key, reseal, healthcheck or routing", cmd)
+			"listings, operators, import-client-document, service-token-key, reseal, healthcheck, routing or map-tiles", cmd)
 	}
 }
 
@@ -962,6 +1028,8 @@ func logger(cfg config.Config) *slog.Logger {
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
+//   - demo messaging: the demo's email address and number (seed.DemoSenders), and its templates: a visit's reminder,
+//     the technician on the way, the service report and a seasonal offer (seed.DemoTemplates).
 //
 // It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
@@ -1019,8 +1087,12 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
 		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
 		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID),
-		p.catalog.Seeder(seed.Demo, seed.DemoItems), p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
-		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
+		p.catalog.Seeder(seed.Demo, seed.DemoItems, seed.DemoRegulatedItems...),
+		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.applicationRecords.Seeder(seed.Demo, seed.DemoJurisdictions,
+			func() []seed.Application { return seed.DemoApplications(jobs()) }),
+		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -1170,9 +1242,21 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// Workspace messaging's providers, by channel: required outside local, none included, so messages are never sent,
+	// or not, because nobody said.
+	sending, err := config.LoadMessaging(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	// The routing engine Routing plans with: required outside local, none included, so plans are never on straight
 	// lines because nobody said.
 	solver, err := engine.LoadConfig(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	// The geocoder Places places addresses with: required outside local, none included, so addresses are never left
+	// without points because nobody said.
+	geocoder, err := geo.LoadConfig(getenv, cfg.Env)
 	if err != nil {
 		return err
 	}
@@ -1207,6 +1291,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 			"AWS_SECRET_ACCESS_KEY are not set), so their operations answer 503")
 		bucket, err = nil, nil
 	}
+	if err != nil {
+		return err
+	}
+	filesBucket, scanner, err := loadFiles(ctx, log, getenv, cfg.Env)
 	if err != nil {
 		return err
 	}
@@ -1259,13 +1347,21 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
 	p.ai.WithModels(routes).WithLayout(layout)
+	p.messaging.WithTransports(messagingTransports(sending)).WithPublicURL(cfg.PublicURL).
+		WithSigning(sending.TwilioAuthToken, sending.ResendWebhookSecret)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
+	// Workspaces' files are kept in a private bucket of their own, never the public one: without it, their uploads
+	// and links answer 503.
+	p.files.WithBucket(filesBucket).WithScanner(scanner)
 	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and
 	// tells the API's public address when a connected calendar changes.
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
 		WithRedirectURI(cfg.Sites.AppURL("/connections/callback")).WithNotifications(cfg.PublicURL)
 	p.routing.WithSolver(solver.Solver(nil), solver.Engine())
+	if g := geocoder.Geocoder(nil); g != nil {
+		p.places.WithGeocoder(g)
+	}
 	// Each workspace's payment provider sends its events under the API's public address.
 	p.payments.WithStripe(payments.NewStripe(paying.StripeAPIURL)).WithTestProvider(paying.TestProvider).
 		WithPublicURL(cfg.PublicURL)
@@ -1277,8 +1373,33 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
-		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider))
+		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind())
 	return run(ctx, log, cfg, sel, in, p, tracker)
+}
+
+// loadFiles reads the private bucket workspaces' files are kept in (FILES_*), and what scans them (FILES_SCANNER).
+// Without the bucket's credentials, files are off and say so once; with them, every setting is required and checked,
+// failing closed, the scanner too: none is a choice an install makes, never a default outside local.
+func loadFiles(ctx context.Context, log *slog.Logger, getenv func(string) string,
+	env config.Env) (*storage.Bucket, filesservice.Scanner, error) {
+	bucket, err := storage.FilesFromEnv(getenv, env)
+	if errors.Is(err, storage.ErrFilesNotConfigured) {
+		log.InfoContext(ctx, "files are off: no private bucket is configured (FILES_AWS_ACCESS_KEY_ID and "+
+			"FILES_AWS_SECRET_ACCESS_KEY are not set), so their uploads and links answer 503")
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	setting, err := config.LocalDefault(getenv, env, "FILES_SCANNER", "none")
+	if err != nil {
+		return nil, nil, err
+	}
+	scanner, err := filesservice.ParseScanner(setting)
+	if err != nil {
+		return nil, nil, err
+	}
+	return bucket, scanner, nil
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside
@@ -1445,4 +1566,21 @@ func healthcheck(ctx context.Context, port string) error {
 		return fmt.Errorf("unhealthy: %s", res.Status)
 	}
 	return nil
+}
+
+// messagingTransports are each channel's transport, as the install's settings say: nil for none.
+func messagingTransports(m config.Messaging) (email, sms messaging.Transport) {
+	switch m.Email {
+	case config.MessagingResend:
+		email = messaging.NewResend(m.ResendAPIKey, m.ResendAPIURL)
+	case config.MessagingLog:
+		email = messaging.NewLogTransport()
+	}
+	switch m.SMS {
+	case config.MessagingTwilio:
+		sms = messaging.NewTwilio(m.TwilioAccountSID, m.TwilioAuthToken, m.TwilioAPIURL)
+	case config.MessagingLog:
+		sms = messaging.NewLogTransport()
+	}
+	return email, sms
 }

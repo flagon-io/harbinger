@@ -1,23 +1,24 @@
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge, type Tone } from "@harbinger/ui/components/status-badge";
 
-import { agreementStatusLabel, visitStatusLabel } from "@/lib/agreements";
+import { agreementStatusLabel, occurrenceStatusLabel } from "@/lib/agreements";
 
-// Where an agreement or a visit stands, as a badge: what's going on in the plain one, what's stopped in the quiet
-// one, and what ended in the outline, so a list's statuses read at a glance in either theme.
+// Where an agreement or an occurrence stands, as the workspace's one status badge: what's going on is live, what's
+// stopped, done or let go is settled, what's still to come is pending, and what was missed failed.
+
+const agreementTone: Record<string, Tone> = { active: "live", paused: "settled" };
 
 export function AgreementStatusBadge({ status }: { status: string }) {
-  const variant = status === "active" ? "default" : status === "paused" ? "secondary" : "outline";
-  return <Badge variant={variant}>{agreementStatusLabel(status)}</Badge>;
+  return <StatusBadge tone={agreementTone[status] ?? "pending"}>{agreementStatusLabel(status)}</StatusBadge>;
 }
 
-export function VisitStatusBadge({ status }: { status: string }) {
-  const variant =
-    status === "in_progress"
-      ? "default"
-      : status === "completed"
-        ? "secondary"
-        : status === "scheduled"
-          ? "outline"
-          : "ghost";
-  return <Badge variant={variant}>{visitStatusLabel(status)}</Badge>;
+const occurrenceTone: Record<string, Tone> = {
+  booked: "live",
+  completed: "settled",
+  skipped: "settled",
+  cancelled: "settled",
+  missed: "failed",
+};
+
+export function OccurrenceStatusBadge({ status }: { status: string }) {
+  return <StatusBadge tone={occurrenceTone[status] ?? "pending"}>{occurrenceStatusLabel(status)}</StatusBadge>;
 }

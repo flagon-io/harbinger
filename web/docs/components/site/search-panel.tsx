@@ -286,7 +286,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
     <>
       {highlightParts(text, query).map((part, i) =>
         part.match ? (
-          <mark key={i} className="rounded-xs bg-brand/20 text-foreground">
+          <mark key={i} className="rounded-xs bg-primary/20 text-foreground">
             {part.text}
           </mark>
         ) : (
