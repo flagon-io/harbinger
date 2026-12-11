@@ -42,8 +42,10 @@ var (
 // DemoPeople are everyone made up in the demo: seeded like the accounts, never offered on the sign-in menu.
 var DemoPeople = append(append([]Account{}, DemoTechnicians...), DemoOfficeManager)
 
-// Everyone is every seeded person: the accounts and the demo's people, as the seeders take them.
-func Everyone() []Account { return append(append([]Account{}, Accounts...), DemoPeople...) }
+// Everyone is every seeded person: the accounts, the demo's people and Harbinger's team, as the seeders take them.
+func Everyone() []Account {
+	return append(append(append([]Account{}, Accounts...), DemoPeople...), HarbingerTeam...)
+}
 
 // DemoOwners are the demo's real owners: SEED_WORKSPACE_OWNERS's people, as Harbinger's workspace's, invited by
 // Avery.
@@ -57,11 +59,15 @@ var DemoDepot = Point{Longitude: -75.6000, Latitude: 39.7400}
 // Point is a place on the map, in WGS 84 degrees.
 type Point struct{ Longitude, Latitude float64 }
 
-// Customer is one of the demo's customers, with the one place it's served at. Customers seeds them; the apps that
-// serve them refer to both by these IDs.
+// Customer is a seeded customer, with the one place it's served at. Customers seeds them; the apps that serve them
+// refer to both by these IDs.
 type Customer struct {
-	ID    typeid.CustomerID
-	Name  string
+	ID   typeid.CustomerID
+	Name string
+	// Organization is a business, held by a contact that's an organization, reached at work, its place an office;
+	// otherwise a person, reached at home and on their mobile, its place their home.
+	Organization bool
+	// Email is on example.com, where mail reaches nobody.
 	Email string
 	// Phone is in the 555-0100 to 555-0199 range, which is never a real number.
 	Phone string
