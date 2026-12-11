@@ -269,8 +269,9 @@ func TestConformanceTurns(t *testing.T) {
 			var streamed strings.Builder
 			got, err := c.provider.Converse(t.Context(), ai.Request{Model: c.models.Setup().ID,
 				Capabilities: c.models.Setup().Capabilities.Intersect(c.provider.Supports()),
-				Instructions: "Help.", Context: "They're its owner.",
-				Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"}}}}},
+				Instructions: "Help.",
+				Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"},
+					{Context: "They're its owner."}}}}},
 				func(text string) { streamed.WriteString(text) })
 			if err != nil {
 				t.Errorf("%s, %s: %v", c.name, tc.name, err)

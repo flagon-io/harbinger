@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"strings"
 
 	"github.com/flagon-io/harbinger/services/ai/models"
 )
@@ -34,12 +35,12 @@ type Request struct {
 	// MaxOutputTokens is the model's longest reply, from the registry.
 	MaxOutputTokens int64
 	// Instructions are the system prompt: who the assistant is, its rules, and how it treats what it reads. The same
-	// for every request of a kind, so a provider can cache it.
+	// for every request of a conversation, so a provider can cache it, and a model that binds its reasoning to what
+	// came before it can be handed that reasoning back.
 	Instructions string
-	// Context is what's true of this request (who's asking, their role, the workspace), after the instructions. Data
-	// the assistant is told about, never more instructions.
-	Context string
-	// Messages are the conversation so far, the person's newest last.
+	// Messages are the conversation so far, the person's newest last. What was true when the person sent each of
+	// theirs (who's asking, their role, the page, the day) is a Context block kept with it, so the conversation only
+	// ever grows at its end.
 	Messages []Message
 	// Tools are what the assistant may call.
 	Tools []Tool
@@ -69,12 +70,30 @@ type Raw struct {
 	Value    jsontext.Value `json:"value"`
 }
 
-// Block is one part of a message: text, a tool call the assistant made, or a tool's result, which the person's turn
-// carries back. Exactly one is set.
+// Block is one part of a message: text, a tool call the assistant made, a tool's result, which the person's turn
+// carries back, or the context the service sent with the person's message. Exactly one is set.
 type Block struct {
 	Text       string      `json:"text,omitempty"`
 	ToolCall   *ToolCall   `json:"tool_call,omitempty"`
 	ToolResult *ToolResult `json:"tool_result,omitempty"`
+	// Context is what was true when the person sent the message (askerContext): the service's, never the person's
+	// words, never shown to them, and data the assistant is told, never more instructions. A provider gives it to
+	// the model as its own (a system message where the model takes one), after the person's message.
+	Context string `json:"context,omitempty"`
+}
+
+// contextOf is the context blocks of a message, joined, and the rest of its blocks.
+func contextOf(blocks []Block) (string, []Block) {
+	var said []string
+	rest := make([]Block, 0, len(blocks))
+	for _, b := range blocks {
+		if b.Context != "" {
+			said = append(said, b.Context)
+			continue
+		}
+		rest = append(rest, b)
+	}
+	return strings.Join(said, "\n"), rest
 }
 
 // ToolCall is the assistant asking to run a tool.

@@ -58,8 +58,11 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 	if err := s.admit(ctx, a); err != nil {
 		return nil, err
 	}
-	if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: []Block{{Text: in.Body.Text}}},
-		titleFrom(in.Body.Text)); err != nil {
+	// What's true as they send it goes with their message, kept: what the model is told of an earlier message never
+	// changes, so the conversation it's handed only grows at its end.
+	message := Message{Role: RoleUser, Blocks: []Block{{Text: in.Body.Text},
+		{Context: s.turnContext(ctx, a, conversation, time.Now())}}}
+	if _, err := s.store(ctx, a, conversation, message, titleFrom(in.Body.Text)); err != nil {
 		return nil, err
 	}
 	return &huma.StreamResponse{Body: func(hctx huma.Context) {
@@ -134,10 +137,14 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			r = s.workspaceRoute(ctx, a)
 		}
 		reply, answered, err := s.converse(ctx, r, Request{Instructions: instructionsFor(purpose, withActions),
-			Context: s.turnContext(ctx, a, conversation, time.Now()), Messages: history,
-			Tools: providerTools(withActions)},
+			Messages: history, Tools: providerTools(withActions)},
 			func(text string) { send("text", textEvent{Text: text}) })
-		if err != nil {
+		switch {
+		case err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
+			slog.WarnContext(ctx, "a turn ran out of time", "outcome", "timed_out", "timeout", turnTimeout.String())
+			fail("That took longer than one reply may. Ask again to carry on.")
+			return
+		case err != nil:
 			if !errors.Is(err, ErrUnavailable) {
 				slog.ErrorContext(ctx, "asking the model", "error", err.Error())
 			}
@@ -145,26 +152,42 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			return
 		}
 		s.recordUsage(ctx, a, conversation, answered, reply.Usage, acting)
-		var stored uuid.UUID
-		if len(reply.Blocks) > 0 { // an empty reply (a refusal, say) is never asked from again
-			stored, err = s.store(ctx, a, conversation, Message{Role: RoleAssistant, Blocks: reply.Blocks,
-				Raw: reply.Raw}, "")
+		if len(reply.Blocks) == 0 { // never asked from again: a refusal, or a turn that ended saying nothing
+			if reply.Stop == StopRefused {
+				fail("The assistant can't help with that. Try asking another way.")
+				return
+			}
+			slog.WarnContext(ctx, "the model ended its turn with nothing to show", "outcome", "empty_reply",
+				"stop", string(reply.Stop))
+			fail("The assistant didn't answer that time. Try again.")
+			return
 		}
+		stored, err := s.store(ctx, a, conversation, Message{Role: RoleAssistant, Blocks: reply.Blocks,
+			Raw: reply.Raw}, "")
 		if err != nil {
 			slog.ErrorContext(ctx, "storing a reply", "error", err.Error())
 			fail("Something went wrong on our side. Try again in a moment.")
 			return
 		}
+		calls := reply.ToolCalls()
 		switch reply.Stop {
-		case StopTools:
 		case StopRefused:
 			fail("The assistant can't help with that. Try asking another way.")
 			return
-		case StopDone, StopLength:
-			send("done", doneEvent{MessageID: typeid.MessageID(stored)})
+		case StopLength:
+			// Cut off at its longest: said, not passed off as a whole reply. A tool call it was writing never runs,
+			// and is answered so, so the conversation stays one the model can be asked from again.
+			slog.WarnContext(ctx, "a reply was cut off at its longest", "outcome", "truncated")
+			if len(calls) > 0 {
+				if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: cutOff(calls)},
+					""); err != nil {
+					slog.ErrorContext(ctx, "storing tools' results", "error", err.Error())
+				}
+			}
+			fail("That reply was cut short. Ask the assistant to carry on.")
 			return
+		case StopDone, StopTools:
 		}
-		calls := reply.ToolCalls()
 		if len(calls) == 0 {
 			send("done", doneEvent{MessageID: typeid.MessageID(stored)})
 			return
@@ -182,7 +205,19 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			return
 		}
 	}
+	slog.WarnContext(ctx, "a turn used every step it may", "outcome", "capped", "steps", MaxSteps)
 	fail("That took more steps than one reply may. Ask again to carry on.")
+}
+
+// cutOff answers the tool calls of a reply cut off at its longest: none of them ran.
+func cutOff(calls []ToolCall) []Block {
+	out := make([]Block, 0, len(calls))
+	for _, c := range calls {
+		raw, _ := json.Marshal(map[string]string{"error": "Your reply was cut off before this call was whole, so " +
+			"it didn't run."})
+		out = append(out, Block{ToolResult: &ToolResult{CallID: c.ID, Content: string(raw), IsError: true}})
+	}
+	return out
 }
 
 // toolTitle says what the assistant is doing while a tool runs, for the person: an action by its own summary
@@ -230,7 +265,8 @@ func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, 
 		return result(map[string]string{"error": err.Error()}, true)
 	case err != nil:
 		slog.ErrorContext(ctx, "running the assistant's tool", "tool", t.name, "error", err.Error())
-		return result(map[string]string{"error": "It didn't work just now."}, true)
+		return result(map[string]string{"error": "It failed on Harbinger's side, not because of the input. Try " +
+			"once more, or tell the person it isn't working just now."}, true)
 	}
 	switch show := show.(type) {
 	case *Link:
@@ -243,6 +279,10 @@ func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, 
 
 // history is the conversation so far, for the model: its latest maxShown messages, starting at one of the person's
 // own (never a tool's result, whose call would be cut off), with the person's consecutive messages joined.
+//
+// A conversation longer than that is cut from its start, and where it's cut moves as it grows: a model that binds its
+// reasoning to everything before it would refuse that reasoning back, so a cut conversation's replies are handed back
+// without it (their Blocks, not their Raw).
 func (s *Service) history(ctx context.Context, a asker, conversation uuid.UUID) ([]Message, error) {
 	var rows []store.AiMessage
 	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
@@ -253,11 +293,15 @@ func (s *Service) history(ctx context.Context, a asker, conversation uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
+	cut := len(rows) >= maxShown
 	var out []Message
 	for _, row := range rows {
 		m, err := fromRow(row)
 		if err != nil {
 			return nil, err
+		}
+		if cut {
+			m.Raw = nil
 		}
 		if len(out) == 0 && (m.Role != RoleUser || !hasText(m)) {
 			continue
