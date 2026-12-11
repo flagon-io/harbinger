@@ -82,6 +82,9 @@ type (
 	fileVersion   struct{}
 	quote         struct{}
 	quoteLine     struct{}
+	workflow      struct{}
+	workflowRun   struct{}
+	runStep       struct{}
 	sender        struct{}
 	msgTemplate   struct{}
 	outMessage    struct{}
@@ -168,6 +171,9 @@ func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
 func (quote) prefix() string         { return "quote" }
 func (quoteLine) prefix() string     { return "quoteline" }
+func (workflow) prefix() string      { return "workflow" }
+func (workflowRun) prefix() string   { return "workflowrun" }
+func (runStep) prefix() string       { return "runstep" }
 
 // The ID types, one for each kind.
 type (
@@ -323,6 +329,12 @@ type (
 	QuoteID = ID[quote]
 	// QuoteLineID is an ID starting quoteline_.
 	QuoteLineID = ID[quoteLine]
+	// WorkflowID is an ID starting workflow_.
+	WorkflowID = ID[workflow]
+	// WorkflowRunID is an ID starting workflowrun_.
+	WorkflowRunID = ID[workflowRun]
+	// RunStepID is an ID starting runstep_.
+	RunStepID = ID[runStep]
 	// SenderID is an ID starting sender_.
 	SenderID = ID[sender]
 	// MessageTemplateID is an ID starting msgtemplate_.
@@ -417,6 +429,9 @@ var Types = []Type{
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
 	{"quote", "A quote: a priced offer to a customer, sent for them to accept and sign, one revision of its number."},
 	{"quoteline", "One line of a quote: a catalog item, billed once or on a recurrence, at the price quoted."},
+	{"workflow", "A workspace's workflow: when something happens, or a date comes, what's done, without code."},
+	{"workflowrun", "One run of a workflow: the event or date that started it, and how its actions went."},
+	{"runstep", "One action of a workflow's run: its input, its attempts, its outcome and its error."},
 	{"sender", "Who a workspace's messages are from: an email address or a phone number it sends from."},
 	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
 	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},

@@ -20,6 +20,7 @@ import {
   StoreIcon,
   UsersIcon,
   UsersRoundIcon,
+  WorkflowIcon,
 } from "lucide-react";
 
 import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
@@ -125,12 +126,13 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
 ];
 
 // The sidebar's foot, above the way into the settings: what shapes the workspace without being a setting, kept in
-// reach but out of the day's work. Objects, the kinds of records it keeps and their fields, and Apps, where its apps
-// are found and added.
+// reach but out of the day's work. Objects, the kinds of records it keeps and their fields; Workflows, what happens
+// on its own when something does; and Apps, where its apps are found and added.
 export const footGroup: NavGroup<LucideIcon> = {
   id: "foot",
   entries: [
     { id: "objects", label: "Objects", icon: BoxesIcon, to: { path: "objects" } },
+    { id: "workflows", label: "Workflows", icon: WorkflowIcon, to: { path: "workflows" } },
     { id: "apps", label: "Apps", icon: StoreIcon, to: { path: "apps" } },
   ],
 };

@@ -97,6 +97,7 @@ import (
 	"github.com/flagon-io/harbinger/services/applicationrecords"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
+	"github.com/flagon-io/harbinger/services/automation"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/catalog"
@@ -176,8 +177,10 @@ type platform struct {
 	tasks    *tasks.Service
 	activity *activity.Service
 	// files keeps the files attached to any record, in the private bucket.
-	files  *filesservice.Service
-	limits *ratelimit.Limiter
+	files *filesservice.Service
+	// automation is Workflows: when something happens, or a date comes, what's done, without code.
+	automation *automation.Service
+	limits     *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -276,8 +279,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
 		places: places.New(ps.of("places")),
 		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
+		files: filesservice.New(ps.of("files")), automation: automation.New(ps.of(automation.Name)),
 		quotes: quotes.New(ps.of(quotes.Name)),
-		files:  filesservice.New(ps.of("files")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
@@ -359,6 +362,11 @@ func (p platform) wire() {
 		webhooks.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
 		webhooks.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()},
 		webhooks.Producer{Source: p.quotesClient.Events(), Types: quotesclient.EventTypes()})
+	p.automation.WithProducers(
+		automation.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
+		automation.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
+		automation.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()}).
+		WithClients(automation.Clients{Tasks: p.tasksClient, Tags: p.recordsClient, Messages: p.messagingClient})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
 
@@ -387,13 +395,14 @@ var calls = map[string][]string{
 	"tasks":        {"tenants", "customers", "contacts", "sales", "fieldservice", "records"},
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
+	"automation":   {"tenants", "tasks", "records", "messaging"},
 	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.quotes}
+		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.automation, p.quotes}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
