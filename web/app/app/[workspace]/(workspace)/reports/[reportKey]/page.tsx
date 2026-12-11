@@ -6,17 +6,10 @@ import { PageHeader } from "@harbinger/ui/components/page-header";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@harbinger/ui/components/ui/table";
+import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
+import { ScrollingTable } from "@/app/[workspace]/settings/billing/scrolling-table";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   formatValue,
@@ -166,7 +159,7 @@ function ReportBody({
                 kind={TIME.test(result.group_by) ? "line" : "bar"}
               />
             </figure>
-            <Table>
+            <ScrollingTable label={`${result.name}, by ${groupLabel.toLowerCase()}`}>
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">{groupLabel}</TableHead>
@@ -201,7 +194,7 @@ function ReportBody({
                   ))}
                 </TableRow>
               </TableFooter>
-            </Table>
+            </ScrollingTable>
           </>
         )}
         <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">

@@ -59,6 +59,8 @@ type scheduleInput struct {
 var (
 	errClosed = huma.Error409Conflict("The job is done or cancelled, so it can't be changed. Reopen a cancelled one " +
 		"first, as new.")
+	errFixed = huma.Error409Conflict("The job's visit is locked, or under way, so a route plan leaves it as it " +
+		"is.")
 	errTechnicianBooked = huma.Error409Conflict("The technician is already booked for some of that time. Find an " +
 		"open slot in Scheduling, or choose another technician.")
 )
@@ -66,9 +68,28 @@ var (
 func closed(status string) bool { return status == StatusDone || status == StatusCancelled }
 
 func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutput, error) {
-	id := in.JobID.UUID()
-	if err := in.Body.StartAt.Validate(); err != nil {
-		return nil, httpapi.Invalid("body.start_at", err.Error())
+	v, err := s.schedule(ctx, in.JobID.UUID(), in.Precondition, visitPlan{resource: in.Body.ResourceID,
+		start: in.Body.StartAt, duration: in.Body.Duration})
+	if err != nil {
+		return nil, err
+	}
+	return s.answer(ctx, http.StatusOK, v)
+}
+
+// visitPlan is where and when a job's visit is booked: by whom, from when, for how long (nil: the job's services'
+// usual times), and its place in their day (nil: scheduled by hand, in no route). One with a place in a day is a route
+// plan's, which never moves a locked visit or one under way (errFixed).
+type visitPlan struct {
+	resource typeid.ResourceID
+	start    localtime.Time
+	duration *int64
+	position *int32
+}
+
+// schedule books or moves the job's visit as p says, after checking If-Match, answering the job as it then is.
+func (s *Service) schedule(ctx context.Context, id uuid.UUID, pre httpapi.Precondition, p visitPlan) (view, error) {
+	if err := p.start.Validate(); err != nil {
+		return view{}, httpapi.Invalid("body.start_at", err.Error())
 	}
 	// A booking the job named that Scheduling no longer has (cancelled there) is never made again under its ID: the
 	// visit gets a new one.
@@ -78,16 +99,16 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errNotFound
+		return view{}, errNotFound
 	}
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
 	stale := false
 	if before.BookingID != nil {
 		have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{typeid.BookingID(*before.BookingID)})
 		if err != nil {
-			return nil, err
+			return view{}, err
 		}
 		_, ok := have[typeid.BookingID(*before.BookingID)]
 		stale = !ok
@@ -96,9 +117,12 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 	// two, books the same one.
 	var row store.FieldserviceJob
 	var lines []store.JobLinesRow
-	err = s.write(ctx, id, in.Precondition, func(q *store.Queries, r store.FieldserviceJob) (err error) {
+	err = s.write(ctx, id, pre, func(q *store.Queries, r store.FieldserviceJob) (err error) {
 		if closed(r.Status) {
 			return errClosed
+		}
+		if p.position != nil && !movable(r) {
+			return errFixed
 		}
 		row = r
 		if r.BookingID == nil || stale && *r.BookingID == *before.BookingID {
@@ -114,44 +138,44 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
 	booking := typeid.BookingID(*row.BookingID)
 	duration := visitLength(lines)
-	if in.Body.Duration != nil {
-		duration = *in.Body.Duration
+	if p.duration != nil {
+		duration = *p.duration
 	}
 	have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{booking})
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
 	if _, ok := have[booking]; ok {
-		_, err = s.scheduling.Move(ctx, schedulingclient.Move{ID: booking, ResourceID: &in.Body.ResourceID,
-			StartAt: &in.Body.StartAt, Duration: &duration})
+		_, err = s.scheduling.Move(ctx, schedulingclient.Move{ID: booking, ResourceID: &p.resource,
+			StartAt: &p.start, Duration: &duration})
 	} else {
-		_, err = s.scheduling.Book(ctx, schedulingclient.Book{ID: booking, ResourceID: in.Body.ResourceID,
-			StartAt: in.Body.StartAt, Duration: duration, Title: row.Summary,
+		_, err = s.scheduling.Book(ctx, schedulingclient.Book{ID: booking, ResourceID: p.resource,
+			StartAt: p.start, Duration: duration, Title: row.Summary,
 			Subject: &schedulingclient.Subject{Object: JobObject, ID: typeid.JobID(id).String()}})
 	}
 	switch {
 	case errors.Is(err, schedulingclient.ErrBooked), errors.Is(err, schedulingclient.ErrNotFound):
-		return nil, errTechnicianBooked
+		return view{}, errTechnicianBooked
 	case errors.Is(err, schedulingclient.ErrInvalid):
-		return nil, httpapi.Invalid("body.resource_id", "isn't a technician that can be booked then: check the "+
+		return view{}, httpapi.Invalid("body.resource_id", "isn't a technician that can be booked then: check the "+
 			"resource is active, and the start a time that exists in its zone")
 	case err != nil:
-		return nil, err
+		return view{}, err
 	}
 	status := row.Status
 	if status == StatusNew {
 		status = StatusScheduled
 	}
-	resource, bookingID := in.Body.ResourceID.UUID(), booking.UUID()
+	resource, bookingID := p.resource.UUID(), booking.UUID()
 	var v view
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		r, err := q.SetJobVisit(ctx, store.SetJobVisitParams{ResourceID: &resource, BookingID: &bookingID,
-			Status: status, UpdatedBy: who(ctx), ID: id})
+			Status: status, RoutePosition: p.position, UpdatedBy: who(ctx), ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
@@ -172,9 +196,9 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
-	return s.answer(ctx, http.StatusOK, v)
+	return v, nil
 }
 
 func (s *Service) unscheduleJob(ctx context.Context, in *writeJobInput) (*struct{}, error) {

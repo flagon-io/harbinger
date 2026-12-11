@@ -129,6 +129,13 @@ const (
 	WebhookUpdated       = "workspace.webhook.updated"
 	WebhookDeleted       = "workspace.webhook.deleted"
 	WebhookSecretRotated = "workspace.webhook.secret_rotated"
+	// The workflow actions are a workspace's workflows (services/automation) made, changed, paused, resumed or
+	// deleted: what acts on the workspace's records, and sends its data out, without anyone pressing a button.
+	WorkflowCreated = "workspace.workflow.created"
+	WorkflowUpdated = "workspace.workflow.updated"
+	WorkflowPaused  = "workspace.workflow.paused"
+	WorkflowResumed = "workspace.workflow.resumed"
+	WorkflowDeleted = "workspace.workflow.deleted"
 	// AssistantTurnedOn and AssistantTurnedOff are a workspace's owner turning the assistant on or off for its
 	// members: off, nothing of the workspace is sent to a model provider.
 	AssistantTurnedOn  = "workspace.assistant.turned_on"
@@ -377,6 +384,7 @@ var subjectPrefixes = map[string]string{
 	"team_id":                 typeid.TeamID{}.Prefix(),
 	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),
 	"webhook_id":              typeid.WebhookID{}.Prefix(),
+	"workflow_id":             typeid.WorkflowID{}.Prefix(),
 	"workspace_id":            typeid.WorkspaceID{}.Prefix(),
 }
 

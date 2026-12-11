@@ -72,6 +72,9 @@ const (
 	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
 	RoutesRead  = "routes:read"
 	RoutesWrite = "routes:write"
+	// AutomationRead and AutomationWrite are a workspace's workflows and their runs (services/automation).
+	AutomationRead  = "automation:read"
+	AutomationWrite = "automation:write"
 	// SecurityEventsRead reads a workspace's security log (internal/securitylog).
 	SecurityEventsRead = "security-events:read"
 	WebhooksRead       = "webhooks:read"
@@ -256,10 +259,17 @@ var catalog = []Scope{
 		"them.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: FilesWrite, Description: "Upload files, attach them to a workspace's records and detach them, rename " +
 		"them and delete them.", Level: LevelWorkspace, Kinds: workspaceTokens},
+<<<<<<< HEAD
 	{Name: ReportsRead, Description: "Read a workspace's reports, export them as CSV, and read its default " +
 		"dashboard and your own, with their cards' numbers.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: DashboardsWrite, Description: "Make, rename, change and delete your own dashboards, and, as an owner or " +
 		"admin, the workspace's default.", Level: LevelWorkspace, Kinds: tokens},
+=======
+	{Name: AutomationRead, Description: "Read a workspace's workflows, what each does and when, and their runs.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: AutomationWrite, Description: "Make, change, pause and delete a workspace's workflows, and retry their " +
+		"failed runs, if your role manages them.", Level: LevelWorkspace, Kinds: tokens},
+>>>>>>> origin/main
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
 		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +

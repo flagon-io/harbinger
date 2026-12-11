@@ -55,7 +55,7 @@ var Official = Catalog{
 		{Slug: "webhooks", Tier: Core, Area: "integrations", Name: "Webhooks", Summary: "Every change announced to whatever's listening.", Status: InDevelopment},
 		{Slug: "import-export", Tier: Core, Area: "integrations", Name: "Import and export", Summary: "Bring your data in, and take it with you.", Status: InDevelopment},
 		{Slug: "custom-objects", Tier: Core, Area: "platform", Name: "Custom objects and fields", Summary: "Track what's yours to track, the way you name it.", Status: InDevelopment},
-		{Slug: "workflows", Tier: Core, Area: "platform", Name: "Workflows and automation", Summary: "When this happens, do that, without code.", Status: Planned},
+		{Slug: "workflows", Tier: Core, Area: "platform", Name: "Workflows and automation", Summary: "When this happens, do that, without code.", Status: InDevelopment},
 		{Slug: "approvals", Tier: Core, Area: "platform", Name: "Approvals", Summary: "The right person signs off before anything moves.", Status: Planned},
 		{Slug: "app-builder", Tier: Core, Area: "platform", Name: "App builder", Summary: "Screens of your own, on your own data.", Status: Planned},
 		{Slug: "apps", Tier: Core, Area: "platform", Name: "Apps", Summary: "Your own tools, connected with access of their own.", Status: InDevelopment},

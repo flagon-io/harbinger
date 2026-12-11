@@ -2,24 +2,52 @@ package records
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"log/slog"
 	"net/http"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/tenancy"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/records/internal/store"
 )
 
-// Internal is the service's internal endpoints, for every app checking values (services/records/client): never on
-// the public API.
+// Internal is the service's internal endpoints, for every app checking values (services/records/client), and for a
+// service tagging a record as a workspace: never on the public API.
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+recordsclient.ReferencesPath, s.referencesEndpoint)
 	mux.HandleFunc("POST "+recordsclient.NamesPath, s.namesEndpoint)
+	mux.HandleFunc("POST "+recordsclient.TagPath, s.tagEndpoint)
 	return mux
+}
+
+// tagEndpoint puts a tag on a record, or takes it off, as the workspace itself, for a service acting for it (a
+// workflow's run): checked as the API's is, the record by its owner. No person applied it.
+func (s *Service) tagEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in recordsclient.TagRequest
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 16<<10), &in); err != nil ||
+		in.Workspace.IsZero() || in.Tag.IsZero() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := tenancy.WithTenant(r.Context(), in.Workspace.UUID())
+	err := s.setTag(ctx, &recordTagInput{WorkspaceID: in.Workspace,
+		ObjectID: in.Object, RecordID: in.Record, TagID: in.Tag}, in.On)
+	var status huma.StatusError
+	switch {
+	case errors.As(err, &status):
+		w.WriteHeader(status.GetStatus())
+	case err != nil:
+		slog.ErrorContext(ctx, "tagging a record", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // namesEndpoint names those of some of an object's records that are the workspace's, out of its trash: the readable

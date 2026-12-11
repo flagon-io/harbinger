@@ -4,9 +4,12 @@
 -- name: CreateJob :one
 -- A caller may name the ID (made on a device offline); one already taken writes nothing, and no row comes back.
 INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
-  create_digest, created_by, updated_by)
+  longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked,
+  pinned_resource_id, create_digest, created_by, updated_by)
 VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @summary, @notes, @customer_id, @customer_name, @place_id,
-  @place_label, @address, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
+  @place_label, @address, sqlc.narg(longitude), sqlc.narg(latitude), @arrival_windows, sqlc.narg(window_from),
+  sqlc.narg(window_until), @required_skills::text[], @priority, @locked, sqlc.narg(pinned_resource_id),
+  @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
 ON CONFLICT ON CONSTRAINT work_jobs_pkey DO NOTHING
 RETURNING *;
 
@@ -43,6 +46,15 @@ SET summary = coalesce(sqlc.narg(summary), summary),
     place_id = coalesce(sqlc.narg(place_id), place_id),
     place_label = coalesce(sqlc.narg(place_label), place_label),
     address = coalesce(sqlc.narg(address), address),
+    longitude = CASE WHEN @set_point::boolean THEN sqlc.narg(longitude) ELSE longitude END,
+    latitude = CASE WHEN @set_point::boolean THEN sqlc.narg(latitude) ELSE latitude END,
+    arrival_windows = coalesce(sqlc.narg(arrival_windows), arrival_windows),
+    window_from = CASE WHEN sqlc.narg(arrival_windows)::jsonb IS NULL THEN window_from ELSE sqlc.narg(window_from) END,
+    window_until = CASE WHEN sqlc.narg(arrival_windows)::jsonb IS NULL THEN window_until ELSE sqlc.narg(window_until) END,
+    required_skills = coalesce(sqlc.narg(required_skills)::text[], required_skills),
+    priority = coalesce(sqlc.narg(priority), priority),
+    locked = coalesce(sqlc.narg(locked), locked),
+    pinned_resource_id = CASE WHEN @set_pin::boolean THEN sqlc.narg(pinned_resource_id) ELSE pinned_resource_id END,
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by), updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
@@ -51,6 +63,7 @@ RETURNING *;
 -- The job's technician, its visit's booking and its status, as scheduling or unscheduling it leaves them.
 UPDATE fieldservice.work_jobs
 SET resource_id = sqlc.narg(resource_id), booking_id = sqlc.narg(booking_id), status = @status,
+    route_position = sqlc.narg(route_position),
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by), updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
@@ -137,6 +150,7 @@ WHERE sqlc.arg(reset)::boolean;
 -- name: ClearLines :exec
 DELETE FROM fieldservice.job_lines WHERE job_id = @job_id;
 
+<<<<<<< HEAD
 -- name: JobsByID :many
 -- The jobs with these IDs, in the workspace.
 SELECT * FROM fieldservice.work_jobs WHERE id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY id;
@@ -154,3 +168,12 @@ SELECT DISTINCT ON (job_id) job_id, COALESCE(recorded_at, changed_at)::timestamp
 FROM fieldservice.job_status_changes
 WHERE job_id = ANY(@job_ids::uuid[]) AND to_status = 'done'
 ORDER BY job_id, changed_at DESC, id DESC;
+=======
+-- name: UnbookedJobs :many
+-- Open jobs with no visit booked whose arrival windows meet [from, until): a day's visits to plan that aren't booked.
+SELECT * FROM fieldservice.work_jobs
+WHERE deleted_at IS NULL AND booking_id IS NULL AND status NOT IN ('done', 'cancelled')
+  AND window_from < @until_at AND window_until > @from_at
+ORDER BY window_from, id
+LIMIT @row_limit;
+>>>>>>> origin/main

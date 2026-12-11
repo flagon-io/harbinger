@@ -80,6 +80,9 @@ type (
 	address       struct{}
 	file          struct{}
 	fileVersion   struct{}
+	workflow      struct{}
+	workflowRun   struct{}
+	runStep       struct{}
 	sender        struct{}
 	msgTemplate   struct{}
 	outMessage    struct{}
@@ -165,7 +168,13 @@ func (comment) prefix() string       { return "comment" }
 func (entry) prefix() string         { return "entry" }
 func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
+<<<<<<< HEAD
 func (dashboard) prefix() string     { return "dash" }
+=======
+func (workflow) prefix() string      { return "workflow" }
+func (workflowRun) prefix() string   { return "workflowrun" }
+func (runStep) prefix() string       { return "runstep" }
+>>>>>>> origin/main
 
 // The ID types, one for each kind.
 type (
@@ -317,6 +326,12 @@ type (
 	FileID = ID[file]
 	// FileVersionID is an ID starting filever_.
 	FileVersionID = ID[fileVersion]
+	// WorkflowID is an ID starting workflow_.
+	WorkflowID = ID[workflow]
+	// WorkflowRunID is an ID starting workflowrun_.
+	WorkflowRunID = ID[workflowRun]
+	// RunStepID is an ID starting runstep_.
+	RunStepID = ID[runStep]
 	// SenderID is an ID starting sender_.
 	SenderID = ID[sender]
 	// MessageTemplateID is an ID starting msgtemplate_.
@@ -411,6 +426,9 @@ var Types = []Type{
 	{"entry", "An entry on a record's timeline: something that happened to it or around it."},
 	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
+	{"workflow", "A workspace's workflow: when something happens, or a date comes, what's done, without code."},
+	{"workflowrun", "One run of a workflow: the event or date that started it, and how its actions went."},
+	{"runstep", "One action of a workflow's run: its input, its attempts, its outcome and its error."},
 	{"sender", "Who a workspace's messages are from: an email address or a phone number it sends from."},
 	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
 	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
