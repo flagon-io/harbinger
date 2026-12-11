@@ -1,11 +1,11 @@
 import { SmartphoneIcon } from "lucide-react";
 
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { MAX_PASSKEYS } from "@/lib/passkeys";
 
-import { ListRow, SettingsList } from "../_settings/list-row";
 import { SettingsHeader } from "../_settings/settings-header";
 
 // What the security page says before the API answers, and what's to come, which asks it nothing: written once, for
@@ -45,9 +45,5 @@ export function MoreWays() {
 }
 
 function Soon() {
-  return (
-    <Badge variant="outline" className="text-muted-foreground">
-      Soon
-    </Badge>
-  );
+  return <StatusBadge tone="pending">Soon</StatusBadge>;
 }

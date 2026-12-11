@@ -38,6 +38,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/export"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -71,6 +72,11 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempo
 
 // WithContacts hands the service Contacts' client, which it checks the contacts customers name through.
 func (s *Service) WithContacts(c Contacts) *Service { s.contacts = c; return s }
+
+// Objects implements service.Objects: the customer, so files and a record's life attach to customers by reference.
+func (s *Service) Objects() (string, []fields.Object) {
+	return customersclient.App, customersclient.Objects()
+}
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }

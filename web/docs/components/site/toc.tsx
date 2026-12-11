@@ -34,7 +34,7 @@ function Items({ toc }: { toc: TableOfContents }) {
             href={item.url}
             className={cn(
               "block py-1 text-muted-foreground transition-colors hover:text-foreground",
-              active === item.url.slice(1) && "text-brand hover:text-brand",
+              active === item.url.slice(1) && "text-foreground",
             )}
           >
             {item.title}

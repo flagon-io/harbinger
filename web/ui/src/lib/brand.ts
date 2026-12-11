@@ -33,7 +33,7 @@ export const brandColors = {
      */
     palette: flarePalette,
     /** The page's background in each theme: --background, light and dark (globals.test.ts checks they match). */
-    pageColors: { light: "#f4f0e8", dark: "#0b0a0c" },
+    pageColors: { light: "#ffffff", dark: "#0a0a0a" },
     /** The app icon's: a void tile and an acid mark, whatever the theme, since a home screen puts its own ground behind it. */
     markColors: { tile: flarePalette.void, mark: flarePalette.acid },
   },

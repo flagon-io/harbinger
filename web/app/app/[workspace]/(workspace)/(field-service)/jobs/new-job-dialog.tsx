@@ -14,8 +14,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { Label } from "@harbinger/ui/components/ui/label";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@harbinger/ui/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
@@ -124,9 +132,14 @@ export function NewJobDialog({ slug, workspaceId }: { slug: string; workspaceId:
                 </p>
               )
             ) : choices.customers.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                The workspace has no customers yet. Add a customer and one of their places in the Customers app first.
-              </p>
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>No customers yet</EmptyTitle>
+                  <EmptyDescription>
+                    Add a customer and one of their places in the Customers app first.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
               <>
                 <FormField id="new-job-customer" label="Customer" error={errorFor(failed?.errors, "customer_id")}>
@@ -202,14 +215,14 @@ export function NewJobDialog({ slug, workspaceId }: { slug: string; workspaceId:
                   {(control) => <Textarea {...control} name="notes" maxLength={10000} rows={3} />}
                 </FormField>
                 {choices.items.length > 0 && (
-                  <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-2 text-sm font-medium">What it sells</legend>
-                    <p className="text-sm text-muted-foreground">
+                  <FieldSet>
+                    <FieldLegend variant="label">What it sells</FieldLegend>
+                    <FieldDescription>
                       Optional: one of each, at its price now. Change how many on the job&apos;s page.
-                    </p>
-                    <ul className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md border p-3">
+                    </FieldDescription>
+                    <FieldGroup data-slot="checkbox-group" className="max-h-48 overflow-y-auto">
                       {choices.items.map((item) => (
-                        <li key={item.id} className="flex items-center gap-3">
+                        <Field key={item.id} orientation="horizontal">
                           <Checkbox
                             id={`new-job-item-${item.id}`}
                             checked={chosen.includes(item.id)}
@@ -217,14 +230,14 @@ export function NewJobDialog({ slug, workspaceId }: { slug: string; workspaceId:
                               setChosen((c) => (on ? [...c, item.id] : c.filter((id) => id !== item.id)))
                             }
                           />
-                          <Label htmlFor={`new-job-item-${item.id}`} className="font-normal">
+                          <FieldLabel htmlFor={`new-job-item-${item.id}`}>
                             {item.name}
                             <span className="text-muted-foreground">{formatRate(item.unit_price)}</span>
-                          </Label>
-                        </li>
+                          </FieldLabel>
+                        </Field>
                       ))}
-                    </ul>
-                  </fieldset>
+                    </FieldGroup>
+                  </FieldSet>
                 )}
               </>
             )}

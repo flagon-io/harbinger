@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import { FormField } from "@harbinger/ui/components/form-field";
-import { FieldError } from "@harbinger/ui/components/ui/field";
+import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Switch } from "@harbinger/ui/components/ui/switch";
@@ -129,12 +129,12 @@ export function ResourceFieldset({
           </NativeSelect>
         )}
       </FormField>
-      <fieldset className="flex flex-col gap-2" aria-describedby={`${idPrefix}-week-description`}>
-        <legend className="mb-1 text-sm font-medium">Working hours</legend>
-        <p id={`${idPrefix}-week-description`} className="text-sm text-muted-foreground">
+      <FieldSet aria-describedby={`${idPrefix}-week-description`}>
+        <FieldLegend variant="label">Working hours</FieldLegend>
+        <FieldDescription id={`${idPrefix}-week-description`}>
           When it can be booked each week, from when it opens to when it closes. A close before the open runs past
           midnight.
-        </p>
+        </FieldDescription>
         <ul className="flex flex-col rounded-lg border">
           {WEEK.map((day) => {
             const d = values.week[day];
@@ -196,7 +196,7 @@ export function ResourceFieldset({
             );
           })}
         </ul>
-      </fieldset>
+      </FieldSet>
     </>
   );
 }

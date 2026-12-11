@@ -4,7 +4,7 @@ import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { useThemeChoice } from "@harbinger/ui/components/theme-toggle";
-import { FieldLabel } from "@harbinger/ui/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@harbinger/ui/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
 import { pageColors, palette } from "@harbinger/ui/lib/brand";
 
@@ -33,23 +33,21 @@ export function ThemePicker() {
         aria-labelledby="theme"
         value={theme}
         onValueChange={(value) => setTheme(String(value))}
-        className="grid gap-4 sm:grid-cols-3"
+        className="grid gap-3 sm:grid-cols-3"
       >
         {themes.map(({ value, label, description, Icon }) => (
-          <FieldLabel
-            key={value}
-            htmlFor={`theme-${value}`}
-            className="w-full cursor-pointer flex-col items-stretch gap-0 overflow-hidden rounded-lg border p-0 font-normal has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-checked:border-brand has-data-checked:bg-transparent has-data-checked:ring-2 has-data-checked:ring-brand/30 dark:has-data-checked:bg-transparent"
-          >
-            <Preview value={value} />
-            <span className="flex items-center gap-3 border-t p-3">
+          <FieldLabel key={value} htmlFor={`theme-${value}`}>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <Preview value={value} />
+                <FieldTitle>
+                  <Icon aria-hidden className="text-muted-foreground" />
+                  {label}
+                </FieldTitle>
+                <FieldDescription>{description}</FieldDescription>
+              </FieldContent>
               <RadioGroupItem id={`theme-${value}`} value={value} />
-              <Icon aria-hidden className="size-4 text-muted-foreground" />
-              <span className="flex flex-col">
-                <span className="text-sm font-medium">{label}</span>
-                <span className="text-xs text-muted-foreground">{description}</span>
-              </span>
-            </span>
+            </Field>
           </FieldLabel>
         ))}
       </RadioGroup>
@@ -58,9 +56,7 @@ export function ThemePicker() {
 }
 
 // A page in the theme, in the brand's own colors whatever the theme now (a drawing of the other theme can't take the
-// page's tokens): its ground, two lines of text and its main button, its top-left and bottom-right corners cut at 45°
-// as the brand's buttons' are (flare's --control-shape). Half light and half dark for auto.
-const buttonCut = "polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px)";
+// page's tokens): its ground, two lines of text and its main button. Half light and half dark for auto.
 
 const shades = {
   light: { ground: pageColors.light, line: palette.parchment, button: palette.acidDeep },
@@ -74,12 +70,12 @@ function Preview({ value }: { value: Theme }) {
       <span className="flex h-full flex-1 flex-col gap-1.5 p-3" style={{ backgroundColor: ground }}>
         <span className="block h-2 w-1/2 rounded-sm" style={{ backgroundColor: line }} />
         <span className="block h-2 w-3/4 rounded-sm opacity-60" style={{ backgroundColor: line }} />
-        <span className="mt-auto block h-4 w-1/3" style={{ backgroundColor: button, clipPath: buttonCut }} />
+        <span className="mt-auto block h-4 w-1/3 rounded-sm" style={{ backgroundColor: button }} />
       </span>
     );
   };
   return (
-    <span aria-hidden className="flex h-24">
+    <span aria-hidden className="mb-2 flex h-24 overflow-hidden rounded-md border">
       {value === "system" ? (
         <>
           {page(false)}

@@ -1,10 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { cta } from "@harbinger/ui/components/cta";
-
 import { AppLink } from "../app-link";
-import { Checklist, Closer, MarketingPage, PageHero, Points, Related, Section } from "../marketing";
+import { buttonLink, Checklist, Closer, MarketingPage, PageHero, Points, Related, Section } from "../marketing";
 import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
@@ -45,10 +43,10 @@ export default function Cloud() {
         title="We run it. You run your business."
         lede="Harbinger Cloud is the whole suite, hosted by the people who build it: every app, every integration and every feature, without the servers, the upgrades or the pager."
       >
-        <AppLink path="/signup" className={cta()}>
+        <AppLink path="/signup" className={buttonLink()}>
           Get started
         </AppLink>
-        <Link href="/pricing" className={cta("secondary")}>
+        <Link href="/pricing" className={buttonLink("outline")}>
           See pricing
         </Link>
       </PageHero>
@@ -85,7 +83,7 @@ export default function Cloud() {
         ]}
       />
       <Closer title="Get in early." body="Cloud is opening in stages. Sign up now and your workspace is first in line.">
-        <AppLink path="/signup" className={cta()}>
+        <AppLink path="/signup" className={buttonLink()}>
           Get started
         </AppLink>
       </Closer>

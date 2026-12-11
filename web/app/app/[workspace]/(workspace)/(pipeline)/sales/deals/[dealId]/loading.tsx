@@ -4,7 +4,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { ButtonSkeleton, SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
 import { FactsLoading } from "@/app/[workspace]/(workspace)/_crm/form-skeleton";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { detailsSection, notesSection } from "../../sales-sections";
 
 // A deal while it loads: its name (the API's) and its buttons, its details' rows, and its notes' section in its words
@@ -13,7 +13,7 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <RecordHeader
+        <PageHeader
           title={<TitleSkeleton />}
           actions={
             <>

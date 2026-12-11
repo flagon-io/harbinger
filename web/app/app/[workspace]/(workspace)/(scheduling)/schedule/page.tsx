@@ -6,7 +6,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, type Result, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   type Booking,
@@ -66,9 +66,9 @@ export default async function SchedulePage({ params, searchParams }: PageProps<"
     return toSignIn();
   }
   const header = (
-    <SettingsHeader title="Schedule">
+    <PageHeader title="Schedule">
       <p>{scheduleLine}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!resources.ok) {
     return (

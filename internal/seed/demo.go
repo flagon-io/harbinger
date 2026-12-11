@@ -18,7 +18,7 @@ import (
 
 // Demo is the sample company's workspace.
 var Demo = Workspace{ID: typeid.WorkspaceID(uuid.MustParse("019b0000-5eed-7000-8000-000000000105")),
-	Name: "Demo: recurring home services (sample data)", Slug: "demo-home-services", SampleData: true}
+	Name: "Demo: recurring home services", Slug: "demo-home-services", SampleData: true}
 
 // sample is one of the demo's people: made up, on example.com, with no password (Account.Sample).
 func sample(id, name, kind string, role auth.Role) Account {

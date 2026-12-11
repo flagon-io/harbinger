@@ -1,0 +1,75 @@
+---
+title: ListRow
+description: A bordered list of things, a row each, with its actions at the right, and its pages under it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+<ComponentPreview name="list-row/demo" align="start" />
+
+Ours. Wherever a page lists things (settings, the operators' console, an app), it's one `SettingsList`, a bordered
+`<ul>`, of `ListRow`s: rows of shadcn's [Item](/design-system/components/item), each what the thing is (its icon, its
+title with a [StatusBadge](/design-system/components/status-badge) for its state, a line about it, and any warning under
+that) and its actions at the right. On a phone the actions always go under it, so every row of a list is the same
+shape, and the icon is left out.
+
+**Not for:** a thing's facts, which are a `FactList` ([SettingsSection](/design-system/components/settings-section));
+records to sort and compare, which are a [Table](/design-system/components/table).
+
+```tsx
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
+```
+
+## Examples
+
+### Pages
+
+`Pager` goes under a list that has more than a page: back to the newest once you've gone on, and on to older ones while
+there are. The cursor travels in the page's address, so each page is drawn by the server and can be linked to; a base
+with a query (a filter) keeps it. A list that isn't by date names its ends with `first` and `more`.
+
+<ComponentPreview name="list-row/pager" align="start" />
+
+## Props
+
+<PropsTable
+  of="SettingsList"
+  props={[
+    { name: "label", type: "string", description: "The list's accessible name." },
+    { name: "children", type: "ReactNode", description: "Its rows: ListRow each." },
+  ]}
+/>
+
+<PropsTable
+  of="ListRow"
+  props={[
+    { name: "icon", type: "ReactNode", description: "What kind of thing it is; hidden on a phone." },
+    { name: "title", type: "ReactNode", description: "Its name, with badges for its state beside it." },
+    { name: "description", type: "ReactNode", description: "One line about it." },
+    { name: "warning", type: "ReactNode", description: "Under the line: what needs attention, when something does." },
+    { name: "actions", type: "ReactNode", description: "At the right, under it on a phone: the row's own actions." },
+  ]}
+/>
+
+<PropsTable
+  of="Pager"
+  props={[
+    { name: "base", type: "string", description: "The list's address, with its filter's query if it has one." },
+    { name: "cursor", type: "string", description: "The page shown, when it isn't the first." },
+    { name: "next", type: "string", description: "The next page's cursor, while there's one." },
+    { name: "first", type: "string", default: '"Newest"', description: "The way back to the first page." },
+    { name: "more", type: "string", default: '"Older"', description: "The way on to the next page." },
+  ]}
+/>
+
+## Accessibility
+
+- A list with a name (`aria-label`): a screen reader announces it and how many rows it has.
+- An icon button in a row carries its row's name ("Revoke Deploys"), so it makes sense out of the row.
+- `Pager` is a navigation landmark named "Pages", and draws nothing when there's one page.
+
+## House rules
+
+- One list a kind of thing, one row each, every row the same shape.
+- A row's state is a StatusBadge beside its title, never a color of its own.

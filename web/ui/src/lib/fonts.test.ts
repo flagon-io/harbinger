@@ -1,6 +1,6 @@
 // The faces and where each may go: Flare's three loaded into the variables its file (themes/flare.css) reads, the
-// structure reading each brand's faces through its tokens, and the loud face kept off the reading surfaces (the docs,
-// the app), whose titles are calm (type-heading).
+// structure reading each brand's faces through its tokens, and the wordmark's face kept to the wordmark, off the
+// reading surfaces (the docs, the app, the console), whose titles are the text's face.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf
 test("fonts.ts loads Flare's three faces into the variables flare.css reads", () => {
   for (const [face, variable, token] of [
     ["Schibsted_Grotesk", "--font-flare-sans", "--face-sans"],
-    ["Big_Shoulders", "--font-flare-display", "--face-display"],
+    ["Big_Shoulders", "--font-flare-wordmark", "--face-wordmark"],
     ["Azeret_Mono", "--font-flare-mono", "--face-mono"],
   ]) {
     assert.match(fonts, new RegExp(`${face}\\(\\{[^}]*variable: "${variable}"`), `${face} into ${variable}`);
@@ -23,21 +23,11 @@ test("fonts.ts loads Flare's three faces into the variables flare.css reads", ()
   }
 });
 
-test("the two kinds of title are the heading's calm face and the display's capitals", () => {
-  const utility = (name: string) => {
-    const m = new RegExp(`@utility ${name} \\{([^}]*)\\}`).exec(css);
-    assert.ok(m, `globals.css has no ${name}`);
-    return m[1];
-  };
-  assert.match(utility("type-heading"), /font-family: var\(--font-heading\);/);
-  assert.match(utility("type-display"), /font-family: var\(--font-display\);/);
-  assert.match(utility("type-display"), /text-transform: var\(--display-case\);/);
-  for (const face of ["sans", "display", "heading", "mono", "wordmark"]) {
+test("the structure reads each face from the brand, and the wordmark's face is the wordmark's alone", () => {
+  for (const face of ["sans", "mono", "wordmark"]) {
     assert.match(css, new RegExp(`--font-${face}: var\\(--face-${face}\\);`), `font-${face} is the brand's`);
   }
-  assert.match(flare, /--display-case: uppercase;/, "Flare's display is in capitals");
-  assert.match(flare, /--face-heading: var\(--font-flare-sans\)/, "Flare's heading is in the text's face");
-  assert.match(flare, /--face-wordmark: var\(--font-flare-display\)/, "Flare's wordmark is the display face");
+  assert.doesNotMatch(css, /--font-(display|heading):/, "no display or heading face of its own");
 });
 
 // Every source file under dir, but for what's generated or installed.
@@ -50,13 +40,17 @@ function files(dir: string): string[] {
   });
 }
 
-test("the display face stays off the reading surfaces: the docs, the app and its settings, and the console", () => {
+test("the wordmark's face stays off the reading surfaces: the docs, the app and its settings, and the console", () => {
   const reading = ["web/docs/app", "web/docs/components", "web/app/app", "web/sudo/app"];
   for (const dir of reading) {
     for (const file of files(join(repo, dir))) {
       if (file.includes(join("components", "brand"))) continue; // the brand's own pages show the wordmark's face
       const source = readFileSync(file, "utf8");
-      assert.doesNotMatch(source, /\b(type|font)-display\b|var\(--font-display\)/, `${file} uses the display face`);
+      assert.doesNotMatch(
+        source,
+        /\bfont-wordmark\b|var\(--font-(wordmark|display)\)/,
+        `${file} sets text in the wordmark's face`,
+      );
     }
   }
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { currentUser, workspaceBySlug } from "@/lib/api";
 
 import { membersOf } from "@/app/[workspace]/(workspace)/_crm/data";
@@ -20,9 +20,9 @@ export default async function NewContactPage({ params }: PageProps<"/[workspace]
   const members = await membersOf(workspace.data.id);
   return (
     <>
-      <SettingsHeader title="New contact">
+      <PageHeader title="New contact">
         <p>{newContactIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       <ContactForm
         slug={slug}
         workspaceId={workspace.data.id}

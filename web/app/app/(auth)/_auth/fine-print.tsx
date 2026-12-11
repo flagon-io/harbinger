@@ -2,8 +2,8 @@ import { connection } from "next/server";
 
 import { policyUrl, siteUrl } from "@harbinger/config";
 
-// Each link's hit area reaches past its words, to a finger's 44 pixels, without moving them.
-const linkClass = "relative after:absolute after:-inset-x-3 after:-inset-y-3.5 hover:text-foreground hover:underline";
+// Each link is muted text, underlined on hover, as shadcn's sign-in blocks draw their fine print.
+const linkClass = "underline-offset-4 hover:text-foreground hover:underline";
 
 // The links at the foot of the sign-in pages: the install's policies and its docs, each left out where it has none.
 // Rendered per request (Suspense in the layout), never at build, where there's no environment: one image runs in every

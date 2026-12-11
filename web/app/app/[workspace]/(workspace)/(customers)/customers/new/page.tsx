@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { currentUser, workspaceBySlug } from "@/lib/api";
 import { contactLine } from "@/lib/contacts";
 import { currencies } from "@/lib/customers";
@@ -27,9 +27,9 @@ export default async function NewCustomerPage({ params, searchParams }: PageProp
   const holder = typeof contact === "string" ? found?.get(contact) : undefined;
   return (
     <>
-      <SettingsHeader title="New customer">
+      <PageHeader title="New customer">
         <p>{newCustomerIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       <CustomerForm
         slug={slug}
         workspaceId={id}

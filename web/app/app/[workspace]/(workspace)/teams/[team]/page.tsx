@@ -8,9 +8,9 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { AccountAvatar } from "@/app/_shell/account-menu";
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { displayName } from "@/lib/account";
 import { api, currentUser, type Member, type Team, type TeamMember, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
@@ -59,7 +59,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<"/[wo
   if (res && !res.ok) {
     return (
       <>
-        <SettingsHeader title="Team" />
+        <PageHeader title="Team" />
         <LoadError title="This team can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -84,7 +84,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<"/[wo
   const candidates = everyone?.ok ? everyone.data.filter((m) => !inTeam.has(m.id)) : undefined;
   return (
     <>
-      <SettingsHeader title={team.name}>
+      <PageHeader title={team.name}>
         {team.description && <p className="wrap-break-word whitespace-pre-line">{team.description}</p>}
         <p>
           {memberCount(team.member_count)}.
@@ -94,7 +94,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<"/[wo
               : " As an owner or admin, you change it and choose who's in it."
             : " Its maintainers, and the workspace's owners and admins, change it and choose who's in it."}
         </p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         {members.ok ? (
           <SettingsSection

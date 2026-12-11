@@ -37,7 +37,7 @@
     "/[workspace]/settings/apps/[appId]": 315,
     "/[workspace]/settings/apps/new": 310,
     "/[workspace]/settings/billing": 305,
-    "/[workspace]/settings/domains": 305,
+    "/[workspace]/settings/domains": 310,
     "/[workspace]/schedule": 310,
     "/[workspace]/schedule/resources": 310,
     "/[workspace]/schedule/resources/[resource]": 315,

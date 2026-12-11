@@ -1,7 +1,9 @@
+import { KeyRoundIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
@@ -89,14 +91,16 @@ export default async function TokenPage({ params }: PageProps<"/settings/tokens/
           />
         </SettingsSection>
         <SettingsSection {...scopesSection}>
-          <ul aria-label="Scopes" className="flex flex-col rounded-lg border">
+          <SettingsList label="Scopes">
             {t.scopes.map((scope) => (
-              <li key={scope} className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0 sm:flex-row sm:gap-4">
-                <code className="font-mono text-sm font-medium sm:w-48 sm:shrink-0">{scope}</code>
-                <span className="text-sm text-muted-foreground">{describe(scope)}</span>
-              </li>
+              <ListRow
+                key={scope}
+                icon={<KeyRoundIcon />}
+                title={<code className="font-mono">{scope}</code>}
+                description={describe(scope)}
+              />
             ))}
-          </ul>
+          </SettingsList>
         </SettingsSection>
       </div>
     </>

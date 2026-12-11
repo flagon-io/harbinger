@@ -37,6 +37,12 @@ One Go module at the root; one pnpm workspace over `web/*`.
 
 ## Rules
 
+- **The playbook is the standard.** How we build follows the owner's playbook at
+  [syntaqx.com/docs](https://www.syntaqx.com/docs) (an MCP server serves it: search, then read). Check it before
+  designing anything and again when reviewing what landed, and cite the pages you followed. Its reference books
+  (`/books/...`) describe how an industry works, not the owner's view, except their "My default" and "My rule" lines.
+  Where this repository, a request or your own judgment disagrees with the playbook, don't pick a side quietly: say
+  so, with both positions, so the owner can decide whether the code or the playbook is wrong.
 - **Fail closed.** `APP_ENV` has no default (`local`, `test`, `staging`, `production`). Local shortcuts, such as
   default values, apply only with `APP_ENV=local`. Anywhere else a missing setting stops the process from starting,
   the web apps' included.

@@ -3,10 +3,12 @@
 import { CheckIcon, LaptopIcon } from "lucide-react";
 import { useId } from "react";
 
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { Avatar, AvatarFallback } from "@harbinger/ui/components/ui/avatar";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@harbinger/ui/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@harbinger/ui/components/ui/field";
 
 import { type ConsentClient, type ListedScope, clientHosts, clientInitials } from "@/lib/consent";
 
@@ -21,22 +23,19 @@ export function ClientIdentity({ client }: { client: ConsentClient }) {
   const { host, redirectHost } = clientHosts(client);
   return (
     <div className="flex items-start gap-4">
-      <span
-        aria-hidden
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl border bg-muted text-lg font-medium"
-      >
-        {clientInitials(client.name)}
-      </span>
+      <Avatar size="lg" aria-hidden>
+        <AvatarFallback>{clientInitials(client.name)}</AvatarFallback>
+      </Avatar>
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium wrap-break-word">{client.name}</span>
           {client.verified ? (
-            <Badge variant="secondary">
+            <StatusBadge tone="settled">
               <CheckIcon aria-hidden />
               Verified
-            </Badge>
+            </StatusBadge>
           ) : (
-            <Badge variant="outline">Unverified</Badge>
+            <StatusBadge tone="pending">Unverified</StatusBadge>
           )}
         </div>
         {host && (
@@ -76,8 +75,8 @@ export function ClientWarning({ client }: { client: ConsentClient }) {
   );
 }
 
-// The scopes, from the catalog, those acting on the person apart from those acting in the workspaces picked. Phase 1
-// grants all of them or none, so there's nothing to untick.
+// The scopes, from the catalog, those acting on the person apart from those acting in the workspaces picked: a list
+// for each. Phase 1 grants all of them or none, so there's nothing to untick.
 export function ScopeList({
   title,
   scopes,
@@ -95,29 +94,27 @@ export function ScopeList({
   return (
     <section className="flex flex-col gap-3" aria-label={title}>
       <h2 className="text-sm font-medium">{title}</h2>
-      <div className="flex flex-col divide-y rounded-lg border">
-        {groups.map((g) => (
-          <div key={g.label} className="flex flex-col gap-3 p-4">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{g.label}</p>
-            <ul className="flex flex-col gap-3">
-              {g.scopes.map((s) => (
-                <li key={s.name} className="flex gap-3">
-                  <CheckIcon
-                    aria-hidden
-                    className={quiet ? "mt-0.5 size-4 shrink-0 text-muted-foreground" : "mt-0.5 size-4 shrink-0"}
-                  />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className={quiet ? "text-sm text-muted-foreground" : "text-sm"}>
-                      {s.description || s.name}
-                    </span>
-                    <code className="font-mono text-xs text-muted-foreground">{s.name}</code>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
+      {groups.map((g) => (
+        <div key={g.label} className="flex flex-col gap-2">
+          <h3 className="text-sm text-muted-foreground">{g.label}</h3>
+          <SettingsList label={g.label}>
+            {g.scopes.map((s) => (
+              <ListRow
+                key={s.name}
+                icon={<CheckIcon aria-hidden />}
+                title={
+                  quiet ? (
+                    <span className="text-muted-foreground">{s.description || s.name}</span>
+                  ) : (
+                    s.description || s.name
+                  )
+                }
+                description={<code className="font-mono text-xs">{s.name}</code>}
+              />
+            ))}
+          </SettingsList>
+        </div>
+      ))}
     </section>
   );
 }
@@ -146,16 +143,16 @@ export function WorkspacePicker({
 }) {
   const id = useId();
   return (
-    <div className="flex flex-col divide-y rounded-lg border">
+    <FieldGroup className="gap-3">
       {offered.length === 0 && (
-        <p className="p-4 text-sm text-muted-foreground">
+        <FieldDescription>
           {fresh
             ? "You're not in any workspace yet. You can let it reach the ones you join later."
             : "There are no other workspaces of yours to add. You can still let it reach the ones you join later."}
-        </p>
+        </FieldDescription>
       )}
       {offered.map((w) => (
-        <Field key={w.id} orientation="horizontal" className="px-4 py-3">
+        <Field key={w.id} orientation="horizontal">
           <Checkbox
             id={`${id}-${w.id}`}
             checked={all || picked.includes(w.id)}
@@ -163,12 +160,10 @@ export function WorkspacePicker({
             aria-invalid={invalid || undefined}
             onCheckedChange={(on) => onPick(w.id, on)}
           />
-          <FieldLabel htmlFor={`${id}-${w.id}`} className="font-normal">
-            {w.name}
-          </FieldLabel>
+          <FieldLabel htmlFor={`${id}-${w.id}`}>{w.name}</FieldLabel>
         </Field>
       ))}
-      <Field orientation="horizontal" className="px-4 py-3">
+      <Field orientation="horizontal">
         <Checkbox
           id={`${id}-all`}
           checked={all}
@@ -177,15 +172,13 @@ export function WorkspacePicker({
           aria-describedby={`${id}-all-description`}
           onCheckedChange={(on) => onAll(on)}
         />
-        <div className="flex flex-col gap-0.5">
-          <FieldLabel htmlFor={`${id}-all`} className="font-normal">
-            All my workspaces, including ones I join later
-          </FieldLabel>
+        <FieldContent>
+          <FieldLabel htmlFor={`${id}-all`}>All my workspaces, including ones I join later</FieldLabel>
           <FieldDescription id={`${id}-all-description`}>
             You may be asked to confirm it&apos;s you first.
           </FieldDescription>
-        </div>
+        </FieldContent>
       </Field>
-    </div>
+    </FieldGroup>
   );
 }

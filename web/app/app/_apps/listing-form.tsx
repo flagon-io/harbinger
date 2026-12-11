@@ -158,9 +158,7 @@ export function ListingForm({
                         setMore((m) => (checked ? [...m, c.slug] : m.filter((s) => s !== c.slug)))
                       }
                     />
-                    <Label htmlFor={id} className="font-normal">
-                      {c.name}
-                    </Label>
+                    <Label htmlFor={id}>{c.name}</Label>
                   </div>
                 );
               })}

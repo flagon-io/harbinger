@@ -29,20 +29,12 @@ export function SeededAccountMenu({
   return (
     <InputGroupAddon align="inline-end">
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <InputGroupButton
-              size="icon-xs"
-              aria-label="Sign in as a seeded account"
-              className="relative after:absolute after:-inset-2.5"
-            />
-          }
-        >
+        <DropdownMenuTrigger render={<InputGroupButton size="icon-xs" aria-label="Sign in as a seeded account" />}>
           <UsersRoundIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-80">
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="font-normal">Seeded accounts, never in production</DropdownMenuLabel>
+            <DropdownMenuLabel>Seeded accounts, never in production</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {accounts.map((a) => (
               <DropdownMenuItem key={a.email} onClick={() => onPick(a)}>

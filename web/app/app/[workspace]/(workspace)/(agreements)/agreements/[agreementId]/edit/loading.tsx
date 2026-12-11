@@ -1,4 +1,5 @@
-import { SettingsHeader, SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
 import { FormSkeleton } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/form-skeleton";
 import { editAgreementIntro, formParts } from "../../agreements-sections";
@@ -9,9 +10,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title={<TitleSkeleton />}>
+        <PageHeader title={<TitleSkeleton />}>
           <p>{editAgreementIntro}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <div className="max-w-3xl">

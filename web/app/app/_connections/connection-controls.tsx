@@ -5,8 +5,17 @@ import { useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Button } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -29,11 +38,7 @@ type Failed = { message: string; requestId?: string };
 
 /** "Test": the badge on a test connector and everything it brought in. */
 export function TestBadge() {
-  return (
-    <Badge variant="outline" className="border-dashed">
-      Test
-    </Badge>
-  );
+  return <StatusBadge tone="pending">Test</StatusBadge>;
 }
 
 /**
@@ -224,17 +229,23 @@ export function ConnectionChecks({
       </div>
       <FailedAlert title={failed?.title ?? ""} message={failed?.message} requestId={failed?.requestId} />
       {test && (
-        <div className="flex flex-col gap-2 rounded-md border p-3">
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            {test.passed ? <Badge>Test passed</Badge> : <Badge variant="destructive">Test failed</Badge>}
-            <span className="text-muted-foreground">
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>{test.summary}</CardTitle>
+            <CardDescription>
               Tested <LocalTime value={test.at} withTime />
-            </span>
-          </p>
-          <p className="text-sm">{test.summary}</p>
-          <ConnectionSteps label={`${c.connector_name}'s test`} steps={testSteps(test)} />
-          {fresh && <Announce text={test.summary} />}
-        </div>
+            </CardDescription>
+            <CardAction>
+              <StatusBadge tone={test.passed ? "live" : "failed"}>
+                {test.passed ? "Test passed" : "Test failed"}
+              </StatusBadge>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <ConnectionSteps label={`${c.connector_name}'s test`} steps={testSteps(test)} />
+            {fresh && <Announce text={test.summary} />}
+          </CardContent>
+        </Card>
       )}
       {activity && <ActivityList label={`${c.connector_name}'s recent activity`} entries={activity} />}
     </div>
@@ -243,7 +254,14 @@ export function ConnectionChecks({
 
 function ActivityList({ label, entries }: { label: string; entries: ActivityEntry[] }) {
   if (entries.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nothing yet.</p>;
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>Nothing yet</EmptyTitle>
+          <EmptyDescription>What it syncs, tests and fails at is listed here as it happens.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
   return (
     <ol aria-label={label} className="flex flex-col gap-2 text-sm">
@@ -251,7 +269,7 @@ function ActivityList({ label, entries }: { label: string; entries: ActivityEntr
         <li key={e.id} className="flex flex-col gap-0.5 border-b pb-2 last:border-b-0">
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{activityKind(e.kind)}</span>
-            {e.outcome === "failed" && <Badge variant="destructive">Failed</Badge>}
+            {e.outcome === "failed" && <StatusBadge tone="failed">Failed</StatusBadge>}
             <span className="text-muted-foreground">
               <LocalTime value={e.at} withTime />
             </span>

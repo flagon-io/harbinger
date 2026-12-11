@@ -214,6 +214,8 @@ export const productRoutes: Record<string, Say> = {
     from: `/${workspace}/agreements`,
   }),
   "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
+  // The member's tasks and mentions in a zone of its own (?tz=), as My day: none yet, as nothing seeds one.
+  "/[workspace]/tasks": visit(`/${workspace}/tasks?tz=UTC`, "member", { heading: /^My tasks$/ }),
   // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
   // nothing seeds them.
   "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),
@@ -226,7 +228,7 @@ export const productRoutes: Record<string, Say> = {
   }),
   "/[workspace]/customers": visit(`/${workspace}/customers`, "member"),
   "/[workspace]/customers/new": visit(`/${workspace}/customers/new`, "member"),
-  // And with the dialog to add a place open over it.
+  // With no files yet; and with the dialog to add a place open over it.
   "/[workspace]/customers/[customerId]": [
     { path: `/${workspace}/customers/[customerId]`, as: "member", from: `/${workspace}/customers` },
     {
@@ -305,7 +307,8 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/jobs`, as: "member" },
     { path: `/${workspace}/jobs`, as: "member", state: "adding a job", open: "New job" },
   ],
-  // The job the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  // The job the member adds as they sign in (auth.setup.ts), with the photo started on it in its files: nothing seeds
+  // one.
   "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
   // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
   "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),

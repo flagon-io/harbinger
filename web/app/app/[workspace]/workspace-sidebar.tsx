@@ -25,6 +25,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
+import { tapSize } from "@harbinger/ui/lib/tap";
 
 import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
@@ -98,7 +99,7 @@ export function WorkspaceSidebar({
           <SidebarSwap inner={inSettings} main={header} nested={settingsHeader} />
         </SidebarEnter>
         {isMobile && (
-          <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
+          <Button variant="ghost" size="icon" className={tapSize} aria-label="Close menu" onClick={close}>
             <XIcon />
           </Button>
         )}
