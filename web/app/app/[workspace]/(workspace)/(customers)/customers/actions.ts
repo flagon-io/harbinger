@@ -7,6 +7,7 @@ import { type ActionResult, failure } from "@/app/(account)/settings/_settings/a
 import { api } from "@/lib/api";
 import { type Customer, type CustomerRole, type Place, addressFrom, optional } from "@/lib/customers";
 import { IDEMPOTENCY_FIELD } from "@/lib/forms";
+import { pinFrom, pointBody } from "@/lib/places";
 
 import { recordPath, writeKey } from "@/app/[workspace]/(workspace)/_crm/data";
 
@@ -76,10 +77,19 @@ export async function savePlace(
   placeId: string | undefined,
   form: FormData,
 ): Promise<ActionResult> {
+  const pin = pinFrom(form);
+  if (pin === "invalid") {
+    return {
+      ok: false,
+      message: "The entrance pin needs a latitude and a longitude.",
+      errors: { point: "Give both: a latitude from -90 to 90, a longitude from -180 to 180." },
+    };
+  }
   const body = {
     label: String(form.get("label") ?? "").trim(),
     address: addressFrom(form),
     notes: optional(form.get("notes")),
+    ...pointBody(pin, form.get("had_pin") === "1"),
   };
   const res = placeId
     ? await api<Place>(

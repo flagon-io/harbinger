@@ -66,9 +66,18 @@ func (a *api) contact(workspace uuid.UUID, kind, name string) contactsclient.Con
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
+	return newAPIWith(t, nil)
+}
+
+// newAPIWith is the API with places standing in for Places, or without Places when nil.
+func newAPIWith(t *testing.T, places customers.Places) *api {
+	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: customers.Name, FS: customers.New(nil).Migrations()})
 	people := &directory{contacts: map[uuid.UUID]map[uuid.UUID]contactsclient.Contact{}}
 	cu := customers.New(pool).WithContacts(people)
+	if places != nil {
+		cu.WithPlaces(places)
+	}
 	mux := http.NewServeMux()
 	cu.Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, mux: mux, people: people,

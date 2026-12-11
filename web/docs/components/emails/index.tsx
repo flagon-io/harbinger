@@ -5,8 +5,8 @@ import { nonceHeader } from "@harbinger/config";
 import gallery from "@/generated/emails/index.json";
 import type { Email } from "@/lib/emails";
 
-import wordmarkDark from "../../../www/public/brand/email/wordmark-bone-on-void@2x.png";
-import wordmarkLight from "../../../www/public/brand/email/wordmark-void-on-bone@2x.png";
+import wordmarkDark from "../../../www/public/brand/email/wordmark-dark@2x.png";
+import wordmarkLight from "../../../www/public/brand/email/wordmark-light@2x.png";
 
 import { EmailBrowser } from "./browser";
 
@@ -21,8 +21,8 @@ const from = "Harbinger";
 // The wordmark every email shows, by its file name under www's public/brand/email: this site's own copies, as its
 // policy loads images from itself alone.
 const assets: Record<string, string> = {
-  "wordmark-void-on-bone@2x.png": wordmarkLight.src,
-  "wordmark-bone-on-void@2x.png": wordmarkDark.src,
+  "wordmark-light@2x.png": wordmarkLight.src,
+  "wordmark-dark@2x.png": wordmarkDark.src,
 };
 
 /** Every email the platform sends, listed by service, the one chosen shown as a mail client draws it. */
