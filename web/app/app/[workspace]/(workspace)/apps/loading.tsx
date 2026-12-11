@@ -1,4 +1,6 @@
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { Card, CardContent, CardHeader } from "@harbinger/ui/components/ui/card";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { PageHeader } from "@harbinger/ui/components/page-header";
@@ -22,26 +24,24 @@ export default function Loading() {
         <div className="flex min-w-0 flex-col gap-10">
           <Skeleton className="h-9 w-full" />
           {(["recent", "bundles"] as const).map((id) => (
-            <section key={id} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-xl font-semibold tracking-tight">{homeSectionWords[id].title}</h2>
-                <p className="text-sm text-muted-foreground">{homeSectionWords[id].description}</p>
-              </div>
+            <SettingsSection key={id} id={id} {...homeSectionWords[id]}>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {Array.from({ length: 3 }, (_, i) => (
-                  <div key={i} className="flex flex-col gap-3 rounded-lg border p-4">
-                    <div className="flex items-center gap-3">
-                      <Skeleton className="size-10 rounded-md" />
-                      <div className="flex flex-col gap-1">
+                  <Card key={i} size="sm">
+                    <CardHeader>
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="size-10 rounded-md" />
                         <SkeletonText className="w-28" />
-                        <SkeletonText className="w-20" />
                       </div>
-                    </div>
-                    <SkeletonText className="w-full" />
-                  </div>
+                      <SkeletonText className="w-20" />
+                    </CardHeader>
+                    <CardContent>
+                      <SkeletonText className="w-full" />
+                    </CardContent>
+                  </Card>
                 ))}
               </div>
-            </section>
+            </SettingsSection>
           ))}
         </div>
       </div>

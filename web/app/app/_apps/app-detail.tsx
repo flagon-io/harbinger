@@ -7,7 +7,8 @@ import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge, type Tone } from "@harbinger/ui/components/status-badge";
+import { Alert, AlertDescription } from "@harbinger/ui/components/ui/alert";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
@@ -32,6 +33,10 @@ import { AppForm } from "./app-form";
 import { appSections } from "./app-sections";
 import { ClientSecrets } from "./client-secrets";
 import { ListingForm } from "./listing-form";
+
+// Where a listing's revision stands, as the workspace's status badge: published is live, sent back failed, in review
+// (or anything else) pending.
+const revisionTone: Record<string, Tone> = { published: "live", changes_requested: "failed" };
 
 /**
  * An app's marketplace listing: where its latest revision stands (in review, sent back with the reviewer's reasons, or
@@ -68,9 +73,7 @@ async function Listing({ app, workspaceId, published }: { app: App; workspaceId:
       {latest && (
         <div className="flex flex-col gap-2 text-sm">
           <p className="flex flex-wrap items-center gap-2">
-            <Badge variant={latest.state === "changes_requested" ? "destructive" : "secondary"}>
-              {revisionStateLabel(latest.state)}
-            </Badge>
+            <StatusBadge tone={revisionTone[latest.state] ?? "pending"}>{revisionStateLabel(latest.state)}</StatusBadge>
             <span className="text-muted-foreground">
               Submitted <LocalTime value={latest.created_at} withTime />
               {latest.decided_at && (
@@ -149,23 +152,21 @@ export async function AppDetail({ appId, base, workspaceId }: { appId: string; b
   const installURL = install && `${local ? "http" : "https"}://${host}${install}`;
   return (
     <>
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {app.name}
-            {app.status === "suspended" && <Badge variant="destructive">Suspended</Badge>}
+      <PageHeader title={app.name}>
+        <p className="flex flex-wrap items-center gap-2">
+          {app.status === "suspended" && <StatusBadge tone="failed">Suspended</StatusBadge>}
+          <span>
+            <code className="font-mono">{app.slug}</code> · {appState(app)}
           </span>
-        }
-      >
-        <p>
-          <code className="font-mono text-sm">{app.slug}</code> · {appState(app)}
         </p>
       </PageHeader>
       <div className="flex flex-col gap-10">
         {app.status === "suspended" && (
-          <p className="text-sm text-destructive">
-            It&apos;s been suspended, so nobody can use it for now. Contact support to find out why.
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>
+              It&apos;s been suspended, so nobody can use it for now. Contact support to find out why.
+            </AlertDescription>
+          </Alert>
         )}
         {catalog.ok ? (
           <AppForm
@@ -192,9 +193,9 @@ export async function AppDetail({ appId, base, workspaceId }: { appId: string; b
                   title={
                     <>
                       <span>Version {v.version}</span>
-                      {v.state === "draft" && <Badge variant="outline">Draft</Badge>}
-                      {v.id === app.current_version?.id && <Badge variant="secondary">Current</Badge>}
-                      {v.state === "retired" && <Badge variant="outline">Retired</Badge>}
+                      {v.state === "draft" && <StatusBadge tone="pending">Draft</StatusBadge>}
+                      {v.id === app.current_version?.id && <StatusBadge tone="live">Current</StatusBadge>}
+                      {v.state === "retired" && <StatusBadge tone="settled">Retired</StatusBadge>}
                     </>
                   }
                   description={
