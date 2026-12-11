@@ -1,8 +1,12 @@
-// Package client is the tasks service's client: the events it records, which followers decode, and its log, as a
-// follower reads it, over HTTP (internal/rpc), in process or remote.
+// Package client is the tasks service's client: the events it records, which followers decode, its log, as a
+// follower reads it, and making a task as a workspace, over HTTP (internal/rpc), in process or remote.
 package client
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -67,3 +71,49 @@ func New(c *rpc.Client) *Client { return &Client{rpc: c} }
 
 // Events is tasks' log, as a follower reads it, through this client.
 func (c *Client) Events() events.Source { return events.Remote(c.rpc, "tasks") }
+
+// CreatePath is the endpoint making a task as the workspace itself, for a service acting for it (a workflow's run):
+// CreateRequest in; Created out, 201 for a task made, 200 for the same create sent again. 422 is a request no task
+// can be made from, 409 an ID another task holds: either fails the same way every time.
+const CreatePath = "/tasks"
+
+// CreateRequest is a task to make in a workspace: its ID, made by the caller (a task_ TypeID over a UUIDv7), so the
+// same create sent again makes nothing more; its title; and, optionally, its description, its assignee, the day it's
+// due by and the record it's on.
+type CreateRequest struct {
+	Workspace   typeid.WorkspaceID `json:"workspace_id"`
+	ID          typeid.TaskID      `json:"id"`
+	Title       string             `json:"title"`
+	Description string             `json:"description"`
+	Assignee    *typeid.UserID     `json:"assignee_id"`
+	DueOn       string             `json:"due_on"`
+	Record      *Record            `json:"record"`
+}
+
+// Created is the task a create made, or found made already.
+type Created struct {
+	Task typeid.TaskID `json:"task_id"`
+}
+
+// RefusedError is a create refused for what it asked, not for the service being out of reach: sent again, it fails the
+// same way.
+type RefusedError struct{ Status int }
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("tasks: the task was refused: %d %s", e.Status, http.StatusText(e.Status))
+}
+
+// Create makes the task as the workspace itself: no person made it.
+func (c *Client) Create(ctx context.Context, in CreateRequest) (Created, error) {
+	var out Created
+	status, err := c.rpc.Post(ctx, CreatePath, in, &out)
+	switch {
+	case err != nil:
+		return out, err
+	case status == http.StatusOK || status == http.StatusCreated:
+		return out, nil
+	case status >= 400 && status < 500 && status != http.StatusTooManyRequests:
+		return out, &RefusedError{Status: status}
+	}
+	return out, fmt.Errorf("tasks: create: %d", status)
+}

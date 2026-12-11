@@ -271,6 +271,12 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/objects`, as: "member" },
     { path: `/${workspace}/objects`, as: "member", state: "making an object", open: "New object" },
   ],
+  // Its workflows and their runs, for its owner, the member: none yet. And the form to make one.
+  "/[workspace]/workflows": visit(`/${workspace}/workflows`, "member"),
+  "/[workspace]/workflows/new": visit(`/${workspace}/workflows/new`, "member"),
+  "/[workspace]/workflows/runs/[runId]": {
+    skip: "needs a workflow's run, which nothing seeds: a run starts only from an event the workflow follows",
+  },
   // The first object listed: an app's, with its fields.
   "/[workspace]/objects/[object]": visit(`/${workspace}/objects/[object]`, "member", { from: `/${workspace}/objects` }),
   // And with the New team dialog open over it.

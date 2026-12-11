@@ -72,7 +72,7 @@ func stepKey(run uuid.UUID, position int32) string {
 }
 
 func jittered(d time.Duration) time.Duration {
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64()))
+	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) //nolint:gosec // jitter, not a secret
 }
 
 func (s *Service) runJob(ctx context.Context, j jobs.Job) error {

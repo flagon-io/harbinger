@@ -20,7 +20,6 @@ import (
 	"github.com/flagon-io/harbinger/internal/offline"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
-	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/automation/internal/store"
 )
@@ -533,10 +532,4 @@ func (s *Service) deleteWorkflow(ctx context.Context, in *deleteWorkflowInput) (
 			User: valueOr(user), Subjects: map[string]uuid.UUID{"workflow_id": w.ID}})
 	})
 	return nil, err
-}
-
-// tenantOf is the request's workspace.
-func tenantOf(ctx context.Context) uuid.UUID {
-	t, _ := tenancy.FromContext(ctx)
-	return t
 }

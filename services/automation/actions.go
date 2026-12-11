@@ -13,6 +13,8 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	recordsclient "github.com/flagon-io/harbinger/services/records/client"
+	tasksclient "github.com/flagon-io/harbinger/services/tasks/client"
 )
 
 // Actions are the things a run can do. Each calls another service only through its client, over HTTP, in process or
@@ -20,7 +22,16 @@ import (
 // URL through the guarded fetcher. An action whose service isn't wired here isn't offered, and a workflow can't name it.
 
 // Clients are the services actions call, each through its client: nil for one this process doesn't reach.
-type Clients struct{}
+type Clients struct {
+	// Tasks makes a task as the workspace: the tasks service's client.
+	Tasks interface {
+		Create(ctx context.Context, in tasksclient.CreateRequest) (tasksclient.Created, error)
+	}
+	// Tags puts a tag on a record, or takes it off, as the workspace: the records service's client.
+	Tags interface {
+		SetTag(ctx context.Context, in recordsclient.TagRequest) error
+	}
+}
 
 // Input is one of an action's inputs, as the builder's form shows it.
 type Input struct {
@@ -78,8 +89,7 @@ func passing(format string, args ...any) error {
 // retryable says whether err is one another attempt may get past: an action's own say, or any other error, which is
 // the network's or a service's, not the input's.
 func retryable(err error) bool {
-	var se stepError
-	if errors.As(err, &se) {
+	if se, ok := errors.AsType[stepError](err); ok {
 		return se.retry
 	}
 	return true
@@ -95,7 +105,7 @@ func retryableStatus(status int) bool {
 
 // catalog is every action, ready here or not, by name.
 func catalog() []ActionKind {
-	all := []ActionKind{callWebhook}
+	all := []ActionKind{callWebhook, createTask, tagAction(true), tagAction(false)}
 	slices.SortFunc(all, func(a, b ActionKind) int { return strings.Compare(a.Name, b.Name) })
 	return all
 }

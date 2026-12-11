@@ -97,10 +97,12 @@ func (s *Service) EventNamespaces() []string { return tasksclient.EventNamespace
 // EventLog implements service.Producer: tasks' log, of the types its client declares.
 func (s *Service) EventLog() *events.Log { return s.events }
 
-// Internal is the service's internal handler, for other services through its client: its log, which followers read.
+// Internal is the service's internal handler, for other services through its client: its log, which followers read,
+// and making a task as a workspace (internal.go).
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
+	mux.HandleFunc("POST "+tasksclient.CreatePath, s.createEndpoint)
 	return mux
 }
 

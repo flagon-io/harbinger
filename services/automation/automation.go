@@ -174,7 +174,9 @@ func (s *Service) runner(pacer *jobs.Pacer) *jobs.Runner {
 }
 
 // RunDue runs the queue's due jobs once, up to limit of each kind: for tests and the seed.
-func (s *Service) RunDue(ctx context.Context, limit int) (int, error) { return s.runner(nil).RunDue(ctx, limit) }
+func (s *Service) RunDue(ctx context.Context, limit int) (int, error) {
+	return s.runner(nil).RunDue(ctx, limit)
+}
 
 type retentionJob struct {
 	Workspace uuid.UUID `json:"workspace_id"`

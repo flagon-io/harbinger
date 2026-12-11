@@ -225,7 +225,7 @@ func (a *api) run(workspace uuid.UUID, id typeid.WorkflowRunID) automation.RunDe
 }
 
 // memberAdded is tenants' event of someone joining workspace, with data as given.
-func memberAdded(workspace uuid.UUID, subject uuid.UUID, data string) events.Event {
+func memberAdded(workspace, subject uuid.UUID, data string) events.Event {
 	return events.Event{ID: uuid.NewV7(), Type: tenantsclient.WorkspaceMemberAdded.Name, Version: 1,
 		Source: "tenants", Position: 42, Workspace: workspace, Actor: events.Actor{Kind: events.ActorSystem},
 		Subject: "member/" + typeid.UserID(subject).String(), SubjectID: subject, SubjectVersion: 1,
@@ -272,12 +272,12 @@ func TestWorkflows(t *testing.T) {
 	}
 
 	for name, bad := range map[string]string{
-		"an unknown event type": `{"name":"x","trigger":{"kind":"event","event_types":["nope.happened"]},"actions":[{"type":"call_webhook","input":{"url":"https://a.example.com"}}]}`,
-		"an unknown action":     `{"name":"x","trigger":{"kind":"event","event_types":[` + added + `]},"actions":[{"type":"nope","input":{}}]}`,
+		"an unknown event type":  `{"name":"x","trigger":{"kind":"event","event_types":["nope.happened"]},"actions":[{"type":"call_webhook","input":{"url":"https://a.example.com"}}]}`,
+		"an unknown action":      `{"name":"x","trigger":{"kind":"event","event_types":[` + added + `]},"actions":[{"type":"nope","input":{}}]}`,
 		"a URL that isn't https": `{"name":"x","trigger":{"kind":"event","event_types":[` + added + `]},"actions":[{"type":"call_webhook","input":{"url":"http://a.example.com"}}]}`,
-		"a missing input":       `{"name":"x","trigger":{"kind":"event","event_types":[` + added + `]},"actions":[{"type":"call_webhook","input":{}}]}`,
-		"a bad condition":       webhookWorkflow("x", `[{"field":"Data.Role","op":"eq","value":1}]`),
-		"a date with no field":  `{"name":"x","trigger":{"kind":"date","event_types":[` + added + `]},"actions":[{"type":"call_webhook","input":{"url":"https://a.example.com"}}]}`,
+		"a missing input":        `{"name":"x","trigger":{"kind":"event","event_types":[` + added + `]},"actions":[{"type":"call_webhook","input":{}}]}`,
+		"a bad condition":        webhookWorkflow("x", `[{"field":"Data.Role","op":"eq","value":1}]`),
+		"a date with no field":   `{"name":"x","trigger":{"kind":"date","event_types":[` + added + `]},"actions":[{"type":"call_webhook","input":{"url":"https://a.example.com"}}]}`,
 	} {
 		if rec := a.do(ws, auth.RoleAdmin, http.MethodPost, "/workflows", bad); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)

@@ -271,8 +271,8 @@ func (d Document) holdsOne(c Condition) bool {
 	if !ok {
 		return false
 	}
-	n, comparable := compare(got, want)
-	if !comparable {
+	n, ok := compare(got, want)
+	if !ok {
 		return false
 	}
 	switch c.Op {

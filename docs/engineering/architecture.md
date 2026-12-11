@@ -140,6 +140,7 @@ a service does once, the way every service does it, and is never deployed.
 | `scheduling`         | What a workspace books, when each is open, the bookings and the open slots left, a foundation app.                                                             | Resources, bookings, open slots            |
 | `agreements`         | Service agreements: recurring work for a customer at a place, at a price, and the visits they make ([its README](../../services/agreements/README.md)).        | Agreements, visits                         |
 | `routing`            | Territories and route plans: a day's visits ordered into technicians' routes by the routing engine ([its README](../../services/routing/README.md)).           | Territories, plans                         |
+| `automation`         | Workflows: when an event happens or a date comes, conditions, then actions, each run recorded and retried ([its README](../../services/automation/README.md)). | Workflows, runs, date triggers             |
 | `applicationrecords` | Regulated application records, appended and never changed, and the jurisdictions whose rules they're kept by.                                                  | Records, corrections, CSV reports          |
 | `example`            | Notes: the reference, never deployed.                                                                                                                          | Complete, tested                           |
 
