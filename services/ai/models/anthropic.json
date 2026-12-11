@@ -13,7 +13,8 @@
         "thinking": "adaptive",
         "effort": true,
         "prompt_caching": true,
-        "server_fallback": false
+        "server_fallback": false,
+        "system_messages": true
       },
       "context_tokens": 1000000,
       "max_output_tokens": 128000,
@@ -35,7 +36,8 @@
         "thinking": "adaptive",
         "effort": true,
         "prompt_caching": true,
-        "server_fallback": true
+        "server_fallback": true,
+        "system_messages": true
       },
       "context_tokens": 1000000,
       "max_output_tokens": 128000,
@@ -53,7 +55,8 @@
         "thinking": "adaptive",
         "effort": true,
         "prompt_caching": true,
-        "server_fallback": true
+        "server_fallback": true,
+        "system_messages": true
       },
       "context_tokens": 1000000,
       "max_output_tokens": 128000,

@@ -112,6 +112,7 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   apps: "Find apps and add them to the workspace",
   agreements: "Service promised again and again, and when it's due",
   "my-day": "Your visits today, in order",
+  "application-records": "Regulated products applied, and the report to file",
   contacts: "The people and organizations you deal with",
   customers: "Who you do the work for, and bill",
   sales: "Deals on the board, moving from stage to stage",

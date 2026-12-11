@@ -29,8 +29,9 @@ var CoreParts = struct {
 	Services: []string{"identity", "tenants", "webhooks", "apps", "billing", "ai", "exports", "connectors", "objects",
 		"records", "applicationrecords", "files", "tasks", "activity", "messaging", "automation"},
 	// _crm is the records' shared pieces (headers, pickers, owners) every app's record pages use; _files, a record's
-	// files, on any record's page.
-	Pages: []string{"[...missing]", "_crm", "_files", "apps", "members", "objects", "tasks", "teams", "workflows"},
+	// files, on any record's page; application-records is the applicationrecords service's office side.
+	Pages: []string{"[...missing]", "_crm", "_files", "application-records", "apps", "members", "objects", "tasks", "teams",
+		"workflows"},
 }
 
 // PagesRoot is where a workspace's pages are in the app, from the repository's root: each app's in a route group of

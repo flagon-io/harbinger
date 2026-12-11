@@ -26,8 +26,8 @@ var Fields = []string{
 	"weather.temperature", "weather.wind_speed", "weather.wind_direction", "weather.conditions",
 	"applicator.user_id", "applicator.license_number",
 	"customer.id", "customer.name",
-	"place.id", "place.address", "place.point",
-	"visit_id", "notes",
+	"place.id", "place.address", "place.point", "location",
+	"visit_id", "job_id", "notes",
 }
 
 // Address is a place's address in its country's shape (docs/engineering/time-place-money.md#addresses): its country,
@@ -124,7 +124,9 @@ type Record struct {
 	Applicator    Applicator                  `json:"applicator"`
 	Customer      Customer                    `json:"customer"`
 	Place         Place                       `json:"place"`
+	Location      string                      `json:"location" doc:"Where at the place it was applied, precisely enough to return to the spot, or empty." example:"Back perimeter, along the fence"`
 	VisitID       *typeid.VisitID             `json:"visit_id" doc:"The visit it was applied at, by reference, or null." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
+	JobID         *typeid.JobID               `json:"job_id" doc:"The job it was applied at, by reference, or null." example:"job_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Notes         string                      `json:"notes" doc:"Anything else the applicator recorded." example:"Kept clear of the water feature."`
 	Recorded      Recorded                    `json:"recorded" doc:"When and where the device recorded it."`
 	ReceivedAt    time.Time                   `json:"received_at" doc:"When the server received it, in UTC." example:"2027-01-12T14:31:02Z"`
@@ -151,7 +153,7 @@ func toRecord(r store.ApplicationrecordsRecord, correctedBy uuid.UUID) Record {
 		AppliedAt: r.AppliedAt.UTC(), Zone: r.Zone,
 		Applicator: Applicator{Name: r.ApplicatorName, LicenseNumber: r.ApplicatorLicense},
 		Customer:   Customer{Name: r.CustomerName},
-		Notes:      r.Notes,
+		Notes:      r.Notes, Location: r.Location,
 		Recorded:   Recorded{At: r.RecordedAt.UTC(), Accuracy: r.RecordedAccuracyMeters},
 		ReceivedAt: r.ReceivedAt.UTC(), Version: 1,
 	}
@@ -193,6 +195,9 @@ func toRecord(r store.ApplicationrecordsRecord, correctedBy uuid.UUID) Record {
 	}
 	if r.VisitID != nil {
 		out.VisitID = new(typeid.VisitID(*r.VisitID))
+	}
+	if r.JobID != nil {
+		out.JobID = new(typeid.JobID(*r.JobID))
 	}
 	if r.CreatedBy != nil {
 		out.CreatedBy = new(typeid.UserID(*r.CreatedBy))
