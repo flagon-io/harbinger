@@ -631,6 +631,7 @@ test.describe("signed in", () => {
       "Webhooks",
       "Verified domains",
       "Directory sync",
+      "Authorized apps",
       "Installed apps",
       "Access tokens",
       "Token lifetime",
@@ -639,8 +640,8 @@ test.describe("signed in", () => {
     ]) {
       await expect(settings.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    // Apps twice: those reaching the workspace, under Third-party access, and those it builds, under Developer settings.
-    await expect(settings.getByRole("link", { name: "Apps", exact: true })).toHaveCount(2);
+    // Apps once: those it builds, under Developer settings; those reaching it are Authorized apps.
+    await expect(settings.getByRole("link", { name: "Apps", exact: true })).toHaveCount(1);
     await expect(settings.locator("[data-soon]")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Collapse sidebar" }).click();

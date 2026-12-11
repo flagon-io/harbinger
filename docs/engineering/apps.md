@@ -949,8 +949,8 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
 | Developer settings › Apps (`/<slug>/settings/apps`)              | Owners and admins | The workspace's apps, versions, client, redirect URIs, client secrets; later keys and webhook deliveries.                                                 | Register, publish a version, make and revoke secrets; later add keys, redeliver a webhook.                 | 2     |
 
 Settings › Applications is in the Integrations group of a person's settings: what's connected to their account. A
-workspace's Apps, Installed apps and Agents and MCP are in its settings' Third-party access group; on Apps and Agents
-and MCP, members who aren't owners or admins are told who to ask, and where their own apps are. Agents and MCP is the
+workspace's Authorized apps, Installed apps and Agents and MCP are in its settings' Third-party access group; on
+Authorized apps and Agents and MCP, members who aren't owners or admins are told who to ask, and where their own apps are. Agents and MCP is the
 MCP clients alone: every member sees where to connect one, since any of them may. A workspace's own registered apps are its settings'
 Developer settings, as a person's tokens are theirs.
 

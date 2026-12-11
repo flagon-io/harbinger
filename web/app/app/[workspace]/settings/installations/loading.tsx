@@ -12,7 +12,7 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Apps">
+        <SettingsHeader title="Authorized apps">
           <SkeletonText className="w-80 max-w-full" />
         </SettingsHeader>
       }

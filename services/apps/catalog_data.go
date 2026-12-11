@@ -18,7 +18,7 @@ var Official = Catalog{
 	Apps: []CatalogApp{
 		{Slug: "contacts", Tier: Foundation, Area: "sales", Name: "Contacts", Summary: "Everyone you talk to, people and organizations, before or without a sale.", Status: Planned, Services: []string{"contacts"}},
 		{Slug: "customers", Tier: Foundation, Area: "sales", Name: "Customers", Summary: "The accounts you bill, a person's or an organization's, and who acts for each.", Status: Planned, Services: []string{"customers"}},
-		{Slug: "pipeline", Tier: Installable, Area: "sales", Name: "Pipeline", Summary: "Deals by stage, and what moves them along.", Status: Planned, Services: []string{"sales"}},
+		{Slug: "pipeline", Tier: Installable, Area: "sales", Name: "Pipeline", Summary: "Deals by stage, and what moves them along.", Status: InDevelopment, Services: []string{"sales"}},
 		{Slug: "quotes", Tier: Installable, Area: "sales", Name: "Quotes", Summary: "Priced, sent and signed, without a spreadsheet.", Status: Planned},
 		{Slug: "forecasting", Tier: Installable, Area: "sales", Name: "Forecasting", Summary: "What's likely to close, and when.", Status: Planned},
 		{Slug: "inbox", Tier: Foundation, Area: "service", Name: "Inbox", Summary: "Conversations from every channel, shared or your own, assigned and answered.", Status: Planned},
