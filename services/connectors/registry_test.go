@@ -25,7 +25,7 @@ func TestJSONIsCurrent(t *testing.T) {
 func TestRegistryIsHonest(t *testing.T) {
 	t.Parallel()
 	categories := []string{CategoryCalendar, CategoryContacts, CategoryPayments, CategoryCards, CategoryBanking,
-		CategoryAccounting, CategoryPayroll, CategoryCommunication, CategoryEmail, CategorySignatures, CategoryFiles,
+		CategoryAccounting, CategoryPayroll, CategoryCommunication, CategoryEmail, CategorySignatures, CategoryFiles, CategoryMaps,
 		CategoryDeveloper, CategorySupport, CategoryCommerce, CategoryTax}
 	seen := map[string]bool{}
 	for _, c := range slices.Concat(catalog, planned) {
