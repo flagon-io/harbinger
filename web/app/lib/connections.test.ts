@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  type Connector,
   CALLBACK_PATH,
+  byCategory,
   bindingCookie,
   bindingValue,
   disconnectWords,
@@ -102,4 +104,23 @@ test("health and disconnecting are said plainly, Microsoft's lack of revocation 
   assert.equal(healthLabel("reconnect"), "Needs reconnecting");
   assert.match(disconnectWords({ provider: "microsoft", name: "x" }), /remove Harbinger/);
   assert.doesNotMatch(disconnectWords({ provider: "google", name: "x" }), /remove Harbinger/);
+});
+
+// What can be linked is grouped by category, in the categories' order and the registry's within each, with no empty
+// group, and planned connectors in their category beside built ones.
+test("connectors are grouped by category, in order", () => {
+  const c = (slug: string, category: Connector["category"], planned = false) =>
+    ({ slug, category, planned }) as Connector;
+  const groups = byCategory([
+    c("stripe", "payments", true),
+    c("google-calendar", "calendar"),
+    c("square", "payments", true),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.heading, g.connectors.map((x) => x.slug)]),
+    [
+      ["Calendars", ["google-calendar"]],
+      ["Payments", ["stripe", "square"]],
+    ],
+  );
 });

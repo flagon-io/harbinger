@@ -16,7 +16,7 @@ const WORKSPACE = "Northwind Supply";
 test("a member links, tests and removes the Test calendar", async ({ page }) => {
   await visit(page, `${origins.app}/settings/connected-accounts`);
   await expect(page.getByRole("heading", { name: "Connected accounts", level: 1 })).toBeVisible();
-  const toLink = page.getByRole("list", { name: `Link an account: Your accounts in ${WORKSPACE}` });
+  const toLink = page.getByRole("list", { name: `Link an account, Calendars: Your accounts in ${WORKSPACE}` });
   await expect(toLink).toBeVisible();
   // Nothing linked yet: no list of linked accounts, only what can be linked.
   await expect(page.getByRole("list", { name: `Your accounts in ${WORKSPACE}`, exact: true })).toHaveCount(0);

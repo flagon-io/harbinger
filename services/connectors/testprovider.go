@@ -22,14 +22,16 @@ const providerTest = "test"
 
 // testConnectors are the catalog's test connectors, listed only where test providers are on.
 var testConnectors = []Connector{
-	{Slug: "test-calendar", Name: "Test calendar", Provider: providerTest, Capabilities: []string{CapabilityCalendar},
-		Owners: []string{OwnerMember}, Publisher: "Harbinger", Test: true,
+	{Slug: "test-calendar", Name: "Test calendar", Provider: providerTest, Category: CategoryCalendar,
+		Capabilities: []string{CapabilityCalendar},
+		Owners:       []string{OwnerMember}, Publisher: "Harbinger", Test: true,
 		Description: "A built-in calendar with made-up events, for trying calendar sync without an account: no " +
 			"real calendar is touched.",
 		Asks:   []string{"Nothing real: it signs in as a made-up account, and its events are test data"},
 		scopes: []string{"openid", "email", "https://www.googleapis.com/auth/calendar.events"}},
-	{Slug: "test-contacts", Name: "Test contacts", Provider: providerTest, Capabilities: []string{CapabilityContacts},
-		Owners: []string{OwnerWorkspace}, Publisher: "Harbinger", Test: true,
+	{Slug: "test-contacts", Name: "Test contacts", Provider: providerTest, Category: CategoryContacts,
+		Capabilities: []string{CapabilityContacts},
+		Owners:       []string{OwnerWorkspace}, Publisher: "Harbinger", Test: true,
 		Description: "Built-in made-up contacts, for trying a contacts import without an account: they're marked " +
 			"as test data.",
 		Asks:   []string{"Nothing real: it signs in as a made-up account, and its contacts are test data"},
@@ -39,9 +41,9 @@ var testConnectors = []Connector{
 // catalog is the connectors this server lists: every real one, and the test ones where test providers are on.
 func (s *Service) catalog() []Connector {
 	if _, on := s.providers[providerTest]; on {
-		return slices.Concat(catalog, testConnectors)
+		return slices.Concat(catalog, testConnectors, planned)
 	}
-	return catalog
+	return slices.Concat(catalog, planned)
 }
 
 // testProvider is a provider speaking Google's protocol to the fake, in process. Its authorization URL is the fake's
