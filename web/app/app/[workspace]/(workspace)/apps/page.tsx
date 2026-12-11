@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { listingCategories, listings, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   homeSections,
@@ -55,9 +55,9 @@ export default async function MarketplacePage({ params, searchParams }: PageProp
   const failed = !res.ok ? res : !categories.ok ? categories : null;
   return (
     <>
-      <SettingsHeader title={title}>
+      <PageHeader title={title}>
         <p>{shown === "category" && category ? category.summary : marketplaceLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-4 lg:self-start">
           {categories.ok && (
@@ -109,7 +109,7 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <div className="flex flex-col gap-1">
-          <h2 id={id} className="font-semibold tracking-tight text-xl">
+          <h2 id={id} className="text-xl font-semibold tracking-tight">
             {title}
           </h2>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
@@ -227,7 +227,7 @@ function Results({
   }
   return (
     <section aria-labelledby="results" className="flex flex-col gap-4">
-      <h2 id="results" className="font-semibold tracking-tight text-xl" aria-live="polite">
+      <h2 id="results" className="text-xl font-semibold tracking-tight" aria-live="polite">
         {heading}
       </h2>
       <ListingGrid slug={slug} label={category ? category.name : "Results"} listings={listings} />

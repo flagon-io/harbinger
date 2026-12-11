@@ -217,7 +217,7 @@ export function NewJobDialog({ slug, workspaceId }: { slug: string; workspaceId:
                               setChosen((c) => (on ? [...c, item.id] : c.filter((id) => id !== item.id)))
                             }
                           />
-                          <Label htmlFor={`new-job-item-${item.id}`} className="font-normal">
+                          <Label htmlFor={`new-job-item-${item.id}`}>
                             {item.name}
                             <span className="text-muted-foreground">{formatRate(item.unit_price)}</span>
                           </Label>

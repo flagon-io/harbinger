@@ -1,6 +1,8 @@
 "use client";
 
 import { HistoryIcon, SearchIcon } from "lucide-react";
+import { tapHeight } from "@harbinger/ui/lib/tap";
+import { cn } from "@harbinger/ui/lib/utils";
 import Link from "next/link";
 import type { KeyboardEvent } from "react";
 
@@ -75,7 +77,10 @@ export function RecentPages({
         <li key={page.path}>
           <Link
             href={`/${slug}/${page.path}`}
-            className="-mx-2 flex min-h-11 items-center gap-3 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={cn(
+              "-mx-2 flex items-center gap-3 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+              tapHeight,
+            )}
           >
             <HistoryIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{trailOf(page)}</span>

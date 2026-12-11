@@ -50,7 +50,7 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
     <div className="flex flex-col gap-10">
       <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 pt-4 text-center md:pt-10">
         <div className="flex flex-col gap-2">
-          <h1 className="font-semibold tracking-tight text-3xl text-balance">Welcome to {workspace.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-balance">Welcome to {workspace.name}</h1>
           <p className="text-balance text-muted-foreground">
             {ask.available
               ? "Find a page, an app or a team, or ask anything about getting set up."
@@ -91,7 +91,7 @@ function Column({
 }) {
   return (
     <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col gap-3 rounded-xl border p-4">
-      <h2 id={`${id}-heading`} className="font-semibold tracking-tight text-xl">
+      <h2 id={`${id}-heading`} className="text-xl font-semibold tracking-tight">
         {title}
       </h2>
       {children}
@@ -159,7 +159,7 @@ function SetupSection({
   }
   return (
     <section aria-labelledby="setup-heading" className="flex flex-col gap-3 rounded-xl border p-4">
-      <h2 id="setup-heading" className="font-semibold tracking-tight text-xl">
+      <h2 id="setup-heading" className="text-xl font-semibold tracking-tight">
         Setup
       </h2>
       {plan && <p className="text-sm text-muted-foreground">{plan}</p>}

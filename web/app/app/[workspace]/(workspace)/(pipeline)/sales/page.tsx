@@ -13,7 +13,7 @@ import { cursorOf } from "@/lib/when";
 
 import { customersById, memberMap, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { ViewLinks } from "@/app/[workspace]/(workspace)/_crm/record-filter";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { type BoardDeal, Board } from "./board";
 import { pipelineIntro } from "./sales-sections";
 import { SetUpPipeline } from "./setup-pipeline";
@@ -62,7 +62,7 @@ export default async function PipelinePage({ params, searchParams }: PageProps<"
   const base = `/${slug}/sales`;
   const pipeline = pipelines.ok ? (pipelines.data.find((p) => p.id === asked) ?? pipelines.data[0]) : undefined;
   const header = (
-    <RecordHeader
+    <PageHeader
       title={pipeline && pipelines.ok && pipelines.data.length > 1 ? pipeline.name : "Pipeline"}
       actions={
         pipeline && (
@@ -80,7 +80,7 @@ export default async function PipelinePage({ params, searchParams }: PageProps<"
       }
     >
       <p>{pipelineIntro}</p>
-    </RecordHeader>
+    </PageHeader>
   );
   if (!pipelines.ok) {
     return (

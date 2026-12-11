@@ -406,7 +406,7 @@ function ScopeReasons({
                       })
                     }
                   />
-                  <Label htmlFor={id} className="font-mono text-sm font-normal">
+                  <Label htmlFor={id} className="font-mono">
                     {scope.name}
                   </Label>
                 </div>

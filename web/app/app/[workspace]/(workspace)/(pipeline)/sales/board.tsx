@@ -103,7 +103,10 @@ export function Board({
               className="flex w-72 shrink-0 flex-col gap-3 rounded-lg border bg-muted/40 p-3 data-over:border-ring data-over:bg-muted"
             >
               <div className="flex flex-col gap-0.5">
-                <h2 id={headingId} className="flex items-center justify-between gap-2 font-semibold tracking-tight text-sm">
+                <h2
+                  id={headingId}
+                  className="flex items-center justify-between gap-2 text-sm font-semibold tracking-tight"
+                >
                   <span className="truncate">{stage.label}</span>
                   <span className="text-xs font-normal text-muted-foreground tabular-nums">{inStage.length}</span>
                 </h2>

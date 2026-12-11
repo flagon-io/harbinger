@@ -10,7 +10,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbing
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { ScrollingTable } from "@/app/[workspace]/settings/billing/scrolling-table";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
@@ -75,7 +75,7 @@ export default async function ObjectPage({ params, searchParams }: PageProps<"/[
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Object" />
+        <PageHeader title="Object" />
         <LoadError title="This object can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -101,13 +101,13 @@ export default async function ObjectPage({ params, searchParams }: PageProps<"/[
   const base = `/${slug}/objects/${encodeURIComponent(object.key)}`;
   return (
     <>
-      <SettingsHeader title={object.plural_label}>
+      <PageHeader title={object.plural_label}>
         {object.description && <p className="wrap-break-word whitespace-pre-line">{object.description}</p>}
         <p>
           <code className="font-mono text-sm">{object.key}</code>
           {custom ? " · The workspace's own." : ` · From the ${object.owner} app, whose records it shows.`}
         </p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         {records &&
           (records.ok ? (

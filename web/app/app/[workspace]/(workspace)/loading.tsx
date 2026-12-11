@@ -9,7 +9,7 @@ export default function Loading() {
     <LoadingRegion className="flex flex-col gap-10">
       <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 pt-4 md:pt-10">
         <div className="flex w-full flex-col items-center gap-2">
-          <SkeletonText className="w-72 max-w-full font-semibold tracking-tight text-3xl" />
+          <SkeletonText className="w-72 max-w-full text-3xl font-semibold tracking-tight" />
           <SkeletonText className="w-80 max-w-full" />
         </div>
         <Skeleton className="h-14 w-full rounded-xl" />

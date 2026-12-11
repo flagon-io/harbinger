@@ -12,7 +12,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, listingCategories, listingRevisions, requestTime, scopeCatalog, toSignIn } from "@/lib/api";
 import {
   type App,
@@ -135,7 +135,7 @@ export async function AppDetail({ appId, base, workspaceId }: { appId: string; b
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="App" />
+        <PageHeader title="App" />
         <LoadError title="This app can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -149,7 +149,7 @@ export async function AppDetail({ appId, base, workspaceId }: { appId: string; b
   const installURL = install && `${local ? "http" : "https"}://${host}${install}`;
   return (
     <>
-      <SettingsHeader
+      <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {app.name}
@@ -160,7 +160,7 @@ export async function AppDetail({ appId, base, workspaceId }: { appId: string; b
         <p>
           <code className="font-mono text-sm">{app.slug}</code> · {appState(app)}
         </p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         {app.status === "suspended" && (
           <p className="text-sm text-destructive">

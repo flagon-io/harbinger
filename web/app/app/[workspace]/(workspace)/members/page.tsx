@@ -7,7 +7,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { AccountAvatar } from "@/app/_shell/account-menu";
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { displayName } from "@/lib/account";
 import { api, currentUser, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
@@ -35,12 +35,12 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const page = typeof cursor === "string" ? cursor : undefined;
   return (
     <>
-      <SettingsHeader title="Members">
+      <PageHeader title="Members">
         <p>
           Everyone in {workspace.data.name}. Owners run it, admins manage its people, and members work in it. To add
           someone, invite them.
         </p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection id="members" title="People" description="Each with their role, and when they joined.">
           <SettingsList label="Members">

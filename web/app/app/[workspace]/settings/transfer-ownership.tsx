@@ -59,7 +59,7 @@ export function TransferOwnership({ workspace, candidates }: { workspace: Worksp
         Transfer
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Transfer {workspace.name}</DialogTitle>

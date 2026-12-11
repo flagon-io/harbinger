@@ -3,7 +3,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { ButtonSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { pipelineIntro } from "./sales-sections";
 
 // The board while it loads: the page's title, line and buttons, then four columns, each a stage's name and total over
@@ -12,7 +12,7 @@ export default function Loading() {
   return (
     <LoadingRegion className="flex flex-col">
       <div className="max-w-4xl">
-        <RecordHeader
+        <PageHeader
           title="Pipeline"
           actions={
             <>
@@ -22,7 +22,7 @@ export default function Loading() {
           }
         >
           <p>{pipelineIntro}</p>
-        </RecordHeader>
+        </PageHeader>
       </div>
       <div className="-mx-4 overflow-hidden px-4 md:mx-0 md:px-0">
         <div className="flex w-max gap-4">

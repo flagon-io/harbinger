@@ -1,7 +1,8 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { ButtonSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ButtonSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { scheduleLine } from "./schedule-sections";
 
@@ -11,9 +12,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Schedule">
+        <PageHeader title="Schedule">
           <p>{scheduleLine}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <div className="flex flex-col gap-4">

@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { displayName } from "@/lib/account";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import { calendarSummary, type Resource, resourcesPath, resourcesQuery } from "@/lib/schedule";
@@ -46,9 +46,9 @@ export default async function ResourcesPage({ params, searchParams }: PageProps<
   const next = res.ok ? cursorOf(res.next) : undefined;
   return (
     <>
-      <SettingsHeader title="Resources">
+      <PageHeader title="Resources">
         <p>{resourcesLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...resourcesSection}

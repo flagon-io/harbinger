@@ -8,7 +8,7 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { displayName } from "@/lib/account";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import { calendarSummary, type Resource, resourcesPath } from "@/lib/schedule";
@@ -62,7 +62,7 @@ export default async function ResourcePage({ params }: PageProps<"/[workspace]/s
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Resource" />
+        <PageHeader title="Resource" />
         <LoadError title="This resource can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -74,7 +74,7 @@ export default async function ResourcePage({ params }: PageProps<"/[workspace]/s
   const member = people.find((m) => m.id === resource.user_id);
   return (
     <>
-      <SettingsHeader title={resource.name}>
+      <PageHeader title={resource.name}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge variant="secondary">{resource.user_id ? "Member" : "Equipment or room"}</Badge>
           {!resource.active && <Badge variant="outline">Inactive</Badge>}
@@ -95,7 +95,7 @@ export default async function ResourcePage({ params }: PageProps<"/[workspace]/s
             See the schedule
           </Link>
         </p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
           <ResourceForm key={resource.version} workspaceId={workspaceId} resource={resource} members={people} />

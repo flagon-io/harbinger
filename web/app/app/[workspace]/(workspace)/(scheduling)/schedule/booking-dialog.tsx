@@ -59,7 +59,7 @@ export function BookingDialog({
   const [pending, setPending] = useState(false);
   return (
     <Dialog open={booking !== undefined} onOpenChange={(next) => !next && !pending && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" finalFocus={finalFocus}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" finalFocus={finalFocus}>
         {booking && (
           <BookingDetails
             key={`${booking.id} ${booking.version}`}

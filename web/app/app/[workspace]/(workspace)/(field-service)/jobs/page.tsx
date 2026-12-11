@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   addressLine,
@@ -57,9 +57,9 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[wo
   const technicians = resources.ok ? resources.data.map((r) => ({ id: r.id, name: r.name })) : [];
   return (
     <>
-      <SettingsHeader title="Jobs">
+      <PageHeader title="Jobs">
         <p>{jobsLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...jobsSection}

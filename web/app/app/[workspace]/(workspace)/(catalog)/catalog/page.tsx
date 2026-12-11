@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   catalogFilter,
@@ -49,9 +49,9 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
   const next = res.ok ? cursorOf(res.next) : undefined;
   return (
     <>
-      <SettingsHeader title="Catalog">
+      <PageHeader title="Catalog">
         <p>{catalogLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection {...itemsSection} action={<NewItemDialog slug={slug} workspaceId={id} />}>
           <CatalogFilter slug={slug} value={filter} />

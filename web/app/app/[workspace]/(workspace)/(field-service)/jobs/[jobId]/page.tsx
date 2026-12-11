@@ -7,7 +7,7 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { catalogPath, type Item } from "@/lib/catalog";
 import {
@@ -71,7 +71,7 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Job" />
+        <PageHeader title="Job" />
         <LoadError title="This job can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -94,7 +94,7 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
   const address = addressLine(job.place.address);
   return (
     <>
-      <SettingsHeader title={job.summary}>
+      <PageHeader title={job.summary}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge variant={statusVariant(job.status)}>{statusLabel(job.status)}</Badge>
           <span>
@@ -102,7 +102,7 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
           </span>
         </p>
         {job.notes && <p className="mt-2 wrap-break-word whitespace-pre-line">{job.notes}</p>}
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...statusSection}>
           <StatusButtons key={job.version} workspaceId={workspaceId} job={job} />

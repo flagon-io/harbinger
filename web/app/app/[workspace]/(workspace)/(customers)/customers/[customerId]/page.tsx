@@ -12,7 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { kindLabel } from "@/lib/contacts";
 import { type Customer, type CustomerRole, type Place, addressLine, currencyLabel, roleLabel } from "@/lib/customers";
@@ -22,7 +22,6 @@ import { type Deal, formatDay, formatMoney } from "@/lib/sales";
 import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { deleteCustomer, removePlace, removeRole } from "../actions";
 import { dealsSection, detailsSection, placesSection, rolesSection } from "../customers-sections";
 import { PlaceDialog } from "./place-dialog";
@@ -65,7 +64,7 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Customer" />
+        <PageHeader title="Customer" />
         <LoadError title="This customer can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -97,9 +96,8 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
 
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title={customer.name}
-        badges={<Badge variant="outline">{kindLabel(customer.kind)}</Badge>}
         actions={
           <>
             <Link
@@ -119,8 +117,11 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
           </>
         }
       >
-        {holder && holder.name !== customer.name && <p>Held by {holder.name}</p>}
-      </RecordHeader>
+        <p className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">{kindLabel(customer.kind)}</Badge>
+          {holder && holder.name !== customer.name && <span>Held by {holder.name}</span>}
+        </p>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
           <FactList

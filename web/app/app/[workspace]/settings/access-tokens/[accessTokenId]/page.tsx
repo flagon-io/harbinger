@@ -6,7 +6,7 @@ import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { ExpiryWarning, NeverExpires } from "@/app/(account)/settings/tokens/token-status";
 import { api, requestTime, scopeCatalog, toSignIn, workspaceBySlug } from "@/lib/api";
 import { noSuch, signedOut } from "@/lib/result";
@@ -61,7 +61,7 @@ async function AccessToken({ params }: { params: Params }) {
   if (!can(workspace.data.role, "manageAccessTokens")) {
     return (
       <>
-        <SettingsHeader title="Access token" />
+        <PageHeader title="Access token" />
         <OwnersAndAdminsOnly />
       </>
     );
@@ -79,7 +79,7 @@ async function AccessToken({ params }: { params: Params }) {
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Access token" />
+        <PageHeader title="Access token" />
         <LoadError title="This token can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -88,7 +88,7 @@ async function AccessToken({ params }: { params: Params }) {
   const describe = (name: string) => (catalog.ok ? catalog.data.find((s) => s.name === name)?.description : undefined);
   return (
     <>
-      <SettingsHeader title={t.name} />
+      <PageHeader title={t.name} />
       <div className="flex flex-col gap-10">
         <SettingsSection
           {...accessTokenSection}

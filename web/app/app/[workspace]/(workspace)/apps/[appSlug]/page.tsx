@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { availableApps, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   addAppsBase,
@@ -51,7 +51,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Apps" />
+        <PageHeader title="Apps" />
         <LoadError title="This app can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -64,7 +64,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   const plan = installPlan(app, res.data);
   return (
     <>
-      <SettingsHeader title={app.name}>
+      <PageHeader title={app.name}>
         <div className="flex flex-col gap-3">
           <p>{app.description || "Its owner hasn't said what it does."}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -76,7 +76,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
             </Link>
           </p>
         </div>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection id="adds" {...installSections.adds}>
           <Adds app={app} />

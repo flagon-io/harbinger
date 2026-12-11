@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 
 import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import {
@@ -76,7 +76,7 @@ async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/s
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Webhook" />
+        <PageHeader title="Webhook" />
         <LoadError title="This webhook can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -90,9 +90,9 @@ async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/s
   const page = typeof cursor === "string" ? cursor : undefined;
   return (
     <>
-      <SettingsHeader title={webhookName(w)}>
+      <PageHeader title={webhookName(w)}>
         <p className="font-mono text-sm break-all">{w.url}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...settingsSection}>
           <WebhookSettings key={w.updated_at} workspaceId={workspaceId} webhook={w} />

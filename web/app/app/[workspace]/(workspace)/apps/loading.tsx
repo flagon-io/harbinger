@@ -1,7 +1,7 @@
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 
 import { homeSectionWords, marketplaceLine } from "./apps-sections";
 
@@ -10,9 +10,9 @@ import { homeSectionWords, marketplaceLine } from "./apps-sections";
 export default function Loading() {
   return (
     <LoadingRegion className="flex flex-col">
-      <SettingsHeader title="Apps">
+      <PageHeader title="Apps">
         <p>{marketplaceLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-2">
           {Array.from({ length: 8 }, (_, i) => (
@@ -24,7 +24,7 @@ export default function Loading() {
           {(["recent", "bundles"] as const).map((id) => (
             <section key={id} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1">
-                <h2 className="font-semibold tracking-tight text-xl">{homeSectionWords[id].title}</h2>
+                <h2 className="text-xl font-semibold tracking-tight">{homeSectionWords[id].title}</h2>
                 <p className="text-sm text-muted-foreground">{homeSectionWords[id].description}</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

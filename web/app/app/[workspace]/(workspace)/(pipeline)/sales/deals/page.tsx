@@ -20,7 +20,7 @@ import { cursorOf } from "@/lib/when";
 import { customersById, memberMap, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
 import { RecordFilter } from "@/app/[workspace]/(workspace)/_crm/record-filter";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { allDealsSection, dealsIntro } from "../sales-sections";
 
 export const metadata: Metadata = { title: "Deals" };
@@ -64,7 +64,7 @@ export default async function DealsPage({ params, searchParams }: PageProps<"/[w
   ) : undefined;
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title="Deals"
         actions={
           <Link href={`/${slug}/sales`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -74,7 +74,7 @@ export default async function DealsPage({ params, searchParams }: PageProps<"/[w
         }
       >
         <p>{dealsIntro}</p>
-      </RecordHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection {...allDealsSection} action={newDeal}>
           <RecordFilter action={base} label="Deals" name="Search deals by name" placeholder="Name" value={filter.q} />

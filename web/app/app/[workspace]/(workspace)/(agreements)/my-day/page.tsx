@@ -11,7 +11,7 @@ import { Input } from "@harbinger/ui/components/ui/input";
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import {
   type Visit,
   addDays,
@@ -47,9 +47,9 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
   const zone = typeof sp.tz === "string" && isZone(sp.tz) ? sp.tz : undefined;
   const header = (
-    <SettingsHeader title="My day">
+    <PageHeader title="My day">
       <p>{myDayIntro}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!zone) {
     return (

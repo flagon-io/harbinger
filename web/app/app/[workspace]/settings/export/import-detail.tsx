@@ -221,7 +221,7 @@ function Working({ label }: { label: string }) {
   return (
     <div aria-live="polite">
       <Progress value={null}>
-        <ProgressLabel className="font-normal text-muted-foreground">{label}</ProgressLabel>
+        <ProgressLabel>{label}</ProgressLabel>
       </Progress>
     </div>
   );
