@@ -45,7 +45,7 @@ export function RecordFilter({
         maxLength={100}
         placeholder={placeholder}
         autoComplete="off"
-        className="min-w-0 flex-1 sm:max-w-xs"
+        className="min-w-48 flex-1 sm:max-w-xs"
       />
       <Button type="submit" variant="outline">
         <SearchIcon aria-hidden data-icon="inline-start" />

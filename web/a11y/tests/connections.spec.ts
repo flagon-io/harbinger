@@ -21,21 +21,19 @@ test("a member links, tests and removes the Test calendar", async ({ page }) => 
   // Nothing linked yet: no list of linked accounts, only what can be linked.
   await expect(page.getByRole("list", { name: `Your accounts in ${WORKSPACE}`, exact: true })).toHaveCount(0);
 
-  // The test connector, labeled; the real ones listed all the same, not available on this server: why, the settings
-  // its operator sets, the guide to setting them up, and Link there but disabled. Only what a member may link is
+  // The test connector, labeled; the real ones listed all the same, not available on this server: why, never the
+  // settings its operator sets (those are the operator's), the guide to setting them up, and Link there but disabled. Only what a member may link is
   // here: the workspace's contacts are its integrations, not anyone's own.
   const link = toLink.getByRole("button", { name: "Link Test calendar", exact: true });
   await expect(link).toBeVisible();
   const testRow = toLink.getByRole("listitem").filter({ hasText: "Test calendar" });
   await expect(testRow.getByText("Test", { exact: true })).toBeVisible();
   await expect(toLink.getByRole("listitem").filter({ hasText: "Test contacts" })).toHaveCount(0);
-  for (const [name, setting] of [
-    ["Google Calendar", "GOOGLE_OAUTH_CLIENT_ID"],
-    ["Microsoft 365 calendar", "MICROSOFT_OAUTH_CLIENT_ID"],
-  ]) {
+  for (const name of ["Google Calendar", "Microsoft 365 calendar"]) {
     const row = toLink.getByRole("listitem").filter({ hasText: name });
     await expect(row.getByText("Not available", { exact: true })).toBeVisible();
-    await expect(row.getByText(/Not set up on this Harbinger yet/)).toContainText(setting);
+    await expect(row.getByText(/Not set up on this Harbinger yet/)).toContainText("Whoever runs this server");
+    await expect(row).not.toContainText(/_OAUTH_CLIENT_/);
     await expect(row.getByRole("link", { name: /How to set it up/ })).toHaveAttribute(
       "href",
       `${origins.docs}/get-started/self-hosting/connectors`,

@@ -19,14 +19,26 @@ import {
   workspaceOfState,
 } from "./connections.ts";
 
-test("a connector that isn't available says why and what its operator sets, as the API does", () => {
-  assert.equal(
-    unavailableWords({
+test("a connector that isn't set up says so, never naming the operator's settings", () => {
+  const words = unavailableWords(
+    {
       reason: "Not set up on this Harbinger yet",
       note: "The server's operator sets GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.",
       settings: ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"],
-    }),
-    "Not set up on this Harbinger yet. The server's operator sets GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.",
+    },
+    false,
+  );
+  assert.equal(words, "Not set up on this Harbinger yet. Whoever runs this server can set it up.");
+  assert.doesNotMatch(words, /GOOGLE_OAUTH/);
+});
+
+test("a planned connector says it's coming, as the API does", () => {
+  assert.equal(
+    unavailableWords(
+      { reason: "Coming soon", note: "Harbinger doesn't connect to Acme yet: it's planned.", settings: [] },
+      true,
+    ),
+    "Coming soon. Harbinger doesn't connect to Acme yet: it's planned.",
   );
 });
 

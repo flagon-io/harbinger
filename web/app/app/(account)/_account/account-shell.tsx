@@ -63,7 +63,7 @@ export async function AccountShell({ children }: { children: ReactNode }) {
           </Suspense>
         }
       />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <SettingsBar
           single={single}
           home={

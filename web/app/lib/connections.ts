@@ -82,9 +82,13 @@ export function ownerOf(value: unknown): Owner | undefined {
 /** Why a connector can't be connected on this server, as the API says it for the app and the AI alike. */
 export type Unavailable = { reason: string; note: string; settings: string[] };
 
-/** A connector's unavailability in a sentence or two: "Not set up on this Harbinger yet. The server's operator sets…" */
-export function unavailableWords(u: Unavailable): string {
-  return `${u.reason}. ${u.note}`;
+/**
+ * A connector's unavailability in a sentence or two, for whoever's using the app: a planned one's note ("Coming soon.
+ * Harbinger doesn't connect to … yet"), or that this server hasn't set it up. The operator's settings the API names
+ * stay out of it: they're the operator's to set, from the self-hosting guide, never a workspace's to read.
+ */
+export function unavailableWords(u: Unavailable, planned: boolean): string {
+  return planned ? `${u.reason}. ${u.note}` : `${u.reason}. Whoever runs this server can set it up.`;
 }
 
 /** A connection's test, step by step (POST .../connections/{id}/tests, and a connection's last_test). */
