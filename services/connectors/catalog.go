@@ -76,7 +76,7 @@ func (c Connector) Supports(owner string) bool { return slices.Contains(c.Owners
 var catalog = []Connector{
 	{Slug: "google-calendar", Name: "Google Calendar", Provider: providerGoogle, Category: CategoryCalendar,
 		Capabilities: []string{CapabilityCalendar},
-		Owners: []string{OwnerMember}, Publisher: "Harbinger",
+		Owners:       []string{OwnerMember}, Publisher: "Harbinger",
 		Description: "Your busy times block your availability, and what's assigned to you appears on your Google " +
 			"Calendar.",
 		Asks: []string{"Your Google account's address, to show which account is connected",
@@ -92,7 +92,7 @@ var catalog = []Connector{
 		scopes: []string{"openid", "email", "offline_access", "User.Read", "Calendars.ReadWrite"}},
 	{Slug: "google-contacts", Name: "Google Contacts", Provider: providerGoogle, Category: CategoryContacts,
 		Capabilities: []string{CapabilityContacts},
-		Owners: []string{OwnerWorkspace}, Publisher: "Harbinger",
+		Owners:       []string{OwnerWorkspace}, Publisher: "Harbinger",
 		Description: "Import your Google contacts into the workspace's Contacts, previewed first.",
 		Asks: []string{"Your Google account's address, to show which account is connected",
 			"See your contacts, to import them"},
