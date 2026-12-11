@@ -36,13 +36,18 @@ const (
 	KindOrganization = "organization"
 )
 
-// Contact is what another service learns of a contact: enough to check a reference to it and to name it.
+// Contact is what another service learns of a contact: enough to check a reference to it, to name it
+// and to reach it.
 type Contact struct {
 	ID   typeid.ContactID `json:"id"`
 	Kind string           `json:"kind"`
 	Name string           `json:"name"`
 	// Deleted is whether it's in the trash: a reference to it is refused, as to one that isn't there.
 	Deleted bool `json:"deleted"`
+	// Emails are its email addresses, the primary first; Phones its numbers in E.164, the primary first: where a
+	// message to it goes.
+	Emails []string `json:"emails"`
+	Phones []string `json:"phones"`
 }
 
 // Client calls the contacts service.

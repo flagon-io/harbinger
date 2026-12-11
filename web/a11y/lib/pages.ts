@@ -317,6 +317,13 @@ export const productRoutes: Record<string, Say> = {
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.
   "/[workspace]/settings/export": visit(`/${workspace}/settings/export`, "member"),
   "/[workspace]/settings/webhooks": visit(`/${workspace}/settings/webhooks`, "member"),
+  // Its messaging, for its owner, the member: the sending settings, and no senders or templates yet; and with the
+  // dialogs to add a sender and a template open over it.
+  "/[workspace]/settings/messaging": [
+    { path: `/${workspace}/settings/messaging`, as: "member" },
+    { path: `/${workspace}/settings/messaging`, as: "member", state: "adding a sender", open: "Add sender" },
+    { path: `/${workspace}/settings/messaging`, as: "member", state: "adding a template", open: "Add template" },
+  ],
   // The workspace's integrations, for its owner, the member: none connected, the contacts connectors to connect.
   "/[workspace]/settings/integrations": visit(`/${workspace}/settings/integrations`, "member"),
   "/[workspace]/settings/webhooks/new": visit(`/${workspace}/settings/webhooks/new`, "member"),
