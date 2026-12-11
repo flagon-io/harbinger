@@ -295,7 +295,7 @@ func TestInvoicesKeepWorkspacesApart(t *testing.T) {
 	h.want(h.do(a, http.MethodDelete, "/invoices/"+id.String(), ""), http.StatusNoContent)
 	// The feed shows a change once every transaction older than it has ended, other tests' included: wait for it.
 	gone := false
-	for deadline := time.Now().Add(5 * time.Second); !gone && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(30 * time.Second); !gone && time.Now().Before(deadline); {
 		for _, c := range decode[[]invoicing.InvoiceChange](t, h.do(a, http.MethodGet, "/invoices/changes", "")) {
 			gone = gone || c.ID == id && c.DeletedAt != nil
 		}

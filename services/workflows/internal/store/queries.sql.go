@@ -89,7 +89,7 @@ const deleteWorkflow = `-- name: DeleteWorkflow :one
 UPDATE workflows.workflows SET deleted_at = now(), status = 'paused', updated_by = $1,
   version = version + 1
 WHERE id = $2 AND deleted_at IS NULL
-RETURNING tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact
+RETURNING tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact, paused_reason
 `
 
 type DeleteWorkflowParams struct {
@@ -116,6 +116,7 @@ func (q *Queries) DeleteWorkflow(ctx context.Context, arg DeleteWorkflowParams) 
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ChangedXact,
+		&i.PausedReason,
 	)
 	return i, err
 }
@@ -207,7 +208,7 @@ func (q *Queries) GetTimer(ctx context.Context, arg GetTimerParams) (WorkflowsDa
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows WHERE id = $1
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact, paused_reason FROM workflows.workflows WHERE id = $1
 `
 
 func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (WorkflowsWorkflow, error) {
@@ -229,6 +230,7 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (WorkflowsWorkf
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ChangedXact,
+		&i.PausedReason,
 	)
 	return i, err
 }
@@ -472,7 +474,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Workflows
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact, paused_reason FROM workflows.workflows
 WHERE deleted_at IS NULL
   AND ($1::text IS NULL OR status = $1::text)
   AND ($2::uuid IS NULL OR id < $2::uuid)
@@ -512,6 +514,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ChangedXact,
+			&i.PausedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -553,7 +556,7 @@ func (q *Queries) LockRun(ctx context.Context, id uuid.UUID) (WorkflowsRun, erro
 }
 
 const lockWorkflow = `-- name: LockWorkflow :one
-SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact, paused_reason FROM workflows.workflows WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) LockWorkflow(ctx context.Context, id uuid.UUID) (WorkflowsWorkflow, error) {
@@ -575,8 +578,36 @@ func (q *Queries) LockWorkflow(ctx context.Context, id uuid.UUID) (WorkflowsWork
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ChangedXact,
+		&i.PausedReason,
 	)
 	return i, err
+}
+
+const pauseOwnedBy = `-- name: PauseOwnedBy :many
+UPDATE workflows.workflows SET status = 'paused', paused_reason = 'owner_left', version = version + 1
+WHERE owner_id = $1 AND status = 'active' AND deleted_at IS NULL
+RETURNING id
+`
+
+// Pauses every active workflow owner_id owns, saying why: they're no longer a member, so nothing they own acts.
+func (q *Queries) PauseOwnedBy(ctx context.Context, ownerID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, pauseOwnedBy, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recentRuns = `-- name: RecentRuns :one
@@ -640,7 +671,8 @@ const seedWorkflow = `-- name: SeedWorkflow :exec
 INSERT INTO workflows.workflows AS w (id, name, description, status, definition, owner_id)
 VALUES ($1, $2, $3, 'active', $4, $5)
 ON CONFLICT (tenant_id, id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-  status = 'active', definition = EXCLUDED.definition, owner_id = EXCLUDED.owner_id, deleted_at = NULL,
+  status = 'active', paused_reason = NULL, definition = EXCLUDED.definition, owner_id = EXCLUDED.owner_id,
+  deleted_at = NULL,
   definition_version = CASE WHEN w.definition = EXCLUDED.definition THEN w.definition_version
     ELSE w.definition_version + 1 END,
   version = w.version + 1
@@ -747,7 +779,7 @@ func (q *Queries) TouchTimerDocument(ctx context.Context, arg TouchTimerDocument
 }
 
 const triggeredBy = `-- name: TriggeredBy :many
-SELECT w.tenant_id, w.id, w.name, w.description, w.status, w.definition, w.definition_version, w.owner_id, w.created_by, w.updated_by, w.version, w.created_at, w.updated_at, w.deleted_at, w.changed_xact FROM workflows.triggers t
+SELECT w.tenant_id, w.id, w.name, w.description, w.status, w.definition, w.definition_version, w.owner_id, w.created_by, w.updated_by, w.version, w.created_at, w.updated_at, w.deleted_at, w.changed_xact, w.paused_reason FROM workflows.triggers t
 JOIN workflows.workflows w ON w.tenant_id = t.tenant_id AND w.id = t.workflow_id
 WHERE t.event_type = $1 AND w.deleted_at IS NULL
 ORDER BY w.id
@@ -779,6 +811,7 @@ func (q *Queries) TriggeredBy(ctx context.Context, eventType string) ([]Workflow
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ChangedXact,
+			&i.PausedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -794,9 +827,10 @@ const updateWorkflow = `-- name: UpdateWorkflow :one
 UPDATE workflows.workflows SET
   name = $1, description = $2, status = $3,
   definition = $4, definition_version = $5,
-  owner_id = $6, updated_by = $7, version = version + 1
-WHERE id = $8
-RETURNING tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact
+  owner_id = $6, paused_reason = $7, updated_by = $8,
+  version = version + 1
+WHERE id = $9
+RETURNING tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact, paused_reason
 `
 
 type UpdateWorkflowParams struct {
@@ -806,6 +840,7 @@ type UpdateWorkflowParams struct {
 	Definition        []byte
 	DefinitionVersion int32
 	OwnerID           uuid.UUID
+	PausedReason      *string
 	UpdatedBy         *uuid.UUID
 	ID                uuid.UUID
 }
@@ -818,6 +853,7 @@ func (q *Queries) UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) 
 		arg.Definition,
 		arg.DefinitionVersion,
 		arg.OwnerID,
+		arg.PausedReason,
 		arg.UpdatedBy,
 		arg.ID,
 	)
@@ -838,6 +874,7 @@ func (q *Queries) UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) 
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ChangedXact,
+		&i.PausedReason,
 	)
 	return i, err
 }
@@ -949,7 +986,7 @@ func (q *Queries) UpsertTimer(ctx context.Context, arg UpsertTimerParams) (Workf
 }
 
 const workflowChanges = `-- name: WorkflowChanges :many
-SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact, paused_reason FROM workflows.workflows
 WHERE (changed_xact, id) > ($1::text::xid8, $2::uuid)
   AND changed_xact < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY changed_xact, id
@@ -989,6 +1026,7 @@ func (q *Queries) WorkflowChanges(ctx context.Context, arg WorkflowChangesParams
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ChangedXact,
+			&i.PausedReason,
 		); err != nil {
 			return nil, err
 		}

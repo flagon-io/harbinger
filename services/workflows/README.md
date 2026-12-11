@@ -12,6 +12,7 @@ the core ([the design](../../docs/engineering/workflows.md#whats-built)). Hosted
 | Runs' operations, and retrying one          | [`runs.go`](runs.go)                                                                                          |
 | What a form can offer: triggers and actions | [`catalog.go`](catalog.go)                                                                                    |
 | Following producers' logs; chains; timers   | [`follow.go`](follow.go)                                                                                      |
+| Pausing what a member who left owns         | [`owners.go`](owners.go)                                                                                      |
 | Taking a run's actions, retries and backoff | [`run.go`](run.go)                                                                                            |
 | The actions                                 | [`actions.go`](actions.go) (a URL), [`records.go`](records.go) (tasks and tags), [`messages.go`](messages.go) |
 | Tables, under forced row-level security     | [`migrations/20261211042333_workflows.sql`](migrations/20261211042333_workflows.sql)                          |
@@ -35,8 +36,9 @@ delete workflows, and retry runs (`workflows:write`). A workflow's owner is the 
 
 - **Who acts.** A workflow acts as itself, a principal with no person, owned by a member (`owner_id`): each action is
   one of the API's operations, served by the API's handler through its edge (`WithDispatcher`), with the one scope it
-  needs and a role no more than its owner's, asked on every call. Its owner gone, its actions are refused until an
-  owner or admin saves it. What it changes is the workflow's: events, the security log and record timelines name the
+  needs and a role no more than its owner's, asked on every call. Its owner gone (tenants' `workspace.member.removed`),
+  it's paused, `paused_reason` `owner_left`, until an owner or admin turns it back on and owns it; a run already started
+  finds its actions refused. What it changes is the workflow's: events, the security log and record timelines name the
   workflow, its run and its owner. Where the API isn't in this process, only `call_webhook` is offered.
 - **Triggers.** The service follows tenants', tasks' and messaging's logs through their clients (`WithProducers`), one
   subscription each, and starts a run in the transaction that moves its cursor, keyed by the event: a redelivered

@@ -378,6 +378,56 @@ func TestEventsStartRuns(t *testing.T) {
 	}
 }
 
+// A member leaving pauses the workflows they own, in their workspace alone, saying why: every member still sees them,
+// none starts a run, and an owner or admin turning one back on owns it from then.
+func TestOwnerLeaves(t *testing.T) {
+	t.Parallel()
+	ws, other := databasetest.NewTenant(), databasetest.NewTenant()
+	a := newAPI(t, ws, other)
+	owner := a.user
+	mine := a.create(ws, webhookWorkflow("Mine", `[]`))
+	theirs := a.create(other, webhookWorkflow("Theirs", `[]`))
+
+	removed := memberAdded(ws, owner, `{"user_id":"`+typeid.UserID(owner).String()+`","role":"admin","reason":"left"}`)
+	removed.Type = tenantsclient.WorkspaceMemberRemoved.Name
+	a.apply(removed)
+	a.apply(removed) // a replay: nothing more
+
+	get := func(workspace uuid.UUID, id typeid.WorkflowID) workflows.Workflow {
+		t.Helper()
+		rec := a.do(workspace, auth.RoleMember, http.MethodGet, "/workflows/"+id.String(), "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET workflow: %d %s", rec.Code, rec.Body)
+		}
+		var w workflows.Workflow
+		decode(t, rec, &w)
+		return w
+	}
+	got := get(ws, mine.ID)
+	if got.Status != "paused" || got.PausedReason == nil || *got.PausedReason != "owner_left" ||
+		got.Version != mine.Version+1 {
+		t.Fatalf("after its owner left: %+v", got)
+	}
+	if got := get(other, theirs.ID); got.Status != "active" || got.PausedReason != nil {
+		t.Errorf("another workspace's workflow, its owner still a member there: %+v", got)
+	}
+	a.apply(memberAdded(ws, uuid.NewV7(), `{"user_id":"x","role":"member","via":"invitation"}`))
+	if runs := a.runs(ws, "?workflow_id="+mine.ID.String()); len(runs) != 0 {
+		t.Errorf("a paused workflow ran: %+v", runs)
+	}
+
+	a.user = uuid.NewV7()
+	rec := a.do(ws, auth.RoleAdmin, http.MethodPatch, "/workflows/"+mine.ID.String(), `{"status":"active"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("turning it back on: %d %s", rec.Code, rec.Body)
+	}
+	var back workflows.Workflow
+	decode(t, rec, &back)
+	if back.Status != "active" || back.PausedReason != nil || back.OwnerID != typeid.UserID(a.user) {
+		t.Errorf("turned back on: %+v", back)
+	}
+}
+
 // An action failing on what may pass is tried again on the schedule, under the same key; one failing on what won't
 // fails the run, which owners and admins can retry from the action that failed.
 func TestRetries(t *testing.T) {

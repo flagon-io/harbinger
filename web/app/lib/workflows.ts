@@ -26,7 +26,9 @@ export type Workflow = {
   name: string;
   description: string;
   status: "active" | "paused";
-  /** The member it acts for: it does no more than they may, and stops when they leave. */
+  /** Why it's paused when no person paused it: owner_left, its owner left, until an owner or admin turns it back on. */
+  paused_reason: "owner_left" | null;
+  /** The member it acts for: it does no more than they may, and it's paused when they leave. */
   owner_id: string;
   trigger: Trigger;
   conditions: Condition[];

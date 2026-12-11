@@ -64,6 +64,9 @@ Where this differs from the playbook: the read models live in the production Pos
 they're asked. The playbook keeps analytics off the production primary. The design decides on Postgres first, with an
 analytics store when measured triggers are met
 ([when an analytics store earns its place](../../docs/engineering/reporting.md#when-an-analytics-store-earns-its-place)).
-Nothing runs on a replica yet.
+Reports run on the primary while there's one database: each reads only reporting's own read models, in one workspace,
+inside the 5-second statement timeout every query has. When they show in the primary's load, they move to a replica kept
+for reporting alone, never the one the application reads, with a date to replace it with the analytics store, as the
+playbook accepts.
 
 What's still to come is in [Open work](../../docs/engineering/open-work.md#reporting-the-rest).
