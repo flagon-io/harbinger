@@ -8,7 +8,8 @@ import (
 )
 
 // The email's colors, each text color on the ground it's drawn on, in light and in a client's dark mode: every pair is
-// WCAG AA's 4.5:1, and every color is in the template, so a pair can't be changed in one place and not the other.
+// WCAG AA's 4.5:1, and every color is in the template, so a pair can't be changed in one place and not the other. The
+// colors are Flare's tokens (web/ui's themes/flare.css) as hex, since a mail client reads no oklch.
 func TestEmailPaletteContrast(t *testing.T) {
 	t.Parallel()
 	tmpl, err := templates.ReadFile("email.tmpl")
@@ -16,17 +17,17 @@ func TestEmailPaletteContrast(t *testing.T) {
 		t.Fatal(err)
 	}
 	pairs := []struct{ what, fg, bg string }{
-		{"light: text on the card", "#0b0a0c", "#f4f0e8"},
-		{"light: quiet text on the card", "#655f58", "#f4f0e8"},
-		{"light: the footer on the page", "#655f58", "#eae5db"},
-		{"light: a link on the card", "#4e7300", "#f4f0e8"},
-		{"light: a code on its box", "#0b0a0c", "#eae5db"},
-		{"the button's label on Acid, in both", "#0b0a0c", "#c6ff3d"},
-		{"dark: text on the card", "#ece6da", "#0b0a0c"},
-		{"dark: quiet text on the card", "#a39b91", "#0b0a0c"},
-		{"dark: the footer on the page", "#a39b91", "#171518"},
-		{"dark: a link on the card", "#c6ff3d", "#0b0a0c"},
-		{"dark: a code on its box", "#ece6da", "#171518"},
+		{"light: text on the card (--foreground on --card)", "#0a0a0a", "#ffffff"},
+		{"light: quiet text on the card (--muted-foreground)", "#636363", "#ffffff"},
+		{"light: the footer on the page (--muted-foreground on --muted)", "#636363", "#f5f5f5"},
+		{"light: a link on the card (--primary)", "#4e7300", "#ffffff"},
+		{"light: a code on its box (--muted)", "#0a0a0a", "#f5f5f5"},
+		{"the button's label on the light primary, in both", "#ffffff", "#4e7300"},
+		{"dark: text on the card", "#fafafa", "#171717"},
+		{"dark: quiet text on the card", "#a1a1a1", "#171717"},
+		{"dark: the footer on the page", "#a1a1a1", "#0a0a0a"},
+		{"dark: a link on the card (Acid)", "#c6ff3d", "#171717"},
+		{"dark: a code on its box", "#fafafa", "#262626"},
 	}
 	for _, p := range pairs {
 		for _, c := range []string{p.fg, p.bg} {
@@ -38,8 +39,16 @@ func TestEmailPaletteContrast(t *testing.T) {
 			t.Errorf("%s: %s on %s is %.2f:1, under 4.5:1", p.what, p.fg, p.bg, r)
 		}
 	}
-	// No accent outside the palette: neither blood nor ember.
-	for _, c := range []string{"#c42b1f", "#e8a27a", "#d9d2c6"} {
+	// The button is a control, so it stands 3:1 off the card it sits on, light and dark.
+	for _, card := range []string{"#ffffff", "#171717"} {
+		if r := contrast("#4e7300", card); r < 3 {
+			t.Errorf("the button on the card %s is %.2f:1, under 3:1", card, r)
+		}
+	}
+	// Nothing from outside the palette: none of the warm neutrals the brand's earlier palette had, and neither the
+	// danger red nor its ember.
+	for _, c := range []string{"#0b0a0c", "#171518", "#3a363b", "#655f58", "#a39b91", "#d6cfc3", "#d9d2c6", "#eae5db",
+		"#ece6da", "#f4f0e8", "#c42b1f", "#e8a27a"} {
 		if strings.Contains(string(tmpl), c) {
 			t.Errorf("the template has %s, outside the palette", c)
 		}

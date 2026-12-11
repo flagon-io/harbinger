@@ -69,11 +69,11 @@ export function ContactsMock() {
           </li>
         ))}
       </ul>
-      <div className="mx-2 mb-2 flex items-start gap-3 rounded-lg bg-muted px-3 py-2.5">
-        <BotIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+      <div className="mx-2 mb-2 flex items-start gap-3 rounded-lg bg-agent px-3 py-2.5 text-agent-foreground">
+        <BotIcon className="mt-0.5 size-4 shrink-0" />
         <p className="flex flex-col text-pretty">
           <span className="text-sm font-semibold">An agent added a note to Mara Ellis</span>
-          <span className="text-xs text-muted-foreground">Acting for Priya Raman, with her permissions</span>
+          <span className="text-xs">Acting for Priya Raman, with her permissions</span>
         </p>
       </div>
     </Mock>
@@ -207,8 +207,8 @@ export function AgentDrawing() {
     <div className="flex flex-col items-center gap-4">
       <div className="flex items-center">
         <span className="flex size-28 items-center justify-center rounded-full border border-input">
-          <span className="flex size-19 items-center justify-center rounded-full border border-primary">
-            <span className="flex size-12 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
+          <span className="flex size-19 items-center justify-center rounded-full border border-agent">
+            <span className="flex size-12 items-center justify-center rounded-full bg-agent text-xs font-medium text-agent-foreground">
               Agent
             </span>
           </span>
@@ -241,7 +241,7 @@ export function LogDrawing() {
           <span
             className={cn(
               "truncate rounded-sm px-2 py-1.5 text-xs font-semibold",
-              c.agent ? "bg-primary text-primary-foreground" : "bg-muted",
+              c.agent ? "bg-agent text-agent-foreground" : "bg-muted",
             )}
           >
             {c.what}
