@@ -57,13 +57,15 @@ type scheduleInput struct {
 		ResourceID    typeid.ResourceID `json:"resource_id" doc:"The technician: a resource_ TypeID, from Scheduling."`
 		StartAt       localtime.Time    `json:"start_at" doc:"When the visit starts, on the clock where it happens."`
 		Duration      *int64            `json:"duration,omitempty" required:"false" minimum:"300" maximum:"1209600" doc:"How long it is, in whole seconds: the visit's own, else the job's services' usual times, unless it says." example:"5400"`
-		RoutePosition *int32            `json:"route_position,omitempty" required:"false" minimum:"1" maximum:"500" doc:"Its place in the technician's day, from 1: kept as it was unless it says." example:"3"`
+		RoutePosition *int32            `json:"route_position,omitempty" required:"false" minimum:"1" maximum:"500" doc:"Its place in the technician's day, from 1: none unless it says, so a visit scheduled by hand is in no route." example:"3"`
 	}
 }
 
 var (
 	errClosed = huma.Error409Conflict("The job is done or cancelled, so it can't be changed. Reopen a cancelled one " +
 		"first, as new.")
+	errFixed = huma.Error409Conflict("The job's visit is locked, or under way, so a route plan leaves it as it " +
+		"is.")
 	errTechnicianBooked = huma.Error409Conflict("The technician is already booked for some of that time. Find an " +
 		"open slot in Scheduling, or choose another technician.")
 )
@@ -83,12 +85,35 @@ func openVisit(ctx context.Context, q *store.Queries, job uuid.UUID) (*store.Fie
 }
 
 func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutput, error) {
-	id := in.JobID.UUID()
-	if err := in.Body.StartAt.Validate(); err != nil {
-		return nil, httpapi.Invalid("body.start_at", err.Error())
+	v, err := s.schedule(ctx, in.JobID.UUID(), in.Precondition, visitPlan{resource: in.Body.ResourceID,
+		start: in.Body.StartAt, duration: in.Body.Duration, position: in.Body.RoutePosition})
+	if err != nil {
+		return nil, err
 	}
-	start, _ := in.Body.StartAt.Instant()
-	wall, _ := in.Body.StartAt.Wall()
+	return s.answer(ctx, http.StatusOK, v)
+}
+
+// visitPlan is where and when a job's visit is booked: by whom, from when, for how long (nil: the visit's own length,
+// else the job's services' usual times), and its place in their day (nil: none, scheduled by hand). A plan's (planned) never
+// moves a locked visit or one under way (errFixed), and names the visit it planned, when it knows it (visit): one
+// that's no longer the job's visit under way is errFixed too.
+type visitPlan struct {
+	resource typeid.ResourceID
+	start    localtime.Time
+	duration *int64
+	position *int32
+	planned  bool
+	visit    *typeid.VisitID
+}
+
+// schedule books or moves the job's visit under way as p says (making one if it has none), after checking If-Match,
+// answering the job as it then is.
+func (s *Service) schedule(ctx context.Context, id uuid.UUID, pre httpapi.Precondition, p visitPlan) (view, error) {
+	if err := p.start.Validate(); err != nil {
+		return view{}, httpapi.Invalid("body.start_at", err.Error())
+	}
+	start, _ := p.start.Instant()
+	wall, _ := p.start.Wall()
 	// A booking the visit named that Scheduling no longer has (cancelled there) is never made again under its ID:
 	// the visit gets a new one.
 	var before *store.FieldserviceVisit
@@ -105,16 +130,16 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errNotFound
+		return view{}, errNotFound
 	}
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
 	stale := false
 	if before != nil && before.BookingID != nil {
 		have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{typeid.BookingID(*before.BookingID)})
 		if err != nil {
-			return nil, err
+			return view{}, err
 		}
 		_, ok := have[typeid.BookingID(*before.BookingID)]
 		stale = !ok
@@ -124,7 +149,7 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 	var job store.FieldserviceJob
 	var visit store.FieldserviceVisit
 	var lines []store.JobLinesRow
-	err = s.write(ctx, id, in.Precondition, func(q *store.Queries, r store.FieldserviceJob) error {
+	err = s.write(ctx, id, pre, func(q *store.Queries, r store.FieldserviceJob) error {
 		if closed(r.Status) {
 			return errClosed
 		}
@@ -132,6 +157,9 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		v, err := openVisit(ctx, q, id)
 		if err != nil {
 			return err
+		}
+		if p.planned && (!movable(r, v) || p.visit != nil && (v == nil || v.ID != p.visit.UUID())) {
+			return errFixed
 		}
 		if v == nil {
 			made, err := q.CreateVisit(ctx, store.CreateVisitParams{JobID: id, Status: VisitScheduled,
@@ -143,10 +171,10 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		}
 		visit = *v
 		if v.BookingID == nil || stale && before != nil && before.BookingID != nil && *v.BookingID == *before.BookingID {
-			p := visitParams(*v)
+			vp := visitParams(*v)
 			b := uuid.NewV7()
-			p.BookingID = &b
-			if visit, err = q.UpdateVisit(ctx, p); err != nil {
+			vp.BookingID = &b
+			if visit, err = q.UpdateVisit(ctx, vp); err != nil {
 				return err
 			}
 		}
@@ -157,39 +185,39 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
 	booking := typeid.BookingID(*visit.BookingID)
 	duration := visitLength(lines)
 	if visit.DurationSeconds != nil {
 		duration = int64(*visit.DurationSeconds)
 	}
-	if in.Body.Duration != nil {
-		duration = *in.Body.Duration
+	if p.duration != nil {
+		duration = *p.duration
 	}
 	have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{booking})
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
 	if _, ok := have[booking]; ok {
-		_, err = s.scheduling.Move(ctx, schedulingclient.Move{ID: booking, ResourceID: &in.Body.ResourceID,
-			StartAt: &in.Body.StartAt, Duration: &duration})
+		_, err = s.scheduling.Move(ctx, schedulingclient.Move{ID: booking, ResourceID: &p.resource,
+			StartAt: &p.start, Duration: &duration})
 	} else {
-		_, err = s.scheduling.Book(ctx, schedulingclient.Book{ID: booking, ResourceID: in.Body.ResourceID,
-			StartAt: in.Body.StartAt, Duration: duration, Title: job.Summary,
+		_, err = s.scheduling.Book(ctx, schedulingclient.Book{ID: booking, ResourceID: p.resource,
+			StartAt: p.start, Duration: duration, Title: job.Summary,
 			Subject: &schedulingclient.Subject{Object: JobObject, ID: typeid.JobID(id).String()}})
 	}
 	switch {
 	case errors.Is(err, schedulingclient.ErrBooked), errors.Is(err, schedulingclient.ErrNotFound):
-		return nil, errTechnicianBooked
+		return view{}, errTechnicianBooked
 	case errors.Is(err, schedulingclient.ErrInvalid):
-		return nil, httpapi.Invalid("body.resource_id", "isn't a technician that can be booked then: check the "+
+		return view{}, httpapi.Invalid("body.resource_id", "isn't a technician that can be booked then: check the "+
 			"resource is active, and the start a time that exists in its zone")
 	case err != nil:
-		return nil, err
+		return view{}, err
 	}
-	resource := in.Body.ResourceID.UUID()
-	seconds := int32(duration)
+	resource := p.resource.UUID()
+	seconds := int32(duration) //nolint:gosec // at most two weeks, checked on the way in
 	var v view
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -204,16 +232,14 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		if err != nil {
 			return err
 		}
-		p := visitParams(cur)
-		p.ResourceID, p.BookingID = &resource, visit.BookingID
-		p.StartLocal, p.Zone, p.StartsAt, p.DurationSeconds = &wall, &in.Body.StartAt.Zone, &start, &seconds
-		if in.Body.RoutePosition != nil {
-			p.RoutePosition = in.Body.RoutePosition
+		vp := visitParams(cur)
+		vp.ResourceID, vp.BookingID = &resource, visit.BookingID
+		vp.StartLocal, vp.Zone, vp.StartsAt, vp.DurationSeconds = &wall, &p.start.Zone, &start, &seconds
+		vp.RoutePosition = p.position // by hand, in no route
+		if vp.Status == VisitHeld {
+			vp.Status = VisitScheduled
 		}
-		if p.Status == VisitHeld {
-			p.Status = VisitScheduled
-		}
-		if _, err := s.setVisit(ctx, tx, r, cur, p); err != nil {
+		if _, err := s.setVisit(ctx, tx, r, cur, vp); err != nil {
 			return err
 		}
 		status := r.Status
@@ -237,9 +263,9 @@ func (s *Service) scheduleJob(ctx context.Context, in *scheduleInput) (*jobOutpu
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return view{}, err
 	}
-	return s.answer(ctx, http.StatusOK, v)
+	return v, nil
 }
 
 func (s *Service) unscheduleJob(ctx context.Context, in *writeJobInput) (*struct{}, error) {

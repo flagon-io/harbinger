@@ -10,6 +10,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/money"
+	"github.com/flagon-io/harbinger/internal/offline"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
@@ -57,9 +58,17 @@ type Job struct {
 	Visits       []Visit              `json:"visits" nullable:"false" doc:"Every visit it has had, oldest first: one, unless a trip ended with the work not done and another was booked."`
 	Lines        []JobLine            `json:"lines" nullable:"false" doc:"What the job sells, from the catalog, each at the price it had when added."`
 	Totals       []money.Amount       `json:"totals" nullable:"false" doc:"The lines' amounts added up, one per currency: one, unless the catalog prices in several. Empty with no lines. Before tax."`
-	Version      int32                `json:"version" doc:"How many times it's been written: 1 when made. Send it in If-Match." example:"3"`
-	CreatedAt    time.Time            `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt    time.Time            `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	Point        *offline.Point       `json:"point" doc:"Where the place is on the map, copied with its address; null when that isn't known, and then no route can take it."`
+	// What route planning reads, and what it may change.
+	ArrivalWindows   []ArrivalWindow    `json:"arrival_windows" nullable:"false" doc:"When the customer was told the technician would arrive: local times in the place's zone. A route plan starts the visit in one of them; empty is any time in the technician's day. An agreement's occurrence's job has its occurrence's window."`
+	RequiredSkills   []string           `json:"required_skills" nullable:"false" doc:"The skills a technician needs for it: a route plan gives it only to a resource with every one, a license's skill only while the license is valid." example:"[\"ladder\"]"`
+	Priority         string             `json:"priority" enum:"low,normal,high,urgent" doc:"How much it matters: when a day can't hold everything, a route plan places the more urgent first." example:"normal"`
+	Locked           bool               `json:"locked" doc:"Whether its visits' technician and time are fixed: a route plan works around them and never moves them. A single visit is locked with PATCH /visits/{visitId}." example:"false"`
+	PinnedResourceID *typeid.ResourceID `json:"pinned_resource_id" nullable:"true" doc:"The technician it must go to, whatever the time; null for anyone who can do it."`
+	RoutePosition    *int32             `json:"route_position" nullable:"true" doc:"Its latest visit's place in its technician's day, from 1; null when it has none." example:"3"`
+	Version          int32              `json:"version" doc:"How many times it's been written: 1 when made. Send it in If-Match." example:"3"`
+	CreatedAt        time.Time          `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt        time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // JobChange is one entry in the jobs' changes feed: a job as it is now, or, with deleted_at set, the tombstone of one
@@ -214,7 +223,7 @@ func (s *Service) present(ctx context.Context, views []view) ([]Job, error) {
 			lv := sched.visit(*l)
 			j.Visit = &lv
 			if l.Status != VisitCancelled {
-				j.Technician = lv.Technician
+				j.Technician, j.RoutePosition = lv.Technician, lv.RoutePosition
 			}
 		}
 		out = append(out, j)
@@ -321,6 +330,9 @@ func toJob(v view) (Job, error) {
 	}
 	if j.Place.Address.Lines == nil {
 		j.Place.Address.Lines = []string{}
+	}
+	if err := addPlanning(&j, r); err != nil {
+		return j, err
 	}
 	totals := map[string]int{}
 	for _, l := range v.lines {

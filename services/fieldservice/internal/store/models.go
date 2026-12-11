@@ -23,29 +23,39 @@ type FieldserviceIdempotencyKey struct {
 }
 
 type FieldserviceJob struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	Summary      string
-	Notes        string
-	Status       string
-	CustomerID   uuid.UUID
-	CustomerName string
-	PlaceID      uuid.UUID
-	PlaceLabel   string
-	Address      []byte
-	ResourceID   *uuid.UUID
-	BookingID    *uuid.UUID
-	Version      int32
-	ChangeXid    pgtype.Uint64
-	DeletedAt    *time.Time
-	CreateDigest []byte
-	CreatedBy    *uuid.UUID
-	UpdatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	Source       string
-	AgreementID  *uuid.UUID
-	OccurrenceID *uuid.UUID
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	Summary          string
+	Notes            string
+	Status           string
+	CustomerID       uuid.UUID
+	CustomerName     string
+	PlaceID          uuid.UUID
+	PlaceLabel       string
+	Address          []byte
+	ResourceID       *uuid.UUID
+	BookingID        *uuid.UUID
+	Version          int32
+	ChangeXid        pgtype.Uint64
+	DeletedAt        *time.Time
+	CreateDigest     []byte
+	CreatedBy        *uuid.UUID
+	UpdatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Source           string
+	AgreementID      *uuid.UUID
+	OccurrenceID     *uuid.UUID
+	Longitude        *float64
+	Latitude         *float64
+	ArrivalWindows   []byte
+	WindowFrom       *time.Time
+	WindowUntil      *time.Time
+	RequiredSkills   []string
+	Priority         string
+	Locked           bool
+	PinnedResourceID *uuid.UUID
+	RoutePosition    *int32
 }
 
 type FieldserviceJobLine struct {

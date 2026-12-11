@@ -8,7 +8,6 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/events"
-	"github.com/flagon-io/harbinger/internal/localtime"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 )
@@ -21,6 +20,8 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.OccurrenceJobsPath, s.occurrenceJobsEndpoint)
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
+	mux.HandleFunc("POST "+fieldserviceclient.PlanningVisitsPath, s.planningVisitsEndpoint)
+	mux.HandleFunc("POST "+fieldserviceclient.VisitAssignmentsPath, s.visitAssignmentsEndpoint)
 	return mux
 }
 
@@ -90,9 +91,9 @@ func (s *Service) occurrenceJobsEndpoint(w http.ResponseWriter, r *http.Request)
 		bad := !slices.Contains(wants, it.Want) || it.ID.UUID() == uuid.Nil() || it.OccurrenceID.UUID() == uuid.Nil()
 		if it.Want == fieldserviceclient.WantOpen {
 			bad = bad || it.Summary == "" || it.Start.Validate() != nil || it.DurationSeconds < 60 ||
-				it.DurationSeconds > 86400 || it.Window != nil && (localtime.Time{Local: it.Window.Start,
-				Zone: it.Start.Zone}.Validate() != nil || localtime.Time{Local: it.Window.End,
-				Zone: it.Start.Zone}.Validate() != nil)
+				it.DurationSeconds > 86400 || it.Window != nil && (it.Window.StartAt.Validate() != nil ||
+				it.Window.EndAt.Validate() != nil || it.Window.StartAt.Zone != it.Start.Zone ||
+				it.Window.EndAt.Zone != it.Start.Zone)
 		}
 		if bad {
 			w.WriteHeader(http.StatusBadRequest)

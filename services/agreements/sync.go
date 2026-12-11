@@ -214,8 +214,8 @@ func jobFor(a store.AgreementsAgreement, r store.AgreementsVisit) fieldservicecl
 	}
 	if a.ArrivalWindowSeconds != nil {
 		end := r.ScheduledLocal.Add(time.Duration(*a.ArrivalWindowSeconds) * time.Second)
-		it.Window = &fieldserviceclient.Window{Start: r.ScheduledLocal.Format(localtime.Layout),
-			End: end.Format(localtime.Layout)}
+		it.Window = &fieldserviceclient.Window{StartAt: it.Start,
+			EndAt: localtime.Time{Local: end.Format(localtime.Layout), Zone: r.Zone}}
 	}
 	return it
 }

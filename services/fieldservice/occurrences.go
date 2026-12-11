@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
@@ -237,7 +236,9 @@ func (s *Service) occurrenceJob(ctx context.Context, tx pgx.Tx, it fieldservicec
 			from := job.Status
 			r := store.RenewOccurrenceJobParams{ID: job.ID, Summary: content.Summary, Notes: content.Notes,
 				CustomerID: content.CustomerID, CustomerName: content.CustomerName, PlaceID: content.PlaceID,
-				PlaceLabel: content.PlaceLabel, Address: content.Address}
+				PlaceLabel: content.PlaceLabel, Address: content.Address, Longitude: content.Longitude,
+				Latitude: content.Latitude, ArrivalWindows: content.ArrivalWindows, WindowFrom: content.WindowFrom,
+				WindowUntil: content.WindowUntil}
 			if job, err = q.RenewOccurrenceJob(ctx, r); err != nil {
 				return st, err
 			}
@@ -321,10 +322,23 @@ func occurrenceContent(it fieldserviceclient.OccurrenceJob, place customersclien
 	if len([]rune(summary)) > 200 {
 		summary = string([]rune(summary)[:200])
 	}
-	return store.InsertOccurrenceJobParams{ID: it.ID.UUID(), Summary: summary, Notes: it.Notes,
+	// The occurrence's window is the job's arrival window, for route planning; none is any time in the day.
+	var promised []ArrivalWindow
+	if it.Window != nil {
+		promised = []ArrivalWindow{{StartAt: it.Window.StartAt, EndAt: it.Window.EndAt}}
+	}
+	ws, err := checkWindows("window", promised)
+	if err != nil {
+		return store.InsertOccurrenceJobParams{}, err
+	}
+	p := store.InsertOccurrenceJobParams{ID: it.ID.UUID(), Summary: summary, Notes: it.Notes,
 		CustomerID: customer.ID.UUID(), CustomerName: customer.Name, PlaceID: place.ID.UUID(),
-		PlaceLabel: place.Label, Address: address, AgreementID: new(it.AgreementID.UUID()),
-		OccurrenceID: new(it.OccurrenceID.UUID())}, nil
+		PlaceLabel: place.Label, Address: address, ArrivalWindows: ws.raw, WindowFrom: ws.from,
+		WindowUntil: ws.until, AgreementID: new(it.AgreementID.UUID()), OccurrenceID: new(it.OccurrenceID.UUID())}
+	if place.Point != nil {
+		p.Longitude, p.Latitude = &place.Point.Longitude, &place.Point.Latitude
+	}
+	return p, nil
 }
 
 // occurrenceWork gives an occurrence's job its line (the service, at the occurrence's price) and its visit under way
@@ -357,8 +371,8 @@ func occurrenceWork(ctx context.Context, q *store.Queries, job uuid.UUID, it fie
 	seconds := it.DurationSeconds
 	var winStart, winEnd *time.Time
 	if it.Window != nil {
-		ws, err1 := localtime.Time{Local: it.Window.Start, Zone: it.Start.Zone}.Wall()
-		we, err2 := localtime.Time{Local: it.Window.End, Zone: it.Start.Zone}.Wall()
+		ws, err1 := it.Window.StartAt.Wall()
+		we, err2 := it.Window.EndAt.Wall()
 		if err1 == nil && err2 == nil && ws.Before(we) {
 			winStart, winEnd = &ws, &we
 		}

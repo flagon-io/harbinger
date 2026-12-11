@@ -30,8 +30,8 @@ its zone, with the instant derived in Go (never by Postgres); an amount is an in
   when Catalog lands.
 - **Field service.** Each visit becomes a job in Field service's pool (`job_id`) when it's installed, through its
   client; until then the visit is the work's record.
-- **Routing.** [Routing](../routing/README.md) reads a day's scheduled visits and writes back each one's technician,
-  place in the route and start, through this service's client (`client.Plannable` and `client.Assign`, over its
-  internal endpoints `/planning-visits` and `/visit-assignments`). An assignment only moves a visit still scheduled.
+- **Routing.** [Routing](../routing/README.md) plans Field service's jobs, so a visit is routed once it's a job.
+  This service's client still has `client.Plannable` and `client.Assign` (its internal endpoints `/planning-visits`
+  and `/visit-assignments`), which nothing calls.
 
 Each is listed in [Open work](../../docs/engineering/open-work.md#agreements-seams).

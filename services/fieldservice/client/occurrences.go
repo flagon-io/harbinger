@@ -66,10 +66,6 @@ type OccurrenceJob struct {
 
 // Window is the time the customer was promised the technician would arrive in: local wall-clock times, in Start's
 // zone.
-type Window struct {
-	Start string `json:"start"` // 2006-01-02T15:04:05
-	End   string `json:"end"`
-}
 
 // OccurrenceJobsAnswer is each occurrence's job as it now stands.
 type OccurrenceJobsAnswer struct {

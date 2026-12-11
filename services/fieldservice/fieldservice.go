@@ -26,6 +26,7 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -79,6 +80,7 @@ type (
 		Bookings(ctx context.Context, ids []typeid.BookingID) (map[typeid.BookingID]schedulingclient.Booking, error)
 		Resources(ctx context.Context, ids []typeid.ResourceID) (map[typeid.ResourceID]schedulingclient.Resource,
 			error)
+		SubjectBookings(ctx context.Context, object string, from, until time.Time) ([]schedulingclient.Booking, error)
 	}
 )
 

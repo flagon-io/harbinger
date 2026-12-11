@@ -47,18 +47,22 @@ type SchedulingIdempotencyKey struct {
 }
 
 type SchedulingResource struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	Name         string
-	UserID       *uuid.UUID
-	Calendar     []byte
-	Active       bool
-	Version      int32
-	ChangeXid    pgtype.Uint64
-	DeletedAt    *time.Time
-	CreateDigest []byte
-	CreatedBy    *uuid.UUID
-	UpdatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	Name          string
+	UserID        *uuid.UUID
+	Calendar      []byte
+	Active        bool
+	Version       int32
+	ChangeXid     pgtype.Uint64
+	DeletedAt     *time.Time
+	CreateDigest  []byte
+	CreatedBy     *uuid.UUID
+	UpdatedBy     *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	Skills        []string
+	Licenses      []byte
+	HomeLongitude *float64
+	HomeLatitude  *float64
 }

@@ -42,6 +42,9 @@ A resource's working calendar is weekly local hours in its zone, several a day, 
 exceptions by date. Open slots are its open intervals between `from` and `to`, less its bookings, cut to the
 duration on a step. Hours outside the calendar can still be booked by hand.
 
+A resource also has skills (lowercase words, such as `ladder`), licenses (a skill with its number and the dates it's
+valid from and until), and a home: where its day starts and ends on a route, or none for the planner's depot.
+
 ## Offline and retries
 
 As every service's records: a create may carry the client's ID (the same create again is 200, another body 409),
@@ -51,5 +54,7 @@ delete leaves a tombstone, and each object has a changes feed ordered by the wri
 ## For other services
 
 `client.Book` (with the caller's booking ID, so it's safe to repeat), `Move`, `Cancel`, `Bookings` and `Resources` by
-ID. A booking names what it's for as a subject (`{"object": "fieldservice.job", "id": "job_…"}`): a reference, never a
+ID; `SubjectBookings`, the live bookings for one object's records starting in a span; and `Roster`, a day for route
+planning: each resource asked for (by ID, or by its member), its open intervals that day (none is a day off), its
+skills that day (a license's only while it's valid), and its home. A booking names what it's for as a subject (`{"object": "fieldservice.job", "id": "job_…"}`): a reference, never a
 foreign key.

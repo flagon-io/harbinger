@@ -29,7 +29,8 @@ func (w world) occurrence(agreement typeid.AgreementID, local string) fieldservi
 		Price:           &money.Amount{Amount: 11000, Currency: "USD"},
 		Start:           localtime.Time{Local: local, Zone: "America/New_York"},
 		DurationSeconds: 5400,
-		Window:          &fieldserviceclient.Window{Start: day + "08:00:00", End: day + "12:00:00"}}
+		Window: &fieldserviceclient.Window{StartAt: localtime.Time{Local: day + "08:00:00", Zone: "America/New_York"},
+			EndAt: localtime.Time{Local: day + "12:00:00", Zone: "America/New_York"}}}
 }
 
 // An occurrence's job is made once, however many calls at once ask for it, with its visit at the occurrence's time
