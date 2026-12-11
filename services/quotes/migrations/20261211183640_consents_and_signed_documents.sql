@@ -25,6 +25,10 @@ CREATE TABLE quotes.consents (
   -- Where it was shown and agreed to: the quote's link, opened in the customer's browser.
   channel text NOT NULL,
   ip_address inet,
+  -- Where the address is, approximately, from the API's GeoIP database when it was given (internal/geoip).
+  ip_country text,
+  ip_region text,
+  ip_city text,
   user_agent text NOT NULL DEFAULT '',
   given_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT consents_pkey PRIMARY KEY (tenant_id, id),
@@ -32,6 +36,9 @@ CREATE TABLE quotes.consents (
   CONSTRAINT consents_version_check CHECK (char_length(version) BETWEEN 1 AND 40),
   CONSTRAINT consents_text_check CHECK (char_length(text) BETWEEN 1 AND 4000),
   CONSTRAINT consents_channel_check CHECK (channel IN ('quote_link')),
+  CONSTRAINT consents_ip_country_check CHECK (ip_country ~ '^[A-Z]{2}$'),
+  CONSTRAINT consents_ip_region_check CHECK (char_length(ip_region) <= 200),
+  CONSTRAINT consents_ip_city_check CHECK (char_length(ip_city) <= 200),
   CONSTRAINT consents_user_agent_check CHECK (char_length(user_agent) <= 500)
 );
 

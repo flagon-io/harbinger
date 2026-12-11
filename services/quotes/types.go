@@ -154,11 +154,19 @@ type Acceptance struct {
 	Signature      string            `json:"signature" doc:"The signature they drew, as a PNG's data URL." example:"data:image/png;base64,iVBORw0KGgo="`
 	AcceptedAt     time.Time         `json:"accepted_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
 	IPAddress      *string           `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
+	IPLocation     *IPLocation       `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was accepted: where its network says it is, not where the person was. Null when it couldn't be placed."`
 	UserAgent      string            `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
 	DocumentSHA256 string            `json:"document_sha256" doc:"The SHA-256, in hex, of the quote as it was shown to them." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
 	ConsentVersion string            `json:"consent_version" doc:"The version of the consent they agreed to." example:"2026-12-11"`
 	Consent        *GivenConsent     `json:"consent" doc:"Their consent to electronic records, its own record, given before the acceptance relying on it; null for an acceptance made before consent was kept apart."`
 	Documents      *AcceptedDocument `json:"documents" doc:"The quote as they saw it and as they signed it, rendered and kept in Files, write-once, with their hashes; null until they're kept, just after accepting."`
+}
+
+// IPLocation is where an address's network is, approximately.
+type IPLocation struct {
+	Country string  `json:"country" doc:"The country, ISO 3166-1 alpha-2." example:"US"`
+	Region  *string `json:"region" nullable:"true" doc:"The region, by its English name; null when it isn't known." example:"California"`
+	City    *string `json:"city" nullable:"true" doc:"The city, by its English name; null when it isn't known." example:"San Francisco"`
 }
 
 // GivenConsent is consent to electronic records as it was given: the text shown, its version, where, when and from
@@ -168,8 +176,9 @@ type GivenConsent struct {
 	Text      string    `json:"text" doc:"The text as it was shown to them, the seller's name in it." example:"By typing my name and signing, I accept this quote..."`
 	Channel   string    `json:"channel" enum:"quote_link" doc:"Where it was shown and given: the quote's link, opened in their browser." example:"quote_link"`
 	GivenAt   time.Time `json:"given_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
-	IPAddress *string   `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
-	UserAgent string    `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
+	IPAddress  *string     `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
+	IPLocation *IPLocation `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was given. Null when it couldn't be placed."`
+	UserAgent  string      `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
 }
 
 // AcceptedDocument is an acceptance's rendered documents: the quote as shown, and as signed, each a write-once file.
@@ -317,12 +326,19 @@ func toQuote(v view, now time.Time) (Quote, error) {
 			ip := a.IpAddress.String()
 			out.Acceptance.IPAddress = &ip
 		}
+		if a.IpCountry != nil {
+			out.Acceptance.IPLocation = &IPLocation{Country: *a.IpCountry, Region: a.IpRegion, City: a.IpCity}
+		}
 		if c := v.consent; c != nil {
 			out.Acceptance.Consent = &GivenConsent{Version: c.Version, Text: c.Text, Channel: c.Channel,
 				GivenAt: c.GivenAt.UTC(), UserAgent: c.UserAgent}
 			if c.IpAddress != nil {
 				ip := c.IpAddress.String()
 				out.Acceptance.Consent.IPAddress = &ip
+			}
+			if c.IpCountry != nil {
+				out.Acceptance.Consent.IPLocation = &IPLocation{Country: *c.IpCountry, Region: c.IpRegion,
+					City: c.IpCity}
 			}
 		}
 		if d := v.document; d != nil {

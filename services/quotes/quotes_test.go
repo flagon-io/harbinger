@@ -19,6 +19,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/geoip"
+	"github.com/flagon-io/harbinger/internal/geoip/geoiptest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/money"
@@ -160,9 +162,23 @@ func newAPI(t *testing.T) *api {
 		installed:  map[uuid.UUID][]string{}}
 	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now(), pool: pool, files: newKeptFiles()}
 	a.svc = quotes.New(pool).Using(o, contactLookup{o}, o, agreementMaker{o}, jobMaker{o}, o, o).
-		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithFiles(a.files)
+		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithFiles(a.files).
+		WithLocator(locator(t))
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a
+}
+
+// locator is a GeoIP database placing the address every request comes from (203.0.113.7).
+func locator(t *testing.T) *geoip.Database {
+	t.Helper()
+	d, err := geoip.Open(geoiptest.Write(t, map[netip.Prefix]geoiptest.Place{
+		netip.MustParsePrefix("203.0.113.0/24"): {Country: "US", Region: "California", City: "San Francisco"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d
 }
 
 func (a *api) clock() time.Time {
@@ -408,6 +424,11 @@ func TestAQuoteFromDraftToAgreement(t *testing.T) {
 		q.Acceptance.UserAgent != "Example Browser" || len(q.Acceptance.DocumentSHA256) != 64 ||
 		q.Lines[0].AgreementID == nil || q.JobID == nil {
 		t.Fatalf("the accepted quote: %+v", q)
+	}
+	// The address's place, from the GeoIP database, kept beside it as evidence.
+	if l := q.Acceptance.IPLocation; l == nil || l.Country != "US" || l.Region == nil || *l.Region != "California" ||
+		l.City == nil || *l.City != "San Francisco" {
+		t.Errorf("the acceptance's location: %+v", l)
 	}
 	if _, err := a.svc.RunDue(context.Background()); err != nil {
 		t.Fatal(err)

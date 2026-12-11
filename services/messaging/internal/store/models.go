@@ -32,6 +32,9 @@ type MessagingConsent struct {
 	OccurredAt   time.Time
 	CreatedAt    time.Time
 	ChangeXid    pgtype.Uint64
+	IpCountry    *string
+	IpRegion     *string
+	IpCity       *string
 }
 
 type MessagingIdempotencyKey struct {

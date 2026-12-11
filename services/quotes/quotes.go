@@ -33,6 +33,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/jobs"
@@ -116,6 +117,7 @@ type Service struct {
 	apps       Apps
 	workspaces Workspaces
 	files      Files
+	locator    geoip.Locator
 	// only is the workspaces whose jobs the runner claims, for tests: none claims every workspace's.
 	only []uuid.UUID
 }
@@ -144,6 +146,10 @@ func (s *Service) WithWorkspaces(ids ...uuid.UUID) *Service { s.only = ids; retu
 
 // WithSites sets where the app is, which a quote's link opens.
 func (s *Service) WithSites(sites config.Sites) *Service { s.sites = sites; return s }
+
+// WithLocator sets what places an acceptance's address, approximately, kept beside it as evidence. Without one, the
+// address is kept alone.
+func (s *Service) WithLocator(l geoip.Locator) *Service { s.locator = l; return s }
 
 // WithClock sets the clock, for tests: what's expired, and when.
 func (s *Service) WithClock(now func() time.Time) *Service { s.now = now; return s }

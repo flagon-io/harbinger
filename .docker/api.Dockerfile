@@ -15,6 +15,24 @@ COPY services services
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/harbinger ./cmd/harbinger
 
+# The GeoIP database clients' addresses are placed with (internal/geoip, GEOIP_DATABASE): DB-IP's IP to City Lite, CC
+# BY 4.0, published monthly. DBIP_MONTH (YYYY-MM) names the month's file, and changing it is what fetches a newer one
+# past the build cache: CI gives the current month. Without it, the current month's, or the last month's in the days
+# before DB-IP publishes. A file that isn't a city database stops the API as it starts.
+FROM alpine:3.23 AS geoip
+ARG DBIP_MONTH=
+RUN set -eu; \
+    month="${DBIP_MONTH:-$(date -u +%Y-%m)}"; \
+    previous="$(date -u -d "@$(( $(date -u -D %Y-%m-%d -d "${month}-01" +%s) - 86400 ))" +%Y-%m)"; \
+    mkdir -p /out; \
+    for m in "$month" "$previous"; do \
+      if wget -q -O /out/city.mmdb.gz "https://download.db-ip.com/free/dbip-city-lite-${m}.mmdb.gz"; then break; fi; \
+      rm -f /out/city.mmdb.gz; \
+    done; \
+    test -s /out/city.mmdb.gz; \
+    gunzip /out/city.mmdb.gz; \
+    mv /out/city.mmdb /out/dbip-city-lite.mmdb
+
 FROM gcr.io/distroless/static-debian13:nonroot
 # The commit it was built from: what every log line's "version" says.
 ARG VERSION=dev
@@ -22,6 +40,7 @@ ENV VERSION=${VERSION}
 LABEL org.opencontainers.image.source="https://github.com/flagon-io/harbinger" \
       org.opencontainers.image.revision="${VERSION}"
 COPY --from=build /out/harbinger /harbinger
+COPY --from=geoip /out/dbip-city-lite.mmdb /usr/share/harbinger/geoip/dbip-city-lite.mmdb
 USER nonroot:nonroot
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD ["/harbinger", "healthcheck"]

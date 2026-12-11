@@ -95,6 +95,9 @@ func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
 		c.UserAgent != "Example Browser" || c.GivenAt.After(got.Acceptance.AcceptedAt) {
 		t.Fatalf("the consent: %+v", c)
 	}
+	if l := c.IPLocation; l == nil || l.Country != "US" || l.City == nil || *l.City != "San Francisco" {
+		t.Errorf("the consent's location: %+v", l)
+	}
 
 	// Once Files keeps them: the quote as shown and as signed, each kept write-once, attached to the quote and its
 	// customer, their hashes on the acceptance.

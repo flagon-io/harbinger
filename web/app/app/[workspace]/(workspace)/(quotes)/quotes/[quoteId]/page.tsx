@@ -16,6 +16,7 @@ import { toSignIn } from "@/lib/api";
 import { addressLine } from "@/lib/jobs";
 import {
   type AcceptedDocuments,
+  acceptedFrom,
   isDraft,
   type Quote,
   type QuoteLine,
@@ -148,7 +149,7 @@ export default async function QuotePage({ params }: PageProps<"/[workspace]/quot
                   />,
                 ],
                 ["Accepted", <LocalTime key="accepted" value={quote.acceptance.accepted_at} withTime />],
-                ["From", quote.acceptance.ip_address || "Unknown"],
+                ["From", acceptedFrom(quote.acceptance)],
                 ["Browser", quote.acceptance.user_agent || "Unknown"],
                 [
                   "Document hash",

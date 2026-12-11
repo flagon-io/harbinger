@@ -133,9 +133,9 @@ UPDATE quotes.lines SET agreement_id = @agreement_id WHERE id = @id;
 
 -- name: InsertAcceptance :one
 INSERT INTO quotes.acceptances (quote_id, signed_name, signature, consent_version, document_sha256, ip_address,
-  user_agent, consent_id)
-VALUES (@quote_id, @signed_name, @signature, @consent_version, @document_sha256, sqlc.narg(ip_address), @user_agent,
-  sqlc.narg(consent_id))
+  ip_country, ip_region, ip_city, user_agent, consent_id)
+VALUES (@quote_id, @signed_name, @signature, @consent_version, @document_sha256, sqlc.narg(ip_address),
+  sqlc.narg(ip_country), sqlc.narg(ip_region), sqlc.narg(ip_city), @user_agent, sqlc.narg(consent_id))
 RETURNING *;
 
 -- name: Acceptances :many
@@ -143,9 +143,10 @@ SELECT * FROM quotes.acceptances WHERE quote_id = ANY(@quote_ids::uuid[]);
 
 -- name: InsertConsent :one
 -- Consent to electronic records, given on a quote's link, before the acceptance relying on it.
-INSERT INTO quotes.consents (quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent)
+INSERT INTO quotes.consents (quote_id, customer_id, contact_id, version, text, channel, ip_address, ip_country,
+  ip_region, ip_city, user_agent)
 VALUES (@quote_id, sqlc.narg(customer_id), sqlc.narg(contact_id), @version, @text, @channel, sqlc.narg(ip_address),
-  @user_agent)
+  sqlc.narg(ip_country), sqlc.narg(ip_region), sqlc.narg(ip_city), @user_agent)
 RETURNING *;
 
 -- name: Consents :many

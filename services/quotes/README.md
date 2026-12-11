@@ -65,13 +65,14 @@ workspace has Quotes.
 Accepting records, as evidence ([electronic signatures](https://www.syntaqx.com/docs/compliance/electronic-signatures)):
 the name the customer typed, the signature they drew (a PNG data URL, at most 200 KB), the version of the consent text
 they agreed to (`ConsentVersion`, sent back from the link, 409 if it changed meanwhile), the SHA-256 of the quote as
-they were shown it (the link's document, as deterministic JSON), and the server's time, the client's address and
-browser. An acceptance is written once: a trigger refuses any change, and only a workspace's purge removes it.
+they were shown it (the link's document, as deterministic JSON), and the server's time, the client's address, its
+approximate location (`ip_location`: the country, region and city its network is in, from the API's GeoIP database,
+[the client's location](../../docs/engineering/architecture.md#requests)) and browser. An acceptance is written once: a trigger refuses any change, and only a workspace's purge removes it.
 
 **Consent to electronic records is its own record** (`quotes.consents`), written in the acceptance's transaction just
 before it, and named by it (`consent_id`): whose it is (the quote's customer, or its contact), the version and the very
 text shown (the seller's name in it), the channel it was given on (`quote_link`, the link opened in the customer's own
-browser), and the server's time, the address and the browser. The text says what consumer consent's disclosure must:
+browser), and the server's time, the address, its approximate location and the browser. The text says what consumer consent's disclosure must:
 what it covers, a paper copy for the asking, withdrawing and what that does, and what reading and keeping the records
 needs ([consumer consent](https://www.syntaqx.com/docs/compliance/electronic-signatures#consumer-consent-comes-first)).
 A change to the text is a new `ConsentVersion`.
@@ -122,6 +123,4 @@ quote makes nothing: there's no customer yet, and a recurring line needs a place
   ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
 - **Withdrawing consent.** A customer withdraws by telling the seller, as the text says; recording a withdrawal, and
   a standing consent per customer that later records rely on, come with the consent ledger.
-- **The address's location.** The client's address is kept; its approximate location, from a GeoIP file, comes with
-  [the client's location](../../docs/engineering/open-work.md#the-clients-location-for-evidence).
 - **Options and approvals.** One set of lines a quote: no good-better-best options, and no discount approval bands.

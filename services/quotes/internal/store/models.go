@@ -24,6 +24,9 @@ type QuotesAcceptance struct {
 	UserAgent      string
 	AcceptedAt     time.Time
 	ConsentID      *uuid.UUID
+	IpCountry      *string
+	IpRegion       *string
+	IpCity         *string
 }
 
 type QuotesConsent struct {
@@ -36,6 +39,9 @@ type QuotesConsent struct {
 	Text       string
 	Channel    string
 	IpAddress  *netip.Addr
+	IpCountry  *string
+	IpRegion   *string
+	IpCity     *string
 	UserAgent  string
 	GivenAt    time.Time
 }

@@ -15,7 +15,7 @@ import (
 )
 
 const acceptances = `-- name: Acceptances :many
-SELECT tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, consent_id FROM quotes.acceptances WHERE quote_id = ANY($1::uuid[])
+SELECT tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, consent_id, ip_country, ip_region, ip_city FROM quotes.acceptances WHERE quote_id = ANY($1::uuid[])
 `
 
 func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]QuotesAcceptance, error) {
@@ -39,6 +39,9 @@ func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]Quot
 			&i.UserAgent,
 			&i.AcceptedAt,
 			&i.ConsentID,
+			&i.IpCountry,
+			&i.IpRegion,
+			&i.IpCity,
 		); err != nil {
 			return nil, err
 		}
@@ -51,7 +54,7 @@ func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]Quot
 }
 
 const consents = `-- name: Consents :many
-SELECT tenant_id, id, quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent, given_at FROM quotes.consents WHERE id = ANY($1::uuid[])
+SELECT tenant_id, id, quote_id, customer_id, contact_id, version, text, channel, ip_address, ip_country, ip_region, ip_city, user_agent, given_at FROM quotes.consents WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) Consents(ctx context.Context, ids []uuid.UUID) ([]QuotesConsent, error) {
@@ -73,6 +76,9 @@ func (q *Queries) Consents(ctx context.Context, ids []uuid.UUID) ([]QuotesConsen
 			&i.Text,
 			&i.Channel,
 			&i.IpAddress,
+			&i.IpCountry,
+			&i.IpRegion,
+			&i.IpCity,
 			&i.UserAgent,
 			&i.GivenAt,
 		); err != nil {
@@ -275,10 +281,10 @@ func (q *Queries) GetQuote(ctx context.Context, id uuid.UUID) (QuotesQuote, erro
 
 const insertAcceptance = `-- name: InsertAcceptance :one
 INSERT INTO quotes.acceptances (quote_id, signed_name, signature, consent_version, document_sha256, ip_address,
-  user_agent, consent_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-  $8)
-RETURNING tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, consent_id
+  ip_country, ip_region, ip_city, user_agent, consent_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11)
+RETURNING tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, consent_id, ip_country, ip_region, ip_city
 `
 
 type InsertAcceptanceParams struct {
@@ -288,6 +294,9 @@ type InsertAcceptanceParams struct {
 	ConsentVersion string
 	DocumentSha256 []byte
 	IpAddress      *netip.Addr
+	IpCountry      *string
+	IpRegion       *string
+	IpCity         *string
 	UserAgent      string
 	ConsentID      *uuid.UUID
 }
@@ -300,6 +309,9 @@ func (q *Queries) InsertAcceptance(ctx context.Context, arg InsertAcceptancePara
 		arg.ConsentVersion,
 		arg.DocumentSha256,
 		arg.IpAddress,
+		arg.IpCountry,
+		arg.IpRegion,
+		arg.IpCity,
 		arg.UserAgent,
 		arg.ConsentID,
 	)
@@ -316,15 +328,19 @@ func (q *Queries) InsertAcceptance(ctx context.Context, arg InsertAcceptancePara
 		&i.UserAgent,
 		&i.AcceptedAt,
 		&i.ConsentID,
+		&i.IpCountry,
+		&i.IpRegion,
+		&i.IpCity,
 	)
 	return i, err
 }
 
 const insertConsent = `-- name: InsertConsent :one
-INSERT INTO quotes.consents (quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent)
+INSERT INTO quotes.consents (quote_id, customer_id, contact_id, version, text, channel, ip_address, ip_country,
+  ip_region, ip_city, user_agent)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-  $8)
-RETURNING tenant_id, id, quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent, given_at
+  $8, $9, $10, $11)
+RETURNING tenant_id, id, quote_id, customer_id, contact_id, version, text, channel, ip_address, ip_country, ip_region, ip_city, user_agent, given_at
 `
 
 type InsertConsentParams struct {
@@ -335,6 +351,9 @@ type InsertConsentParams struct {
 	Text       string
 	Channel    string
 	IpAddress  *netip.Addr
+	IpCountry  *string
+	IpRegion   *string
+	IpCity     *string
 	UserAgent  string
 }
 
@@ -348,6 +367,9 @@ func (q *Queries) InsertConsent(ctx context.Context, arg InsertConsentParams) (Q
 		arg.Text,
 		arg.Channel,
 		arg.IpAddress,
+		arg.IpCountry,
+		arg.IpRegion,
+		arg.IpCity,
 		arg.UserAgent,
 	)
 	var i QuotesConsent
@@ -361,6 +383,9 @@ func (q *Queries) InsertConsent(ctx context.Context, arg InsertConsentParams) (Q
 		&i.Text,
 		&i.Channel,
 		&i.IpAddress,
+		&i.IpCountry,
+		&i.IpRegion,
+		&i.IpCity,
 		&i.UserAgent,
 		&i.GivenAt,
 	)
