@@ -81,7 +81,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # Real S3-compatible storage beside it; Postgres and its pooler come from compose.yml, below.
     services:
       # Real S3-compatible storage, as compose.yml's: the storage tests make their own bucket (internal/storagetest).

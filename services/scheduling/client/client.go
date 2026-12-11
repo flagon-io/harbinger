@@ -28,10 +28,69 @@ const (
 	BookingLookupsPath = "/booking-lookups"
 	// ResourceLookupsPath answers resources by ID: Lookup in; 200 with Resources, deleted ones left out.
 	ResourceLookupsPath = "/resource-lookups"
+	// RosterPath answers who can work a day: RosterQuery in; 200 with Roster.
+	RosterPath = "/rosters"
+	// SubjectBookingsPath answers one object's bookings starting in a span: SubjectBookingsQuery in; 200 with
+	// Bookings, or 422 past MaxSubjectBookings.
+	SubjectBookingsPath = "/subject-bookings"
 )
 
 // MaxLookup is the most IDs one lookup names.
 const MaxLookup = 200
+
+// MaxSubjectBookings is the most bookings one SubjectBookingsQuery answers: a span with more is ErrTooMany.
+const MaxSubjectBookings = 2000
+
+// ErrTooMany is a span with more than MaxSubjectBookings bookings.
+var ErrTooMany = errors.New("scheduling: too many bookings in the span")
+
+// RosterQuery asks for the active resources named, or those of the members named (at most MaxLookup of each), and
+// each one's day: Day is the date (2006-01-02) its licenses are checked on, and [From, Until) the span its calendar is
+// opened over.
+type RosterQuery struct {
+	ResourceIDs []typeid.ResourceID `json:"resource_ids"`
+	UserIDs     []typeid.UserID     `json:"user_ids"`
+	Day         string              `json:"day"`
+	From        time.Time           `json:"from"`
+	Until       time.Time           `json:"until"`
+}
+
+// Roster is the resources found, by name: inactive and deleted ones, and another workspace's, are absent.
+type Roster struct {
+	Resources []RosterResource `json:"resources"`
+}
+
+// RosterResource is a resource as a day's planning sees it.
+type RosterResource struct {
+	ID     typeid.ResourceID `json:"id"`
+	Name   string            `json:"name"`
+	UserID *typeid.UserID    `json:"user_id"`
+	// Skills are what it can do that day: its skills, and those of its licenses valid on the day.
+	Skills []string `json:"skills"`
+	// Home is where its day starts and ends, or nil for wherever its planner says.
+	Home *Point `json:"home"`
+	// Open is its calendar's open intervals in the span, in order: none is a day off.
+	Open []Interval `json:"open"`
+}
+
+// Point is a place on the map, in WGS 84 degrees.
+type Point struct {
+	Longitude float64 `json:"longitude"`
+	Latitude  float64 `json:"latitude"`
+}
+
+// Interval is a half-open span of instants.
+type Interval struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
+// SubjectBookingsQuery asks for the live bookings for one object's records (Subject.Object) starting in [From, Until).
+type SubjectBookingsQuery struct {
+	Object string    `json:"object"`
+	From   time.Time `json:"from"`
+	Until  time.Time `json:"until"`
+}
 
 // Errors a call answers.
 var (
@@ -87,7 +146,9 @@ type Booking struct {
 	Start      time.Time         `json:"start"`
 	End        time.Time         `json:"end"`
 	Title      string            `json:"title"`
-	Version    int32             `json:"version"`
+	// Subject is what it's for, or nil.
+	Subject *Subject `json:"subject"`
+	Version int32    `json:"version"`
 }
 
 // Bookings is the bookings found.
@@ -163,6 +224,30 @@ func (c *Client) Resources(ctx context.Context, ids []typeid.ResourceID) (map[ty
 		}
 	}
 	return out, nil
+}
+
+// Roster answers the active resources among resources, and those of the members among users, each with its day: its
+// skills on q.Day, its home, and its calendar's open intervals in [q.From, q.Until).
+func (c *Client) Roster(ctx context.Context, q RosterQuery) ([]RosterResource, error) {
+	if len(q.ResourceIDs) > MaxLookup || len(q.UserIDs) > MaxLookup {
+		return nil, fmt.Errorf("scheduling: a roster names at most %d resources and %d members", MaxLookup, MaxLookup)
+	}
+	var out Roster
+	if err := c.call(ctx, RosterPath, q, &out); err != nil {
+		return nil, err
+	}
+	return out.Resources, nil
+}
+
+// SubjectBookings answers the live bookings for object's records starting in [from, until), by start: ErrTooMany past
+// MaxSubjectBookings.
+func (c *Client) SubjectBookings(ctx context.Context, object string, from, until time.Time) ([]Booking, error) {
+	var out Bookings
+	err := c.call(ctx, SubjectBookingsPath, SubjectBookingsQuery{Object: object, From: from, Until: until}, &out)
+	if errors.Is(err, ErrInvalid) {
+		return nil, ErrTooMany
+	}
+	return out.Bookings, err
 }
 
 func chunks[T fmt.Stringer](ids []T) func(func([]string) bool) {

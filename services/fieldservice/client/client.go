@@ -2,14 +2,18 @@
 // (internal/rpc), in process or remote. It holds the endpoints' wire format, which the service answers in. Every call
 // acts in the workspace of the request it's made for, which the call's service token carries.
 //
-// It's the seam Invoicing bills through: a done job's customer, place and lines, each at the price it was added at.
+// It's the seam Invoicing bills through (a done job's customer, place and lines, each at the price it was added at),
+// and route planning plans and assigns visits through (PlanningVisits, AssignVisits).
 package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
+	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -56,6 +60,110 @@ type Line struct {
 	Amount      money.Amount     `json:"amount"`
 }
 
+// Route planning (services/routing) plans a day's visits through these two: what there is to plan, and the
+// assignments a plan makes. A job has one visit today, so a visit is named by its job; when a job has several, each
+// visit gets its own ID here, beside the job's.
+
+// PlanningVisitsPath answers the visits to plan in a span: PlanningQuery in; 200 with PlanningVisits, or 422 past
+// MaxPlanningVisits.
+const PlanningVisitsPath = "/planning-visits"
+
+// VisitAssignmentsPath assigns visits as a plan placed them: VisitAssignments in; 200 with AssignedVisits.
+const VisitAssignmentsPath = "/visit-assignments"
+
+// MaxPlanningVisits is the most visits a PlanningQuery answers, and MaxAssignments the most one VisitAssignments
+// names.
+const (
+	MaxPlanningVisits = 2000
+	MaxAssignments    = 500
+)
+
+// ErrTooMany is a span with more than MaxPlanningVisits visits.
+var ErrTooMany = errors.New("fieldservice: too many visits to plan at once")
+
+// PlanningQuery asks for the visits of open jobs in [From, Until): those booked to start in it, and those not yet
+// booked with an arrival window meeting it.
+type PlanningQuery struct {
+	From  time.Time `json:"from"`
+	Until time.Time `json:"until"`
+}
+
+// PlanningVisits are the visits to plan.
+type PlanningVisits struct {
+	Visits []PlanningVisit `json:"visits"`
+}
+
+// PlanningVisit is a visit as a planner sees it.
+type PlanningVisit struct {
+	JobID typeid.JobID `json:"job_id"`
+	// Version is the job's, as read: an assignment sends it back, and a job changed since is skipped, never
+	// overwritten.
+	Version      int32  `json:"version"`
+	Summary      string `json:"summary"`
+	Status       string `json:"status"`
+	CustomerName string `json:"customer_name"`
+	Address      string `json:"address"` // on one line
+	PostalCode   string `json:"postal_code"`
+	// Point is where it is, or nil when that isn't known.
+	Point *Point `json:"point"`
+	// Fixed is a visit a plan must leave as it is: locked, or under way. It still takes its technician's time.
+	Fixed bool `json:"fixed"`
+	// ResourceID is its technician, once assigned; PinnedResourceID the one it must go to, whatever the time.
+	ResourceID       *typeid.ResourceID `json:"resource_id"`
+	PinnedResourceID *typeid.ResourceID `json:"pinned_resource_id"`
+	// Start and End are its booking, once booked.
+	Start *time.Time `json:"start"`
+	End   *time.Time `json:"end"`
+	// DurationSeconds is how long it takes: its booking's length, or its services' usual times.
+	DurationSeconds int64 `json:"duration_seconds"`
+	// Windows are when the customer was told the technician would arrive, local in the place's zone.
+	Windows        []Window `json:"windows"`
+	RequiredSkills []string `json:"required_skills"`
+	// Priority is low, normal, high or urgent.
+	Priority      string `json:"priority"`
+	RoutePosition *int32 `json:"route_position"`
+}
+
+// Point is a place on the map, in WGS 84 degrees.
+type Point struct {
+	Longitude float64 `json:"longitude"`
+	Latitude  float64 `json:"latitude"`
+}
+
+// Window is an arrival window: a local start and end, in one zone.
+type Window struct {
+	StartAt localtime.Time `json:"start_at"`
+	EndAt   localtime.Time `json:"end_at"`
+}
+
+// VisitAssignments are a plan's assignments, at most MaxAssignments.
+type VisitAssignments struct {
+	Assignments []VisitAssignment `json:"assignments"`
+}
+
+// VisitAssignment books a job's visit with a technician from a local start, for a length, at a place in their day,
+// if the job is still at Version.
+type VisitAssignment struct {
+	JobID           typeid.JobID      `json:"job_id"`
+	Version         int32             `json:"version"`
+	ResourceID      typeid.ResourceID `json:"resource_id"`
+	StartAt         localtime.Time    `json:"start_at"`
+	DurationSeconds int64             `json:"duration_seconds"`
+	RoutePosition   int32             `json:"route_position"`
+}
+
+// AssignedVisits says which visits were assigned, and which were skipped, with why.
+type AssignedVisits struct {
+	Assigned []typeid.JobID `json:"assigned"`
+	Skipped  []SkippedVisit `json:"skipped"`
+}
+
+// SkippedVisit is a visit an assignment left as it was, and why, in words a person reads.
+type SkippedVisit struct {
+	JobID  typeid.JobID `json:"job_id"`
+	Reason string       `json:"reason"`
+}
+
 // Client calls the field service.
 type Client struct{ rpc *rpc.Client }
 
@@ -80,6 +188,42 @@ func (c *Client) Jobs(ctx context.Context, ids []typeid.JobID) (map[typeid.JobID
 		for _, j := range answer.Jobs {
 			out[j.ID] = j
 		}
+	}
+	return out, nil
+}
+
+// PlanningVisits are the visits of the request's workspace to plan in [from, until): ErrTooMany past
+// MaxPlanningVisits.
+func (c *Client) PlanningVisits(ctx context.Context, from, until time.Time) ([]PlanningVisit, error) {
+	var out PlanningVisits
+	status, err := c.rpc.Post(ctx, PlanningVisitsPath, PlanningQuery{From: from, Until: until}, &out)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusUnprocessableEntity:
+		return nil, ErrTooMany
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("fieldservice: visits to plan: %d", status)
+	}
+	return out.Visits, nil
+}
+
+// AssignVisits books each visit as assigned, a few at a time: each is assigned, or skipped with why (changed since
+// its version, gone, locked, under way, or its technician booked then). Assigning the same again changes nothing more.
+func (c *Client) AssignVisits(ctx context.Context, as []VisitAssignment) (AssignedVisits, error) {
+	out := AssignedVisits{Assigned: []typeid.JobID{}, Skipped: []SkippedVisit{}}
+	for start := 0; start < len(as); start += MaxAssignments {
+		var answer AssignedVisits
+		status, err := c.rpc.Post(ctx, VisitAssignmentsPath,
+			VisitAssignments{Assignments: as[start:min(start+MaxAssignments, len(as))]}, &answer)
+		switch {
+		case err != nil:
+			return out, err
+		case status != http.StatusOK:
+			return out, fmt.Errorf("fieldservice: assigning visits: %d", status)
+		}
+		out.Assigned = append(out.Assigned, answer.Assigned...)
+		out.Skipped = append(out.Skipped, answer.Skipped...)
 	}
 	return out, nil
 }

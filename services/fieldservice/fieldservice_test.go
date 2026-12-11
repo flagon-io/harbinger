@@ -157,7 +157,7 @@ func (s *scheduling) Book(ctx context.Context, in schedulingclient.Book) (schedu
 	}
 	b := &booking{}
 	b.Booking = schedulingclient.Booking{ID: in.ID, ResourceID: in.ResourceID, StartAt: in.StartAt,
-		EndAt: end, Start: from, End: to, Title: in.Title, Version: 1}
+		EndAt: end, Start: from, End: to, Title: in.Title, Subject: in.Subject, Version: 1}
 	s.bookings[ws][in.ID] = b
 	return b.Booking, nil
 }
@@ -210,6 +210,19 @@ func (s *scheduling) Resources(ctx context.Context, ids []typeid.ResourceID) (ma
 	for _, id := range ids {
 		if r, ok := s.resources[ws][id]; ok {
 			out[id] = r
+		}
+	}
+	return out, nil
+}
+
+func (s *scheduling) SubjectBookings(ctx context.Context, object string, from, until time.Time) ([]schedulingclient.Booking, error) {
+	ws, _ := tenancy.FromContext(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []schedulingclient.Booking{}
+	for _, b := range s.bookings[ws] {
+		if !b.cancelled && b.Subject != nil && b.Subject.Object == object && !b.Start.Before(from) && b.Start.Before(until) {
+			out = append(out, b.Booking)
 		}
 	}
 	return out, nil

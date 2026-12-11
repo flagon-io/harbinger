@@ -9,7 +9,8 @@ import (
 )
 
 // Engine is the routing engine: travel on real roads from its Router, then a solve by VROOM, the vehicle-routing
-// solver, with every rule of the problem: time windows, shifts, skills, pins, capacities and most stops a day.
+// solver, with every rule of the problem: time windows, priorities, shifts, breaks, skills, pins, capacities and most
+// stops a day.
 type Engine struct {
 	Router Router
 	vroom  client
@@ -27,13 +28,21 @@ type vroomMatrix struct {
 }
 
 type vroomVehicle struct {
-	ID         int    `json:"id"`
-	StartIndex int    `json:"start_index"`
-	EndIndex   *int   `json:"end_index,omitzero"`
-	TimeWindow [2]int `json:"time_window"`
-	Skills     []int  `json:"skills,omitzero"`
-	Capacity   []int  `json:"capacity,omitzero"`
-	MaxTasks   int    `json:"max_tasks,omitzero"`
+	ID         int          `json:"id"`
+	StartIndex int          `json:"start_index"`
+	EndIndex   *int         `json:"end_index,omitzero"`
+	TimeWindow [2]int       `json:"time_window"`
+	Skills     []int        `json:"skills,omitzero"`
+	Capacity   []int        `json:"capacity,omitzero"`
+	MaxTasks   int          `json:"max_tasks,omitzero"`
+	Breaks     []vroomBreak `json:"breaks,omitzero"`
+}
+
+// vroomBreak is a vehicle's break: it starts in one of its windows and lasts service seconds.
+type vroomBreak struct {
+	ID          int      `json:"id"`
+	TimeWindows [][2]int `json:"time_windows"`
+	Service     int      `json:"service,omitzero"`
 }
 
 type vroomJob struct {
@@ -43,6 +52,7 @@ type vroomJob struct {
 	TimeWindows   [][2]int `json:"time_windows,omitzero"`
 	Skills        []int    `json:"skills,omitzero"`
 	Delivery      []int    `json:"delivery,omitzero"`
+	Priority      int      `json:"priority,omitzero"`
 }
 
 type vroomProblem struct {
@@ -106,6 +116,13 @@ func (e *Engine) Solve(ctx context.Context, p Problem) (Plan, error) {
 			}
 		}
 	}
+	for _, v := range p.Vehicles {
+		for _, b := range v.Breaks {
+			if b.Window.Start.Before(zero) {
+				zero = b.Window.Start
+			}
+		}
+	}
 	at := func(t time.Time) int { return int(t.Sub(zero) / time.Second) }
 
 	// Skills are numbered; a pin is a skill only its vehicle has.
@@ -120,6 +137,7 @@ func (e *Engine) Solve(ctx context.Context, p Problem) (Plan, error) {
 	capacities := slices.ContainsFunc(p.Vehicles, func(v Vehicle) bool { return v.Capacity > 0 }) &&
 		slices.ContainsFunc(p.Stops, func(s Stop) bool { return s.Load > 0 })
 
+	breaks := 0 // numbered across the problem, so each is one break whichever vehicle answers it
 	q := vroomProblem{Matrices: map[string]vroomMatrix{"car": {Durations: m.Durations, Distances: m.Distances}}}
 	for i, v := range p.Vehicles {
 		vv := vroomVehicle{ID: i + 1, StartIndex: idx.start[i], TimeWindow: [2]int{at(v.Shift.Start), at(v.Shift.End)},
@@ -132,6 +150,11 @@ func (e *Engine) Solve(ctx context.Context, p Problem) (Plan, error) {
 			vv.Skills = append(vv.Skills, skill("skill:"+s))
 		}
 		vv.Skills = append(vv.Skills, skill("vehicle:"+v.ID))
+		for _, b := range v.Breaks {
+			breaks++
+			vv.Breaks = append(vv.Breaks, vroomBreak{ID: breaks, TimeWindows: [][2]int{{at(b.Window.Start),
+				at(b.Window.End)}}, Service: int(b.Length / time.Second)})
+		}
 		if capacities {
 			vv.Capacity = []int{v.Capacity}
 			if v.Capacity == 0 {
@@ -141,7 +164,8 @@ func (e *Engine) Solve(ctx context.Context, p Problem) (Plan, error) {
 		q.Vehicles = append(q.Vehicles, vv)
 	}
 	for i, s := range p.Stops {
-		j := vroomJob{ID: i + 1, LocationIndex: idx.stop[i], Service: int(s.Service / time.Second)}
+		j := vroomJob{ID: i + 1, LocationIndex: idx.stop[i], Service: int(s.Service / time.Second),
+			Priority: s.Priority}
 		for _, w := range s.Windows {
 			j.TimeWindows = append(j.TimeWindows, [2]int{at(w.Start), at(w.End)})
 		}
@@ -193,6 +217,10 @@ func (e *Engine) plan(p Problem, idx locations, m Matrix, sol vroomSolution, zer
 					Start: start, Departure: start.Add(seconds(st.Service)), Travel: seconds(st.Duration - prev.Duration),
 					Distance: st.Distance - prev.Distance})
 				route.Service += seconds(st.Service)
+				route.Waiting += seconds(st.WaitingTime)
+			case "break":
+				start := clock(st.Arrival + st.WaitingTime)
+				route.Breaks = append(route.Breaks, Window{Start: start, End: start.Add(seconds(st.Service))})
 				route.Waiting += seconds(st.WaitingTime)
 			case "end":
 				route.Return = clock(st.Arrival)
