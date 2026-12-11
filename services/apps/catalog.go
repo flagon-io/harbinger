@@ -17,6 +17,10 @@ import (
 // CatalogPath is where the web apps' copy of the catalog is, from the repository's root.
 const CatalogPath = "web/config/catalog.json"
 
+// ConnectorsPath is where the web apps' copy of the connectors' registry is, from the repository's root: written by
+// the connectors service's go generate, and read here only to check that every connector an app names is there.
+const ConnectorsPath = "web/config/connectors.json"
+
 // AppStatus is how far along an app is, in three stages: planned, then in development, then available. Only one of
 // Harbinger's own apps past planned is installed (docs/engineering/marketplace.md#built-so-far).
 type AppStatus string
@@ -63,6 +67,12 @@ type CatalogApp struct {
 	Summary string    `json:"summary"`
 	Status  AppStatus `json:"status"`
 	Tier    Tier      `json:"tier"`
+	// Description is what it does, in a paragraph, and Meanwhile the connectors a workspace can use until it's
+	// finished, by their slugs in the connectors' registry (ConnectorsPath): what does its job until it's built, or
+	// works beside it while it's in development (roadmap.go). Both are in the web apps' copy of the roadmap
+	// (RoadmapPath), not the catalog's, which client code on every workspace page carries.
+	Description string   `json:"-"`
+	Meanwhile   []string `json:"-"`
 	// Services, Paths and Team are what of the repository is the app's, and who owns it (owners.go): the services
 	// under services/ it's made of, anything else that's only its own (its docs, an image of its own), from the root,
 	// and the team .github/CODEOWNERS names for all of it, its pages' route group (PagesPath) included. A core entry
@@ -109,6 +119,8 @@ type Questions struct {
 
 // Catalog is the official catalog.
 type Catalog struct {
+	// Stages are what each status promises, in the words every page uses (roadmap.go), in the roadmap's copy.
+	Stages    []Stage      `json:"-"`
 	Areas     []Area       `json:"areas"`
 	Apps      []CatalogApp `json:"apps"`
 	Bundles   []Bundle     `json:"bundles"`

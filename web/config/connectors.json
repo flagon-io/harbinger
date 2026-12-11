@@ -1,0 +1,475 @@
+{
+  "generated": "by go generate ./services/connectors, from services/connectors' registry: change it there, never here",
+  "connectors": [
+    {
+      "slug": "google-calendar",
+      "name": "Google Calendar",
+      "category": "calendar",
+      "owners": [
+        "member"
+      ],
+      "planned": false,
+      "description": "Your busy times block your availability, and what's assigned to you appears on your Google Calendar."
+    },
+    {
+      "slug": "microsoft-calendar",
+      "name": "Microsoft 365 calendar",
+      "category": "calendar",
+      "owners": [
+        "member"
+      ],
+      "planned": false,
+      "description": "Your busy times block your availability, and what's assigned to you appears on your Outlook calendar."
+    },
+    {
+      "slug": "google-contacts",
+      "name": "Google Contacts",
+      "category": "contacts",
+      "owners": [
+        "workspace"
+      ],
+      "planned": false,
+      "description": "Import your Google contacts into the workspace's Contacts, previewed first."
+    },
+    {
+      "slug": "microsoft-contacts",
+      "name": "Microsoft 365 contacts",
+      "category": "contacts",
+      "owners": [
+        "workspace"
+      ],
+      "planned": false,
+      "description": "Import your Outlook contacts into the workspace's Contacts, previewed first."
+    },
+    {
+      "slug": "stripe",
+      "name": "Stripe",
+      "category": "payments",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Take payments through Stripe, each one reconciled against its invoice."
+    },
+    {
+      "slug": "square",
+      "name": "Square",
+      "category": "payments",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Take payments through Square, each one reconciled against its invoice."
+    },
+    {
+      "slug": "paypal",
+      "name": "PayPal",
+      "category": "payments",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Take payments through PayPal, each one reconciled against its invoice."
+    },
+    {
+      "slug": "adyen",
+      "name": "Adyen",
+      "category": "payments",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Take payments through Adyen, each one reconciled against its invoice."
+    },
+    {
+      "slug": "brex",
+      "name": "Brex",
+      "category": "cards",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Card spend on Brex brought in as expenses, with receipts, matched to who spent it."
+    },
+    {
+      "slug": "ramp",
+      "name": "Ramp",
+      "category": "cards",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Card spend on Ramp brought in as expenses, with receipts, matched to who spent it."
+    },
+    {
+      "slug": "american-express",
+      "name": "American Express",
+      "category": "cards",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Card spend on American Express brought in as expenses, with receipts, matched to who spent it."
+    },
+    {
+      "slug": "expensify",
+      "name": "Expensify",
+      "category": "cards",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Card spend on Expensify brought in as expenses, with receipts, matched to who spent it."
+    },
+    {
+      "slug": "plaid",
+      "name": "Plaid",
+      "category": "banking",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Your accounts' balances and transactions through Plaid, to reconcile against your books."
+    },
+    {
+      "slug": "mercury",
+      "name": "Mercury",
+      "category": "banking",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Your accounts' balances and transactions through Mercury, to reconcile against your books."
+    },
+    {
+      "slug": "quickbooks",
+      "name": "QuickBooks Online",
+      "category": "accounting",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Invoices, payments and expenses kept in step with QuickBooks Online."
+    },
+    {
+      "slug": "xero",
+      "name": "Xero",
+      "category": "accounting",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Invoices, payments and expenses kept in step with Xero."
+    },
+    {
+      "slug": "netsuite",
+      "name": "NetSuite",
+      "category": "accounting",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Invoices, payments and expenses kept in step with NetSuite."
+    },
+    {
+      "slug": "freshbooks",
+      "name": "FreshBooks",
+      "category": "accounting",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Invoices, payments and expenses kept in step with FreshBooks."
+    },
+    {
+      "slug": "gusto",
+      "name": "Gusto",
+      "category": "payroll",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "People, time and pay kept in step with Gusto."
+    },
+    {
+      "slug": "rippling",
+      "name": "Rippling",
+      "category": "payroll",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "People, time and pay kept in step with Rippling."
+    },
+    {
+      "slug": "adp",
+      "name": "ADP",
+      "category": "payroll",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "People, time and pay kept in step with ADP."
+    },
+    {
+      "slug": "deel",
+      "name": "Deel",
+      "category": "payroll",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "People, time and pay kept in step with Deel."
+    },
+    {
+      "slug": "slack",
+      "name": "Slack",
+      "category": "communication",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Notifications and conversations in Slack, with links back to the record."
+    },
+    {
+      "slug": "microsoft-teams",
+      "name": "Microsoft Teams",
+      "category": "communication",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Notifications and conversations in Microsoft Teams, with links back to the record."
+    },
+    {
+      "slug": "twilio",
+      "name": "Twilio",
+      "category": "communication",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Notifications and conversations in Twilio, with links back to the record."
+    },
+    {
+      "slug": "zoom",
+      "name": "Zoom",
+      "category": "communication",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Notifications and conversations in Zoom, with links back to the record."
+    },
+    {
+      "slug": "gmail",
+      "name": "Gmail",
+      "category": "email",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Email through Gmail, sent from and filed against your records."
+    },
+    {
+      "slug": "outlook-mail",
+      "name": "Outlook mail",
+      "category": "email",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Email through Outlook mail, sent from and filed against your records."
+    },
+    {
+      "slug": "mailchimp",
+      "name": "Mailchimp",
+      "category": "email",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Email through Mailchimp, sent from and filed against your records."
+    },
+    {
+      "slug": "resend",
+      "name": "Resend",
+      "category": "email",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Email through Resend, sent from and filed against your records."
+    },
+    {
+      "slug": "docusign",
+      "name": "DocuSign",
+      "category": "signatures",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Quotes and agreements signed through DocuSign instead of Harbinger's own signing, the sealed copy and its certificate filed back."
+    },
+    {
+      "slug": "dropbox-sign",
+      "name": "Dropbox Sign",
+      "category": "signatures",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Quotes and agreements signed through Dropbox Sign instead of Harbinger's own signing, the sealed copy and its certificate filed back."
+    },
+    {
+      "slug": "pandadoc",
+      "name": "PandaDoc",
+      "category": "signatures",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Quotes and agreements signed through PandaDoc instead of Harbinger's own signing, the sealed copy and its certificate filed back."
+    },
+    {
+      "slug": "google-drive",
+      "name": "Google Drive",
+      "category": "files",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Files in Google Drive attached to the records they belong to."
+    },
+    {
+      "slug": "dropbox",
+      "name": "Dropbox",
+      "category": "files",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Files in Dropbox attached to the records they belong to."
+    },
+    {
+      "slug": "onedrive",
+      "name": "OneDrive",
+      "category": "files",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Files in OneDrive attached to the records they belong to."
+    },
+    {
+      "slug": "box",
+      "name": "Box",
+      "category": "files",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Files in Box attached to the records they belong to."
+    },
+    {
+      "slug": "github",
+      "name": "GitHub",
+      "category": "developer",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Issues and changes in GitHub linked to the work and the customers they're for."
+    },
+    {
+      "slug": "gitlab",
+      "name": "GitLab",
+      "category": "developer",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Issues and changes in GitLab linked to the work and the customers they're for."
+    },
+    {
+      "slug": "jira",
+      "name": "Jira",
+      "category": "developer",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Issues and changes in Jira linked to the work and the customers they're for."
+    },
+    {
+      "slug": "linear",
+      "name": "Linear",
+      "category": "developer",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Issues and changes in Linear linked to the work and the customers they're for."
+    },
+    {
+      "slug": "zendesk",
+      "name": "Zendesk",
+      "category": "support",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Tickets and conversations in Zendesk tied to the customer they're from."
+    },
+    {
+      "slug": "intercom",
+      "name": "Intercom",
+      "category": "support",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Tickets and conversations in Intercom tied to the customer they're from."
+    },
+    {
+      "slug": "freshdesk",
+      "name": "Freshdesk",
+      "category": "support",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Tickets and conversations in Freshdesk tied to the customer they're from."
+    },
+    {
+      "slug": "shopify",
+      "name": "Shopify",
+      "category": "commerce",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Orders, products and customers from Shopify kept in step with Harbinger."
+    },
+    {
+      "slug": "woocommerce",
+      "name": "WooCommerce",
+      "category": "commerce",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Orders, products and customers from WooCommerce kept in step with Harbinger."
+    },
+    {
+      "slug": "avalara",
+      "name": "Avalara",
+      "category": "tax",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Sales tax worked out by Avalara on every quote and invoice."
+    }
+  ]
+}

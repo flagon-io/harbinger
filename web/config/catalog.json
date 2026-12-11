@@ -219,7 +219,7 @@
         "name": "Tasks",
         "area": "work",
         "summary": "Who's doing what, and by when.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {

@@ -23,6 +23,7 @@ import {
   managesApps,
   type RequiredApp,
 } from "@/lib/apps";
+import { catalogDescription, meanwhileLinks, progressLabel, progressNote } from "@/lib/app-roadmap";
 import { signedOut } from "@/lib/result";
 
 import { AppBadges } from "../app-badges";
@@ -69,6 +70,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
     notFound();
   }
   const plan = installPlan(app, res.data);
+  const meanwhile = meanwhileLinks(app, { slug, id: workspaceId });
   return (
     <>
       <PageHeader
@@ -81,7 +83,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
         }
       >
         <div className="flex flex-col gap-3">
-          <p>{app.description || "Its owner hasn't said what it does."}</p>
+          <p>{catalogDescription(app) ?? (app.description || "Its owner hasn't said what it does.")}</p>
           <div className="flex flex-wrap items-center gap-2">
             <AppBadges app={app} />
           </div>
@@ -91,6 +93,11 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
         <SettingsSection id="adds" {...installSections.adds}>
           <Adds app={app} />
         </SettingsSection>
+        {meanwhile && (
+          <SettingsSection id="meanwhile" {...installSections.meanwhile}>
+            <Meanwhile {...meanwhile} />
+          </SettingsSection>
+        )}
         {(plan.brings.length > 0 ||
           plan.installed.length > 0 ||
           plan.included.length > 0 ||
@@ -138,7 +145,10 @@ function Adds({ app }: { app: InstallableApp }) {
     <div className="flex flex-col gap-4 text-sm">
       {app.listing && <ListingFacts listing={app.listing} />}
       {isPlanned(app) ? (
-        <p>It&apos;s planned: it does nothing yet, so it can&apos;t be installed until it&apos;s in development.</p>
+        <p>
+          It&apos;s on the roadmap, not committed: it does nothing yet, so it can&apos;t be installed until it&apos;s in
+          development.
+        </p>
       ) : app.by_harbinger && app.progress === "in-development" ? (
         <p>
           It&apos;s in development: installing it turns on its pages in the workspace now{configuration}, and more
@@ -156,6 +166,25 @@ function Adds({ app }: { app: InstallableApp }) {
           It&apos;s told of <span className="font-mono">{app.events.join(", ")}</span>.
         </p>
       )}
+    </div>
+  );
+}
+
+// The integrations that do its job meanwhile, each linked to where it's connected; one not built yet says so.
+function Meanwhile({ lead, connectors }: NonNullable<ReturnType<typeof meanwhileLinks>>) {
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="font-medium">{lead}:</p>
+      <ul className="flex flex-col gap-1.5">
+        {connectors.map((c) => (
+          <li key={c.slug} className="flex flex-wrap items-center gap-2">
+            <Link href={c.href} className="underline underline-offset-4">
+              {c.name}
+            </Link>
+            {c.planned && <StatusBadge tone="pending">Coming soon</StatusBadge>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -276,8 +305,9 @@ function Offer({
   if (isPlanned(app)) {
     return (
       <div className="flex flex-col items-start gap-3 text-sm">
-        <StatusBadge tone="pending">Planned</StatusBadge>
-        <p>It does nothing yet, so it can&apos;t be installed. It can be once it&apos;s in development.</p>
+        <StatusBadge tone="pending">{progressLabel(app.progress)}</StatusBadge>
+        <p>{progressNote(app.progress)}</p>
+        <p>It can be installed once it&apos;s in development.</p>
       </div>
     );
   }

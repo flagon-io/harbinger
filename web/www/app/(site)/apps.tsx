@@ -32,7 +32,17 @@ import {
 
 import { heading } from "./flare";
 import { discordUrl } from "@/lib/marketing";
-import { areas, appsIn, statusLabels, type AreaSlug, type AppStatus } from "@/lib/apps";
+import {
+  areas,
+  appsIn,
+  meanwhileFor,
+  meanwhileLead,
+  stageOf,
+  statusLabels,
+  type App,
+  type AreaSlug,
+  type AppStatus,
+} from "@/lib/apps";
 
 // The suite, drawn from lib/apps.ts: the areas as a grid of cards (home), and every app under its area (the product
 // page). Areas first, apps a click away, so the breadth reads without a wall of names.
@@ -113,10 +123,45 @@ function Suggestion() {
   );
 }
 
-/** Every app, under its area, with what it does and how far along it is. */
+/** What the badges mean, from the catalog's stages: read once, above the apps that carry them. */
+function StageLegend() {
+  return (
+    <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      {(["planned", "in-development"] as const).map((status) => (
+        <div key={status} className="flex flex-col items-start gap-1.5">
+          <dt>
+            <AppStatusBadge status={status} />
+          </dt>
+          <dd className="text-pretty text-muted-foreground">{stageOf(status).note}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * The integrations that do an unfinished app's job meanwhile, by name: until it's built, or beside it while it is.
+ * One that isn't built yet either says so.
+ */
+function Meanwhile({ app }: { app: App }) {
+  const named = meanwhileFor(app.slug);
+  if (app.status === "available" || named.length === 0) {
+    return null;
+  }
+  return (
+    <CardContent>
+      <p className="text-sm text-pretty text-muted-foreground">
+        {meanwhileLead(app.status)}: {named.map((c) => (c.planned ? `${c.name} (coming)` : c.name)).join(", ")}
+      </p>
+    </CardContent>
+  );
+}
+
+/** Every app, under its area, with what it does, how far along it is, and what to use until it's finished. */
 export function AppCatalog() {
   return (
     <div className="flex flex-col gap-12">
+      <StageLegend />
       {areas.map((area) => {
         const Icon = icons[area.slug];
         const apps = appsIn(area.slug);
@@ -147,6 +192,7 @@ export function AppCatalog() {
                       </CardAction>
                       <CardDescription className="text-pretty">{m.summary}</CardDescription>
                     </CardHeader>
+                    <Meanwhile app={m} />
                   </Card>
                 </li>
               ))}

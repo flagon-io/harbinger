@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { areaSlugs, areas, apps, appsIn, statusLabels } from "./apps.ts";
+import { areaSlugs, areas, apps, appsIn, meanwhileFor, meanwhileLead, statusLabels } from "./apps.ts";
 
 test("every app has an area, a one-line summary and a status with a label", () => {
   const areaSlugs = new Set<string>(areas.map((a) => a.slug));
@@ -13,6 +13,20 @@ test("every app has an area, a one-line summary and a status with a label", () =
     assert.ok(!m.summary.includes("\n") && m.summary.length <= 80, `${m.slug}'s summary is one line`);
     assert.ok(Object.hasOwn(statusLabels, m.status), `${m.slug}'s status has a label`);
   }
+});
+
+test("a planned app reads as on the roadmap and not committed, naming what to use until then", () => {
+  assert.equal(statusLabels.planned, "On the roadmap · not committed");
+  assert.equal(statusLabels["in-development"], "In development");
+  assert.equal(statusLabels.available, null);
+  assert.equal(meanwhileLead("planned"), "Until then, use");
+  const planned = apps.filter((m) => m.status === "planned");
+  assert.ok(planned.length > 0);
+  // every planned app names an integration to use meanwhile, but these, which no connector does the job of yet
+  assert.deepEqual(
+    planned.filter((m) => meanwhileFor(m.slug).length === 0).map((m) => m.slug),
+    ["forecasting", "forms", "recognition", "dashboards", "reports", "analytics", "approvals", "app-builder"],
+  );
 });
 
 test("every area has a summary and at least one app", () => {

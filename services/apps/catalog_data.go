@@ -2,7 +2,7 @@ package apps
 
 // Official is the official catalog: Harbinger's own apps and bundles. Change them here; make generate copies them
 // to the web apps (CatalogPath).
-var Official = Catalog{
+var Official = described(Catalog{
 	Areas: []Area{
 		{Slug: "sales", Name: "Sales", Summary: "From the first conversation to the signed deal."},
 		{Slug: "service", Name: "Service", Summary: "Help customers, and let them help themselves."},
@@ -36,7 +36,7 @@ var Official = Catalog{
 		{Slug: "purchasing", Tier: Installable, Area: "commerce", Name: "Purchasing", Summary: "Suppliers, purchase orders and what's arriving.", Status: Planned},
 		{Slug: "invoicing", Tier: Foundation, Area: "commerce", Name: "Invoicing", Summary: "Bill customers and take their payments.", Status: Planned},
 		{Slug: "projects", Tier: Installable, Area: "work", Name: "Projects", Summary: "Plans with owners, milestones and a finish line.", Status: Planned},
-		{Slug: "tasks", Tier: Core, Area: "work", Name: "Tasks", Summary: "Who's doing what, and by when.", Status: Planned},
+		{Slug: "tasks", Tier: Core, Area: "work", Name: "Tasks", Summary: "Who's doing what, and by when.", Status: InDevelopment},
 		{Slug: "scheduling", Tier: Foundation, Area: "work", Name: "Scheduling", Summary: "Calendars, appointments and jobs, assigned.", Status: InDevelopment, Services: []string{"scheduling"}},
 		{Slug: "field-service", Tier: Installable, Area: "work", Name: "Field service", Summary: "Jobs at your customers' places, priced, booked and dispatched.", Status: InDevelopment, Services: []string{"fieldservice", "routing"}},
 		{Slug: "time", Tier: Foundation, Area: "work", Name: "Time", Summary: "Hours against the work they went into, and timesheets approved.", Status: Planned},
@@ -72,4 +72,4 @@ var Official = Catalog{
 		{"quotes", "By quote, then invoice"},
 		{"subscriptions", "By subscription or recurring agreement"},
 	},
-}
+})
