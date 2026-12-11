@@ -33,9 +33,7 @@ import { SALES_APP } from "@/lib/sales-app";
 export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
   {
     id: "workspace",
-    entries: [
-      { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
-    ],
+    entries: [{ id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } }],
   },
   // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
   {
