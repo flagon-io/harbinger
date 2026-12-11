@@ -541,8 +541,9 @@ design in these ways:
 - **A workflow is a trigger, conditions and a list of actions**, stored in the service's own `workflows` table, every
   change to what it does numbered in `workflow_versions`, which runs pin. There's no draft, and no `objects`
   configuration revision: those hold objects and fields alone so far.
-- **Triggers** are public event types (tenants', tasks' and messaging's today), and dates: N days before or after a
-  date field the trigger's events carry, at a time of day in a zone, kept as one timer per record and fired as a job.
+- **Triggers** are public event types, every producer's (`producing` in `cmd/harbinger`), and dates: N days before or
+  after a date field the trigger's events carry, at a time of day in a zone, kept as one timer per record and fired as
+  a job.
   Schedules aren't built.
 - **Conditions** are field comparisons on the event (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `in`,
   `exists`, `not_exists`), all of which must hold: a small grammar of the service's own, as the shared filter language
