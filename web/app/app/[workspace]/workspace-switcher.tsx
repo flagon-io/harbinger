@@ -3,7 +3,6 @@
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import Link from "next/link";
 
-import { Badge } from "@harbinger/ui/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,8 +19,8 @@ import type { Workspace } from "@/lib/api";
 
 import { opened } from "./workspace-sidebar";
 
-// The workspace you're in, at the top of its sidebar, with your place in it, and a "Sample data" badge when it's the
-// seeded demo of made-up records (sample_data); open, every workspace you belong to, to
+// The workspace you're in, at the top of its sidebar, with your place in it, and "Sample data" beside that when it's
+// the seeded demo of made-up records (sample_data); open, every workspace you belong to, to
 // switch to, and a way to make another. Each is a link, so it's prefetched like any other. Where the install runs a
 // single workspace (single), there's nothing to switch to or make: the workspace and your place in it alone, a link to
 // its home.
@@ -41,13 +40,11 @@ export function WorkspaceSwitcher({
       <WorkspaceMark name={current.name} />
       <span className="grid min-w-0 flex-1 text-left text-sm/tight">
         <span className="truncate font-medium">{current.name}</span>
-        <span className="truncate text-xs text-muted-foreground capitalize">{current.role}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          <span className="capitalize">{current.role}</span>
+          {current.sample_data && <span title="A sample company: everything in it is made up"> · Sample data</span>}
+        </span>
       </span>
-      {current.sample_data && (
-        <Badge variant="outline" title="A sample company: everything in it is made up">
-          Sample data
-        </Badge>
-      )}
     </>
   );
   if (single) {

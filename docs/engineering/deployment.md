@@ -201,9 +201,8 @@ Each seed has a plain name and one purpose (`runSeed` in [`cmd/harbinger`](../..
 | demo schedule | The demo's four technicians, bookable weekdays 8:00 to 17:00 in Delaware's zone, and their jobs' visits                                                                                           |
 | demo jobs     | A week of jobs around the day it's seeded: done, under way and scheduled, three a day for each technician, and six new ones to dispatch                                                           |
 
-The demo is its own workspace, **Demo: recurring home services (sample data)** (`demo-home-services`), marked as
-sample data (the workspace's `sample_data`, which only seeding sets), so the app shows a "Sample data" badge beside
-its name. Everyone in it is made up: its technicians and office manager are on `example.com`, have no password and
+The demo is its own workspace, **Demo: recurring home services** (`demo-home-services`), marked as sample data (the
+workspace's `sample_data`, which only seeding sets), so the app says "Sample data" beside your role under its name. Everyone in it is made up: its technicians and office manager are on `example.com`, have no password and
 never sign in; its sixty customers have fixed IDs, `example.com` addresses and `555-01xx` numbers, at made-up
 addresses in and around Wilmington, Delaware, where the routing engine's map is. Avery owns it, as do the real owners.
 The apps it uses seed their records into it from their own seeders, after the people. Reset it with the rest: Seed
