@@ -114,6 +114,42 @@ func (c *Client) Send(ctx context.Context, in Send) (out Sent, created bool, err
 	return out, false, fmt.Errorf("messaging: sending a message: %d", status)
 }
 
+// WorkspaceSendsPath sends a message as the workspace it names, for a service acting for one with no request behind
+// it (a workflow's run): WorkspaceSend in; answered as SendsPath is.
+const WorkspaceSendsPath = "/workspace-message-sends"
+
+// WorkspaceSend is a message to send, and the workspace sending it.
+type WorkspaceSend struct {
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Send      Send               `json:"send"`
+}
+
+// RefusedError is a send refused for what it asked, not for the service being out of reach: sent again, it fails the
+// same way.
+type RefusedError struct{ Status int }
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("messaging: the message was refused: %d %s", e.Status, http.StatusText(e.Status))
+}
+
+// SendAs sends a message as the workspace itself: no person sent it. created is false for a message its key or ID
+// made already; a refused send is a *RefusedError.
+func (c *Client) SendAs(ctx context.Context, workspace typeid.WorkspaceID, in Send) (out Sent, created bool,
+	err error) {
+	status, err := c.rpc.Post(ctx, WorkspaceSendsPath, WorkspaceSend{Workspace: workspace, Send: in}, &out)
+	switch {
+	case err != nil:
+		return out, false, err
+	case status == http.StatusAccepted:
+		return out, true, nil
+	case status == http.StatusOK:
+		return out, false, nil
+	case status >= 400 && status < 500 && status != http.StatusTooManyRequests:
+		return out, false, &RefusedError{Status: status}
+	}
+	return out, false, fmt.Errorf("messaging: sending a message: %d", status)
+}
+
 // Timeline is the messages of a contact, a record, or either, in the request's workspace, newest first.
 func (c *Client) Timeline(ctx context.Context, in Timeline) ([]Summary, error) {
 	var out Messages

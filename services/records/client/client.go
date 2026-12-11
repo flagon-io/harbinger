@@ -154,3 +154,40 @@ func (c *Client) Names(ctx context.Context, workspace uuid.UUID, object string, 
 	}
 	return out, nil
 }
+
+// TagPath is the endpoint putting a tag on a record, or taking it off, as the workspace itself, for a service acting
+// for it (a workflow's run): TagRequest in; 204 out, idempotent either way. 404 is a record or a tag that isn't the
+// workspace's, 409 an archived tag put on: either fails the same way every time.
+const TagPath = "/record-tags"
+
+// TagRequest is a tag to put on a record (On), or take off: the workspace, the record by its object's key and its
+// TypeID, and the tag.
+type TagRequest struct {
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Object    string             `json:"object"`
+	Record    string             `json:"record_id"`
+	Tag       typeid.TagID       `json:"tag_id"`
+	On        bool               `json:"on"`
+}
+
+// RefusedError is a call refused for what it asked, not for the service being out of reach: sent again, it fails the same
+// way.
+type RefusedError struct{ Status int }
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("records: refused: %d %s", e.Status, http.StatusText(e.Status))
+}
+
+// SetTag puts the tag on the record, or takes it off, as the workspace itself.
+func (c *Client) SetTag(ctx context.Context, in TagRequest) error {
+	status, err := c.rpc.Post(ctx, TagPath, in, nil)
+	switch {
+	case err != nil:
+		return err
+	case status == http.StatusNoContent || status == http.StatusOK:
+		return nil
+	case status >= 400 && status < 500 && status != http.StatusTooManyRequests:
+		return &RefusedError{Status: status}
+	}
+	return fmt.Errorf("records: tag: %d", status)
+}
