@@ -39,6 +39,8 @@ export const idPrefixes = {
   visit: "visit",
   visitEvent: "visitevent",
   webhook: "webhook",
+  workflow: "workflow",
+  workflowRun: "workflowrun",
   workspace: "workspace",
   workspaceAccessToken: "wat",
 } as const;
