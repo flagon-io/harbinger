@@ -15,7 +15,7 @@ import (
 )
 
 const acceptances = `-- name: Acceptances :many
-SELECT tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at FROM quotes.acceptances WHERE quote_id = ANY($1::uuid[])
+SELECT tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, consent_id FROM quotes.acceptances WHERE quote_id = ANY($1::uuid[])
 `
 
 func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]QuotesAcceptance, error) {
@@ -38,6 +38,43 @@ func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]Quot
 			&i.IpAddress,
 			&i.UserAgent,
 			&i.AcceptedAt,
+			&i.ConsentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const consents = `-- name: Consents :many
+SELECT tenant_id, id, quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent, given_at FROM quotes.consents WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) Consents(ctx context.Context, ids []uuid.UUID) ([]QuotesConsent, error) {
+	rows, err := q.db.Query(ctx, consents, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuotesConsent
+	for rows.Next() {
+		var i QuotesConsent
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.QuoteID,
+			&i.CustomerID,
+			&i.ContactID,
+			&i.Version,
+			&i.Text,
+			&i.Channel,
+			&i.IpAddress,
+			&i.UserAgent,
+			&i.GivenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -149,6 +186,42 @@ func (q *Queries) DeleteQuote(ctx context.Context, arg DeleteQuoteParams) error 
 	return err
 }
 
+const documents = `-- name: Documents :many
+SELECT tenant_id, id, acceptance_id, quote_id, template_version, content_type, presented_file_id, presented_sha256, signed_file_id, signed_sha256, kept_at FROM quotes.documents WHERE quote_id = ANY($1::uuid[])
+`
+
+func (q *Queries) Documents(ctx context.Context, quoteIds []uuid.UUID) ([]QuotesDocument, error) {
+	rows, err := q.db.Query(ctx, documents, quoteIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuotesDocument
+	for rows.Next() {
+		var i QuotesDocument
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.AcceptanceID,
+			&i.QuoteID,
+			&i.TemplateVersion,
+			&i.ContentType,
+			&i.PresentedFileID,
+			&i.PresentedSha256,
+			&i.SignedFileID,
+			&i.SignedSha256,
+			&i.KeptAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getQuote = `-- name: GetQuote :one
 SELECT tenant_id, id, number, revision, supersedes_id, title, status, customer_id, contact_id, customer_name, place_id, place_label, address, longitude, latitude, zone, currency, expires_on, expires_at, message, link_hash, sent_at, sent_to, sent_by, seller_name, decided_at, decline_reason, void_reason, job_id, fulfilment, fulfilment_error, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM quotes.quotes WHERE id = $1 AND deleted_at IS NULL
 `
@@ -200,10 +273,12 @@ func (q *Queries) GetQuote(ctx context.Context, id uuid.UUID) (QuotesQuote, erro
 	return i, err
 }
 
-const insertAcceptance = `-- name: InsertAcceptance :exec
+const insertAcceptance = `-- name: InsertAcceptance :one
 INSERT INTO quotes.acceptances (quote_id, signed_name, signature, consent_version, document_sha256, ip_address,
-  user_agent)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+  user_agent, consent_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8)
+RETURNING tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, consent_id
 `
 
 type InsertAcceptanceParams struct {
@@ -214,10 +289,11 @@ type InsertAcceptanceParams struct {
 	DocumentSha256 []byte
 	IpAddress      *netip.Addr
 	UserAgent      string
+	ConsentID      *uuid.UUID
 }
 
-func (q *Queries) InsertAcceptance(ctx context.Context, arg InsertAcceptanceParams) error {
-	_, err := q.db.Exec(ctx, insertAcceptance,
+func (q *Queries) InsertAcceptance(ctx context.Context, arg InsertAcceptanceParams) (QuotesAcceptance, error) {
+	row := q.db.QueryRow(ctx, insertAcceptance,
 		arg.QuoteID,
 		arg.SignedName,
 		arg.Signature,
@@ -225,8 +301,119 @@ func (q *Queries) InsertAcceptance(ctx context.Context, arg InsertAcceptancePara
 		arg.DocumentSha256,
 		arg.IpAddress,
 		arg.UserAgent,
+		arg.ConsentID,
 	)
-	return err
+	var i QuotesAcceptance
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.QuoteID,
+		&i.SignedName,
+		&i.Signature,
+		&i.ConsentVersion,
+		&i.DocumentSha256,
+		&i.IpAddress,
+		&i.UserAgent,
+		&i.AcceptedAt,
+		&i.ConsentID,
+	)
+	return i, err
+}
+
+const insertConsent = `-- name: InsertConsent :one
+INSERT INTO quotes.consents (quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8)
+RETURNING tenant_id, id, quote_id, customer_id, contact_id, version, text, channel, ip_address, user_agent, given_at
+`
+
+type InsertConsentParams struct {
+	QuoteID    uuid.UUID
+	CustomerID *uuid.UUID
+	ContactID  *uuid.UUID
+	Version    string
+	Text       string
+	Channel    string
+	IpAddress  *netip.Addr
+	UserAgent  string
+}
+
+// Consent to electronic records, given on a quote's link, before the acceptance relying on it.
+func (q *Queries) InsertConsent(ctx context.Context, arg InsertConsentParams) (QuotesConsent, error) {
+	row := q.db.QueryRow(ctx, insertConsent,
+		arg.QuoteID,
+		arg.CustomerID,
+		arg.ContactID,
+		arg.Version,
+		arg.Text,
+		arg.Channel,
+		arg.IpAddress,
+		arg.UserAgent,
+	)
+	var i QuotesConsent
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.QuoteID,
+		&i.CustomerID,
+		&i.ContactID,
+		&i.Version,
+		&i.Text,
+		&i.Channel,
+		&i.IpAddress,
+		&i.UserAgent,
+		&i.GivenAt,
+	)
+	return i, err
+}
+
+const insertDocument = `-- name: InsertDocument :one
+INSERT INTO quotes.documents (acceptance_id, quote_id, template_version, content_type, presented_file_id,
+  presented_sha256, signed_file_id, signed_sha256)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8)
+ON CONFLICT (tenant_id, acceptance_id) DO NOTHING
+RETURNING tenant_id, id, acceptance_id, quote_id, template_version, content_type, presented_file_id, presented_sha256, signed_file_id, signed_sha256, kept_at
+`
+
+type InsertDocumentParams struct {
+	AcceptanceID    uuid.UUID
+	QuoteID         uuid.UUID
+	TemplateVersion string
+	ContentType     string
+	PresentedFileID uuid.UUID
+	PresentedSha256 []byte
+	SignedFileID    uuid.UUID
+	SignedSha256    []byte
+}
+
+// The rendered documents of an acceptance, kept in Files; nothing when they're recorded already.
+func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) (QuotesDocument, error) {
+	row := q.db.QueryRow(ctx, insertDocument,
+		arg.AcceptanceID,
+		arg.QuoteID,
+		arg.TemplateVersion,
+		arg.ContentType,
+		arg.PresentedFileID,
+		arg.PresentedSha256,
+		arg.SignedFileID,
+		arg.SignedSha256,
+	)
+	var i QuotesDocument
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.AcceptanceID,
+		&i.QuoteID,
+		&i.TemplateVersion,
+		&i.ContentType,
+		&i.PresentedFileID,
+		&i.PresentedSha256,
+		&i.SignedFileID,
+		&i.SignedSha256,
+		&i.KeptAt,
+	)
+	return i, err
 }
 
 const insertLine = `-- name: InsertLine :exec
@@ -619,12 +806,15 @@ func (q *Queries) MarkSent(ctx context.Context, arg MarkSentParams) (QuotesQuote
 }
 
 const purgeSeededQuote = `-- name: PurgeSeededQuote :exec
-WITH acceptance AS (DELETE FROM quotes.acceptances a WHERE a.quote_id = $1::uuid),
+WITH documents AS (DELETE FROM quotes.documents d WHERE d.quote_id = $1::uuid),
+  acceptance AS (DELETE FROM quotes.acceptances a WHERE a.quote_id = $1::uuid),
+  consents AS (DELETE FROM quotes.consents c WHERE c.quote_id = $1::uuid),
   lines AS (DELETE FROM quotes.lines l WHERE l.quote_id = $1::uuid)
 DELETE FROM quotes.quotes q WHERE q.id = $1::uuid
 `
 
-// A seeded quote, gone for good, its acceptance and lines with it, so the seed puts it back as written.
+// A seeded quote, gone for good, its acceptance, consent, documents and lines with it, so the seed puts it back as
+// written.
 func (q *Queries) PurgeSeededQuote(ctx context.Context, quoteID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, purgeSeededQuote, quoteID)
 	return err

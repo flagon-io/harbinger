@@ -111,6 +111,7 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	filesservice "github.com/flagon-io/harbinger/services/files"
+	filesclient "github.com/flagon-io/harbinger/services/files/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/invoicing"
@@ -241,6 +242,8 @@ type platform struct {
 	// the tasks service's events, the same way.
 	salesClient *salesclient.Client
 	tasksClient *tasksclient.Client
+	// filesClient is how Quotes keeps an acceptance's documents, write-once, the same way.
+	filesClient *filesclient.Client
 	// quotesClient is how webhooks follow the quotes' events, the same way.
 	quotesClient *quotesclient.Client
 	// messagingClient is how apps and workflows send messages, the same way.
@@ -334,6 +337,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.invoicingClient = invoicingclient.New(rpc.InProcess("invoicing", p.invoicing.Internal(), keys))
 	p.salesClient = salesclient.New(p.parts["sales"])
 	p.tasksClient = tasksclient.New(rpc.InProcess("tasks", p.tasks.Internal(), keys))
+	p.filesClient = filesclient.New(rpc.InProcess("files", p.files.Internal(), keys))
 	p.quotesClient = quotesclient.New(rpc.InProcess("quotes", p.quotes.Internal(), keys))
 	p.messagingClient = messagingclient.New(rpc.InProcess("messaging", p.messaging.Internal(), keys))
 	p.routingClient = routingclient.New(rpc.InProcess("routing", p.routing.Internal(), keys))
@@ -372,7 +376,7 @@ func (p platform) wire() {
 	p.payments.WithCustomers(p.customersClient)
 	p.invoicing.Using(p.customersClient, p.catalogClient, p.paymentsClient, p.fieldserviceClient, p.agreementsClient)
 	p.quotes.Using(p.customersClient, p.contactsClient, p.catalogClient, p.agreementsClient, p.fieldserviceClient,
-		p.appsClient, p.tenantsClient)
+		p.appsClient, p.tenantsClient).WithFiles(p.filesClient)
 	p.files.WithObjects(p.objectsClient, p.recordsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
@@ -436,7 +440,7 @@ var calls = map[string][]string{
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
 	"workflows":    {"tenants", "tasks", "messaging"},
-	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants"},
+	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants", "files"},
 	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
 
@@ -637,6 +641,9 @@ func (p platform) connect(in config.Internal) platform {
 	}
 	if u := in.URLs["tasks"]; u != "" {
 		p.tasksClient = tasksclient.New(rpc.Remote("tasks", u, p.keys.Signer))
+	}
+	if u := in.URLs["files"]; u != "" {
+		p.filesClient = filesclient.New(rpc.Remote("files", u, p.keys.Signer))
 	}
 	if u := in.URLs["quotes"]; u != "" {
 		p.quotesClient = quotesclient.New(rpc.Remote("quotes", u, p.keys.Signer))

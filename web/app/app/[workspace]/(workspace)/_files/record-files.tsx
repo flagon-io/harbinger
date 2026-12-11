@@ -28,8 +28,9 @@ export const filesSection = {
 };
 
 // A record's files, on any record's page (GET .../objects/{object}/records/{recordId}/attachments): newest first, each
-// with where it stands, its type, size and when it was attached, Open and Remove; Take a photo and Attach files above
-// them. The API decides who may; an install that keeps no files says so.
+// with where it stands, its type, size and when it was attached, Open and Remove (never on a file kept as a record, a
+// signed quote, which stays as it was made); Take a photo and Attach files above them. The API decides who may; an
+// install that keeps no files says so.
 export async function RecordFiles({ record, name }: { record: FilesRecord; name: string }) {
   const res = await api<RecordFile[]>(
     "GET",
@@ -84,14 +85,16 @@ export async function RecordFiles({ record, name }: { record: FilesRecord; name:
                     {state.ready && (
                       <OpenFile record={record} fileId={f.id} id={`file-${f.id}-open`} titleId={titleId} />
                     )}
-                    <RemoveFile
-                      record={record}
-                      fileId={f.id}
-                      name={f.name}
-                      id={`file-${f.id}-remove`}
-                      titleId={titleId}
-                      sectionId={filesSection.id}
-                    />
+                    {!f.write_once && (
+                      <RemoveFile
+                        record={record}
+                        fileId={f.id}
+                        name={f.name}
+                        id={`file-${f.id}-remove`}
+                        titleId={titleId}
+                        sectionId={filesSection.id}
+                      />
+                    )}
                   </>
                 }
               />

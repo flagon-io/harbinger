@@ -15,6 +15,7 @@ installed too. Hosted by the API (`cmd/harbinger`).
 | Sending, revising and voiding               | [`send.go`](send.go)                                                             |
 | The link: the customer's view and answer    | [`public.go`](public.go)                                                         |
 | Making the agreements and the job           | [`fulfil.go`](fulfil.go)                                                         |
+| The documents kept, as shown and as signed  | [`keep.go`](keep.go), [`document.go`](document.go) and its template              |
 | Its events, for webhooks and other services | [`client`](client/client.go)                                                     |
 | The demo's quotes                           | [`seed.go`](seed.go), from [`internal/seed`](../../internal/seed/demo_quotes.go) |
 | Tables, under forced row-level security     | [`migrations/`](migrations/)                                                     |
@@ -67,6 +68,29 @@ they agreed to (`ConsentVersion`, sent back from the link, 409 if it changed mea
 they were shown it (the link's document, as deterministic JSON), and the server's time, the client's address and
 browser. An acceptance is written once: a trigger refuses any change, and only a workspace's purge removes it.
 
+**Consent to electronic records is its own record** (`quotes.consents`), written in the acceptance's transaction just
+before it, and named by it (`consent_id`): whose it is (the quote's customer, or its contact), the version and the very
+text shown (the seller's name in it), the channel it was given on (`quote_link`, the link opened in the customer's own
+browser), and the server's time, the address and the browser. The text says what consumer consent's disclosure must:
+what it covers, a paper copy for the asking, withdrawing and what that does, and what reading and keeping the records
+needs ([consumer consent](https://www.syntaqx.com/docs/compliance/electronic-signatures#consumer-consent-comes-first)).
+A change to the text is a new `ConsentVersion`.
+
+## The documents kept
+
+Accepting queues `quotes.keep`, with the IDs its two files take, so a retry keeps the same files. The job renders the
+quote as its customer saw it, from the quote itself (a sent quote can't change) and the consent record's text, and
+keeps nothing unless that document, as JSON, hashes to the acceptance's `document_sha256`. It renders two files with
+one template (`TemplateVersion`): the quote **as shown**, before signing, and the **signed** copy, the same with the
+name, the server's time and the drawn signature. Each is kept in Files through its client (`filesclient.Keep`),
+write-once, attached to the quote (`quotes.quote`) and to its customer (`customers.customer`, so it's among the
+customer's files), and its file and SHA-256 recorded on the acceptance (`quotes.documents`, written once): the
+acceptance's `documents`, null until they're kept. An install keeping no files leaves them waiting, tried each hour.
+
+Each is one self-contained HTML page, deterministic (the same inputs make the same bytes): its styles inline, the
+signature a data URL, no script, and a policy refusing anything from elsewhere, so it reads the same in any browser,
+offline, years later, in every script a name may be written in. Files serves it as a download, never as a page of ours.
+
 ## What accepting makes
 
 Acceptance takes the IDs of what it makes there and then (an agreement for each recurring line, and a job for the
@@ -91,11 +115,13 @@ quote makes nothing: there's no customer yet, and a recurring line needs a place
 - **Sending mail.** Quotes doesn't deliver the link yet: `deliveries` keeps the address it's going to and answers
   `delivered: false`, and the seller hands the link over. Delivering it, and the signed copy after acceptance, is
   Messaging's, through its client, once Quotes calls it.
-- **A rendered document.** The printable view is the app's page, and the evidence is the hash of the quote's JSON as
-  shown. The rendered file, kept in Files write-once with its hashes, and consent to electronic records as its own
-  record, are next ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
+- **A PDF.** The documents kept are HTML pages; a tagged, archival PDF of the same, sealed, comes with the documents
+  service's renderer ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
 - **An e-signature provider.** Signing is our own ceremony; a workspace connecting a provider instead comes with the
-  connectors' registry.
+  provider contract
+  ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
+- **Withdrawing consent.** A customer withdraws by telling the seller, as the text says; recording a withdrawal, and
+  a standing consent per customer that later records rely on, come with the consent ledger.
 - **The address's location.** The client's address is kept; its approximate location, from a GeoIP file, comes with
   [the client's location](../../docs/engineering/open-work.md#the-clients-location-for-evidence).
 - **Options and approvals.** One set of lines a quote: no good-better-best options, and no discount approval bands.

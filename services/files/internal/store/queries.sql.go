@@ -89,6 +89,33 @@ func (q *Queries) Attach(ctx context.Context, arg AttachParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const attachAs = `-- name: AttachAs :execrows
+INSERT INTO files.attachments (file_id, object_key, record_id, record_prefix, field_key)
+VALUES ($1, $2, $3, $4, '')
+ON CONFLICT ON CONSTRAINT attachments_pkey DO NOTHING
+`
+
+type AttachAsParams struct {
+	FileID       uuid.UUID
+	ObjectKey    string
+	RecordID     uuid.UUID
+	RecordPrefix string
+}
+
+// An attachment a service makes, with no person acting.
+func (q *Queries) AttachAs(ctx context.Context, arg AttachAsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachAs,
+		arg.FileID,
+		arg.ObjectKey,
+		arg.RecordID,
+		arg.RecordPrefix,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const checkVersion = `-- name: CheckVersion :one
 UPDATE files.versions
 SET found_type = $1, sha256 = $2, state = $3, scan = $4, rejected_reason = $5,
@@ -165,7 +192,7 @@ const createFile = `-- name: CreateFile :one
 INSERT INTO files.files (id, name, create_digest, created_by, updated_by)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $4)
 ON CONFLICT ON CONSTRAINT files_pkey DO NOTHING
-RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at
+RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once
 `
 
 type CreateFileParams struct {
@@ -198,6 +225,59 @@ func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (FilesFi
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
+	)
+	return i, err
+}
+
+const createReadyVersion = `-- name: CreateReadyVersion :one
+INSERT INTO files.versions (id, file_id, number, key, size, content_type, found_type, declared_sha256, sha256, state,
+  scan, checked_at)
+VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $7, 'ready', 'skipped', now())
+RETURNING tenant_id, id, file_id, number, key, size, content_type, found_type, declared_sha256, sha256, state, scan, rejected_reason, captured_at, uploaded_by, created_at, checked_at
+`
+
+type CreateReadyVersionParams struct {
+	ID          uuid.UUID
+	FileID      uuid.UUID
+	Key         string
+	Size        int64
+	ContentType string
+	FoundType   *string
+	Sha256      []byte
+}
+
+// A version made with its bytes, checked as it's made: ready, its scan skipped, as a service's own file is never
+// uploaded.
+func (q *Queries) CreateReadyVersion(ctx context.Context, arg CreateReadyVersionParams) (FilesVersion, error) {
+	row := q.db.QueryRow(ctx, createReadyVersion,
+		arg.ID,
+		arg.FileID,
+		arg.Key,
+		arg.Size,
+		arg.ContentType,
+		arg.FoundType,
+		arg.Sha256,
+	)
+	var i FilesVersion
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.FileID,
+		&i.Number,
+		&i.Key,
+		&i.Size,
+		&i.ContentType,
+		&i.FoundType,
+		&i.DeclaredSha256,
+		&i.Sha256,
+		&i.State,
+		&i.Scan,
+		&i.RejectedReason,
+		&i.CapturedAt,
+		&i.UploadedBy,
+		&i.CreatedAt,
+		&i.CheckedAt,
 	)
 	return i, err
 }
@@ -252,6 +332,42 @@ func (q *Queries) CreateVersion(ctx context.Context, arg CreateVersionParams) (F
 		&i.UploadedBy,
 		&i.CreatedAt,
 		&i.CheckedAt,
+	)
+	return i, err
+}
+
+const createWriteOnceFile = `-- name: CreateWriteOnceFile :one
+INSERT INTO files.files (id, name, create_digest, write_once)
+VALUES ($1, $2, $3, true)
+ON CONFLICT ON CONSTRAINT files_pkey DO NOTHING
+RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once
+`
+
+type CreateWriteOnceFileParams struct {
+	ID           uuid.UUID
+	Name         string
+	CreateDigest []byte
+}
+
+// A write-once file a service keeps, at the ID it made; nothing when that ID is taken (the caller tells the same keep
+// sent again from another by its digest).
+func (q *Queries) CreateWriteOnceFile(ctx context.Context, arg CreateWriteOnceFileParams) (FilesFile, error) {
+	row := q.db.QueryRow(ctx, createWriteOnceFile, arg.ID, arg.Name, arg.CreateDigest)
+	var i FilesFile
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.CurrentVersionID,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.Version,
+		&i.ChangeXid,
+		&i.DeletedAt,
+		&i.CreateDigest,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
@@ -319,7 +435,7 @@ func (q *Queries) FileAttachments(ctx context.Context, fileIds []uuid.UUID) ([]F
 }
 
 const fileChanges = `-- name: FileChanges :many
-SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at FROM files.files f
+SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once FROM files.files f
 WHERE f.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND ($1::xid8 IS NULL OR (f.change_xid, f.id) > ($1::xid8, $2::uuid))
 ORDER BY f.change_xid, f.id
@@ -355,6 +471,7 @@ func (q *Queries) FileChanges(ctx context.Context, arg FileChangesParams) ([]Fil
 			&i.CreateDigest,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WriteOnce,
 		); err != nil {
 			return nil, err
 		}
@@ -422,7 +539,7 @@ func (q *Queries) FileVersions(ctx context.Context, fileIds []uuid.UUID) ([]File
 }
 
 const getFile = `-- name: GetFile :one
-SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at FROM files.files WHERE id = $1 AND deleted_at IS NULL
+SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once FROM files.files WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetFile(ctx context.Context, id uuid.UUID) (FilesFile, error) {
@@ -441,12 +558,13 @@ func (q *Queries) GetFile(ctx context.Context, id uuid.UUID) (FilesFile, error) 
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
 
 const lockFile = `-- name: LockFile :one
-SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at FROM files.files WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once FROM files.files WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) LockFile(ctx context.Context, id uuid.UUID) (FilesFile, error) {
@@ -465,6 +583,7 @@ func (q *Queries) LockFile(ctx context.Context, id uuid.UUID) (FilesFile, error)
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
@@ -514,7 +633,7 @@ func (q *Queries) PurgeFile(ctx context.Context, id uuid.UUID) error {
 }
 
 const recordFiles = `-- name: RecordFiles :many
-SELECT f.tenant_id, f.id, f.name, f.current_version_id, f.created_by, f.updated_by, f.version, f.change_xid, f.deleted_at, f.create_digest, f.created_at, f.updated_at, a.attached_at
+SELECT f.tenant_id, f.id, f.name, f.current_version_id, f.created_by, f.updated_by, f.version, f.change_xid, f.deleted_at, f.create_digest, f.created_at, f.updated_at, f.write_once, a.attached_at
 FROM files.attachments a
 JOIN files.files f ON f.tenant_id = a.tenant_id AND f.id = a.file_id
 WHERE a.object_key = $1 AND a.record_id = $2 AND a.field_key = '' AND f.deleted_at IS NULL
@@ -545,6 +664,7 @@ type RecordFilesRow struct {
 	CreateDigest     []byte
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	WriteOnce        bool
 	AttachedAt       time.Time
 }
 
@@ -577,6 +697,7 @@ func (q *Queries) RecordFiles(ctx context.Context, arg RecordFilesParams) ([]Rec
 			&i.CreateDigest,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WriteOnce,
 			&i.AttachedAt,
 		); err != nil {
 			return nil, err
@@ -594,7 +715,7 @@ UPDATE files.files
 SET name = $1, version = version + 1, change_xid = pg_current_xact_id(), updated_by = $2,
     updated_at = now()
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at
+RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once
 `
 
 type RenameFileParams struct {
@@ -619,6 +740,7 @@ func (q *Queries) RenameFile(ctx context.Context, arg RenameFileParams) (FilesFi
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
@@ -671,7 +793,7 @@ const setCurrentVersion = `-- name: SetCurrentVersion :one
 UPDATE files.files
 SET current_version_id = $1, version = version + 1, change_xid = pg_current_xact_id(), updated_at = now()
 WHERE id = $2
-RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at
+RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once
 `
 
 type SetCurrentVersionParams struct {
@@ -695,6 +817,7 @@ func (q *Queries) SetCurrentVersion(ctx context.Context, arg SetCurrentVersionPa
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
@@ -703,7 +826,7 @@ const touchFile = `-- name: TouchFile :one
 UPDATE files.files
 SET version = version + 1, change_xid = pg_current_xact_id(), updated_by = $1, updated_at = now()
 WHERE id = $2
-RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at
+RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once
 `
 
 type TouchFileParams struct {
@@ -728,6 +851,7 @@ func (q *Queries) TouchFile(ctx context.Context, arg TouchFileParams) (FilesFile
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
@@ -737,7 +861,7 @@ UPDATE files.files
 SET deleted_at = now(), version = version + 1, change_xid = pg_current_xact_id(), updated_by = $1,
     updated_at = now()
 WHERE id = $2 AND deleted_at IS NULL
-RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at
+RETURNING tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once
 `
 
 type TrashFileParams struct {
@@ -762,12 +886,13 @@ func (q *Queries) TrashFile(ctx context.Context, arg TrashFileParams) (FilesFile
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WriteOnce,
 	)
 	return i, err
 }
 
 const trashedBefore = `-- name: TrashedBefore :many
-SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at FROM files.files WHERE deleted_at < $1 ORDER BY deleted_at LIMIT $2
+SELECT tenant_id, id, name, current_version_id, created_by, updated_by, version, change_xid, deleted_at, create_digest, created_at, updated_at, write_once FROM files.files WHERE deleted_at < $1 ORDER BY deleted_at LIMIT $2
 `
 
 type TrashedBeforeParams struct {
@@ -798,6 +923,7 @@ func (q *Queries) TrashedBefore(ctx context.Context, arg TrashedBeforeParams) ([
 			&i.CreateDigest,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WriteOnce,
 		); err != nil {
 			return nil, err
 		}
