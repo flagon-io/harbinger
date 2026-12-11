@@ -125,7 +125,7 @@ export function WorkspaceSettingsCrumbs({ workspace }: { workspace: ReactNode })
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap">
-        <HomeCrumb />
+        <HomeCrumb href={`/${slug}`} />
         <BreadcrumbItem className="min-w-0 max-sm:hidden">
           <BreadcrumbLink className="truncate" render={<Link href={`/${slug}`} />}>
             {workspace}

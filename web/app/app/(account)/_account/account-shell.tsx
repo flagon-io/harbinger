@@ -8,6 +8,7 @@ import { Toaster } from "@harbinger/ui/components/ui/toast";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
+import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, toSignIn, type Workspace } from "@/lib/api";
 import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
@@ -16,7 +17,13 @@ import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { ApiUnavailableError } from "@/lib/result";
 import { singleWorkspace } from "@/lib/workspace-mode";
 
-import { BackToWorkspaces, OpenWorkspace, SettingsBar, SettingsSidebar } from "../settings/_settings/settings-sidebar";
+import {
+  BackToWorkspaces,
+  OpenWorkspace,
+  SettingsBar,
+  SettingsHome,
+  SettingsSidebar,
+} from "../settings/_settings/settings-sidebar";
 
 // Your account's frame: the signed-in pages that are yours, in no workspace, so wherever you are you can reach what's
 // yours: your settings and an invitation to you (making a workspace, /new, is a focused page of its own). Framed as a
@@ -58,6 +65,11 @@ export async function AccountShell({ children }: { children: ReactNode }) {
       <SidebarInset>
         <SettingsBar
           single={single}
+          home={
+            <Suspense fallback={<HomeCrumb />}>
+              <Home last={jar.get(LAST_WORKSPACE_COOKIE)?.value} single={single} />
+            </Suspense>
+          }
           account={
             <Suspense fallback={<AccountButtonSkeleton />}>
               <Account docs={docs} />
@@ -98,6 +110,14 @@ async function Back({ last, single }: { last: string | undefined; single: boolea
     return null;
   }
   return <BackToWorkspaces workspaces={await workspacesOrUnknown()} last={last} single={single} />;
+}
+
+// The header's mark: home to the workspace you came from, as the way back goes; to / while signed out.
+async function Home({ last, single }: { last: string | undefined; single: boolean }) {
+  if (!(await currentUser())) {
+    return <HomeCrumb />;
+  }
+  return <SettingsHome workspaces={await workspacesOrUnknown()} last={last} single={single} />;
 }
 
 // The sidebar's foot: your workspaces to open. None when you're in none, or the API can't list them: making one is
