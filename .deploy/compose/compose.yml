@@ -80,6 +80,8 @@ x-api: &api
     AI_MODEL_DEEP: ${HARBINGER_AI_MODEL_DEEP:-}
     # Routes are ordered on straight lines until you run the routing engine: its travel times' origin here.
     ROUTING_TRAVEL_URL: ${HARBINGER_ROUTING_TRAVEL_URL:-none}
+    # Addresses are placed by people's pins alone until you run a geocoder: Nominatim's origin here.
+    GEOCODER_URL: ${HARBINGER_GEOCODER_URL:-none}
 
 services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.

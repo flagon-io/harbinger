@@ -555,6 +555,35 @@ test.describe("signed in", () => {
     });
   }
 
+  // An address is found as it's typed, from the geocoder (the fake one, here), picked by arrows and Enter, which fills
+  // in its parts; typing it in yourself is always offered last; and where it is on the map is said in words.
+  test("an address is found as it's typed, chosen by keyboard, and placed on the map", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/customers`);
+    await page.getByRole("link", { name: "Accessibility Works" }).first().click();
+    await page.waitForURL(/\/customers\/customer_[0-9a-z]{26}$/);
+    const keys = new Keyboard(page);
+    await keys.tabTo(named("Add a place"));
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Add a place" });
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Name" });
+    await page.keyboard.type("Office");
+    await keys.tabTo(named("Find the address"));
+    await page.keyboard.type("1000 King");
+    const options = page.getByRole("option");
+    await expect(options.first()).toHaveText(/1000 N King St/);
+    await expect(options.last()).toHaveText("Enter the address yourself");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByLabel("Address line 1")).toHaveValue("1000 N King St");
+    await expect(dialog.getByLabel("Town or city")).toHaveValue("Wilmington");
+    await keys.tabTo(named("Find it on the map"));
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText(/^To the building, at 39\.\d{6}, -75\.\d{6}\.$/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
   // Recording products applied, by keyboard: the form correcting the record the member made as they signed in
   // (auth.setup.ts) opens on its product, keeps focus through its fields, and gives it back to Correct on Escape.
   test("the products applied form takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {

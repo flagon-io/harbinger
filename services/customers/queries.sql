@@ -54,10 +54,12 @@ SELECT * FROM customers.customers WHERE id = ANY(@ids::uuid[]);
 
 -- name: CreatePlace :one
 INSERT INTO customers.places (id, customer_id, label, country, lines, dependent_locality, locality, region,
-  postal_code, sorting_code, notes, longitude, latitude, create_digest, created_by, updated_by)
+  postal_code, sorting_code, notes, longitude, latitude, address_id, point_precision, point_source, zone,
+  create_digest, created_by, updated_by)
 VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(dependent_locality), sqlc.narg(locality),
   sqlc.narg(region), sqlc.narg(postal_code), sqlc.narg(sorting_code), sqlc.narg(notes), sqlc.narg(longitude),
-  sqlc.narg(latitude), @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
+  sqlc.narg(latitude), sqlc.narg(address_id), sqlc.narg(point_precision), sqlc.narg(point_source), sqlc.narg(zone),
+  @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
 ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
@@ -72,8 +74,9 @@ UPDATE customers.places
 SET label = @label, country = @country, lines = @lines, dependent_locality = sqlc.narg(dependent_locality),
     locality = sqlc.narg(locality), region = sqlc.narg(region), postal_code = sqlc.narg(postal_code),
     sorting_code = sqlc.narg(sorting_code), notes = sqlc.narg(notes), longitude = sqlc.narg(longitude),
-    latitude = sqlc.narg(latitude), updated_by = sqlc.narg(updated_by),
-    version = version + 1, updated_at = now(), change_xid = pg_current_xact_id()
+    latitude = sqlc.narg(latitude), address_id = sqlc.narg(address_id),
+    point_precision = sqlc.narg(point_precision), point_source = sqlc.narg(point_source), zone = sqlc.narg(zone),
+    updated_by = sqlc.narg(updated_by), version = version + 1, updated_at = now(), change_xid = pg_current_xact_id()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
 
@@ -149,17 +152,18 @@ SET contact_id = EXCLUDED.contact_id, kind = EXCLUDED.kind, name = EXCLUDED.name
 WHERE @reset::boolean;
 
 -- name: SeedPlace :execrows
--- A seeded customer's place, as SeedCustomer seeds the customer.
+-- A seeded customer's place, as SeedCustomer seeds the customer: its point the seed's sample, at no address in Places.
 INSERT INTO customers.places AS p (id, customer_id, label, country, lines, locality, region, postal_code, longitude,
-  latitude, create_digest)
+  latitude, point_precision, point_source, create_digest)
 VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(locality), sqlc.narg(region), sqlc.narg(postal_code),
-  sqlc.narg(longitude), sqlc.narg(latitude), @create_digest)
+  sqlc.narg(longitude), sqlc.narg(latitude), 'rooftop', 'sample', @create_digest)
 ON CONFLICT (tenant_id, id) DO UPDATE
 SET customer_id = EXCLUDED.customer_id, label = EXCLUDED.label, country = EXCLUDED.country, lines = EXCLUDED.lines,
     dependent_locality = NULL, locality = EXCLUDED.locality, region = EXCLUDED.region,
     postal_code = EXCLUDED.postal_code, sorting_code = NULL, notes = NULL, longitude = EXCLUDED.longitude,
-    latitude = EXCLUDED.latitude, deleted_at = NULL, updated_by = NULL, version = p.version + 1, updated_at = now(),
-    change_xid = pg_current_xact_id()
+    latitude = EXCLUDED.latitude, address_id = NULL, point_precision = EXCLUDED.point_precision,
+    point_source = EXCLUDED.point_source, zone = NULL, deleted_at = NULL, updated_by = NULL, version = p.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
 WHERE @reset::boolean;
 
 -- name: ExportCustomers :many

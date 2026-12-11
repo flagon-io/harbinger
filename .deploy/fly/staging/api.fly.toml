@@ -74,6 +74,9 @@ kill_timeout = 15
   # Flycast alone, stopped when idle and started by the first request.
   ROUTING_TRAVEL_URL = "http://harbinger-staging-routing.flycast"
   ROUTING_SOLVER_URL = "http://harbinger-staging-routing-solver.flycast"
+  # The geocoder (docs/engineering/places.md): none until a Nominatim app runs on Flycast, so addresses are placed by
+  # people's pins alone.
+  GEOCODER_URL = "none"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
   # Every email's footer ends with who makes Harbinger.
