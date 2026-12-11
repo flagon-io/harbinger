@@ -145,13 +145,9 @@ func jobState(r store.FieldserviceJob, lines []store.JobLinesRow, completed *tim
 		t := typeid.ResourceID(*r.ResourceID)
 		out.TechnicianID = &t
 	}
-	return out, nil
-}
-
-func utc(t *time.Time) *time.Time {
-	if t == nil {
-		return nil
+	if r.OccurrenceID != nil && r.AgreementID != nil {
+		a, oc := typeid.AgreementID(*r.AgreementID), typeid.OccurrenceID(*r.OccurrenceID)
+		out.AgreementID, out.OccurrenceID = &a, &oc
 	}
-	u := t.UTC()
-	return &u
+	return out, nil
 }

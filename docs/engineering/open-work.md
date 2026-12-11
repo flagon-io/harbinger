@@ -177,7 +177,7 @@ week of demo jobs. Left for after its first use:
 - **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
 - **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
   feed entry carries the visit as it is when read.
-- **Several visits per job**, crews, and arrival windows; a job has one visit today.
+- **Crews**: a visit has one technician.
 - **Routes**: the routing engine's order of a technician's day, and travel time between visits.
 - **What's used on site**: materials from inventory, photos, signatures, notes per visit, the on-site screens.
 - **The demo's week**: seeded jobs are dated from the first seeding and stay there; a reset brings the week back
@@ -238,31 +238,36 @@ processor for workspaces' data and the controller for its own accounts:
 
 ### Agreements' seams
 
-[Agreements](../../services/agreements/README.md) is built against apps that land beside it. When each does:
+[Agreements](../../services/agreements/README.md) names Customers' customers and places and Catalog's services, makes
+its occurrences' jobs in Field service and hears how their visits went from its events. Still to come:
 
-- **Customers.** Make `customer.id` required on a new agreement, pick the customer and its place on the create form
-  (from the customer's page), and copy the place's address and point from Customers rather than typing them. Existing
-  agreements without one keep their copied name and address.
-- **Catalog.** Take `service_id` in the API, pick the service from Catalog, and copy its name, duration and price.
-- **Field service.** Make each visit a job in Field service's pool through its client, keyed by the visit's ID, and
-  keep `job_id`; the technician's screens then record on the job, and the visit follows the job's events.
-- **Invoicing.** Bill visits priced per visit when completed, and agreements priced per period on their period, with
-  autopay through the payment connector.
+- **Agreements made before Customers and Catalog.** An agreement with no customer or place keeps its copied name and
+  address and makes no jobs (its occurrences only ask how theirs stand); it needs a customer and place chosen.
+- **Jobs only where Field service is installed.** An occurrence's job is made whether or not the workspace has Field
+  service installed; a workspace without it should keep occurrences alone.
+- **The contract migrations.** Agreements' occurrences are still in the table `agreements.visits` (with
+  `visit_events`, and its old `technician_id`, `route_position` and assignment columns unused); a migration a deploy
+  later renames it `occurrences` and drops what's unused. Field service's `work_jobs` keeps `resource_id`,
+  `booking_id` and `route_position`, now each visit's, to drop the same way.
+- **Invoicing.** Bill occurrences priced per visit when completed, and agreements priced per period on their period,
+  with autopay through the payment connector.
 - **Renewals.** An agreement's end date and its renewal terms, through the agreements deadline engine.
-- **Export and import.** Agreements, visits and visit events as Agreements' part of a workspace's export, through
+- **Export and import.** Agreements and occurrences as Agreements' part of a workspace's export, through
   [`internal/export`](../../internal/export/export.go), served on its internal listener and added to `exportParts` in
   `cmd/harbinger`.
 
-**Waits on:** each of those apps; export and import can start now.
+**Waits on:** Invoicing for billing; the rest can start now.
 
 ### Agreements' pages, the rest
 
-The app's Agreements pages (`/<workspace>/agreements`) and the technician's My day (`/<workspace>/my-day`) are built
-against what the API has today. Still to come:
+The app's Agreements pages (`/<workspace>/agreements`: an agreement for one of Customers' customers at one of its
+places, providing one of the catalog's services, and its occurrences, each linking to its job) and Field service's My
+day (`/<workspace>/my-day`: the member's resource's visits, in route order) are built against what the API has today.
+Still to come:
 
-- **New agreement from a customer.** `/<workspace>/agreements/new?customer_id=&customer_name=` starts the form linked to
-  that customer, its name filled in. The customer's page in the Customers app links "New agreement" there once both
-  are in; until Customers' place picker is too, the address is typed.
+- **New agreement from a customer.** `/<workspace>/agreements/new?customer_id=` starts the form for that customer,
+  with their places to choose from. The customer's page in the Customers app links "New agreement" there once both
+  are in.
 - **Photos at a visit.** The completion dialog says photos are coming: they wait for a files service to upload to, then
   go on the visit's events as references.
 - **Application records at a stop.** "Record an application" (product, amount and unit, rate, area, target, weather,
@@ -271,8 +276,8 @@ against what the API has today. Still to come:
 - **Offline.** My day builds every event as the phone app will replay it (its own `visitevent_` ID, an
   Idempotency-Key, the device's time and place), but needs a connection: keeping the day and a queue of what's
   recorded on the device is the phone app's, with the batch endpoint below.
-- **The member's own zone.** My day reads the day in the browser's time zone (`?tz=`); a member's zone kept with their
-  profile would make it the same on every device.
+- **The day's zone.** My day reads the day in the member's resource's zone, and in the browser's (`?tz=`) when the
+  resource has none.
 
 **Waits on:** Customers, a files service, application records (in review) and the phone app.
 
@@ -303,8 +308,9 @@ skipping a job changed since the plan read it. Still to come:
   by day, through the engine's vehicle capacities.
 - **Recurring windows.** A customer's standing window ("mornings only") on the agreement, copied to each job it makes
   as its arrival windows.
-- **A visit of its own.** A job has one visit, so a plan names a visit by its job; once a job has several, the
-  client's operations take the visit's ID beside it.
+- **Naming the visit.** Field service's `PlanningVisits` answers each job's visit under way (`visit_id`) and
+  `AssignVisits` takes it, skipping a visit that's no longer the job's under way; a plan's stops still name only the
+  job, and should carry the visit and send it back.
 - **Planning across days.** A plan is one day: a visit with windows on several days is planned on each day asked for,
   never moved between them by the engine.
 - **The map.** The day view lists each route's stops in order; drawing the routes and a territory's area on a map

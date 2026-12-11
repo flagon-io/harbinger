@@ -2,8 +2,10 @@
 // (internal/rpc), in process or remote. It holds the endpoints' wire format, which the service answers in. Every call
 // acts in the workspace of the request it's made for, which the call's service token carries.
 //
-// It's the seam Invoicing bills through (a done job's customer, place and lines, each at the price it was added at),
-// and route planning plans and assigns visits through (PlanningVisits, AssignVisits).
+// It's the seam Invoicing bills through (Jobs: a done job's customer, place and lines, each at the price it was added
+// at), the one Agreements makes its occurrences' jobs through (Occurrences, occurrences.go), the log of what happens
+// to visits that Agreements follows (Events, events.go), and the one route planning plans and assigns visits through
+// (PlanningVisits, AssignVisits).
 package client
 
 import (
@@ -36,7 +38,7 @@ type JobLookupAnswer struct {
 	Jobs []Job `json:"jobs"`
 }
 
-// Job is what another service reads of a job: enough to bill it.
+// Job is what another service reads of a job: enough to bill it, and where it came from and where its visit stands.
 type Job struct {
 	ID         typeid.JobID      `json:"id"`
 	Summary    string            `json:"summary"`
@@ -45,6 +47,23 @@ type Job struct {
 	PlaceID    typeid.PlaceID    `json:"place_id"`
 	Lines      []Line            `json:"lines"`
 	Version    int32             `json:"version"`
+	// Source is occurrence, for a job an agreement's occurrence made (AgreementID and OccurrenceID name them), or
+	// request.
+	Source       string               `json:"source"`
+	AgreementID  *typeid.AgreementID  `json:"agreement_id"`
+	OccurrenceID *typeid.OccurrenceID `json:"occurrence_id"`
+	// Visit is its latest visit, the one under way if there is one; nil before it has any.
+	Visit *VisitState `json:"visit"`
+}
+
+// VisitState is where a visit stands, as another service reads it.
+type VisitState struct {
+	ID           typeid.VisitID     `json:"id"`
+	Status       string             `json:"status"`
+	StatusReason *string            `json:"status_reason"`
+	ResourceID   *typeid.ResourceID `json:"resource_id"`
+	ArrivedAt    *time.Time         `json:"arrived_at"`
+	CompletedAt  *time.Time         `json:"completed_at"`
 }
 
 // Line is one line of a job, at the price it was added at.
@@ -95,7 +114,10 @@ type PlanningVisits struct {
 
 // PlanningVisit is a visit as a planner sees it.
 type PlanningVisit struct {
-	JobID typeid.JobID `json:"job_id"`
+	// VisitID is the job's visit under way, or nil for a job with none yet, which the assignment makes; JobID the
+	// job. An assignment names both.
+	VisitID *typeid.VisitID `json:"visit_id"`
+	JobID   typeid.JobID    `json:"job_id"`
 	// Version is the job's, as read: an assignment sends it back, and a job changed since is skipped, never
 	// overwritten.
 	Version      int32  `json:"version"`
@@ -106,7 +128,8 @@ type PlanningVisit struct {
 	PostalCode   string `json:"postal_code"`
 	// Point is where it is, or nil when that isn't known.
 	Point *Point `json:"point"`
-	// Fixed is a visit a plan must leave as it is: locked, or under way. It still takes its technician's time.
+	// Fixed is a visit a plan must leave as it is: locked (the visit, or its job), or under way. It still takes its
+	// technician's time.
 	Fixed bool `json:"fixed"`
 	// ResourceID is its technician, once assigned; PinnedResourceID the one it must go to, whatever the time.
 	ResourceID       *typeid.ResourceID `json:"resource_id"`
@@ -144,6 +167,8 @@ type VisitAssignments struct {
 // VisitAssignment books a job's visit with a technician from a local start, for a length, at a place in their day,
 // if the job is still at Version.
 type VisitAssignment struct {
+	// VisitID, when given, is the visit planned: one that's no longer its job's visit under way is skipped.
+	VisitID         *typeid.VisitID   `json:"visit_id,omitzero"`
 	JobID           typeid.JobID      `json:"job_id"`
 	Version         int32             `json:"version"`
 	ResourceID      typeid.ResourceID `json:"resource_id"`

@@ -57,7 +57,7 @@ const (
 	InvitationsWrite = "invitations:write"
 	TeamsRead        = "teams:read"
 	TeamsWrite       = "teams:write"
-	// AgreementsRead and AgreementsWrite are a workspace's service agreements and the visits they make
+	// AgreementsRead and AgreementsWrite are a workspace's service agreements and the occurrences they promise
 	// (services/agreements).
 	AgreementsRead  = "agreements:read"
 	AgreementsWrite = "agreements:write"
@@ -275,10 +275,10 @@ var catalog = []Scope{
 		"dashboard and your own, with their cards' numbers.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: DashboardsWrite, Description: "Make, rename, change and delete your own dashboards, and, as an owner or " +
 		"admin, the workspace's default.", Level: LevelWorkspace, Kinds: tokens},
-	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
-		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
-	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +
-		"their visits, and record visits' starts, completions and notes.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the occurrences they promise and " +
+		"how each went.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, and " +
+		"with them their occurrences and those occurrences' jobs.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ApplicationRecordsRead, Description: "Read a workspace's application records, their reports, and its " +
 		"jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ApplicationRecordsWrite, Description: "Make and correct a workspace's application records, and add, " +

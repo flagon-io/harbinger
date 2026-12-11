@@ -37,15 +37,17 @@ var (
 func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags,
 		&huma.Tag{Name: "Agreements", Description: "Recurring service for a customer at a place, at a price."},
-		&huma.Tag{Name: "Visits", Description: "The visits agreements make, and what's recorded at each."})
+		&huma.Tag{Name: "Occurrences", Description: "The visits agreements promise, each with its own state, and its job in Field service."})
 	tags := []string{"Agreements"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-agreement", Method: http.MethodPost, Path: agreementsPath, Tags: tags, Security: write, Extensions: httpapi.Tool(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create an agreement",
-		Description: "Makes a service agreement, and its visits out to its horizon. Send `id`, an agreement ID the " +
-			"client made, to make it safely from a queue: the same ID again answers the agreement it made, never a " +
-			"second. An `Idempotency-Key` works too.",
+		Description: "Makes a service agreement for one of Customers' customers at one of its places, providing one " +
+			"of the Catalog's services, and its occurrences out to its horizon; those due inside its job horizon " +
+			"become jobs in Field service. A customer, place or service that isn't the workspace's is 404. Send " +
+			"`id`, an agreement ID the client made, to make it safely from a queue: the same ID again answers the " +
+			"agreement it made, never a second. An `Idempotency-Key` works too.",
 	}), s.createAgreement)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-agreements", Method: http.MethodGet, Path: agreementsPath, Tags: tags, Security: read, Extensions: httpapi.Tool(),
@@ -71,24 +73,26 @@ func (s *Service) Register(api huma.API) {
 		OperationID: "update-agreement", Method: http.MethodPatch, Path: agreementsPath + "/{agreementId}",
 		Tags: tags, Security: write, Extensions: httpapi.Tool(), Summary: "Change an agreement",
 		Description: "Changes what's sent of an agreement (a merge patch). A change to its recurrence, service, " +
-			"place or price takes back the visits nobody is assigned yet and makes them again as it now says. Send " +
-			"If-Match with the version it was made against: 412 when it's changed since.",
+			"customer, place, price or arrival window takes back the occurrences nobody is booked for yet, and " +
+			"their jobs, and makes them again as it now says. Send If-Match with the version it was made against: " +
+			"412 when it's changed since.",
 	}), s.updateAgreement)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "change-agreement-status", Method: http.MethodPost,
 		Path: agreementsPath + "/{agreementId}/status-changes", Tags: tags, Security: write, Extensions: httpapi.Tool(),
 		Summary: "Pause, resume or cancel an agreement",
 		Description: "Moves an agreement to `status`, keeping `reason` in its history. `paused` (from active, with " +
-			"a reason, and `until`, the day it resumes on its own, if it says) cancels its visits not yet done and " +
-			"makes none while paused. `active` (from paused) resumes it: its cancelled visits still to come are " +
-			"scheduled again and its visits made out to its horizon. `cancelled` (with a reason) ends it for good, " +
-			"cancelling its visits not yet done. A move it can't make (resuming a cancelled agreement, pausing a " +
+			"a reason, and `until`, the day it resumes on its own, if it says) cancels its occurrences not yet done, " +
+			"and their jobs in Field service, and makes none while paused. `active` (from paused) resumes it: its " +
+			"cancelled occurrences still to come are owed again, their jobs reopened, and its occurrences made out " +
+			"to its horizon. `cancelled` (with a reason) ends it for good, cancelling its occurrences not yet done " +
+			"and their jobs. A move it can't make (resuming a cancelled agreement, pausing a " +
 			"paused one) is 409. Send If-Match with its version: 412 when it's changed since.",
 	}), s.changeStatus)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-agreement", Method: http.MethodDelete, Path: agreementsPath + "/{agreementId}",
 		Tags: tags, Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent, Summary: "Delete an agreement",
-		Description: "Deletes an agreement made in error, and its visits not yet done: it stays as a tombstone in " +
+		Description: "Deletes an agreement made in error, and its occurrences not yet done, withdrawing their jobs: it stays as a tombstone in " +
 			"the changes feed. Cancel one that ended instead, which keeps its history. Idempotent.",
 	}), s.deleteAgreement)
 	huma.Register(api, huma.Operation{
@@ -98,11 +102,12 @@ func (s *Service) Register(api huma.API) {
 			"with who and why.",
 	}, s.agreementHistory)
 	huma.Register(api, huma.Operation{
-		OperationID: "agreement-visits", Method: http.MethodGet, Path: agreementsPath + "/{agreementId}/visits",
-		Tags: tags, Security: read, Extensions: httpapi.Tool(), Summary: "An agreement's visits",
-		Description: "The visits an agreement has made, past and to come, by when they're planned for.",
-	}, s.agreementVisits)
-	s.registerVisits(api)
+		OperationID: "agreement-occurrences", Method: http.MethodGet, Path: agreementsPath + "/{agreementId}/occurrences",
+		Tags: tags, Security: read, Extensions: httpapi.Tool(), Summary: "An agreement's occurrences",
+		Description: "The occurrences an agreement has made, past and to come, by when they're due, each with " +
+			"where it stands and its job in Field service.",
+	}, s.agreementOccurrences)
+	s.registerOccurrences(api)
 }
 
 // AgreementInput names an agreement in a workspace: the input of its operations.
@@ -129,19 +134,19 @@ type createdAgreementOutput struct {
 func etag(version int64) string { return `"` + strconv.FormatInt(version, 10) + `"` }
 
 type createAgreementBody struct {
-	ID          *typeid.AgreementID `json:"id,omitempty" required:"false" doc:"An ID the client made (a UUIDv7's), to make the agreement safely from a queue." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Customer    AgreementCustomer   `json:"customer"`
-	PlaceID     *typeid.PlaceID     `json:"place_id,omitempty" required:"false" doc:"The place served, Customers'." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Address     AgreementAddress    `json:"address"`
-	Point       *offline.Point      `json:"point,omitempty" required:"false" doc:"The address's point, when it's known."`
-	Service     Provided            `json:"service"`
-	Recurrence  recurrence.Rule     `json:"recurrence"`
-	Initial     *Initial            `json:"initial,omitempty" required:"false"`
-	Price       Price               `json:"price"`
-	StartsOn    string              `json:"starts_on,omitempty" required:"false" format:"date" doc:"The first day it covers: the recurrence's first day unless it says." example:"2027-01-04"`
-	EndsOn      *string             `json:"ends_on,omitempty" required:"false" format:"date" doc:"The last day it covers: none to run until cancelled." example:"2027-12-31"`
-	HorizonDays int32               `json:"horizon_days,omitempty" required:"false" minimum:"7" maximum:"400" doc:"How far ahead its visits are made, in days: 90 unless it says." example:"90"`
-	Notes       string              `json:"notes,omitempty" required:"false" maxLength:"5000" doc:"Anything the people doing the visits should know." example:"Dog in the back yard."`
+	ID                   *typeid.AgreementID `json:"id,omitempty" required:"false" doc:"An ID the client made (a UUIDv7's), to make the agreement safely from a queue." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Customer             CustomerInput       `json:"customer"`
+	PlaceID              typeid.PlaceID      `json:"place_id" doc:"The place served: one of the customer's places, Customers'. Its address and point are copied." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Service              ServiceInput        `json:"service"`
+	Recurrence           recurrence.Rule     `json:"recurrence"`
+	Initial              *Initial            `json:"initial,omitempty" required:"false"`
+	Price                Price               `json:"price"`
+	StartsOn             string              `json:"starts_on,omitempty" required:"false" format:"date" doc:"The first day it covers: the recurrence's first day unless it says." example:"2027-01-04"`
+	EndsOn               *string             `json:"ends_on,omitempty" required:"false" format:"date" doc:"The last day it covers: none to run until cancelled." example:"2027-12-31"`
+	HorizonDays          int32               `json:"horizon_days,omitempty" required:"false" minimum:"7" maximum:"400" doc:"How far ahead its occurrences are made, in days: 365 unless it says." example:"365"`
+	JobHorizonDays       int32               `json:"job_horizon_days,omitempty" required:"false" minimum:"7" maximum:"60" doc:"How far ahead each occurrence becomes a job in Field service, in days: 28 unless it says." example:"28"`
+	ArrivalWindowSeconds *int32              `json:"arrival_window_seconds,omitempty" required:"false" minimum:"900" maximum:"43200" doc:"The arrival window promised, in seconds from each occurrence's time: none unless it says." example:"14400"`
+	Notes                string              `json:"notes,omitempty" required:"false" maxLength:"5000" doc:"Anything the people doing the visits should know." example:"Dog in the back yard."`
 }
 
 type createAgreementInput struct {
@@ -175,25 +180,22 @@ func checkRule(r *recurrence.Rule) error {
 	return nil
 }
 
-func checkAddress(a *AgreementAddress) error {
-	a.Country = strings.ToUpper(strings.TrimSpace(a.Country))
-	for i := range a.Lines {
-		a.Lines[i] = strings.Join(strings.Fields(a.Lines[i]), " ")
-	}
-	if len(a.Lines) == 0 || a.Lines[0] == "" {
-		return invalid("body.address.lines", "has the street line first")
-	}
-	return nil
-}
-
 func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput) (*createdAgreementOutput, error) {
 	tenant, _ := tenancy.FromContext(ctx)
 	b := in.Body
 	if err := checkRule(&b.Recurrence); err != nil {
 		return nil, err
 	}
-	if err := checkAddress(&b.Address); err != nil {
+	ref, err := s.reference(ctx, b.Customer.ID, b.PlaceID, b.Service.ID)
+	if err != nil {
 		return nil, err
+	}
+	duration := b.Service.DurationSeconds
+	if duration == 0 {
+		duration = ref.duration
+	}
+	if duration == 0 {
+		return nil, invalid("body.service.duration_seconds", "says how long a visit takes: the service has no time of its own")
 	}
 	loc, _ := b.Recurrence.Location()
 	anchor, _ := recurrence.ParseLocal(b.Recurrence.Starts, loc)
@@ -217,15 +219,19 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 		ends = &t
 	}
 	if b.HorizonDays == 0 {
-		b.HorizonDays = 90
+		b.HorizonDays = 365
 	}
-	address, _ := json.Marshal(b.Address)
+	if b.JobHorizonDays == 0 {
+		b.JobHorizonDays = 28
+	}
 	rule, _ := json.Marshal(b.Recurrence)
 	params := store.InsertAgreementParams{
-		CustomerName: strings.TrimSpace(b.Customer.Name), Address: address, ServiceName: strings.TrimSpace(b.Service.Name),
-		VisitDurationSeconds: b.Service.DurationSeconds, Recurrence: rule, Zone: b.Recurrence.Zone,
+		CustomerID: new(b.Customer.ID.UUID()), CustomerName: ref.customerName, PlaceID: new(b.PlaceID.UUID()),
+		Address: ref.address, Longitude: ref.longitude, Latitude: ref.latitude, ServiceID: new(b.Service.ID.UUID()),
+		ServiceName: ref.serviceName, VisitDurationSeconds: duration, Recurrence: rule, Zone: b.Recurrence.Zone,
 		PriceAmount: b.Price.Amount, Currency: b.Price.Currency, PricePer: b.Price.Per, StartsOn: starts, EndsOn: ends,
-		HorizonDays: b.HorizonDays, Notes: b.Notes, CreatedBy: actor(ctx),
+		HorizonDays: b.HorizonDays, JobHorizonDays: b.JobHorizonDays, ArrivalWindowSeconds: b.ArrivalWindowSeconds,
+		Notes: b.Notes, CreatedBy: actor(ctx),
 	}
 	id := uuid.NewV7()
 	if b.ID != nil {
@@ -235,15 +241,6 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 		id = b.ID.UUID()
 	}
 	params.ID = id
-	if b.Customer.ID != nil {
-		params.CustomerID = new(b.Customer.ID.UUID())
-	}
-	if b.PlaceID != nil {
-		params.PlaceID = new(b.PlaceID.UUID())
-	}
-	if b.Point != nil {
-		params.Longitude, params.Latitude = &b.Point.Longitude, &b.Point.Latitude
-	}
 	if b.Initial != nil {
 		if b.Initial.At.Zone != b.Recurrence.Zone {
 			return nil, invalid("body.initial.at.zone", "is the recurrence's zone")
@@ -260,7 +257,7 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 	}
 	var a store.AgreementsAgreement
 	status := http.StatusCreated
-	err := s.inTenant(ctx, func(tx pgx.Tx) error {
+	err = s.inTenant(ctx, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
@@ -287,7 +284,10 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 		if err := q.AddHistory(ctx, store.AddHistoryParams{AgreementID: id, Kind: "created", ActorID: actor(ctx)}); err != nil {
 			return err
 		}
-		if _, err := s.makeVisits(ctx, q, a); err != nil {
+		if _, err := s.makeOccurrences(ctx, q, a); err != nil {
+			return err
+		}
+		if err := queueSync(ctx, tx, tenant, id); err != nil {
 			return err
 		}
 		return scheduleRoll(ctx, tx, tenant)
@@ -295,11 +295,15 @@ func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput)
 	if err != nil {
 		return nil, err
 	}
+	if status == http.StatusCreated {
+		s.syncAfter(ctx, id)
+	}
 	return &createdAgreementOutput{Status: status, Location: agreementPath(tenant, a.ID), ETag: etag(a.Version),
 		Body: toAgreement(a)}, nil
 }
 
 // sameAgreement says whether a create's params are what made a: its customer, service, recurrence, price and start.
+// The names are what the references had then.
 func sameAgreement(a store.AgreementsAgreement, p store.InsertAgreementParams) bool {
 	var have, want recurrence.Rule
 	if json.Unmarshal(a.Recurrence, &have) != nil || json.Unmarshal(p.Recurrence, &want) != nil {
@@ -307,7 +311,9 @@ func sameAgreement(a store.AgreementsAgreement, p store.InsertAgreementParams) b
 	}
 	h, _ := json.Marshal(have)
 	w, _ := json.Marshal(want)
-	return a.CustomerName == p.CustomerName && a.ServiceName == p.ServiceName && bytes.Equal(h, w) &&
+	same := func(x, y *uuid.UUID) bool { return x == nil && y == nil || x != nil && y != nil && *x == *y }
+	return same(a.CustomerID, p.CustomerID) && same(a.PlaceID, p.PlaceID) && same(a.ServiceID, p.ServiceID) &&
+		bytes.Equal(h, w) &&
 		a.PriceAmount == p.PriceAmount && a.Currency == p.Currency && a.PricePer == p.PricePer &&
 		a.StartsOn.Equal(p.StartsOn)
 }
@@ -442,15 +448,16 @@ type updateAgreementInput struct {
 	AgreementInput
 	offline.IfMatch
 	Body struct {
-		Customer    *AgreementCustomer    `json:"customer" required:"false"`
-		Address     *AgreementAddress     `json:"address" required:"false"`
-		Point       *offline.Point        `json:"point" required:"false"`
-		Service     *Provided             `json:"service" required:"false"`
-		Recurrence  *recurrence.Rule      `json:"recurrence" required:"false"`
-		Price       *Price                `json:"price" required:"false"`
-		EndsOn      httpapi.Patch[string] `json:"ends_on" required:"false" format:"date" doc:"The last day it covers; null to run until cancelled." example:"2027-12-31"`
-		HorizonDays httpapi.Patch[int32]  `json:"horizon_days" required:"false" minimum:"7" maximum:"400" doc:"How far ahead its visits are made, in days." example:"120"`
-		Notes       httpapi.Patch[string] `json:"notes" required:"false" maxLength:"5000" doc:"Anything the people doing the visits should know." example:"Dog in the back yard."`
+		Customer             *CustomerInput        `json:"customer" required:"false" doc:"Another customer: with place_id, one of its places."`
+		PlaceID              *typeid.PlaceID       `json:"place_id" required:"false" doc:"Another place: one of the customer's." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
+		Service              *ServiceInput         `json:"service" required:"false" doc:"Another service, or the same for another duration."`
+		Recurrence           *recurrence.Rule      `json:"recurrence" required:"false"`
+		Price                *Price                `json:"price" required:"false"`
+		EndsOn               httpapi.Patch[string] `json:"ends_on" required:"false" format:"date" doc:"The last day it covers; null to run until cancelled." example:"2027-12-31"`
+		HorizonDays          httpapi.Patch[int32]  `json:"horizon_days" required:"false" minimum:"7" maximum:"400" doc:"How far ahead its occurrences are made, in days." example:"365"`
+		JobHorizonDays       httpapi.Patch[int32]  `json:"job_horizon_days" required:"false" minimum:"7" maximum:"60" doc:"How far ahead each occurrence becomes a job in Field service, in days." example:"42"`
+		ArrivalWindowSeconds httpapi.Patch[int32]  `json:"arrival_window_seconds" required:"false" minimum:"900" maximum:"43200" doc:"The arrival window promised, in seconds from each occurrence's time; null for none." example:"14400"`
+		Notes                httpapi.Patch[string] `json:"notes" required:"false" maxLength:"5000" doc:"Anything the people doing the visits should know." example:"Dog in the back yard."`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -483,22 +490,36 @@ func (s *Service) updateAgreement(ctx context.Context, in *updateAgreementInput)
 		}
 		p := paramsOf(cur)
 		remake := false
-		if b.Customer != nil {
-			p.CustomerName = strings.TrimSpace(b.Customer.Name)
-		}
-		if b.Address != nil {
-			if err := checkAddress(b.Address); err != nil {
+		if b.Customer != nil || b.PlaceID != nil || b.Service != nil {
+			if b.Customer != nil && b.PlaceID == nil {
+				return invalid("body.place_id", "names one of the new customer's places")
+			}
+			customer, place, service := ptrOr(cur.CustomerID), ptrOr(cur.PlaceID), ptrOr(cur.ServiceID)
+			if b.Customer != nil {
+				customer = b.Customer.ID.UUID()
+			}
+			if b.PlaceID != nil {
+				place = b.PlaceID.UUID()
+			}
+			if b.Service != nil {
+				service = b.Service.ID.UUID()
+			}
+			ref, err := s.reference(ctx, typeid.CustomerID(customer), typeid.PlaceID(place), typeid.ItemID(service))
+			if err != nil {
 				return err
 			}
-			p.Address, _ = json.Marshal(b.Address)
-			remake = true
-		}
-		if b.Point != nil {
-			p.Longitude, p.Latitude = &b.Point.Longitude, &b.Point.Latitude
-			remake = true
-		}
-		if b.Service != nil {
-			p.ServiceName, p.VisitDurationSeconds = strings.TrimSpace(b.Service.Name), b.Service.DurationSeconds
+			p.CustomerID, p.PlaceID, p.ServiceID = &customer, &place, &service
+			p.CustomerName, p.Address, p.Longitude, p.Latitude = ref.customerName, ref.address, ref.longitude, ref.latitude
+			p.ServiceName = ref.serviceName
+			if b.Service != nil {
+				p.VisitDurationSeconds = b.Service.DurationSeconds
+				if p.VisitDurationSeconds == 0 {
+					p.VisitDurationSeconds = ref.duration
+				}
+				if p.VisitDurationSeconds == 0 {
+					return invalid("body.service.duration_seconds", "says how long a visit takes: the service has no time of its own")
+				}
+			}
 			remake = true
 		}
 		if b.Recurrence != nil {
@@ -531,6 +552,16 @@ func (s *Service) updateAgreement(ctx context.Context, in *updateAgreementInput)
 		if b.HorizonDays.Set() {
 			p.HorizonDays = b.HorizonDays.Value
 		}
+		if b.JobHorizonDays.Set() {
+			p.JobHorizonDays = b.JobHorizonDays.Value
+		}
+		if b.ArrivalWindowSeconds.Sent {
+			p.ArrivalWindowSeconds = nil
+			if b.ArrivalWindowSeconds.Set() {
+				p.ArrivalWindowSeconds = &b.ArrivalWindowSeconds.Value
+			}
+			remake = true
+		}
 		if b.Notes.Set() {
 			p.Notes = b.Notes.Value
 		}
@@ -541,27 +572,40 @@ func (s *Service) updateAgreement(ctx context.Context, in *updateAgreementInput)
 			return err
 		}
 		if remake {
-			if _, err := q.TakeBackFutureVisits(ctx, store.TakeBackFutureVisitsParams{AgreementID: a.ID,
+			if _, err := q.TakeBackFutureOccurrences(ctx, store.TakeBackFutureOccurrencesParams{AgreementID: a.ID,
 				FromAt: s.now()}); err != nil {
 				return err
 			}
 		}
-		_, err = s.makeVisits(ctx, q, a)
-		return err
+		if _, err = s.makeOccurrences(ctx, q, a); err != nil {
+			return err
+		}
+		return queueSync(ctx, tx, a.TenantID, a.ID)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.syncAfter(ctx, a.ID)
 	return &agreementOutput{ETag: etag(a.Version), Body: toAgreement(a)}, nil
+}
+
+// ptrOr is *id, or the nil UUID for none.
+func ptrOr(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil()
+	}
+	return *id
 }
 
 // paramsOf is an update leaving a as it is.
 func paramsOf(a store.AgreementsAgreement) store.UpdateAgreementParams {
-	return store.UpdateAgreementParams{ID: a.ID, CustomerName: a.CustomerName, Address: a.Address,
+	return store.UpdateAgreementParams{ID: a.ID, CustomerID: a.CustomerID, PlaceID: a.PlaceID,
+		CustomerName: a.CustomerName, Address: a.Address,
 		Longitude: a.Longitude, Latitude: a.Latitude, ServiceID: a.ServiceID, ServiceName: a.ServiceName,
 		VisitDurationSeconds: a.VisitDurationSeconds, Recurrence: a.Recurrence, Zone: a.Zone,
 		PriceAmount: a.PriceAmount, Currency: a.Currency, PricePer: a.PricePer, EndsOn: a.EndsOn,
-		HorizonDays: a.HorizonDays, Notes: a.Notes, Status: a.Status, StatusReason: a.StatusReason,
+		HorizonDays: a.HorizonDays, JobHorizonDays: a.JobHorizonDays, ArrivalWindowSeconds: a.ArrivalWindowSeconds,
+		Notes: a.Notes, Status: a.Status, StatusReason: a.StatusReason,
 		PausedUntil: a.PausedUntil}
 }
 
@@ -618,7 +662,7 @@ func (s *Service) changeStatus(ctx context.Context, in *statusInput) (*agreement
 			if a, err = s.setStatus(ctx, q, a, statusPaused, &reason, until, "paused", actor(ctx)); err != nil {
 				return a, err
 			}
-			_, err = q.CancelFutureVisits(ctx, store.CancelFutureVisitsParams{AgreementID: a.ID, FromAt: s.now()})
+			_, err = q.CancelFutureOccurrences(ctx, store.CancelFutureOccurrencesParams{AgreementID: a.ID, FromAt: s.now()})
 		case statusActive:
 			if a.Status != statusPaused {
 				return a, huma.Error409Conflict("Only a paused agreement can be resumed: this one is " + a.Status + ".")
@@ -630,10 +674,10 @@ func (s *Service) changeStatus(ctx context.Context, in *statusInput) (*agreement
 			if a, err = s.setStatus(ctx, q, a, statusActive, why, nil, "resumed", actor(ctx)); err != nil {
 				return a, err
 			}
-			if _, err = q.RestoreVisits(ctx, store.RestoreVisitsParams{AgreementID: a.ID, FromAt: s.now()}); err != nil {
+			if _, err = q.RestoreOccurrences(ctx, store.RestoreOccurrencesParams{AgreementID: a.ID, FromAt: s.now()}); err != nil {
 				return a, err
 			}
-			_, err = s.makeVisits(ctx, q, a)
+			_, err = s.makeOccurrences(ctx, q, a)
 		default:
 			if a.Status == statusCancelled {
 				return a, huma.Error409Conflict("It's cancelled already.")
@@ -641,7 +685,7 @@ func (s *Service) changeStatus(ctx context.Context, in *statusInput) (*agreement
 			if a, err = s.setStatus(ctx, q, a, statusCancelled, &reason, nil, "cancelled", actor(ctx)); err != nil {
 				return a, err
 			}
-			_, err = q.CancelFutureVisits(ctx, store.CancelFutureVisitsParams{AgreementID: a.ID, FromAt: s.now()})
+			_, err = q.CancelFutureOccurrences(ctx, store.CancelFutureOccurrencesParams{AgreementID: a.ID, FromAt: s.now()})
 		}
 		return a, err
 	})
@@ -668,12 +712,15 @@ func (s *Service) transition(ctx context.Context, in AgreementInput, m offline.I
 		if err != nil {
 			return err
 		}
-		a, err = fn(q, cur)
-		return err
+		if a, err = fn(q, cur); err != nil {
+			return err
+		}
+		return queueSync(ctx, tx, a.TenantID, a.ID)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.syncAfter(ctx, a.ID)
 	return &agreementOutput{ETag: etag(a.Version), Body: toAgreement(a)}, nil
 }
 
@@ -681,6 +728,7 @@ func (s *Service) deleteAgreement(ctx context.Context, in *deleteInput) (*struct
 	if _, _, err := in.Version(); err != nil {
 		return nil, err
 	}
+	deleted := uuid.Nil()
 	err := s.inTenant(ctx, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -693,17 +741,23 @@ func (s *Service) deleteAgreement(ctx context.Context, in *deleteInput) (*struct
 		if err != nil {
 			return err
 		}
-		if _, err := q.TakeBackFutureVisits(ctx, store.TakeBackFutureVisitsParams{AgreementID: cur.ID,
+		deleted = cur.ID
+		if _, err := q.TakeBackFutureOccurrences(ctx, store.TakeBackFutureOccurrencesParams{AgreementID: cur.ID,
 			FromAt: s.now()}); err != nil {
 			return err
 		}
-		if _, err := q.CancelFutureVisits(ctx, store.CancelFutureVisitsParams{AgreementID: cur.ID,
+		if _, err := q.CancelFutureOccurrences(ctx, store.CancelFutureOccurrencesParams{AgreementID: cur.ID,
 			FromAt: s.now()}); err != nil {
 			return err
 		}
-		_, err = q.DeleteAgreement(ctx, cur.ID)
-		return err
+		if _, err = q.DeleteAgreement(ctx, cur.ID); err != nil {
+			return err
+		}
+		return queueSync(ctx, tx, cur.TenantID, cur.ID)
 	})
+	if err == nil && deleted != uuid.Nil() {
+		s.syncAfter(ctx, deleted)
+	}
 	return nil, err
 }
 
@@ -757,18 +811,13 @@ func (s *Service) agreementHistory(ctx context.Context, in *pagedAgreementInput)
 	return &historyOutput{Link: link, Body: out}, nil
 }
 
-type visitsOutput struct {
-	Link string  `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
-	Body []Visit `nullable:"false"`
-}
-
-func (s *Service) agreementVisits(ctx context.Context, in *pagedAgreementInput) (*visitsOutput, error) {
-	var after visitKey
+func (s *Service) agreementOccurrences(ctx context.Context, in *pagedAgreementInput) (*occurrencesOutput, error) {
+	var after occurrenceKey
 	ok, err := in.After(ctx, &after)
 	if err != nil {
 		return nil, err
 	}
-	params := store.AgreementVisitsParams{AgreementID: in.AgreementID.UUID(), RowLimit: in.Fetch()}
+	params := store.AgreementOccurrencesParams{AgreementID: in.AgreementID.UUID(), RowLimit: in.Fetch()}
 	if ok {
 		params.AfterAt, params.AfterID = &after.At, &after.ID
 	}
@@ -777,27 +826,27 @@ func (s *Service) agreementVisits(ctx context.Context, in *pagedAgreementInput) 
 		if err := liveAgreement(ctx, q, params.AgreementID); err != nil {
 			return err
 		}
-		rows, err = q.AgreementVisits(ctx, params)
+		rows, err = q.AgreementOccurrences(ctx, params)
 		return err
 	}); err != nil {
 		return nil, err
 	}
 	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(v store.AgreementsVisit) any {
-		return visitKey{At: v.ScheduledAt, ID: v.ID}
+		return occurrenceKey{At: v.ScheduledAt, ID: v.ID}
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Visit, 0, len(rows))
+	out := make([]Occurrence, 0, len(rows))
 	for _, v := range rows {
-		out = append(out, toVisit(v))
+		out = append(out, toOccurrence(v))
 	}
-	return &visitsOutput{Link: link, Body: out}, nil
+	return &occurrencesOutput{Link: link, Body: out}, nil
 }
 
-// makeVisits makes a's visits from now out to its horizon (and its initial visit), as it now says: nothing for an
-// agreement that isn't active, and nothing twice. It returns how many it made.
-func (s *Service) makeVisits(ctx context.Context, q *store.Queries, a store.AgreementsAgreement) (int, error) {
+// makeOccurrences makes a's occurrences from now out to its horizon (and its initial visit), as it now says: nothing
+// for an agreement that isn't active, and nothing twice. It returns how many it made.
+func (s *Service) makeOccurrences(ctx context.Context, q *store.Queries, a store.AgreementsAgreement) (int, error) {
 	if a.Status != statusActive || a.DeletedAt != nil {
 		return 0, nil
 	}
@@ -822,7 +871,7 @@ func (s *Service) makeVisits(ctx context.Context, q *store.Queries, a store.Agre
 	}
 	made := 0
 	add := func(occ recurrence.Occurrence, kind string, price *int64) error {
-		n, err := q.InsertVisit(ctx, store.InsertVisitParams{
+		n, err := q.InsertOccurrence(ctx, store.InsertOccurrenceParams{
 			AgreementID: a.ID, Occurrence: wall(occ.Local), Kind: kind, ScheduledLocal: wall(occ.Local), Zone: a.Zone,
 			ScheduledAt: occ.At, DurationSeconds: a.VisitDurationSeconds, ServiceName: a.ServiceName,
 			CustomerName: a.CustomerName, Address: a.Address, Longitude: a.Longitude, Latitude: a.Latitude,

@@ -136,7 +136,7 @@ func TestPlanningVisits(t *testing.T) {
 	}
 	got := decode[fieldservice.Job](t, a.do(w.tenant, http.MethodGet, "/jobs/"+unbooked.ID.String(), ""))
 	if got.Status != "scheduled" || got.Technician == nil || got.Technician.ResourceID != w.priya || got.Visit == nil ||
-		got.Visit.StartAt != nine || got.RoutePosition == nil || *got.RoutePosition != 1 {
+		got.Visit.StartAt == nil || *got.Visit.StartAt != nine || got.RoutePosition == nil || *got.RoutePosition != 1 {
 		t.Errorf("the assigned job: %+v", got)
 	}
 	if b := decode[fieldservice.Job](t, a.do(w.tenant, http.MethodGet, "/jobs/"+booked.ID.String(), "")); b.Visit == nil ||

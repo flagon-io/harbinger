@@ -146,9 +146,9 @@ var Resources = Registry{
 	// The reference service's, which no environment runs. A record's notes (docs/engineering/records-life.md) are
 	// activity's: the reference moves to another name when they're built.
 	{Workspace, "notes", "example", ""},
-	// Agreements, and the visits they make.
+	// Agreements, and the occurrences they promise.
 	{Workspace, "agreements", "agreements", "agreements"},
-	{Workspace, "visits", "agreements", "agreements"},
+	{Workspace, "occurrences", "agreements", "agreements"},
 	// Application records, and the jurisdictions whose rules they keep.
 	{Workspace, "application-records", "applicationrecords", ""},
 	{Workspace, "jurisdictions", "applicationrecords", ""},
@@ -242,6 +242,7 @@ var Resources = Registry{
 	{Workspace, "publisher", "apps", ""},
 	{Workspace, "tool-calls", "apps", ""},
 	{Workspace, "jobs", "fieldservice", "field-service"},
+	{Workspace, "visits", "fieldservice", "field-service"},
 	// Quotes: priced offers to customers, sent, then accepted and signed, or declined.
 	{Workspace, "quotes", "quotes", "quotes"},
 }

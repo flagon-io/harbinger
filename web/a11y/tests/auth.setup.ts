@@ -59,15 +59,6 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newTeam.getByRole("button", { name: "Create team" }).click();
   await page.waitForURL(`${origins.app}/${workspace}/teams/accessibility`);
 
-  // An agreement's page needs an agreement: made through the form, which starts it tomorrow, weekly, in the browser's
-  // zone, then goes on to its page.
-  await visit(page, `${origins.app}/${workspace}/agreements/new`);
-  await page.getByLabel("Customer name").fill("Accessibility Works");
-  await page.getByLabel("Address line 1").fill("1 Accessible Way");
-  await page.getByLabel("Service name").fill("Accessibility review");
-  await page.getByLabel("Amount").fill("45");
-  await page.getByRole("button", { name: "Add agreement" }).click();
-  await page.waitForURL(/\/agreements\/agreement_[0-9a-z]{26}$/);
   // A contact's, a customer's and a deal's pages need one each: an organization added through the form, made a
   // customer from its page, and a deal for it on the pipeline the member sets up once Sales is installed.
   await visit(page, `${origins.app}/${workspace}/contacts/new`);
@@ -86,7 +77,8 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await page.getByLabel("Name", { exact: true }).fill("Accessibility review");
   await page.getByRole("button", { name: "Add deal" }).click();
   await page.waitForURL(/\/sales\/deals\/[a-z]+_[0-9a-z]{26}$/);
-  // So does a catalog item's: added through the New item dialog, which goes on to its page.
+  // So does a catalog item's: added through the New item dialog, which goes on to its page. It's a service, which the
+  // agreement below provides.
   await visit(page, `${origins.app}/${workspace}/catalog`);
   await page.getByRole("button", { name: "New item" }).click();
   const newItem = page.getByRole("dialog", { name: "New item" });
@@ -110,9 +102,11 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await bookTime.getByRole("button", { name: "Book", exact: true }).click();
   await expect(bookTime).toBeHidden();
 
-  // A job's page needs a job, and a job a customer with a place, which the app has no pages to add yet: those are made
-  // through the API, with the member's own session, as the Customers app would. Then the job, through the New job
-  // dialog, which goes on to its page; it waits for a visit, on the dispatch board.
+  // A job's page needs a job, and an agreement's an agreement, and each a customer with a place, which the app has no
+  // pages to add yet: those are made through the API, with the member's own session, as the Customers app would. Then
+  // the agreement, through its form, for that customer at that place providing the catalog's service, which starts it
+  // tomorrow, weekly, in the browser's zone, then goes on to its page. Then the job, through the New job dialog, which
+  // goes on to its page; it waits for a visit, on the dispatch board.
   const session = (await context.cookies()).find((c) => c.name === "__Host-session")?.value;
   expect(session, "the member has no session").toBeTruthy();
   const asMember = async <T>(method: string, path: string, data?: unknown): Promise<T> => {
@@ -138,6 +132,14 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
     label: "Main office",
     address: { country: "US", lines: ["1 Example Way"], locality: "Wilmington", region: "DE", postal_code: "19801" },
   });
+  await visit(page, `${origins.app}/${workspace}/agreements/new`);
+  await page.getByLabel("Customer", { exact: true }).selectOption({ label: "Accessibility Partners" });
+  await expect(page.getByLabel("Place", { exact: true })).toBeEnabled();
+  await page.getByLabel("Service", { exact: true }).selectOption({ label: "Accessibility audit" });
+  await page.getByLabel("Visit length, in minutes").fill("45");
+  await page.getByLabel("Amount").fill("45");
+  await page.getByRole("button", { name: "Add agreement" }).click();
+  await page.waitForURL(/\/agreements\/agreement_[0-9a-z]{26}$/);
   // Jobs are the Field service app's, which the owner installs from its page in the marketplace, as they would.
   await visit(page, `${origins.app}/${workspace}/apps/field-service`);
   await page.getByRole("button", { name: "Install Field service" }).click();

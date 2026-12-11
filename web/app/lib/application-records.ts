@@ -4,7 +4,8 @@
 // Next.js and React so node --test runs it as it is. The API checks everything again; the app only says first what it
 // would refuse.
 
-import type { Address, Point, Recorded } from "./agreements.ts";
+import type { Address, Point } from "./agreements.ts";
+import type { Recorded } from "./visits.ts";
 import { instantOf, isDate, isoInstant, localAt } from "./zoned.ts";
 
 /** A decimal written as given, and its unit. */

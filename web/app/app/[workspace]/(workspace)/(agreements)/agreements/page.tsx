@@ -21,7 +21,7 @@ import {
   AGREEMENT_STATUSES,
   type Agreement,
   type AgreementStatus,
-  type Visit,
+  type Occurrence,
   addressLine,
   formatLocal,
   formatPrice,
@@ -31,7 +31,7 @@ import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf } from "@/lib/when";
 
-import { agreementsPath, query, visitsPath } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
+import { agreementsPath, occurrencesPath, query } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
 import { AgreementStatusBadge } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/status-badge";
 import { agreementsIntro, allAgreementsSection } from "./agreements-sections";
 import { ListFilter } from "./list-filter";
@@ -55,16 +55,15 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
   const q = typeof sp.q === "string" && sp.q.trim() !== "" ? sp.q.trim().slice(0, 200) : undefined;
   const cursor = typeof sp.cursor === "string" && sp.cursor !== "" ? sp.cursor : undefined;
   const now = await requestTime();
-  // Each agreement's next visit, from the visits planned in the next 62 days (the most one ask covers): the first of
-  // each agreement's still to be done.
+  // Each agreement's next visit, from the occurrences due in the next 62 days: the first of each agreement's still owed.
   const [res, upcoming] = await Promise.all([
     api<Agreement[]>("GET", `${agreementsPath(id)}${query({ status, q, cursor, limit: 25 })}`),
-    api<Visit[]>(
+    api<Occurrence[]>(
       "GET",
-      `${visitsPath(id)}${query({
+      `${occurrencesPath(id)}${query({
         from: new Date(now).toISOString(),
         until: new Date(now + 62 * DAY).toISOString(),
-        status: "scheduled",
+        status: "upcoming,open,booked",
         limit: 100,
       })}`,
     ),
@@ -72,9 +71,9 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
   if (signedOut(res)) {
     return toSignIn();
   }
-  const next = new Map<string, Visit>();
-  for (const v of upcoming.ok ? upcoming.data : []) {
-    if (!next.has(v.agreement_id)) next.set(v.agreement_id, v);
+  const next = new Map<string, Occurrence>();
+  for (const o of upcoming.ok ? upcoming.data : []) {
+    if (!next.has(o.agreement_id)) next.set(o.agreement_id, o);
   }
   const base = `/${slug}/agreements`;
   const filtered = Boolean(status || q);
@@ -132,7 +131,7 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
                 </TableHeader>
                 <TableBody>
                   {res.data.map((a) => {
-                    const visit = next.get(a.id);
+                    const due = next.get(a.id);
                     return (
                       <TableRow key={a.id}>
                         <TableCell className="font-medium whitespace-normal">
@@ -147,7 +146,7 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
                         <TableCell className="max-w-56 whitespace-normal">{howOften(a.recurrence.rule)}</TableCell>
                         <TableCell>{formatPrice(a.price)}</TableCell>
                         <TableCell className="text-muted-foreground">
-                          {visit ? formatLocal(visit.scheduled.local) : a.status === "active" ? "None planned" : "—"}
+                          {due ? formatLocal(due.due.local) : a.status === "active" ? "None planned" : "—"}
                         </TableCell>
                         <TableCell>
                           <AgreementStatusBadge status={a.status} />

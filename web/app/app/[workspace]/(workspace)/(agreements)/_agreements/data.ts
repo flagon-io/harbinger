@@ -4,10 +4,13 @@ import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 
 import { api, type Member, type Result } from "@/lib/api";
 import type { Agreement } from "@/lib/agreements";
+import { catalogPath, type Item } from "@/lib/catalog";
+import type { Customer, Place } from "@/lib/customers";
 import { noSuch } from "@/lib/result";
 
-// What the Agreements app's pages and the technician's day ask the API for: an agreement's paths and a visit's, the
-// agreement a page's address names, and the workspace's people, who do the visits, each asked once a request.
+// What the Agreements app's pages ask the API for: an agreement's paths and its occurrences', the agreement a page's
+// address names, the workspace's people, whose names its history shows, and what an agreement's form chooses from:
+// Customers' customers and a customer's places, and the catalog's services.
 
 const workspacePath = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
 
@@ -16,9 +19,26 @@ export function agreementsPath(workspaceId: string, ...segments: string[]): stri
   return [`${workspacePath(workspaceId)}/agreements`, ...segments.map(encodeURIComponent)].join("/");
 }
 
-/** The API's path for visits in the workspace: their list, or one of them and what's under it. */
-export function visitsPath(workspaceId: string, ...segments: string[]): string {
-  return [`${workspacePath(workspaceId)}/visits`, ...segments.map(encodeURIComponent)].join("/");
+/** The API's path for the workspace's occurrences, every agreement's: their list, or one of them. */
+export function occurrencesPath(workspaceId: string, ...segments: string[]): string {
+  return [`${workspacePath(workspaceId)}/occurrences`, ...segments.map(encodeURIComponent)].join("/");
+}
+
+/** The workspace's first 100 customers, for an agreement's form to choose who it's for. */
+export function customersOf(workspaceId: string): Promise<Result<Customer[]>> {
+  return api<Customer[]>("GET", `${workspacePath(workspaceId)}/customers?limit=100`);
+}
+
+/** A customer's first 100 places, for an agreement's form to choose where its visits are. */
+export function placesOf(workspaceId: string, customerId: string): Promise<Result<Place[]>> {
+  return isTypeId(idPrefixes.customer, customerId)
+    ? api<Place[]>("GET", `${workspacePath(workspaceId)}/customers/${encodeURIComponent(customerId)}/places?limit=100`)
+    : Promise.resolve(noSuch<Place[]>());
+}
+
+/** The catalog's first 100 active services, for an agreement's form to choose what's done at each visit. */
+export function servicesOf(workspaceId: string): Promise<Result<Item[]>> {
+  return api<Item[]>("GET", `${catalogPath(workspaceId)}?kind=service&active=true&limit=100`);
 }
 
 /** A query string from the values given, those left empty left out: "" when none is. */

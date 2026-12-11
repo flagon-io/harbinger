@@ -24,8 +24,9 @@ import (
 // The internal endpoints route planning calls (services/routing, through the client): a day's visits to plan, and
 // the assignments a plan makes.
 
-// planningVisitsEndpoint answers the visits of open jobs in a span: those booked to start in it (Scheduling's
-// bookings for jobs), and those not yet booked whose arrival windows meet it.
+// planningVisitsEndpoint answers the visits under way of open jobs in a span: those booked to start in it (Scheduling's
+// bookings for jobs, each the one its visit names), and those not yet booked that fall in it, by their job's arrival
+// windows or their own time.
 func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in fieldserviceclient.PlanningQuery
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil || !in.Until.After(in.From) {
@@ -66,20 +67,20 @@ func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
-		// A job is booked when Scheduling's booking is the one the job names: any other is stale.
-		rows = slices.DeleteFunc(rows, func(r store.FieldserviceJob) bool {
-			return r.BookingID == nil || *r.BookingID != booked[r.ID].ID.UUID()
-		})
 		unbooked, err := q.UnbookedJobs(ctx, store.UnbookedJobsParams{FromAt: &in.From, UntilAt: &in.Until,
 			RowLimit: fieldserviceclient.MaxPlanningVisits + 1})
 		if err != nil {
 			return err
 		}
-		rows = append(rows, unbooked...)
+		for _, u := range unbooked {
+			if !slices.ContainsFunc(rows, func(r store.FieldserviceJob) bool { return r.ID == u.ID }) {
+				rows = append(rows, u)
+			}
+		}
 		if len(rows) > fieldserviceclient.MaxPlanningVisits {
 			return errTooMany
 		}
-		views, err = loadLines(ctx, q, rows)
+		views, err = assemble(ctx, q, rows)
 		return err
 	})
 	if errors.Is(err, errTooMany) {
@@ -92,24 +93,42 @@ func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request)
 	}
 	out := fieldserviceclient.PlanningVisits{Visits: make([]fieldserviceclient.PlanningVisit, 0, len(views))}
 	for _, v := range views {
+		var visit *store.FieldserviceVisit
+		if l := v.latest(); l != nil && open(l.Status) {
+			visit = l
+		}
+		b, isBooked := booked[v.row.ID]
+		// A booked job's visit is the one naming Scheduling's booking: any other booking is stale.
+		isBooked = isBooked && visit != nil && visit.BookingID != nil && *visit.BookingID == b.ID.UUID()
+		if _, listed := booked[v.row.ID]; listed && !isBooked {
+			continue
+		}
 		j, err := toJob(v)
 		if err != nil {
 			internalError(w, r, "listing visits to plan", err)
 			return
 		}
-		row := v.row
-		pv := fieldserviceclient.PlanningVisit{JobID: j.ID, Version: j.Version, Summary: j.Summary, Status: j.Status,
-			CustomerName: j.Customer.Name, Address: oneLine(j.Place.Address), PostalCode: j.Place.Address.PostalCode,
-			Fixed: !movable(row), PinnedResourceID: j.PinnedResourceID, DurationSeconds: visitLength(v.lines),
-			Windows:        make([]fieldserviceclient.Window, 0, len(j.ArrivalWindows)),
-			RequiredSkills: j.RequiredSkills, Priority: j.Priority, RoutePosition: j.RoutePosition}
+		duration := visitLength(v.lines)
+		pv := fieldserviceclient.PlanningVisit{JobID: j.ID, Version: j.Version,
+			Summary: j.Summary, Status: j.Status, CustomerName: j.Customer.Name, Address: oneLine(j.Place.Address),
+			PostalCode: j.Place.Address.PostalCode, Fixed: !movable(v.row, visit),
+			PinnedResourceID: j.PinnedResourceID,
+			Windows:          make([]fieldserviceclient.Window, 0, len(j.ArrivalWindows)),
+			RequiredSkills:   j.RequiredSkills, Priority: j.Priority}
+		if visit != nil {
+			pv.VisitID, pv.RoutePosition = new(typeid.VisitID(visit.ID)), visit.RoutePosition
+			if visit.DurationSeconds != nil {
+				duration = int64(*visit.DurationSeconds)
+			}
+			if visit.ResourceID != nil {
+				pv.ResourceID = new(typeid.ResourceID(*visit.ResourceID))
+			}
+		}
+		pv.DurationSeconds = duration
 		if j.Point != nil {
 			pv.Point = &fieldserviceclient.Point{Longitude: j.Point.Longitude, Latitude: j.Point.Latitude}
 		}
-		if row.ResourceID != nil {
-			pv.ResourceID = new(typeid.ResourceID(*row.ResourceID))
-		}
-		if b, ok := booked[row.ID]; ok && row.BookingID != nil {
+		if isBooked {
 			pv.Start, pv.End = new(b.Start.UTC()), new(b.End.UTC())
 			pv.DurationSeconds = int64(b.End.Sub(b.Start) / time.Second)
 		}
@@ -151,7 +170,8 @@ func (s *Service) visitAssignmentsEndpoint(w http.ResponseWriter, r *http.Reques
 		}
 		position, duration := a.RoutePosition, a.DurationSeconds
 		_, err := s.schedule(ctx, a.JobID.UUID(), httpapi.Precondition{IfMatch: httpapi.VersionTag(a.Version)},
-			visitPlan{resource: a.ResourceID, start: a.StartAt, duration: &duration, position: &position})
+			visitPlan{resource: a.ResourceID, start: a.StartAt, duration: &duration, position: &position,
+				planned: true, visit: a.VisitID})
 		var status huma.StatusError
 		switch {
 		case err == nil:
@@ -159,7 +179,7 @@ func (s *Service) visitAssignmentsEndpoint(w http.ResponseWriter, r *http.Reques
 		case errors.Is(err, errNotFound):
 			skip(a.JobID, "It was deleted while planning.")
 		case errors.Is(err, errFixed):
-			skip(a.JobID, "It was locked, or started, while planning: left as it is.")
+			skip(a.JobID, "It was locked, started, or given another visit while planning: left as it is.")
 		case errors.Is(err, errClosed):
 			skip(a.JobID, "It was done or cancelled while planning.")
 		case errors.Is(err, errTechnicianBooked):
@@ -177,12 +197,16 @@ func (s *Service) visitAssignmentsEndpoint(w http.ResponseWriter, r *http.Reques
 	_ = json.MarshalWrite(w, out)
 }
 
-// assigned says whether the job's visit is already as a: its technician, its place in their day, and a booking
+// assigned says whether the job's visit under way is already as a: its technician, its place in the day, and a booking
 // starting then.
 func (s *Service) assigned(ctx context.Context, a fieldserviceclient.VisitAssignment) (bool, error) {
 	var row store.FieldserviceJob
+	var v *store.FieldserviceVisit
 	err := s.run(ctx, func(q *store.Queries) (err error) {
-		row, err = q.GetJob(ctx, a.JobID.UUID())
+		if row, err = q.GetJob(ctx, a.JobID.UUID()); err != nil {
+			return err
+		}
+		v, err = openVisit(ctx, q, row.ID)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -191,15 +215,16 @@ func (s *Service) assigned(ctx context.Context, a fieldserviceclient.VisitAssign
 	if err != nil {
 		return false, err
 	}
-	if row.Version == a.Version || row.ResourceID == nil || *row.ResourceID != a.ResourceID.UUID() ||
-		row.RoutePosition == nil || *row.RoutePosition != a.RoutePosition || row.BookingID == nil {
+	if row.Version == a.Version || v == nil || a.VisitID != nil && v.ID != a.VisitID.UUID() ||
+		v.ResourceID == nil || *v.ResourceID != a.ResourceID.UUID() || v.RoutePosition == nil ||
+		*v.RoutePosition != a.RoutePosition || v.BookingID == nil {
 		return false, nil
 	}
-	have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{typeid.BookingID(*row.BookingID)})
+	have, err := s.scheduling.Bookings(ctx, []typeid.BookingID{typeid.BookingID(*v.BookingID)})
 	if err != nil {
 		return false, err
 	}
-	b, ok := have[typeid.BookingID(*row.BookingID)]
+	b, ok := have[typeid.BookingID(*v.BookingID)]
 	return ok && b.StartAt == a.StartAt, nil
 }
 

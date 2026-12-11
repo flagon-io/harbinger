@@ -15,8 +15,8 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 )
 
-// What route planning (services/routing) reads of a job's visit, and what it may change. A job has one visit today,
-// so the visit is the job's: its technician, its booking, its arrival windows, its lock and pin, and its place in its
+// What route planning (services/routing) reads of a job and its visit under way, and what it may change: the job's
+// arrival windows, skills, priority, lock and pin, and the visit's technician, booking, lock and place in its
 // technician's day.
 
 // A job's priorities, least first.
@@ -95,14 +95,16 @@ func checkWindows(field string, in []ArrivalWindow) (windows, error) {
 	return out, err
 }
 
-// movable says whether a plan may move the job's visit: not locked, and not under way or closed.
-func movable(r store.FieldserviceJob) bool {
-	return !r.Locked && (r.Status == StatusNew || r.Status == StatusScheduled)
+// movable says whether a plan may move the job's visit v (nil: the one it'll make): neither locked, and neither under
+// way nor closed.
+func movable(r store.FieldserviceJob, v *store.FieldserviceVisit) bool {
+	return !r.Locked && (r.Status == StatusNew || r.Status == StatusScheduled) &&
+		(v == nil || !v.IsLocked && (v.Status == VisitHeld || v.Status == VisitScheduled))
 }
 
 // addPlanning adds what route planning reads to a job, as the API answers it.
 func addPlanning(j *Job, r store.FieldserviceJob) error {
-	j.RequiredSkills, j.Priority, j.Locked, j.RoutePosition = r.RequiredSkills, r.Priority, r.Locked, r.RoutePosition
+	j.RequiredSkills, j.Priority, j.Locked = r.RequiredSkills, r.Priority, r.Locked
 	if j.RequiredSkills == nil {
 		j.RequiredSkills = []string{}
 	}

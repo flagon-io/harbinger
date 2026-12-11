@@ -413,10 +413,10 @@ func TestAQuoteFromDraftToAgreement(t *testing.T) {
 	job := a.others.jobs[w.tenant][*q.JobID]
 	theirAgreements := len(a.others.agreements[other.tenant])
 	a.others.mu.Unlock()
-	if made.Price.Amount != 12900 || made.Price.Per != "visit" || made.Customer.ID == nil ||
-		*made.Customer.ID != w.customer.ID || made.Initial == nil || made.Initial.Price.Amount != 8900 ||
+	if made.Price.Amount != 12900 || made.Price.Per != "visit" || made.Customer.ID != w.customer.ID ||
+		made.PlaceID != w.place.ID || made.Initial == nil || made.Initial.Price.Amount != 8900 ||
 		made.Recurrence.Rule != "FREQ=MONTHLY;INTERVAL=3" || made.Service.DurationSeconds != 5400 ||
-		made.Point == nil || made.Notes != "From quote Q-0001." {
+		made.Notes != "From quote Q-0001." {
 		t.Errorf("the agreement: %+v", made)
 	}
 	if len(job.Lines) != 1 || job.Lines[0].ID.UUID() != q.Lines[1].ID.UUID() || job.Lines[0].Quantity.Value != "2" ||

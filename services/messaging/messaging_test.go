@@ -755,9 +755,10 @@ func TestTemplatesAreVersioned(t *testing.T) {
 		t.Errorf("versions %+v", versions)
 	}
 	a.want(a.do(ws, http.MethodDelete, "/message-templates/"+tpl.ID.String(), ""), http.StatusNoContent, "delete")
-	// The feed reads only what every transaction before it has finished: other tests' may be under way.
+	// The feed reads only what every transaction before it has finished, in the whole cluster: other packages' tests
+	// share it, and under the race detector theirs can run for seconds.
 	var feed []messaging.TemplateChange
-	for range 50 {
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
 		if feed = decode[[]messaging.TemplateChange](t, a.do(ws, http.MethodGet, "/message-templates/changes",
 			"")); len(feed) > 0 {
 			break

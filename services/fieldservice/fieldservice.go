@@ -1,8 +1,15 @@
 // Package fieldservice is the Field service app: jobs (work orders) done for a customer at one of its places, priced
-// from the catalog, and assigned to a technician with a visit on their schedule. It's installable, never on by default:
-// its operations answer 404 in a workspace that hasn't installed it (httpapi.App).
+// from the catalog, and the visits that perform them, each a time, a window and a technician on their schedule. It's
+// installable, never on by default: its operations answer 404 in a workspace that hasn't installed it (httpapi.App).
 //
-// It owns its jobs and nothing else. The customer and the place are the Customers app's, read through its client; the
+// A job is what's to be done, priced and proven: asked for on its own (a request), or made from an agreement's
+// occurrence through this service's client (occurrences.go), one job per occurrence, ever. A visit is when and by
+// whom: a job has one under way at a time and keeps the ended ones, so a second trip (nobody home, a part that wasn't
+// on the truck) is another visit of the same job. Dispatch, the schedule, a technician's day and route planning all
+// read the visits. How each visit ends is recorded as an event (events.go), which Agreements follows to keep its
+// occurrences' state.
+//
+// It owns its jobs and their visits and nothing else. The customer and the place are the Customers app's, read through its client; the
 // items the Catalog's; the technician and the visit Scheduling's, booked through its client with an ID the job keeps,
 // so booking again is safe. What a work order must keep as it was (the customer's name, the address, each line's name
 // and price) is copied when it's set. Invoicing bills a done job's lines through this service's client
@@ -80,10 +87,10 @@ type (
 type Service struct {
 	pool       *pgxpool.Pool
 	keys       *idempotency.Keys
+	events     *events.Log
 	customers  Customers
 	catalog    Catalog
 	scheduling Scheduling
-	events     *events.Log
 }
 
 // New returns the service, querying through pool as the app role. Its clients come with Using.
@@ -121,9 +128,12 @@ const jobs = "/workspaces/{" + httpapi.WorkspaceParam + "}/jobs"
 // Register implements service.Service.
 func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Field service",
-		Description: "Jobs done for customers at their places: priced from the catalog, assigned to technicians, " +
-			"and booked on their schedules. On once the workspace installs Field service."})
+		Description: "Jobs done for customers at their places, priced from the catalog, and the visits that do " +
+			"them: assigned to technicians, booked on their schedules, and recorded on site. On once the workspace " +
+			"installs Field service."})
 	s.registerJobs(api)
+	s.registerDayVisits(api)
+	s.registerVisitEvents(api)
 	s.registerLines(api)
 	s.registerVisits(api)
 	s.registerStatus(api)
@@ -145,6 +155,14 @@ func (s *Service) run(ctx context.Context, fn func(*store.Queries) error) error 
 // its version checked against If-Match.
 func (s *Service) write(ctx context.Context, job uuid.UUID, pre httpapi.Precondition,
 	fn func(*store.Queries, store.FieldserviceJob) error) error {
+	return s.writeTx(ctx, job, pre, func(_ pgx.Tx, q *store.Queries, row store.FieldserviceJob) error {
+		return fn(q, row)
+	})
+}
+
+// writeTx is write, its fn given the transaction too, for the events it records.
+func (s *Service) writeTx(ctx context.Context, job uuid.UUID, pre httpapi.Precondition,
+	fn func(pgx.Tx, *store.Queries, store.FieldserviceJob) error) error {
 	want, check, err := pre.Expected()
 	if err != nil {
 		return err
@@ -164,7 +182,7 @@ func (s *Service) write(ctx context.Context, job uuid.UUID, pre httpapi.Precondi
 		if check && row.Version != want {
 			return httpapi.PreconditionFailed()
 		}
-		return fn(q, row)
+		return fn(tx, q, row)
 	})
 }
 
@@ -175,6 +193,9 @@ func who(ctx context.Context) *uuid.UUID {
 	}
 	return nil
 }
+
+// errNoVisit is the answer for a visit that doesn't exist and for another tenant's, alike.
+var errNoVisit = huma.Error404NotFound("We couldn't find that visit. It may be another workspace's.")
 
 // errNotFound is the answer for a job that doesn't exist and for another tenant's, alike.
 var errNotFound = huma.Error404NotFound("We couldn't find that job. It may have been deleted, or it's in another " +

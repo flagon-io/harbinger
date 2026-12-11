@@ -27,9 +27,7 @@ type Creation struct {
 type NewAgreement struct {
 	ID         typeid.AgreementID `json:"id"`
 	Customer   Customer           `json:"customer"`
-	PlaceID    *typeid.PlaceID    `json:"place_id,omitempty"`
-	Address    Address            `json:"address"`
-	Point      *Point             `json:"point,omitempty"`
+	PlaceID    typeid.PlaceID     `json:"place_id"`
 	Service    Service            `json:"service"`
 	Recurrence recurrence.Rule    `json:"recurrence"`
 	Initial    *Initial           `json:"initial,omitempty"`
@@ -37,31 +35,16 @@ type NewAgreement struct {
 	Notes      string             `json:"notes,omitempty"`
 }
 
-// Customer is who an agreement is for: Customers' customer, or a name alone.
+// Customer is who an agreement is for: Customers' customer.
 type Customer struct {
-	ID   *typeid.CustomerID `json:"id,omitempty"`
-	Name string             `json:"name"`
+	ID typeid.CustomerID `json:"id"`
 }
 
-// Address is where an agreement's visits are, in its country's shape.
-type Address struct {
-	Country    string   `json:"country"`
-	Lines      []string `json:"lines"`
-	Locality   string   `json:"locality,omitzero"`
-	Region     string   `json:"region,omitzero"`
-	PostalCode string   `json:"postal_code,omitzero"`
-}
-
-// Point is an address's point, in WGS 84 degrees.
-type Point struct {
-	Longitude float64 `json:"longitude"`
-	Latitude  float64 `json:"latitude"`
-}
-
-// Service is what's provided at each visit, and how long one takes.
+// Service is what's provided at each occurrence: one of the Catalog's active services, and how long a visit takes
+// when not the service's own time.
 type Service struct {
-	Name            string `json:"name"`
-	DurationSeconds int32  `json:"duration_seconds"`
+	ID              typeid.ItemID `json:"id"`
+	DurationSeconds int32         `json:"duration_seconds,omitzero"`
 }
 
 // Initial is the first visit, apart from the recurrence: a local time in the recurrence's zone, and its price.

@@ -42,6 +42,8 @@ type AgreementsAgreement struct {
 	UpdatedAt            time.Time
 	DeletedAt            *time.Time
 	ChangedXact          string
+	JobHorizonDays       int32
+	ArrivalWindowSeconds *int32
 }
 
 type AgreementsHistory struct {
@@ -66,33 +68,39 @@ type AgreementsIdempotencyKey struct {
 }
 
 type AgreementsVisit struct {
-	ID              uuid.UUID
-	TenantID        uuid.UUID
-	AgreementID     uuid.UUID
-	Occurrence      time.Time
-	Kind            string
-	ScheduledLocal  time.Time
-	Zone            string
-	ScheduledAt     time.Time
-	DurationSeconds int32
-	ServiceName     string
-	CustomerName    string
-	Address         []byte
-	Longitude       *float64
-	Latitude        *float64
-	PriceAmount     *int64
-	Currency        string
-	Status          string
-	TechnicianID    *uuid.UUID
-	RoutePosition   *int32
-	JobID           *uuid.UUID
-	StartedAt       *time.Time
-	CompletedAt     *time.Time
-	Version         int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       *time.Time
-	ChangedXact     string
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	AgreementID      uuid.UUID
+	Occurrence       time.Time
+	Kind             string
+	ScheduledLocal   time.Time
+	Zone             string
+	ScheduledAt      time.Time
+	DurationSeconds  int32
+	ServiceName      string
+	CustomerName     string
+	Address          []byte
+	Longitude        *float64
+	Latitude         *float64
+	PriceAmount      *int64
+	Currency         string
+	Status           string
+	TechnicianID     *uuid.UUID
+	RoutePosition    *int32
+	JobID            *uuid.UUID
+	StartedAt        *time.Time
+	CompletedAt      *time.Time
+	Version          int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time
+	ChangedXact      string
+	FieldVisitID     *uuid.UUID
+	VisitStatus      *string
+	ResourceID       *uuid.UUID
+	StatusReason     *string
+	OutcomeVersion   int64
+	JobSyncedVersion int64
 }
 
 type AgreementsVisitEvent struct {

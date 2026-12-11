@@ -14,7 +14,6 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
-	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -29,6 +28,7 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The services a job reads and books through stand in here, answering as their clients do: a service never imports
@@ -256,12 +256,13 @@ type api struct {
 	items    *catalog
 	schedule *scheduling
 	svc      *fieldservice.Service
+	pool     *pgxpool.Pool
 }
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, events.Migrations(fieldservice.Name),
-		migrate.Source{Schema: fieldservice.Name, FS: fieldservice.New(nil).Migrations()})
+	pool := databasetest.Open(t, append(fieldservice.New(nil).Components(),
+		migrate.Source{Schema: fieldservice.Name, FS: fieldservice.New(nil).Migrations()})...)
 	a := &api{t: t, mux: http.NewServeMux(),
 		people: &customers{people: map[uuid.UUID]map[uuid.UUID]customersclient.Customer{},
 			places: map[uuid.UUID]map[uuid.UUID]customersclient.Place{}},
@@ -270,6 +271,7 @@ func newAPI(t *testing.T) *api {
 			bookings: map[uuid.UUID]map[typeid.BookingID]*booking{}}}
 	s := fieldservice.New(pool).Using(a.people, a.items, a.schedule)
 	a.svc = s
+	a.pool = pool
 	s.Register(httpapi.New(a.mux, "", config.Sites{}))
 	a.client = fieldserviceclient.New(rpc.InProcess("fieldservice", s.Internal(), servicetoken.Ephemeral()))
 	return a
@@ -373,7 +375,7 @@ func TestJobs(t *testing.T) {
 		job.Visit.Start.Format(time.RFC3339) != "2027-01-05T19:00:00Z" {
 		t.Fatalf("scheduled: %d %s", rec.Code, rec.Body)
 	}
-	tuesday := job.Visit.BookingID
+	tuesday := *job.Visit.BookingID
 
 	// Another job on Morgan's Tuesday at 3pm is 409, and stays new; with Priya it's booked.
 	second := a.job(w.tenant, `{"summary":"Filter swap","customer_id":"`+w.otherCustomer.ID.String()+
@@ -390,7 +392,7 @@ func TestJobs(t *testing.T) {
 	// Moving Tuesday's 2pm job to Thursday keeps its booking, and frees Tuesday.
 	rec = a.do(w.tenant, http.MethodPut, path+"/visit", visit(w.morgan, "2027-01-07T14:00:00"))
 	job = decode[fieldservice.Job](t, rec)
-	if rec.Code != http.StatusOK || job.Visit == nil || job.Visit.BookingID != tuesday ||
+	if rec.Code != http.StatusOK || job.Visit == nil || job.Visit.BookingID == nil || *job.Visit.BookingID != tuesday ||
 		job.Visit.StartAt.Local != "2027-01-07T14:00:00" {
 		t.Fatalf("moved: %d %s", rec.Code, rec.Body)
 	}
@@ -399,7 +401,7 @@ func TestJobs(t *testing.T) {
 	if rec.Code != http.StatusOK || second.Visit == nil || second.Technician.Name != "Morgan Hale" {
 		t.Fatalf("Tuesday's 2pm, freed: %d %s", rec.Code, rec.Body)
 	}
-	secondVisit := second.Visit.BookingID
+	secondVisit := *second.Visit.BookingID
 
 	// The status, through the day; the device's time is kept, a jump isn't allowed, and a done job is closed.
 	if rec := a.do(w.tenant, http.MethodPost, path+"/status-changes", `{"status":"done"}`); rec.Code != http.StatusConflict {
@@ -431,8 +433,9 @@ func TestJobs(t *testing.T) {
 	// Cancelling frees the technician's time; reopening makes it new again, with no visit.
 	rec = a.do(w.tenant, http.MethodPost, "/jobs/"+second.ID.String()+"/status-changes", `{"status":"cancelled"}`)
 	second = decode[fieldservice.Job](t, rec)
-	if rec.Code != http.StatusOK || second.Status != "cancelled" || second.Visit != nil ||
-		second.Technician == nil || a.schedule.live(w.tenant, secondVisit) {
+	if rec.Code != http.StatusOK || second.Status != "cancelled" || second.Visit == nil ||
+		second.Visit.Status != "cancelled" || second.Visit.StatusReason == nil || *second.Visit.StatusReason != "customer_asked" ||
+		second.Technician != nil || a.schedule.live(w.tenant, secondVisit) {
 		t.Errorf("cancelled: %d %s", rec.Code, rec.Body)
 	}
 	rec = a.do(w.tenant, http.MethodPost, "/jobs/"+second.ID.String()+"/status-changes", `{"status":"new"}`)
@@ -442,16 +445,18 @@ func TestJobs(t *testing.T) {
 	// Scheduled again, it books a new visit: the cancelled one's ID isn't reused.
 	rec = a.do(w.tenant, http.MethodPut, "/jobs/"+second.ID.String()+"/visit", visit(w.priya, "2027-01-08T09:00:00"))
 	second = decode[fieldservice.Job](t, rec)
-	if rec.Code != http.StatusOK || second.Status != "scheduled" || second.Visit == nil {
+	if rec.Code != http.StatusOK || second.Status != "scheduled" || second.Visit == nil ||
+		second.Visit.Status != "scheduled" || len(second.Visits) != 2 || second.Visits[0].Status != "cancelled" {
 		t.Fatalf("rescheduled: %d %s", rec.Code, rec.Body)
 	}
 	// Unscheduled: the visit's cancelled, and it's new.
-	booked := second.Visit.BookingID
+	booked := *second.Visit.BookingID
 	if rec := a.do(w.tenant, http.MethodDelete, "/jobs/"+second.ID.String()+"/visit", ""); rec.Code != http.StatusNoContent {
 		t.Errorf("unscheduled: %d %s", rec.Code, rec.Body)
 	}
 	second = decode[fieldservice.Job](t, a.do(w.tenant, http.MethodGet, "/jobs/"+second.ID.String(), ""))
-	if second.Status != "new" || second.Visit != nil || second.Technician != nil || a.schedule.live(w.tenant, booked) {
+	if second.Status != "new" || second.Visit == nil || second.Visit.Technician != nil || second.Visit.BookingID != nil ||
+		second.Technician != nil || a.schedule.live(w.tenant, booked) {
 		t.Errorf("after unscheduling: %+v", second)
 	}
 
@@ -593,14 +598,24 @@ func TestSeed(t *testing.T) {
 		}
 		path = strings.TrimPrefix(link[1:strings.Index(link, ">")], "/workspaces/"+seed.Demo.ID.String())
 	}
-	statuses := map[string]int{}
+	// The Demo workspace is shared with the other packages' tests, whose seeds (a quote's sold job among them) add
+	// jobs beside these: only this seed's are counted, by their fixed IDs.
+	mine := map[typeid.JobID]bool{}
+	for _, j := range jobs() {
+		mine[j.ID] = true
+	}
+	statuses, seen := map[string]int{}, 0
 	for _, j := range all {
+		if !mine[j.ID] {
+			continue
+		}
+		seen++
 		statuses[j.Status]++
 		if len(j.Lines) == 0 || len(j.Totals) != 1 || j.Totals[0].Amount == 0 {
 			t.Errorf("a seeded job without its lines priced: %+v", j)
 		}
 	}
-	if len(all) != len(jobs()) || statuses["new"] != 6 || statuses["done"] == 0 || statuses["scheduled"] == 0 {
+	if seen != len(jobs()) || statuses["new"] != 6 || statuses["done"] == 0 || statuses["scheduled"] == 0 {
 		t.Errorf("seeded %d jobs, by status %v", len(all), statuses)
 	}
 }

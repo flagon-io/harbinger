@@ -38,7 +38,8 @@ func (s *Service) subscriptions() []events.Subscription {
 	var subs []events.Subscription
 	if src := s.sources.Agreements; src != nil {
 		subs = append(subs, events.Subscription{Name: following(src), Source: src, Start: events.FromStart,
-			Types:  []events.Declaration{agreementsclient.AgreementChanged.Declared(), agreementsclient.AgreementVisitChanged.Declared()},
+			Types: []events.Declaration{agreementsclient.AgreementChanged.Declared(),
+				agreementsclient.AgreementOccurrenceChanged.Declared()},
 			Handle: applyAgreements})
 	}
 	if src := s.sources.FieldService; src != nil {
@@ -71,8 +72,8 @@ func applyAgreements(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	switch e.Type {
 	case agreementsclient.AgreementChanged.Name:
 		return applyAgreement(ctx, tx, e)
-	case agreementsclient.AgreementVisitChanged.Name:
-		return applyVisit(ctx, tx, e)
+	case agreementsclient.AgreementOccurrenceChanged.Name:
+		return applyOccurrence(ctx, tx, e)
 	}
 	return nil
 }
@@ -109,33 +110,50 @@ func applyAgreement(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		Version: e.SubjectVersion, Status: a.Status, Reason: a.StatusReason, At: a.UpdatedAt})
 }
 
-func applyVisit(ctx context.Context, tx pgx.Tx, e events.Event) error {
-	v, err := events.Decode(agreementsclient.AgreementVisitChanged, e)
+// occurrenceStatuses are an occurrence's statuses as a visit's: still to do until it's done, and missed counted
+// with skipped, as not done.
+var occurrenceStatuses = map[string]string{"upcoming": "scheduled", "open": "scheduled", "booked": "scheduled",
+	"completed": "completed", "skipped": "skipped", "missed": "skipped", "cancelled": "cancelled"}
+
+// onSite are a field visit's statuses while the work is under way.
+var onSite = map[string]bool{"en_route": true, "on_site": true}
+
+// applyOccurrence counts an agreement's occurrence as a visit: the service promised on its day, priced as the
+// agreement prices it, done by the resource its job's visit is booked with. Its job isn't counted again (applyJob).
+func applyOccurrence(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	o, err := events.Decode(agreementsclient.AgreementOccurrenceChanged, e)
 	if err != nil {
 		return events.Permanent(err)
 	}
+	status, ok := occurrenceStatuses[o.Status]
+	if !ok {
+		return events.Permanent(fmt.Errorf("an occurrence's status %q", o.Status))
+	}
+	if status == "scheduled" && o.VisitStatus != nil && onSite[*o.VisitStatus] {
+		status = "in_progress"
+	}
 	// The day it counts on is its planned local day, in its own zone: a technician's day, never UTC's.
-	loc, err := time.LoadLocation(v.Zone)
+	loc, err := time.LoadLocation(o.Zone)
 	if err != nil {
-		return events.Permanent(fmt.Errorf("a visit's zone: %w", err))
+		return events.Permanent(fmt.Errorf("an occurrence's zone: %w", err))
 	}
-	local, err := recurrence.ParseLocal(v.ScheduledLocal, loc)
+	local, err := recurrence.ParseLocal(o.ScheduledLocal, loc)
 	if err != nil {
-		return events.Permanent(fmt.Errorf("a visit's local start: %w", err))
+		return events.Permanent(fmt.Errorf("an occurrence's local start: %w", err))
 	}
-	p := store.PutVisitParams{Source: "agreement", ID: v.ID.UUID(), Version: e.SubjectVersion,
-		AgreementID: new(v.AgreementID.UUID()), CustomerName: v.CustomerName, ServiceName: v.ServiceName,
-		Status: v.Status, StatusReason: v.StatusReason, ScheduledAt: new(v.ScheduledAt),
-		BusinessOn: dateOf(local), CompletedAt: v.CompletedAt, Amount: v.PriceAmount, Currency: v.Currency,
-		Deleted: v.DeletedAt != nil}
-	if v.JobID != nil {
-		p.JobID = new(v.JobID.UUID())
+	p := store.PutVisitParams{Source: "agreement", ID: o.ID.UUID(), Version: e.SubjectVersion,
+		AgreementID: new(o.AgreementID.UUID()), CustomerName: o.CustomerName, ServiceName: o.ServiceName,
+		Status: status, StatusReason: o.StatusReason, ScheduledAt: new(o.ScheduledAt),
+		BusinessOn: dateOf(local), CompletedAt: o.CompletedAt, Amount: o.PriceAmount, Currency: o.Currency,
+		Deleted: o.DeletedAt != nil}
+	if o.JobID != nil {
+		p.JobID = new(o.JobID.UUID())
 	}
-	if v.CustomerID != nil {
-		p.CustomerID = new(v.CustomerID.UUID())
+	if o.CustomerID != nil {
+		p.CustomerID = new(o.CustomerID.UUID())
 	}
-	if v.TechnicianID != nil {
-		p.TechnicianID, p.TechnicianKind = new(v.TechnicianID.UUID()), new("user")
+	if o.ResourceID != nil {
+		p.TechnicianID, p.TechnicianKind = new(o.ResourceID.UUID()), new("resource")
 	}
 	return store.New(tx).PutVisit(ctx, p)
 }
@@ -151,6 +169,9 @@ func applyJob(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	j, err := events.Decode(fieldserviceclient.JobChanged, e)
 	if err != nil {
 		return events.Permanent(err)
+	}
+	if j.OccurrenceID != nil {
+		return nil // an agreement's occurrence's job: the occurrence is the visit counted (applyOccurrence)
 	}
 	status, ok := jobStatuses[j.Status]
 	if !ok {

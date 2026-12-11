@@ -155,14 +155,14 @@ func values(r reporting.Report) map[string]map[string]float64 {
 	return out
 }
 
-func visit(agreement uuid.UUID, local, status string, technician *uuid.UUID, price int64) agreementsclient.Visit {
+func visit(agreement uuid.UUID, local, status string, technician *uuid.UUID, price int64) agreementsclient.Occurrence {
 	at, _ := time.ParseInLocation("2006-01-02T15:04:05", local, time.UTC)
-	v := agreementsclient.Visit{ID: typeid.VisitID(uuid.NewV7()), AgreementID: typeid.AgreementID(agreement),
+	v := agreementsclient.Occurrence{ID: typeid.OccurrenceID(uuid.NewV7()), AgreementID: typeid.AgreementID(agreement),
 		Kind: "recurring", ServiceName: "Quarterly pest treatment", CustomerName: "Dana", Status: status,
 		ScheduledLocal: local, Zone: "America/New_York", ScheduledAt: at.Add(5 * time.Hour), DurationSeconds: 1800,
 		PriceAmount: &price, Currency: "USD"}
 	if technician != nil {
-		v.TechnicianID = new(typeid.UserID(*technician))
+		v.ResourceID = new(typeid.ResourceID(*technician))
 	}
 	return v
 }
@@ -179,20 +179,20 @@ func TestReportsCountEachWorkspacesEventsOnce(t *testing.T) {
 	done := visit(ag, "2026-12-08T09:00:00", "completed", &tech, 5900)
 	skipped := visit(ag, "2026-12-08T11:00:00", "skipped", &tech, 5900)
 	skipped.StatusReason = new("Gate locked")
-	open := visit(ag, "2026-12-09T09:00:00", "scheduled", &tech, 5900)  // its day has passed: not completed
-	later := visit(ag, "2026-12-14T09:00:00", "scheduled", &tech, 5900) // not due yet
+	open := visit(ag, "2026-12-09T09:00:00", "booked", &tech, 5900)    // its day has passed: not completed
+	later := visit(ag, "2026-12-14T09:00:00", "upcoming", &tech, 5900) // not due yet
 	gone := visit(ag, "2026-12-08T13:00:00", "cancelled", &tech, 5900)
-	for _, v := range []agreementsclient.Visit{done, skipped, open, later, gone} {
-		add(t, w.agreements, acme.workspace, agreementsclient.AgreementVisitChanged, v.ID.UUID(), 2, v)
+	for _, v := range []agreementsclient.Occurrence{done, skipped, open, later, gone} {
+		add(t, w.agreements, acme.workspace, agreementsclient.AgreementOccurrenceChanged, v.ID.UUID(), 2, v)
 	}
 	// The completed one again, and an older version of it: neither changes what's kept.
-	add(t, w.agreements, acme.workspace, agreementsclient.AgreementVisitChanged, done.ID.UUID(), 2, done)
+	add(t, w.agreements, acme.workspace, agreementsclient.AgreementOccurrenceChanged, done.ID.UUID(), 2, done)
 	stale := done
-	stale.Status = "scheduled"
-	add(t, w.agreements, acme.workspace, agreementsclient.AgreementVisitChanged, done.ID.UUID(), 1, stale)
+	stale.Status = "booked"
+	add(t, w.agreements, acme.workspace, agreementsclient.AgreementOccurrenceChanged, done.ID.UUID(), 1, stale)
 	// Globex's one visit, done.
 	theirs := visit(uuid.NewV7(), "2026-12-08T09:00:00", "completed", nil, 9900)
-	add(t, w.agreements, globex.workspace, agreementsclient.AgreementVisitChanged, theirs.ID.UUID(), 1, theirs)
+	add(t, w.agreements, globex.workspace, agreementsclient.AgreementOccurrenceChanged, theirs.ID.UUID(), 1, theirs)
 	// A job done for Acme, worth its lines.
 	resource := typeid.ResourceID(uuid.NewV7())
 	job := fieldserviceclient.JobState{ID: typeid.JobID(uuid.NewV7()), Summary: "Wasp nest", ServiceName: "Wasp removal",
@@ -227,11 +227,13 @@ func TestReportsCountEachWorkspacesEventsOnce(t *testing.T) {
 		keys = append(keys, r.Key)
 	}
 	slices.Sort(keys)
-	if want := []string{resource.String(), typeid.UserID(tech).String()}; !slices.Equal(keys, want) {
+	want := []string{resource.String(), typeid.ResourceID(tech).String()}
+	slices.Sort(want)
+	if !slices.Equal(keys, want) {
 		t.Fatalf("production by technician: %v, want %v", keys, want)
 	}
 	if f := w.report(acme, "production?from=2026-12-01&to=2026-12-10&technician_id="+
-		typeid.UserID(tech).String()); f.Totals["completed_visits"] != 1 {
+		typeid.ResourceID(tech).String()); f.Totals["completed_visits"] != 1 {
 		t.Fatalf("one technician's production: %+v", f.Totals)
 	}
 
@@ -254,7 +256,7 @@ func TestAJobMadeFromAnAgreementsVisitCountsOnce(t *testing.T) {
 	job := typeid.JobID(uuid.NewV7())
 	v := visit(uuid.NewV7(), "2026-12-08T09:00:00", "completed", nil, 5900)
 	v.JobID = &job
-	add(t, w.agreements, acme.workspace, agreementsclient.AgreementVisitChanged, v.ID.UUID(), 1, v)
+	add(t, w.agreements, acme.workspace, agreementsclient.AgreementOccurrenceChanged, v.ID.UUID(), 1, v)
 	add(t, w.jobs, acme.workspace, fieldserviceclient.JobChanged, job.UUID(), 1, fieldserviceclient.JobState{ID: job,
 		ServiceName: "Quarterly pest treatment", Status: "done", CustomerID: typeid.CustomerID(uuid.NewV7()),
 		CustomerName: "Dana", CompletedAt: new(time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC)), Amount: 5900,
@@ -391,7 +393,7 @@ func TestReportsSayWhatTheyCantAnswer(t *testing.T) {
 	}
 	v := visit(uuid.NewV7(), "2026-12-08T09:00:00", "completed", nil, 5900)
 	v.ServiceName = "=HYPERLINK()"
-	add(t, w.agreements, acme.workspace, agreementsclient.AgreementVisitChanged, v.ID.UUID(), 1, v)
+	add(t, w.agreements, acme.workspace, agreementsclient.AgreementOccurrenceChanged, v.ID.UUID(), 1, v)
 	w.catchUp()
 	rec := w.do(acme, http.MethodGet, "/reports/production/report.csv?from=2026-12-01&to=2026-12-10&group_by=service", "")
 	want := "Service,Completed visits,Revenue (USD),Average ticket (USD),version\r\n" +
@@ -470,7 +472,7 @@ func TestDashboards(t *testing.T) {
 	}
 
 	v := visit(uuid.NewV7(), "2026-12-08T09:00:00", "completed", nil, 5900)
-	add(t, w.agreements, ws, agreementsclient.AgreementVisitChanged, v.ID.UUID(), 1, v)
+	add(t, w.agreements, ws, agreementsclient.AgreementOccurrenceChanged, v.ID.UUID(), 1, v)
 	w.catchUp()
 	cards := decode[[]reporting.CardValue](t, w.do(member, http.MethodGet, path+"/card-values", ""))
 	if len(cards) != 1 || cards[0].Value != 5900 || cards[0].Unit != "money" || !cards[0].Available ||
@@ -485,9 +487,9 @@ func TestDashboards(t *testing.T) {
 		t.Fatalf("a deleted dashboard: %d", rec.Code)
 	}
 	// A changes feed holds back what's newer than the oldest transaction still running, and the tests beside this
-	// one keep some open: ask until both are there, for up to five seconds.
+	// one keep some open: ask until both are there, for up to thirty seconds.
 	var changes []reporting.Dashboard
-	for deadline := time.Now().Add(5 * time.Second); len(changes) < 2 && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(30 * time.Second); len(changes) < 2 && time.Now().Before(deadline); {
 		changes = decode[[]reporting.Dashboard](t, w.do(member, http.MethodGet, "/dashboards/changes", ""))
 		if len(changes) < 2 {
 			time.Sleep(50 * time.Millisecond)

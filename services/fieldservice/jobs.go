@@ -50,12 +50,11 @@ func (s *Service) registerJobs(api huma.API) {
 		OperationID: "list-jobs", Method: http.MethodGet, Path: jobs, Tags: tags, Security: read,
 		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Summary:    "List jobs",
-		Description: "The workspace's jobs, newest first, a page at a time, each with its lines, technician and visit. " +
-			"`status` keeps those in any of the statuses named, `customer_id` one customer's, `technician` those " +
-			"assigned to one resource, `id` the jobs named, and `q` those whose summary or customer's name has it, " +
-			"case aside. To see a technician's day (\"what's on Sam's route today\"), find their resource, list their " +
-			"bookings for the day in Scheduling, and read the jobs those bookings are for here by `id`. Reads only; " +
-			"changes nothing.",
+		Description: "The workspace's jobs, newest first, a page at a time, each with its lines, technician and " +
+			"visits. `status` keeps those in any of the statuses named, `customer_id` one customer's, `agreement_id` " +
+			"those an agreement's occurrences made, `technician` those with a visit, not cancelled, that is one resource's, `id` " +
+			"the jobs named, and `q` those whose summary or customer's name has it, case aside. A technician's day " +
+			"(what's on Sam's route today) is their visits that day: `GET /visits`. Reads only; changes nothing.",
 	}, s.listJobs)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-job", Method: http.MethodGet, Path: jobs + "/{jobId}", Tags: tags, Security: read,
@@ -81,7 +80,7 @@ func (s *Service) registerJobs(api huma.API) {
 		Extensions:    httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Delete a job",
-		Description: "Deletes a job, and cancels its visit, freeing the technician's time. To keep a record of work " +
+		Description: "Deletes a job, and cancels its visit under way, freeing the technician's time. To keep a record of work " +
 			"that won't happen, cancel it instead (`POST /jobs/{jobId}/status-changes` with `cancelled`). " +
 			"Idempotent: one already gone is 204 too. Send `If-Match` with the version you saw to be refused (412) " +
 			"if it changed since.",
@@ -163,6 +162,7 @@ type listJobsInput struct {
 	httpapi.Page
 	Status     []string `query:"status" enum:"new,scheduled,in_progress,done,cancelled" doc:"Only jobs in these statuses, comma-separated." example:"scheduled"`
 	CustomerID string   `query:"customer_id" doc:"Only this customer's jobs: a customer_ TypeID." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Agreement  string   `query:"agreement_id" doc:"Only the jobs this agreement's occurrences made: an agreement_ TypeID." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Technician string   `query:"technician" doc:"Only the jobs assigned to this technician: a resource_ TypeID." example:"resource_01kc54x3swfmn9p7jcbnq7z2mv"`
 	IDs        []string `query:"id" maxItems:"100" doc:"Only these jobs: job_ TypeIDs, comma-separated." example:"job_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Q          string   `query:"q" maxLength:"200" doc:"Only those whose summary or customer's name has this in it, case aside." example:"tune-up"`
@@ -361,7 +361,7 @@ func (s *Service) insertJob(ctx context.Context, params store.CreateJobParams, l
 				return err
 			}
 			status = http.StatusOK
-			views, err := loadLines(ctx, q, []store.FieldserviceJob{row})
+			views, err := assemble(ctx, q, []store.FieldserviceJob{row})
 			if err == nil {
 				v = views[0]
 			}
@@ -382,7 +382,7 @@ func (s *Service) insertJob(ctx context.Context, params store.CreateJobParams, l
 			ChangedBy: who(ctx)}); err != nil {
 			return err
 		}
-		views, err := loadLines(ctx, q, []store.FieldserviceJob{row})
+		views, err := assemble(ctx, q, []store.FieldserviceJob{row})
 		if err == nil {
 			v = views[0]
 		}
@@ -426,6 +426,13 @@ func (s *Service) listJobs(ctx context.Context, in *listJobsInput) (*listJobsOut
 		}
 		params.CustomerID = &id
 	}
+	if in.Agreement != "" {
+		id, err := typeid.Decode("agreement", in.Agreement)
+		if err != nil {
+			return nil, httpapi.Invalid("query.agreement_id", "must be an agreement_ TypeID")
+		}
+		params.AgreementID = &id
+	}
 	if in.Technician != "" {
 		id, err := typeid.Decode("resource", in.Technician)
 		if err != nil {
@@ -456,7 +463,7 @@ func (s *Service) listJobs(ctx context.Context, in *listJobsInput) (*listJobsOut
 		if err != nil {
 			return err
 		}
-		views, err = loadLines(ctx, q, rows)
+		views, err = assemble(ctx, q, rows)
 		return err
 	})
 	if err != nil {
@@ -478,7 +485,7 @@ func (s *Service) load(ctx context.Context, q *store.Queries, id uuid.UUID) (vie
 	if err != nil {
 		return view{}, err
 	}
-	views, err := loadLines(ctx, q, []store.FieldserviceJob{row})
+	views, err := assemble(ctx, q, []store.FieldserviceJob{row})
 	if err != nil {
 		return view{}, err
 	}
@@ -575,7 +582,11 @@ func (s *Service) deleteJob(ctx context.Context, in *writeJobInput) (*struct{}, 
 		}
 		return nil, err
 	}
-	err := s.write(ctx, id, in.Precondition, func(q *store.Queries, _ store.FieldserviceJob) error {
+	err := s.writeTx(ctx, id, in.Precondition, func(tx pgx.Tx, q *store.Queries, r store.FieldserviceJob) error {
+		reason := "customer_asked"
+		if err := s.endOpenVisit(ctx, tx, r, VisitCancelled, &reason, time.Now().UTC()); err != nil {
+			return err
+		}
 		_, err := q.DeleteJob(ctx, store.DeleteJobParams{ID: id, UpdatedBy: who(ctx)})
 		return err
 	})
@@ -608,7 +619,7 @@ func (s *Service) jobChanges(ctx context.Context, in *changesInput) (*jobChanges
 		if err != nil {
 			return err
 		}
-		views, err = loadLines(ctx, q, rows)
+		views, err = assemble(ctx, q, rows)
 		return err
 	})
 	if err != nil {

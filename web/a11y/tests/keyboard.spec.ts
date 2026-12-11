@@ -635,8 +635,8 @@ test.describe("signed in", () => {
   }
 
   // Every page is a link. Collapsed to icons, each row, the first under a group's hidden label included, still names
-  // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales once installed) and its
-  // people, each group under its heading; what configures it is in its settings, grouped under their headings, every
+  // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales and Field service once
+  // installed, as the member's workspace has them) and its people, each group under its heading; what configures it is in its settings, grouped under their headings, every
   // one of them built.
   test("a workspace's sidebar and its settings link every page", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
@@ -644,13 +644,15 @@ test.describe("signed in", () => {
     for (const name of [
       "Overview",
       "Agreements",
-      "My day",
       "Contacts",
       "Customers",
       "Pipeline",
       "Deals",
       "Catalog",
       "Schedule",
+      "Jobs",
+      "Dispatch",
+      "My day",
       "Members",
       "Invitations",
       "Teams",
@@ -660,7 +662,7 @@ test.describe("signed in", () => {
     ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    for (const name of ["Service", "Relationships", "Sales", "Operations", "People"]) {
+    for (const name of ["Service", "Relationships", "Sales", "Operations", "Field service", "People"]) {
       await expect(nav.getByRole("heading", { name, exact: true })).toBeVisible();
     }
 

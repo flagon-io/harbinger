@@ -23,7 +23,7 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { recordedAt } from "@/lib/agreements";
+import { recordedAt } from "@/lib/visits";
 import {
   AMOUNT_UNITS,
   APPLIED_FIELDS,

@@ -1,23 +1,25 @@
 // Package agreements is the Agreements foundation app (docs/product/core-and-apps.md#foundation-apps): recurring
-// commitments to a customer at a place. An agreement says what's provided (a service, how long a visit takes), how
-// often (a recurrence: every so many weeks or months, on chosen weekdays, in a season's months), at what price (per
-// visit, or per period), from when and until when, with an optional first visit apart from the rest at a price of its
-// own.
+// commitments to a customer at a place. An agreement says what's provided (a Catalog service, how long a visit takes),
+// for whom and where (a Customers customer and one of its places), how often (a recurrence: every so many weeks or
+// months, on chosen weekdays, in a season's months), at what price (per visit, or per period), from when and until
+// when, with an optional first visit apart from the rest at a price of its own.
 //
-// An agreement makes its visits ahead, over a horizon (90 days unless it says), one per occurrence of its recurrence,
-// keyed by the agreement and the occurrence's original local time, so making them again, on every change and every
-// day's roll forward, never makes one twice (docs/engineering/time-place-money.md#recurrence). Pausing or cancelling
-// keeps the reason in the agreement's history and takes back the visits not yet done; resuming brings them back.
+// An agreement keeps the promise apart from the trip. Its recurrence makes occurrences ahead, over a horizon (a year
+// unless it says), one per occurrence, keyed by the agreement and the occurrence's original local time, so making them
+// again, on every change and every day's roll forward, never makes one twice
+// (docs/engineering/time-place-money.md#recurrence). Each occurrence keeps its own state: upcoming, open, booked,
+// completed, skipped or missed (cancelled when the agreement takes it back).
 //
-// Each visit carries what a person in the field needs and what they record: who's to do it and where it falls in
-// their day (Routing's to set), and what was recorded there, appended and never edited, with the device's time and
-// place beside the server's. Every record is offline-ready (internal/offline): client-made IDs, versions and
-// If-Match, soft deletes, and a changes feed.
+// Inside a shorter horizon (job_horizon_days, four weeks unless it says) each occurrence becomes a work order: a job
+// in Field service, made through its client (fieldserviceclient.Occurrences) with an ID reserved here, so asking again
+// never makes two. The job's visits there hold the time, the window, who does it and how the trip went; Agreements
+// never reads them. How each ended comes back as Field service's visit events, which a follower applies to the
+// occurrence (booked, completed, skipped, or open again for a make-up), and the daily roll asks about any it might have
+// missed and marks missed those whose make-up window closed. Pausing or cancelling keeps the reason in the agreement's
+// history and cancels the occurrences not yet done, and their jobs; resuming brings them back.
 //
-// Its seams: the customer and the place are Customers' (customer_id, place_id), and the service Catalog's
-// (service_id), by reference, with their names and the address copied as they stood. When Field service is installed,
-// each visit becomes a job in its pool (job_id), through its client. Until each is there, an agreement names its
-// customer and service by name.
+// Every record is offline-ready (internal/offline): client-made IDs, versions and If-Match, soft deletes, and a
+// changes feed.
 package agreements
 
 import (
@@ -40,8 +42,32 @@ import (
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/agreements/internal/store"
+	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
+	customersclient "github.com/flagon-io/harbinger/services/customers/client"
+	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
+)
+
+// The services it reads and makes work through, by their clients.
+type (
+	// Customers is the Customers app's client: who the customer is, and its places.
+	Customers interface {
+		Lookup(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]customersclient.Customer,
+			error)
+		Places(ctx context.Context, workspace uuid.UUID, ids, customers []uuid.UUID) ([]customersclient.Place, error)
+	}
+	// Catalog is the Catalog's client: the service provided.
+	Catalog interface {
+		Items(ctx context.Context, ids []typeid.ItemID) (map[typeid.ItemID]catalogclient.Item, error)
+	}
+	// FieldService is Field service's client: occurrences' jobs, and the events their visits record.
+	FieldService interface {
+		Occurrences(ctx context.Context, jobs []fieldserviceclient.OccurrenceJob) ([]fieldserviceclient.OccurrenceJobState,
+			error)
+		Events() events.Source
+	}
 )
 
 // Name is the service's name and its schema's.
@@ -57,6 +83,19 @@ type Service struct {
 	events *events.Log
 	// now is the clock: time.Now, unless a test sets another.
 	now func() time.Time
+
+	customers    Customers
+	catalog      Catalog
+	fieldservice FieldService
+	followerOnce sync.Once
+	follower     *events.Follower
+}
+
+// Using hands the service the clients of those it calls: Customers' and the Catalog's to check what an agreement
+// names, and Field service's to make its occurrences' jobs and hear how their visits went.
+func (s *Service) Using(customers Customers, catalog Catalog, fieldservice FieldService) *Service {
+	s.customers, s.catalog, s.fieldservice = customers, catalog, fieldservice
+	return s
 }
 
 // New returns the service, querying through pool as the app role.
@@ -83,15 +122,16 @@ func (s *Service) Migrations() fs.FS {
 	return sub
 }
 
-// Components implements service.Components: its job queue and its event log.
+// Components implements service.Components: its job queue, its event log, and its follower's cursors.
 func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{jobs.Migrations(Name), events.Migrations(Name)}
+	return []migrate.Source{jobs.Migrations(Name), events.Migrations(Name), events.FollowerMigrations(Name)}
 }
 
 var queue = jobs.NewQueue(Name)
 
-// rollKind is a workspace's daily roll forward: each active agreement's visits made out to its horizon, and paused
-// agreements whose pause has ended resumed.
+// rollKind is a workspace's daily roll forward: each active agreement's occurrences made out to its horizon and its
+// jobs inside its job horizon, those whose make-up window closed marked missed, and paused agreements whose pause has
+// ended resumed.
 const rollKind = "agreements.roll"
 
 // Background implements service.Background: its job runner, paced to its database, and its event log's relay.
@@ -106,7 +146,8 @@ func (s *Service) Background(ctx context.Context) error {
 
 func (s *Service) runner(pacer *jobs.Pacer) *jobs.Runner {
 	r := jobs.NewRunner(queue, s.pool, pacer, slog.Default())
-	r.Register(jobs.Kind{Name: rollKind, Handler: s.rollJob, Lease: 2 * time.Minute})
+	r.Register(jobs.Kind{Name: rollKind, Handler: s.rollJob, Lease: 2 * time.Minute},
+		jobs.Kind{Name: syncKind, Handler: s.syncJob, Lease: time.Minute})
 	return r
 }
 
@@ -131,8 +172,10 @@ func (s *Service) rollJob(ctx context.Context, j jobs.Job) error {
 	return err
 }
 
-// Roll makes the visits of every active agreement in the context's workspace out to its horizon, resuming those
-// whose pause has ended first, and says how many visits it made. Safe to run again: it makes nothing twice.
+// Roll makes the occurrences of every active agreement in the context's workspace out to its horizon, resuming those
+// whose pause has ended first, marks missed those whose make-up window closed, and has Field service make the jobs
+// coming inside each one's job horizon. It says how many occurrences it made. Safe to run again: it makes nothing
+// twice.
 func (s *Service) Roll(ctx context.Context) (int, error) {
 	made := 0
 	after := uuid.Nil()
@@ -146,11 +189,22 @@ func (s *Service) Roll(ctx context.Context) (int, error) {
 			return made, err
 		}
 		for _, a := range page {
+			// How the past-due ones went first, so none done is marked missed; Field service unreachable leaves
+			// them to the next roll, and its jobs to the agreement's sync, queued.
+			if err := s.checkPastDue(ctx, a.ID); err != nil {
+				slog.WarnContext(ctx, "asking Field service how occurrences went", "error", err.Error())
+			}
 			n, err := s.rollOne(ctx, a.ID)
 			if err != nil {
 				return made, err
 			}
 			made += n
+			if err := s.SyncJobs(ctx, a.ID); err != nil {
+				slog.WarnContext(ctx, "making occurrences' jobs", "error", err.Error())
+				if err := s.queueSyncNow(ctx, a.ID); err != nil {
+					return made, err
+				}
+			}
 		}
 		if len(page) < 100 {
 			return made, nil
@@ -178,11 +232,14 @@ func (s *Service) rollOne(ctx context.Context, id uuid.UUID) (int, error) {
 			if a, err = s.setStatus(ctx, q, a, statusActive, nil, nil, "resumed", nil); err != nil {
 				return err
 			}
-			if _, err := q.RestoreVisits(ctx, store.RestoreVisitsParams{AgreementID: a.ID, FromAt: now}); err != nil {
+			if _, err := q.RestoreOccurrences(ctx, store.RestoreOccurrencesParams{AgreementID: a.ID, FromAt: now}); err != nil {
 				return err
 			}
 		}
-		made, err = s.makeVisits(ctx, q, a)
+		if _, err := q.MarkMissed(ctx, store.MarkMissedParams{AgreementID: a.ID, NowAt: now}); err != nil {
+			return err
+		}
+		made, err = s.makeOccurrences(ctx, q, a)
 		return err
 	})
 	return made, err

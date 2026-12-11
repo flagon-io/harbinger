@@ -438,7 +438,7 @@ func (a *api) follow(tenant uuid.UUID, rec *httptest.ResponseRecorder) *httptest
 // database, and other tests' transactions run beside this one's, so a row just written may take a moment to show.
 func eventually[T any](t *testing.T, get func() *httptest.ResponseRecorder, done func([]T) bool) (*httptest.ResponseRecorder, []T) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		rec := get()
 		page := decode[[]T](t, rec)

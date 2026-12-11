@@ -213,8 +213,9 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/reports/[reportKey]": visit(`/${workspace}/reports/[reportKey]`, "member", {
     from: `/${workspace}/reports`,
   }),
-  // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day in a zone
-  // of its own (?tz=), as the browser would give it, so the page isn't sent on to ask for one while it's scanned.
+  // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day, Field
+  // service's, which the member installs as they sign in, in a zone of its own (?tz=), as the browser would give it,
+  // so the page isn't sent on to ask for one while it's scanned.
   "/[workspace]/agreements": visit(`/${workspace}/agreements`, "member"),
   "/[workspace]/agreements/new": visit(`/${workspace}/agreements/new`, "member"),
   "/[workspace]/agreements/[agreementId]": visit(`/${workspace}/agreements/[agreementId]`, "member", {

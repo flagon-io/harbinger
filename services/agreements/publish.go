@@ -17,9 +17,10 @@ import (
 )
 
 // Agreements tells others what changed through its events (docs/engineering/events.md): every transaction that
-// writes in a workspace records, before it commits, an event for each agreement and each visit it wrote, carrying
-// the record as it now stands. Found by the rows' changed_xact, which every write sets, so no write path can forget
-// one: they all run in inWorkspace.
+// writes in a workspace records, before it commits, an event for each agreement and each occurrence it wrote,
+// carrying the record as it now stands. Found by the rows' changed_xact, which every write sets, so no write path can
+// forget one: they all run in inWorkspace, but the follower, which records what each event wrote by its ID
+// (publishOccurrences), as its transaction holds many events.
 
 // EventNamespaces implements service.Producer.
 func (s *Service) EventNamespaces() []string { return agreementsclient.EventNamespaces }
@@ -51,18 +52,36 @@ func (s *Service) publish(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
-	visits, err := q.VisitsWrittenHere(ctx)
+	occurrences, err := q.OccurrencesWrittenHere(ctx)
 	if err != nil {
 		return err
 	}
-	for _, v := range visits {
-		data := visitEvent(v.AgreementsVisit, v.AgreementCustomerID, v.SkipReason)
-		if _, err := agreementsclient.AgreementVisitChanged.Record(ctx, tx, s.events, typeid.VisitID(v.AgreementsVisit.ID),
-			data); err != nil {
+	for _, o := range occurrences {
+		if err := s.recordOccurrence(ctx, tx, o.AgreementsVisit, o.AgreementCustomerID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// publishOccurrences records an event for each of these occurrences, as they now stand.
+func (s *Service) publishOccurrences(ctx context.Context, tx pgx.Tx, ids ...uuid.UUID) error {
+	rows, err := store.New(tx).OccurrencesByID(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, o := range rows {
+		if err := s.recordOccurrence(ctx, tx, o.AgreementsVisit, o.AgreementCustomerID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) recordOccurrence(ctx context.Context, tx pgx.Tx, v store.AgreementsVisit, customer *uuid.UUID) error {
+	data := occurrenceEvent(v, customer)
+	_, err := agreementsclient.AgreementOccurrenceChanged.Record(ctx, tx, s.events, data.ID, data)
+	return err
 }
 
 func agreementEvent(a store.AgreementsAgreement) agreementsclient.Agreement {
@@ -116,27 +135,27 @@ func annualAmount(a store.AgreementsAgreement) int64 {
 	return total
 }
 
-func visitEvent(v store.AgreementsVisit, customer *uuid.UUID, skip string) agreementsclient.Visit {
-	out := agreementsclient.Visit{ID: typeid.VisitID(v.ID), AgreementID: typeid.AgreementID(v.AgreementID),
+func occurrenceEvent(v store.AgreementsVisit, customer *uuid.UUID) agreementsclient.Occurrence {
+	out := agreementsclient.Occurrence{ID: typeid.OccurrenceID(v.ID), AgreementID: typeid.AgreementID(v.AgreementID),
 		Kind: v.Kind, ServiceName: v.ServiceName, CustomerName: v.CustomerName, Status: v.Status,
-		ScheduledLocal: v.ScheduledLocal.Format(recurrence.LocalLayout), Zone: v.Zone,
-		ScheduledAt: v.ScheduledAt.UTC(), DurationSeconds: v.DurationSeconds, RoutePosition: v.RoutePosition,
-		PriceAmount: v.PriceAmount, Currency: v.Currency, StartedAt: utc(v.StartedAt),
-		CompletedAt: utc(v.CompletedAt), DeletedAt: utc(v.DeletedAt)}
+		StatusReason: v.StatusReason, ScheduledLocal: v.ScheduledLocal.Format(recurrence.LocalLayout), Zone: v.Zone,
+		ScheduledAt: v.ScheduledAt.UTC(), DurationSeconds: v.DurationSeconds, VisitStatus: v.VisitStatus,
+		PriceAmount: v.PriceAmount, Currency: v.Currency, CompletedAt: utc(v.CompletedAt), DeletedAt: utc(v.DeletedAt)}
 	if customer != nil {
 		c := typeid.CustomerID(*customer)
 		out.CustomerID = &c
-	}
-	if v.TechnicianID != nil {
-		t := typeid.UserID(*v.TechnicianID)
-		out.TechnicianID = &t
 	}
 	if v.JobID != nil {
 		j := typeid.JobID(*v.JobID)
 		out.JobID = &j
 	}
-	if v.Status == "skipped" && skip != "" {
-		out.StatusReason = &skip
+	if v.FieldVisitID != nil {
+		fv := typeid.VisitID(*v.FieldVisitID)
+		out.VisitID = &fv
+	}
+	if v.ResourceID != nil {
+		r := typeid.ResourceID(*v.ResourceID)
+		out.ResourceID = &r
 	}
 	return out
 }

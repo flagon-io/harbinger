@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 )
@@ -92,6 +93,29 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 			}
 			if err := q.RecordStatus(ctx, status); err != nil {
 				return err
+			}
+			if j.Technician < 0 {
+				continue
+			}
+			// Its visit, under its booking's UUID, at the booking's time.
+			start := localtime.Time{Local: j.Start, Zone: seed.DemoZone}
+			wall, err := start.Wall()
+			if err != nil {
+				return fmt.Errorf("%s: %w", j.ID, err)
+			}
+			at, _ := start.Instant()
+			visitStatus := VisitScheduled
+			switch j.Status {
+			case StatusInProgress:
+				visitStatus = VisitOnSite
+			case StatusDone:
+				visitStatus = VisitCompleted
+			}
+			if _, err := q.SeedVisit(ctx, store.SeedVisitParams{ID: j.Visit.UUID(), JobID: j.ID.UUID(),
+				Status: visitStatus, StartLocal: &wall, Zone: new(seed.DemoZone), StartsAt: &at,
+				DurationSeconds: new(int32(j.Duration)), //nolint:gosec // a demo job's length, in seconds
+				ResourceID:      params.ResourceID, BookingID: params.BookingID, Reset: reset}); err != nil {
+				return fmt.Errorf("%s's visit: %w", j.ID, err)
 			}
 		}
 		// Jobs seeded before the field service had events are told of once, so what follows them counts them.

@@ -118,12 +118,12 @@ func (s *Service) fulfil(ctx context.Context, ws, id uuid.UUID) error {
 	return s.setFulfilment(ctx, ws, id, FulfilmentDone, "")
 }
 
-// creation is the agreement a recurring line becomes.
+// creation is the agreement a recurring line becomes: the quote's customer at its place, the line's service. A line
+// is given an agreement's ID only when the quote has both.
 func creation(ws uuid.UUID, v view, l store.QuoteLinesRow, number string) (agreementsclient.Creation, error) {
 	r := v.row
-	var a Address
-	if err := readAddress(r.Address, &a); err != nil {
-		return agreementsclient.Creation{}, err
+	if r.CustomerID == nil || r.PlaceID == nil {
+		return agreementsclient.Creation{}, errors.New("quotes: an agreement needs the customer and their place")
 	}
 	var rule recurrence.Rule
 	if err := json.Unmarshal(l.Recurrence, &rule); err != nil {
@@ -134,25 +134,13 @@ func creation(ws uuid.UUID, v view, l store.QuoteLinesRow, number string) (agree
 		return agreementsclient.Creation{}, err
 	}
 	n := agreementsclient.NewAgreement{ID: typeid.AgreementID(*l.AgreementID),
-		Customer: agreementsclient.Customer{Name: r.CustomerName},
-		Address: agreementsclient.Address{Country: a.Country, Lines: a.Lines, Locality: a.Locality, Region: a.Region,
-			PostalCode: a.PostalCode},
-		Service:    agreementsclient.Service{Name: l.Name, DurationSeconds: visitSeconds(l)},
+		Customer:   agreementsclient.Customer{ID: typeid.CustomerID(*r.CustomerID)},
+		PlaceID:    typeid.PlaceID(*r.PlaceID),
+		Service:    agreementsclient.Service{ID: typeid.ItemID(l.ItemID), DurationSeconds: visitSeconds(l)},
 		Recurrence: rule,
 		Price: agreementsclient.Price{Amount: line.Amount.Amount, Currency: line.Amount.Currency,
 			Per: *l.Per},
 		Notes: notes(number, l.Description)}
-	if r.CustomerID != nil {
-		id := typeid.CustomerID(*r.CustomerID)
-		n.Customer.ID = &id
-	}
-	if r.PlaceID != nil {
-		id := typeid.PlaceID(*r.PlaceID)
-		n.PlaceID = &id
-	}
-	if r.Longitude != nil && r.Latitude != nil {
-		n.Point = &agreementsclient.Point{Longitude: *r.Longitude, Latitude: *r.Latitude}
-	}
 	if line.Initial != nil {
 		n.Initial = &agreementsclient.Initial{
 			At:    agreementsclient.LocalTime{Local: line.Initial.At.Local, Zone: line.Initial.At.Zone},
