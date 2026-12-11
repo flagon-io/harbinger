@@ -50,7 +50,7 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
           </div>
         </HeaderRow>
       </header>
-      <main id="content" className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-8 p-4 md:p-8">
+      <main id="content" className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col p-4 md:p-8">
         <Toaster>{children}</Toaster>
       </main>
     </>

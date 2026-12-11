@@ -1,7 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@harbinger/ui/components/ui/card";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { RETURN_TO } from "@/lib/return-to";
 
@@ -11,25 +14,15 @@ import { RETURN_TO } from "@/lib/return-to";
  */
 export type AuthWidth = "narrow" | "wide";
 
-// The column, and the card's padding: a little less on a phone, so a 320-pixel screen keeps room for the code's six
-// boxes, and a little more in the wide card, which has more to space out.
-export const authWidths: Record<AuthWidth, { column: string; card: string }> = {
-  narrow: { column: "max-w-sm", card: "p-5 sm:p-6" },
-  wide: { column: "max-w-md", card: "p-5 sm:p-8" },
-};
+/** The column's width, for each. */
+export const authWidths: Record<AuthWidth, string> = { narrow: "max-w-sm", wide: "max-w-md" };
 
 /**
- * What makes a control a finger's 44 pixels tall on a phone, and leaves it shadcn's height elsewhere: for every input
- * and button of the account forms.
- */
-export const tapHeight = "max-sm:h-11";
-
-/**
- * The page around every account form: centered, under the wordmark, its title and a line saying what it's for. The
- * wordmark goes home: `home` where it's given (signing in or up, the site's address, since a signed-out visit to the
- * app's / only comes back here), the app's own / otherwise (a workspace, for someone signed in). `inShell` when it's
- * drawn in your account's frame ((account)/layout.tsx), which has the sidebar, the brand and the page's landmark
- * already: the same column, without the wordmark, nearer the top.
+ * The page around every account form: centered, under the wordmark, a card with its title and a line saying what it's
+ * for over the form, as shadcn's sign-in blocks draw it. The wordmark goes home: `home` where it's given (signing in or
+ * up, the site's address, since a signed-out visit to the app's / only comes back here), the app's own / otherwise (a
+ * workspace, for someone signed in). `inShell` when it's drawn in your account's frame ((account)/layout.tsx), which
+ * has the sidebar, the brand and the page's landmark already: the same column, without the wordmark, nearer the top.
  */
 export function AuthFrame({
   width = "narrow",
@@ -52,7 +45,6 @@ export function AuthFrame({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { column, card } = authWidths[width];
   const Column = inShell ? "div" : "main";
   return (
     <div
@@ -62,23 +54,29 @@ export function AuthFrame({
           : "flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6"
       }
     >
-      <Column className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
-        <div className="flex flex-col items-center gap-6 text-center">
-          {inShell ? null : home.startsWith("/") ? (
-            <Link href={home} className="flex text-4xl">
-              <Wordmark markColor="var(--mark)" />
-            </Link>
-          ) : (
-            <a href={home} className="flex text-4xl">
-              <Wordmark markColor="var(--mark)" />
-            </a>
-          )}
-          <div className="flex flex-col gap-2">
-            <h1 className="font-semibold tracking-tight text-2xl">{title}</h1>
-            {subtitle && <p className="text-sm text-balance text-muted-foreground">{subtitle}</p>}
+      <Column className={`flex w-full flex-1 flex-col gap-6 ${authWidths[width]}`}>
+        {inShell ? null : (
+          <div className="flex justify-center">
+            {home.startsWith("/") ? (
+              <Link href={home} className="flex text-4xl">
+                <Wordmark markColor="var(--mark)" />
+              </Link>
+            ) : (
+              <a href={home} className="flex text-4xl">
+                <Wordmark markColor="var(--mark)" />
+              </a>
+            )}
           </div>
-        </div>
-        <div className={`rounded-xl border ${card}`}>{children}</div>
+        )}
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h1>{title}</h1>
+            </CardTitle>
+            {subtitle && <CardDescription>{subtitle}</CardDescription>}
+          </CardHeader>
+          <CardContent>{children}</CardContent>
+        </Card>
         {footer}
       </Column>
     </div>
@@ -90,15 +88,12 @@ export function ReturnToField({ returnTo }: { returnTo?: string }) {
   return returnTo ? <input type="hidden" name={RETURN_TO} value={returnTo} /> : null;
 }
 
-/** The box under the card that leads to the other form: "New to Harbinger? Create an account", and back. */
+/** The line under the card that leads to the other form: "New to Harbinger? Create an account", and back. */
 export function AuthSwitch({ prompt, href, children }: { prompt: string; href: string; children: ReactNode }) {
   return (
-    <p className="rounded-xl border p-4 text-center text-sm">
-      {prompt} {/* The hit area reaches past the words, to a finger's 44 pixels, without moving them. */}
-      <Link
-        href={href}
-        className="relative text-primary underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5 hover:underline"
-      >
+    <p className="text-center text-sm text-muted-foreground">
+      {prompt}
+      <Link href={href} className={buttonVariants({ variant: "link", className: tapHeight })}>
         {children}
       </Link>
     </p>

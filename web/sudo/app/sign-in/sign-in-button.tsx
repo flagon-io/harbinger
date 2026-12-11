@@ -8,6 +8,7 @@ import { getPasskey, passkeyError, passkeysSupported } from "@harbinger/config/w
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import type { ActionResult } from "@/lib/action-result";
 
@@ -73,7 +74,7 @@ export function SignInButton({ addKey }: { addKey: string }) {
           </AlertDescription>
         </Alert>
       )}
-      <Button type="button" className="max-sm:h-11" onClick={signIn} disabled={pending}>
+      <Button type="button" className={tapHeight} onClick={signIn} disabled={pending}>
         {pending ? <Spinner aria-hidden /> : <FingerprintIcon aria-hidden data-icon="inline-start" />}
         Sign in with a passkey
       </Button>
