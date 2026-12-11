@@ -76,6 +76,9 @@ const (
 	// methods on file, the payments taken and refunded (services/payments).
 	PaymentsRead  = "payments:read"
 	PaymentsWrite = "payments:write"
+	// AutomationRead and AutomationWrite are a workspace's workflows and their runs (services/automation).
+	AutomationRead  = "automation:read"
+	AutomationWrite = "automation:write"
 	// SecurityEventsRead reads a workspace's security log (internal/securitylog).
 	SecurityEventsRead = "security-events:read"
 	WebhooksRead       = "webhooks:read"
@@ -260,6 +263,10 @@ var catalog = []Scope{
 		"them.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: FilesWrite, Description: "Upload files, attach them to a workspace's records and detach them, rename " +
 		"them and delete them.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: AutomationRead, Description: "Read a workspace's workflows, what each does and when, and their runs.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: AutomationWrite, Description: "Make, change, pause and delete a workspace's workflows, and retry their " +
+		"failed runs, if your role manages them.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the occurrences they promise and " +
 		"how each went.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, and " +

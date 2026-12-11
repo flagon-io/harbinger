@@ -371,7 +371,7 @@
         "name": "Workflows and automation",
         "area": "platform",
         "summary": "When this happens, do that, without code.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {

@@ -108,6 +108,7 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   "": "What's happening in the workspace, and where to start",
   tasks: "Your open tasks by when they're due, and your mentions",
   objects: "The kinds of records the workspace keeps, and their fields",
+  workflows: "What happens on its own when something does, and how each run went",
   apps: "Find apps and add them to the workspace",
   agreements: "Service promised again and again, and when it's due",
   "application-records": "Regulated products applied, and the report to file",
