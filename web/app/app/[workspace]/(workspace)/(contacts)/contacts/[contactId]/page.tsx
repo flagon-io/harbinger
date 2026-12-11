@@ -18,7 +18,10 @@ import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Contact, contactLine, formatPhone, kindLabel, siteName } from "@/lib/contacts";
 import { type Customer } from "@/lib/customers";
+import { RECORD_OBJECTS } from "@/lib/record-life";
 import { signedOut } from "@/lib/result";
+
+import { RecordLife, RecordTags } from "@/app/_record-life/record-life";
 
 import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
@@ -155,6 +158,7 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
   facts.push(["Owner", ownerName(owners, contact.owner_id)]);
   facts.push(["Added", <LocalTime key="added" value={contact.created_at} />]);
   facts.push(["Last changed", <LocalTime key="changed" value={contact.updated_at} />]);
+  const record = { object: RECORD_OBJECTS.contact, id: contact.id, name: contact.name };
 
   return (
     <>
@@ -176,6 +180,9 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
             <span>{[contact.title, organization?.name].filter(Boolean).join(" at ")}</span>
           )}
         </p>
+        <div className="pt-1">
+          <RecordTags workspaceId={workspaceId} record={record} />
+        </div>
       </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
@@ -256,6 +263,7 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
         ) : (
           <LoadError title="Its customers can't be loaded just now" requestId={customers.requestId} />
         )}
+        <RecordLife workspaceId={workspaceId} record={record} />
         <DeleteRecord
           noun="contact"
           name={contact.name}
