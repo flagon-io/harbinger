@@ -27,7 +27,7 @@ var CoreParts = struct {
 	Team string
 }{
 	Services: []string{"identity", "tenants", "webhooks", "apps", "billing", "ai", "exports", "connectors", "objects",
-		"records", "applicationrecords"},
+		"records", "applicationrecords", "messaging"},
 	// _crm is the records' shared pieces (headers, pickers, owners) every app's record pages use.
 	Pages: []string{"[...missing]", "_crm", "apps", "members", "objects", "teams"},
 }

@@ -210,6 +210,10 @@ var takes = map[string]string{
 	"SUDO_GATE_KEYS_URL": "where the keys signing the proxy's assertions are, a JSON Web Key Set, such as " +
 		"https://proxy.example.com/keys",
 	"AI_PROVIDER": "none, for no assistant and the onboarding's questions as a form, or anthropic",
+	"MESSAGING_EMAIL_PROVIDER": "resend, log (records each email and marks it delivered, sending nothing; never in " +
+		"production) or none, for no workspace email",
+	"MESSAGING_SMS_PROVIDER": "twilio, log (records each text and marks it delivered, sending nothing; never in " +
+		"production) or none, for no workspace texts",
 	"ENCRYPTION_KEY": "the keys secrets are sealed with at rest, comma-separated name:base64, each 32 random " +
 		"bytes (openssl rand -base64 32), the first sealing and the rest only opening, such as k1:<base64>",
 }

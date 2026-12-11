@@ -73,6 +73,10 @@ type (
 	jurisdiction  struct{}
 	territory     struct{}
 	routePlan     struct{}
+	sender        struct{}
+	msgTemplate   struct{}
+	outMessage    struct{}
+	consent       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -118,6 +122,10 @@ func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
 func (territory) prefix() string     { return "territory" }
 func (routePlan) prefix() string     { return "routeplan" }
+func (sender) prefix() string        { return "sender" }
+func (msgTemplate) prefix() string   { return "msgtemplate" }
+func (outMessage) prefix() string    { return "outmsg" }
+func (consent) prefix() string       { return "consent" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
@@ -279,6 +287,14 @@ type (
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
 	RoutePlanID = ID[routePlan]
+	// SenderID is an ID starting sender_.
+	SenderID = ID[sender]
+	// MessageTemplateID is an ID starting msgtemplate_.
+	MessageTemplateID = ID[msgTemplate]
+	// OutboundMessageID is an ID starting outmsg_.
+	OutboundMessageID = ID[outMessage]
+	// ConsentID is an ID starting consent_.
+	ConsentID = ID[consent]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -356,4 +372,8 @@ var Types = []Type{
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
+	{"sender", "Who a workspace's messages are from: an email address or a phone number it sends from."},
+	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
+	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
+	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
 }

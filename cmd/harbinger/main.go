@@ -108,6 +108,8 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/messaging"
+	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/objects"
 	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
 	"github.com/flagon-io/harbinger/services/records"
@@ -139,6 +141,8 @@ type platform struct {
 	customers  *customers.Service
 	catalog    *catalog.Service
 	scheduling *scheduling.Service
+	// messaging is the core's messaging: email and texts to the people a workspace deals with, and their consent.
+	messaging *messaging.Service
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
@@ -186,6 +190,8 @@ type platform struct {
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
+	// messagingClient is how apps and workflows send messages, the same way.
+	messagingClient *messagingclient.Client
 	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
 	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
@@ -232,7 +238,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		connectors: connectors.New(ps.of("connectors")).WithSecrets(sealing),
 		contacts:   contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
-		sales:   sales.New(ps.of("sales")),
+		sales: sales.New(ps.of("sales")), messaging: messaging.New(ps.of("messaging")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
@@ -260,6 +266,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
+	p.messagingClient = messagingclient.New(rpc.InProcess("messaging", p.messaging.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -284,6 +291,7 @@ func (p platform) wire() {
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
 	p.customers.WithContacts(p.contactsClient)
+	p.messaging.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
 	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
@@ -300,7 +308,8 @@ func (p platform) wire() {
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
 	p.routing.WithAgreements(p.agreementsClient)
-	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
+	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
+		webhooks.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
 
@@ -317,10 +326,11 @@ var calls = map[string][]string{
 	"tenants":      {"identity", "apps", "billing"},
 	"billing":      {"tenants"},
 	"customers":    {"contacts"},
+	"messaging":    {"contacts"},
 	"sales":        {"contacts", "customers"},
 	"ai":           {"tenants", "apps", "identity"},
 	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"webhooks":     {"tenants"},
+	"webhooks":     {"tenants", "messaging"},
 	"connectors":   {"tenants"},
 	"records":      {"objects", "tenants"},
 	"routing":      {"agreements"},
@@ -329,7 +339,7 @@ var calls = map[string][]string{
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
-		p.customers, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
+		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
 		p.catalog, p.scheduling, p.fieldservice}
 }
 
@@ -480,6 +490,9 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["scheduling"]; u != "" {
 		p.schedulingClient = schedulingclient.New(rpc.Remote("scheduling", u, p.keys.Signer))
 	}
+	if u := in.URLs["messaging"]; u != "" {
+		p.messagingClient = messagingclient.New(rpc.Remote("messaging", u, p.keys.Signer))
+	}
 	p.wire()
 	return p
 }
@@ -492,7 +505,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
 		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
 		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
-		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal()}
+		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(),
+		"messaging": p.messaging.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -928,6 +942,8 @@ func logger(cfg config.Config) *slog.Logger {
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
+//   - demo messaging: the demo's email address and number (seed.DemoSenders), and its templates: a visit's reminder,
+//     the technician on the way, the service report and a seasonal offer (seed.DemoTemplates).
 //
 // It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
@@ -986,7 +1002,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
 		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID),
 		p.catalog.Seeder(seed.Demo, seed.DemoItems), p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
-		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
+		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -1130,6 +1147,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// Workspace messaging's providers, by channel: required outside local, none included, so messages are never sent,
+	// or not, because nobody said.
+	sending, err := config.LoadMessaging(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	// The routing engine Routing plans with: required outside local, none included, so plans are never on straight
 	// lines because nobody said.
 	solver, err := engine.LoadConfig(getenv, cfg.Env)
@@ -1218,6 +1241,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
 	p.ai.WithModels(routes).WithLayout(layout)
+	p.messaging.WithTransports(messagingTransports(sending)).WithPublicURL(cfg.PublicURL).
+		WithSigning(sending.TwilioAuthToken, sending.ResendWebhookSecret)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
 	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and
@@ -1401,4 +1426,21 @@ func healthcheck(ctx context.Context, port string) error {
 		return fmt.Errorf("unhealthy: %s", res.Status)
 	}
 	return nil
+}
+
+// messagingTransports are each channel's transport, as the install's settings say: nil for none.
+func messagingTransports(m config.Messaging) (email, sms messaging.Transport) {
+	switch m.Email {
+	case config.MessagingResend:
+		email = messaging.NewResend(m.ResendAPIKey, m.ResendAPIURL)
+	case config.MessagingLog:
+		email = messaging.NewLogTransport()
+	}
+	switch m.SMS {
+	case config.MessagingTwilio:
+		sms = messaging.NewTwilio(m.TwilioAccountSID, m.TwilioAuthToken, m.TwilioAPIURL)
+	case config.MessagingLog:
+		sms = messaging.NewLogTransport()
+	}
+	return email, sms
 }

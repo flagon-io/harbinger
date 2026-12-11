@@ -125,6 +125,13 @@ const (
 	// and status (services/fieldservice).
 	JobsRead  = "jobs:read"
 	JobsWrite = "jobs:write"
+	// MessagesRead and MessagesWrite are what a workspace sends the people it deals with, by email and text, and what
+	// it sends them with: its messages, templates, senders and sending settings (services/messaging). ConsentsRead
+	// and ConsentsWrite are its consent ledger: what each address has agreed to receive.
+	MessagesRead  = "messages:read"
+	MessagesWrite = "messages:write"
+	ConsentsRead  = "consents:read"
+	ConsentsWrite = "consents:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -237,6 +244,15 @@ var catalog = []Scope{
 	{Name: RoutesWrite, Description: "Make, change and delete a workspace's territories, and plan its days' " +
 		"routes, assigning each visit its technician, place in their day and start.", Level: LevelWorkspace,
 		Kinds: tokens},
+	{Name: MessagesRead, Description: "Read the messages a workspace sent and will send, what happened to each, and " +
+		"its templates, senders and sending settings.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: MessagesWrite, Description: "Send messages to a workspace's contacts by email and text, cancel and " +
+		"resend them, and, as an owner or admin, change its templates, senders and sending settings.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ConsentsRead, Description: "Read what each of a workspace's contacts' addresses and numbers has agreed " +
+		"to receive, and the ledger it's kept in.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ConsentsWrite, Description: "Record an address or number agreeing to messages, or taking it back, with " +
+		"how and where.", Level: LevelWorkspace, Kinds: workspaceTokens},
 }
 
 // All is every scope, by name.
