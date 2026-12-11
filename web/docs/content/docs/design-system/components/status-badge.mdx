@@ -1,0 +1,43 @@
+---
+title: StatusBadge
+description: What a state looks like, the same on every page, in one of four tones.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+<ComponentPreview name="status-badge/demo" />
+
+Ours. A state, drawn the same on every page as shadcn's [Badge](/design-system/components/badge) in one of four tones.
+A page maps its own states to a tone, never to a badge's variant itself:
+
+| Tone      | For                                                  | Drawn as    |
+| --------- | ---------------------------------------------------- | ----------- |
+| `live`    | What's live or done well: active, running, installed | Default     |
+| `settled` | What's settled: paused, completed, verified          | Secondary   |
+| `pending` | What hasn't started: scheduled, waiting, coming soon | Outline     |
+| `failed`  | What failed                                          | Destructive |
+
+```tsx
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
+
+<StatusBadge tone="live">Active</StatusBadge>;
+```
+
+## Props
+
+<PropsTable
+  of="StatusBadge"
+  props={[
+    { name: "tone", type: '"live" | "settled" | "pending" | "failed"', description: "Which of the four it is." },
+    { name: "children", type: "ReactNode", description: "The state, in a word or two." },
+  ]}
+/>
+
+## Accessibility
+
+- The state is its word, never its color alone, so it reads the same to everyone.
+
+## House rules
+
+- Every state a page shows is a StatusBadge, in the tone its meaning has, so one state looks the same everywhere.

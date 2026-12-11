@@ -6,7 +6,15 @@ import { type FormEvent, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
 import { Button } from "@harbinger/ui/components/ui/button";
-import { FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@harbinger/ui/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
@@ -89,20 +97,18 @@ export function InstallChooser({
           className="flex flex-col gap-2"
         >
           {workspaces.map((w) => (
-            <FieldLabel
-              key={w.id}
-              htmlFor={`workspace-${w.id}`}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal has-data-checked:border-primary"
-            >
-              <RadioGroupItem id={`workspace-${w.id}`} value={w.id} />
-              <WorkspaceMark name={w.name} />
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-medium">{w.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {roleLabel(w.role)}
-                  {managesApps(w.role) ? "" : ": you'd ask an admin"}
-                </span>
-              </span>
+            <FieldLabel key={w.id} htmlFor={`workspace-${w.id}`}>
+              <Field orientation="horizontal">
+                <WorkspaceMark name={w.name} />
+                <FieldContent className="min-w-0">
+                  <FieldTitle>{w.name}</FieldTitle>
+                  <FieldDescription>
+                    {roleLabel(w.role)}
+                    {managesApps(w.role) ? "" : ": you'd ask an admin"}
+                  </FieldDescription>
+                </FieldContent>
+                <RadioGroupItem id={`workspace-${w.id}`} value={w.id} />
+              </Field>
             </FieldLabel>
           ))}
         </RadioGroup>

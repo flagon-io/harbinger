@@ -114,7 +114,7 @@ function PageLink({ node, current, onNavigate }: { node: PageTree.Item; current:
       aria-current={current ? "page" : undefined}
       className={cn(
         "flex min-h-11 items-center rounded-lg px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:min-h-9",
-        current && "bg-brand-tint text-brand hover:text-brand",
+        current && "bg-muted font-medium text-foreground",
       )}
     >
       {node.name}

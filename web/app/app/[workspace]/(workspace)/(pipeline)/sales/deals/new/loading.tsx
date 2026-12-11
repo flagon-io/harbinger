@@ -1,4 +1,5 @@
-import { SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { FormSkeleton } from "@/app/[workspace]/(workspace)/_crm/form-skeleton";
 import { newDealIntro } from "../../sales-sections";
@@ -8,9 +9,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="New deal">
+        <PageHeader title="New deal">
           <p>{newDealIntro}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <FormSkeleton labels={["Name", "Stage", "Value", "Expected close", "Customer", "Contacts", "Owner", "Notes"]} />

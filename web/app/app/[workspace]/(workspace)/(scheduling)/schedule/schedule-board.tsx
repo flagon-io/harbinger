@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, UsersIcon } from "lucide-r
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -99,82 +100,84 @@ export function ScheduleBoard({
   }
 
   return (
-    <section aria-labelledby="schedule-day" className="flex flex-col gap-4" aria-busy={pending}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="me-auto flex flex-col">
-          <h2 id="schedule-day" className="text-lg font-semibold">
-            {formatDate(date, locale)}
-          </h2>
-          <p className="text-sm text-muted-foreground">Times in {zone.replaceAll("_", " ")}</p>
-        </div>
-        <nav aria-label="Days" className="flex gap-2">
-          <Link href={`${base}?date=${previous}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <ChevronLeftIcon aria-hidden data-icon="inline-start" />
-            Previous
-          </Link>
-          <Link
-            href={base}
-            aria-current={isToday ? "date" : undefined}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            Today
-          </Link>
-          <Link href={`${base}?date=${next}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Next
-            <ChevronRightIcon aria-hidden data-icon="inline-end" />
-          </Link>
-        </nav>
-        <Link href={`${base}/resources`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-          <UsersIcon aria-hidden data-icon="inline-start" />
-          Resources
-        </Link>
-        <Button
-          size="sm"
-          onClick={() => {
+    <div aria-busy={pending}>
+      <SettingsSection
+        id="schedule-day"
+        title={formatDate(date, locale)}
+        description={`Times in ${zone.replaceAll("_", " ")}`}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <nav aria-label="Days" className="flex gap-2">
+              <Link href={`${base}?date=${previous}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <ChevronLeftIcon aria-hidden data-icon="inline-start" />
+                Previous
+              </Link>
+              <Link
+                href={base}
+                aria-current={isToday ? "date" : undefined}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Today
+              </Link>
+              <Link href={`${base}?date=${next}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Next
+                <ChevronRightIcon aria-hidden data-icon="inline-end" />
+              </Link>
+            </nav>
+            <Link href={`${base}/resources`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <UsersIcon aria-hidden data-icon="inline-start" />
+              Resources
+            </Link>
+            <Button
+              size="sm"
+              onClick={() => {
+                remember();
+                setBook({ resourceId: resources[0].id, start: `${date}T${hhmm(9 * 60)}:00` });
+              }}
+            >
+              <PlusIcon aria-hidden data-icon="inline-start" />
+              Book time
+            </Button>
+          </div>
+        }
+      >
+        <DayBoard
+          date={date}
+          label={`Bookings on ${formatDate(date, locale)}`}
+          rows={rows}
+          blocks={blocks}
+          hours={hours}
+          onBlockClick={(id) => {
             remember();
-            setBook({ resourceId: resources[0].id, start: `${date}T${hhmm(9 * 60)}:00` });
+            setOpen(bookings.find((b) => b.id === id));
           }}
-        >
-          <PlusIcon aria-hidden data-icon="inline-start" />
-          Book time
-        </Button>
-      </div>
-      <DayBoard
-        date={date}
-        label={`Bookings on ${formatDate(date, locale)}`}
-        rows={rows}
-        blocks={blocks}
-        hours={hours}
-        onBlockClick={(id) => {
-          remember();
-          setOpen(bookings.find((b) => b.id === id));
-        }}
-        onSlotClick={(resourceId, startLocal) => {
-          remember();
-          setBook({ resourceId, start: startLocal });
-        }}
-        onDropBlock={drop}
-      />
-      <p className="text-sm text-muted-foreground">
-        Press open hours to book them, or a booking to move or cancel it. Drag a booking to move it to another time or
-        resource.
-      </p>
-      <BookDialog
-        workspaceId={workspaceId}
-        zone={zone}
-        resources={resources}
-        value={book}
-        onClose={() => setBook(undefined)}
-        finalFocus={opener}
-      />
-      <BookingDialog
-        workspaceId={workspaceId}
-        zone={zone}
-        resources={resources}
-        booking={open}
-        onClose={() => setOpen(undefined)}
-        finalFocus={opener}
-      />
-    </section>
+          onSlotClick={(resourceId, startLocal) => {
+            remember();
+            setBook({ resourceId, start: startLocal });
+          }}
+          onDropBlock={drop}
+        />
+        <p className="text-sm text-muted-foreground">
+          Press open hours to book them, or a booking to move or cancel it. Drag a booking to move it to another time or
+          resource.
+        </p>
+        <BookDialog
+          workspaceId={workspaceId}
+          zone={zone}
+          resources={resources}
+          value={book}
+          onClose={() => setBook(undefined)}
+          finalFocus={opener}
+        />
+        <BookingDialog
+          workspaceId={workspaceId}
+          zone={zone}
+          resources={resources}
+          booking={open}
+          onClose={() => setOpen(undefined)}
+          finalFocus={opener}
+        />
+      </SettingsSection>
+    </div>
   );
 }

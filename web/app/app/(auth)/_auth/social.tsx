@@ -1,8 +1,7 @@
 import { Button } from "@harbinger/ui/components/ui/button";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { SoonBadge } from "@/app/_shell/soon-badge";
-
-import { tapHeight } from "./auth-frame";
 
 // Signing in with another provider's account: shown now, so the pages have their final shape, and disabled until
 // each is wired, saying so with Soon, as the app does. Each on its own line at the form's full width, on every page

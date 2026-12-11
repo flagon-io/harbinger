@@ -1,6 +1,7 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 
-import { SettingsHeader, SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
 import { FormSkeleton } from "@/app/[workspace]/(workspace)/_crm/form-skeleton";
 
@@ -9,9 +10,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title={<TitleSkeleton />}>
+        <PageHeader title={<TitleSkeleton />}>
           <SkeletonText className="w-80" />
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <FormSkeleton labels={["Name", "Currency", "Owner"]} />

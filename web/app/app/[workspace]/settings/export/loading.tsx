@@ -1,5 +1,6 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { Empty, EmptyContent, EmptyHeader } from "@harbinger/ui/components/ui/empty";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { ButtonSkeleton, ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
@@ -19,14 +20,16 @@ export default function Loading() {
         <ListSkeleton label={exportSection.title} rows={[["w-28"], ["w-28"]]} />
       </SettingsSection>
       <SettingsSection {...importSection}>
-        <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-8">
-          <Skeleton className="size-10 rounded-lg" />
-          <div className="flex flex-col items-center gap-1">
+        <Empty className="border">
+          <EmptyHeader>
+            <Skeleton className="size-8 rounded-lg" />
             <SkeletonText className="w-48" />
             <SkeletonText className="w-72 max-w-full" />
-          </div>
-          <ButtonSkeleton className="w-36" />
-        </div>
+          </EmptyHeader>
+          <EmptyContent>
+            <ButtonSkeleton className="w-36" />
+          </EmptyContent>
+        </Empty>
       </SettingsSection>
     </SettingsLoading>
   );

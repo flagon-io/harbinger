@@ -22,7 +22,7 @@ import {
   quantityOf,
   statusAction,
   statusLabel,
-  statusVariant,
+  statusTone,
   visitBody,
   visitJobIds,
   visitMinutes,
@@ -43,9 +43,10 @@ const visit = {
 test("a status reads as words, and one the app doesn't know as the API wrote it", () => {
   assert.deepEqual(JOB_STATUSES.map(statusLabel), ["New", "Scheduled", "In progress", "Done", "Cancelled"]);
   assert.equal(statusLabel("paused"), "paused");
-  assert.equal(statusVariant("in_progress"), "default");
-  assert.equal(statusVariant("cancelled"), "destructive");
-  assert.equal(statusVariant("new"), "outline");
+  assert.equal(statusTone("in_progress"), "live");
+  assert.equal(statusTone("done"), "settled");
+  assert.equal(statusTone("cancelled"), "failed");
+  assert.equal(statusTone("new"), "pending");
 });
 
 test("a job moves only where the API lets it, and its buttons say how", () => {

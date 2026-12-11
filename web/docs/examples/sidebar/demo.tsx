@@ -36,7 +36,7 @@ export default function SidebarDemo() {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground type-heading text-background">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground font-semibold tracking-tight text-background">
                   A
                 </span>
                 <span className="font-medium">Acme Supply</span>
@@ -53,7 +53,6 @@ export default function SidebarDemo() {
                     <SidebarMenuButton
                       isActive={i === 1}
                       tooltip={label}
-                      className="data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand"
                       render={<a href={`#${label.toLowerCase()}`} aria-current={i === 1 ? "page" : undefined} />}
                     >
                       <Icon />

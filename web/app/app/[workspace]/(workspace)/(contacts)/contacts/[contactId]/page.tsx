@@ -12,9 +12,9 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Contact, contactLine, formatPhone, kindLabel, siteName } from "@/lib/contacts";
 import { type Customer } from "@/lib/customers";
@@ -26,7 +26,6 @@ import { RecordLife, RecordTags } from "@/app/_record-life/record-life";
 import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { deleteContact } from "../actions";
 import { customersSection, detailsSection, peopleSection } from "../contacts-sections";
 import { MakeCustomer } from "./make-customer";
@@ -72,7 +71,7 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Contact" />
+        <PageHeader title="Contact" />
         <LoadError title="This contact can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -163,10 +162,8 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
 
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title={contact.name}
-        badges={<Badge variant="outline">{kindLabel(contact.kind)}</Badge>}
-        tags={<RecordTags workspaceId={workspaceId} record={record} />}
         actions={
           <>
             <Link href={`${base}/${contact.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -177,10 +174,16 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
           </>
         }
       >
-        {contact.kind === "person" && (contact.title || organization) && (
-          <p>{[contact.title, organization?.name].filter(Boolean).join(" at ")}</p>
-        )}
-      </RecordHeader>
+        <p className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">{kindLabel(contact.kind)}</Badge>
+          {contact.kind === "person" && (contact.title || organization) && (
+            <span>{[contact.title, organization?.name].filter(Boolean).join(" at ")}</span>
+          )}
+        </p>
+        <div className="pt-1">
+          <RecordTags workspaceId={workspaceId} record={record} />
+        </div>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
           <FactList facts={facts} />

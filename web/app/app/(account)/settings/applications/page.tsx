@@ -21,7 +21,7 @@ import { signedOut } from "@/lib/result";
 import { lastUsed } from "@/lib/tokens";
 import { cursorOf } from "@/lib/when";
 
-import { ListRow, Pager, SettingsList } from "../_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { RevokeAllApps, RevokeApp, SortApps } from "./app-actions";
 import { ApplicationsHeader, applicationsSection } from "./applications-header";

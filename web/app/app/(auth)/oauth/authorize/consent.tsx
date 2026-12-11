@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui
 import { Button } from "@harbinger/ui/components/ui/button";
 import { FieldDescription, FieldError, FieldLegend, FieldSeparator, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { signOut } from "@/app/actions";
 import { forgetRecentsHere } from "@/lib/recents";
@@ -19,7 +20,7 @@ import {
   sentenceOf,
 } from "@/lib/consent";
 
-import { AuthFrame, tapHeight } from "../../_auth/auth-frame";
+import { AuthFrame } from "../../_auth/auth-frame";
 import { type DecideResult, decide } from "./actions";
 import { ClientIdentity, ClientWarning, ScopeList, type Workspace, WorkspacePicker } from "./consent-parts";
 
@@ -137,13 +138,9 @@ export function Consent({
                   }}
                 />
               ) : (
-                <button
-                  type="button"
-                  className="relative w-fit text-sm font-medium text-primary underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline"
-                  onClick={() => setAdding(true)}
-                >
+                <Button type="button" variant="link" className={`w-fit ${tapHeight}`} onClick={() => setAdding(true)}>
                   Let it reach more workspaces
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -184,10 +181,11 @@ export function Consent({
         <FieldSeparator />
         <div className="flex flex-col gap-2 text-sm text-muted-foreground">
           <p>
-            Signed in as <span className="font-medium text-foreground">{email}</span>.{" "}
-            <button
+            Signed in as <span className="font-medium text-foreground">{email}</span>.
+            <Button
               type="button"
-              className="relative font-medium text-primary underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline disabled:opacity-50"
+              variant="link"
+              className={tapHeight}
               disabled={busy}
               onClick={() => {
                 forgetRecentsHere();
@@ -195,7 +193,7 @@ export function Consent({
               }}
             >
               Not you?
-            </button>
+            </Button>
           </p>
           <p>
             Either way, you&apos;ll go back to{" "}

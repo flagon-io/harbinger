@@ -1,0 +1,41 @@
+---
+title: PageHeader
+description: The top of a signed-in page, the same everywhere one has it, its title, a line and its actions.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+<ComponentPreview name="page-header/demo" align="start" />
+
+Ours. The top of a page, the same everywhere a signed-in page has one (the app, its settings, the operators' console):
+its title, the page's one `<h1>`, in shadcn's type; a line on what the page is for, or what the record is; and the
+page's own actions at the right, over a rule. On a phone the actions go under the title. The page gives the rest.
+
+**Not for:** the pages about Harbinger, which open with their own hero; a part of a page, which is a
+[SettingsSection](/design-system/components/settings-section).
+
+```tsx
+import { PageHeader } from "@harbinger/ui/components/page-header";
+```
+
+## Props
+
+<PropsTable
+  of="PageHeader"
+  props={[
+    { name: "title", type: "ReactNode", description: "The page's title: its one h1." },
+    { name: "children", type: "ReactNode", description: "A line on what the page is for, or what the record is." },
+    { name: "actions", type: "ReactNode", description: "The page's own actions, at the right; under it on a phone." },
+  ]}
+/>
+
+## Accessibility
+
+- The title is the page's `<h1>`, so a screen reader's heading list starts with it.
+- The actions follow the title in the reading order, as they do on a phone.
+
+## House rules
+
+- One PageHeader a page, at its top.
+- At most one primary action in it; the rest outlined or in a menu.
