@@ -532,14 +532,14 @@ design in these ways:
 - **A workflow is a trigger, conditions and a list of actions**, stored in the service's own `workflows` table, every
   change to what it does numbered in `workflow_versions`, which runs pin. There's no draft and no `objects`
   configuration revision yet.
-- **Triggers** are public event types (tenants' and tasks' today), and dates: N days before or after a date field
-  the trigger's events carry, at a time of day in a zone, kept as one timer per record and fired as a job. Schedules
-  aren't built.
+- **Triggers** are public event types (tenants', tasks' and messaging's today), and dates: N days before or after a
+  date field the trigger's events carry, at a time of day in a zone, kept as one timer per record and fired as a job.
+  Schedules aren't built.
 - **Conditions** are field comparisons on the event (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `in`,
   `exists`, `not_exists`), all of which must hold: a small grammar until the shared filter language lands.
-- **Actions** are `create_task`, `add_tag`, `remove_tag` and `call_webhook`. The first three call their service's
-  internal endpoint through its client, as the workspace itself, not through the edge as a workflow principal; the
-  webhook goes through the guarded fetcher, unsigned. Messages wait on the messaging service.
+- **Actions** are `create_task`, `add_tag`, `remove_tag`, `send_message` and `call_webhook`. The first four call their
+  service's internal endpoint through its client, as the workspace itself, not through the edge as a workflow
+  principal; the webhook goes through the guarded fetcher, unsigned.
 - **Runs** are idempotent per event (and per record and date), retried on the schedule [above](#retries-and-idempotency)
   under a key per step, failed for good on what can't pass, and retried by hand from the failed step. Loops are
   stopped by the per-record rate alone: events don't yet say a workflow acted.

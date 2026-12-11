@@ -43,15 +43,26 @@ func TestWorkflowTagsAndMakesTasks(t *testing.T) {
 	decodeJSON(t, rec, &tag)
 	var actions []automation.ActionType
 	decodeJSON(t, a.do(owner, http.MethodGet, ws+"/automation-actions", ""), &actions)
-	if len(actions) != 4 {
+	if len(actions) != 5 {
 		t.Errorf("the actions offered: %+v", actions)
+	}
+	for path, body := range map[string]string{
+		"/message-senders": `{"channel":"email","name":"Home","address":"hello@home.example",
+			"purposes":["informational"]}`,
+		"/message-templates": `{"key":"gate_report","name":"Gate report","purpose":"informational",
+			"email_subject":"About {{ title }}","email_body":"We're on it: {{ title }}."}`,
+	} {
+		if rec := a.do(owner, http.MethodPost, ws+path, body); rec.Code != http.StatusCreated {
+			t.Fatalf("POST %s: %d %s", path, rec.Code, rec.Body)
+		}
 	}
 	rec = a.do(owner, http.MethodPost, ws+"/workflows", `{"name":"Gate trouble",
 		"trigger":{"kind":"event","event_types":["task.created"]},
 		"conditions":[{"field":"data.title","op":"contains","value":"gate"}],
 		"actions":[
 		  {"type":"add_tag","input":{"tag_id":"`+tag.ID+`","record_object":"{{ data.record.object }}","record_id":"{{ data.record.id }}"}},
-		  {"type":"create_task","input":{"title":"Check back with them","description":"About: {{ data.title }}","due_in_days":"2","record_object":"{{ data.record.object }}","record_id":"{{ data.record.id }}"}}]}`)
+		  {"type":"create_task","input":{"title":"Check back with them","description":"About: {{ data.title }}","due_in_days":"2","record_object":"{{ data.record.object }}","record_id":"{{ data.record.id }}"}},
+		  {"type":"send_message","input":{"channel":"email","template":"gate_report","to":"office@home.example","variables":"title={{ data.title }}"}}]}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("making the workflow: %d %s", rec.Code, rec.Body)
 	}
@@ -87,9 +98,18 @@ func TestWorkflowTagsAndMakesTasks(t *testing.T) {
 	}
 	var run automation.RunDetail
 	decodeJSON(t, a.do(owner, http.MethodGet, ws+"/workflow-runs/"+runs[0].ID.String(), ""), &run)
-	if len(run.Steps) != 2 || run.Steps[0].Status != "succeeded" || run.Steps[1].Status != "succeeded" ||
-		!strings.Contains(string(run.Steps[1].Output), "task_") {
+	if len(run.Steps) != 3 || run.Steps[0].Status != "succeeded" || run.Steps[1].Status != "succeeded" ||
+		run.Steps[2].Status != "succeeded" || !strings.Contains(string(run.Steps[1].Output), "task_") ||
+		!strings.Contains(string(run.Steps[2].Output), "outmsg_") {
 		t.Errorf("the run: %+v", run)
+	}
+	var messages []struct {
+		To      string `json:"to"`
+		Subject string `json:"subject"`
+	}
+	decodeJSON(t, a.do(owner, http.MethodGet, ws+"/messages", ""), &messages)
+	if len(messages) != 1 || messages[0].Subject != "About Fix the gate" {
+		t.Errorf("the messages: %+v", messages)
 	}
 
 	var tags []struct {

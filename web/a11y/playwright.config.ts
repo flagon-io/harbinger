@@ -88,6 +88,9 @@ const apiEnv = {
   ORIGIN_LOCK: "off",
   // Billing on, so the plan choice and the Billing page are scanned: placeholder keys, and the provider's API on the
   // closed port, so nothing reaches it. Nothing here adds a card.
+  // Workspace messaging through the log transport: each message is recorded and marked delivered, sending nothing.
+  MESSAGING_EMAIL_PROVIDER: "log",
+  MESSAGING_SMS_PROVIDER: "log",
   BILLING_PROVIDER: "stripe",
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",

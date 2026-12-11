@@ -129,6 +129,7 @@ a service does once, the way every service does it, and is never deployed.
 | `identity`           | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                                          | Users, sessions, tokens, avatars           |
 | `tenants`            | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                                              | Workspaces, plans                          |
 | `webhooks`           | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                                                | Endpoints, `ping`                          |
+| `messaging`          | A workspace's email and texts to its contacts: senders, templates, the consent ledger, the checks and the message log ([messaging](messaging.md)).             | Resend, Twilio and log providers           |
 | `apps`               | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                                             | OAuth, registered and installed apps       |
 | `billing`            | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                                       | Cards; off unless configured               |
 | `ai`                 | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)).                   | The assistant; off without a provider      |
@@ -160,7 +161,7 @@ the code still makes sense as the teams behind it grow.
 `services/` it's made of; `Paths`, anything else that's only its own (its docs, an image of its own); and `Team`, who
 owns it, none yet. Its pages are its route group in the app, named for it (below). Whatever no app names is the
 core's, whose services and page folders [`services/apps/owners.go`](../../services/apps/owners.go) names: today
-`identity`, `tenants`, `webhooks`, `apps`, `billing`, `ai` and `exports`. A core entry in the catalog (Webhooks, API,
+`identity`, `tenants`, `webhooks`, `messaging`, `apps`, `billing`, `ai` and `exports`. A core entry in the catalog (Webhooks, API,
 MCP and agents) is part of the core, so it names none. The names needn't match: the Pipeline app is the `sales`
 service.
 

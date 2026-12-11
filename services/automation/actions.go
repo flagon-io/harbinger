@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	tasksclient "github.com/flagon-io/harbinger/services/tasks/client"
 )
@@ -30,6 +31,10 @@ type Clients struct {
 	// Tags puts a tag on a record, or takes it off, as the workspace: the records service's client.
 	Tags interface {
 		SetTag(ctx context.Context, in recordsclient.TagRequest) error
+	}
+	// Messages sends a message as the workspace: the messaging service's client.
+	Messages interface {
+		SendAs(ctx context.Context, workspace typeid.WorkspaceID, in messagingclient.Send) (messagingclient.Sent, bool, error)
 	}
 }
 
@@ -105,7 +110,7 @@ func retryableStatus(status int) bool {
 
 // catalog is every action, ready here or not, by name.
 func catalog() []ActionKind {
-	all := []ActionKind{callWebhook, createTask, tagAction(true), tagAction(false)}
+	all := []ActionKind{callWebhook, createTask, tagAction(true), tagAction(false), sendMessage}
 	slices.SortFunc(all, func(a, b ActionKind) int { return strings.Compare(a.Name, b.Name) })
 	return all
 }

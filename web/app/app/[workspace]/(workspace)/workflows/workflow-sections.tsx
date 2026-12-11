@@ -7,7 +7,7 @@ export function WorkflowsHeader() {
     <PageHeader title="Workflows">
       <p>
         When something happens in this workspace, or a date comes, a workflow does what you&apos;ve set: makes a task,
-        tags a record, calls a URL. Each run is listed here, with how every step went.
+        sends a message, tags a record, calls a URL. Each run is listed here, with how every step went.
       </p>
     </PageHeader>
   );

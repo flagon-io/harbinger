@@ -655,7 +655,8 @@ conversation on the record.
   its pool by email and text, interview reminders, replies threaded on the person).
 - **In Harbinger:** a new `messaging` service. Providers are adapters behind it (Resend for email, which we run on;
   SMS later, at pass-through rates), each [swappable both ways](#replace-or-integrate). **Every app, workflow and agent sends through it**, never to a provider.
-- **Status:** New, inbound email included. `internal/mail` sends our own account email only.
+- **Status:** email and SMS Built ([messaging](../engineering/messaging.md)): senders, templates, the log, delivery
+  receipts, inbound STOP, START and HELP. Inbound email, push and the other channels New.
 - **Hard questions:** a workspace's sending reputation (its own verified domain, shared or dedicated sending), and
   stopping one workspace's spam from harming everyone's. Inbound abuse: mail sent to a workspace's addresses to flood,
   phish or carry malware into it. Throughput at journeys' volume.
@@ -695,7 +696,8 @@ preference center on the portal, and suppression lists (bounces, complaints, by 
   seller, with its evidence. A message without a purpose is refused. Changes are events (`consent.changed`), so a
   workflow can react. Where rules differ by place, the strictest applies everywhere
   ([compliance by default](#jurisdiction-rules-as-data)).
-- **Status:** New: email's consent and suppression in wave 0, the ledger in wave 1.
+- **Status:** the ledger, suppression, STOP and START, one-click unsubscribe Built
+  ([messaging](../engineering/messaging.md)); marketing topics and the portal's preference center New.
 - **Hard questions:** consent belongs to the endpoint, since laws attach to the address or number; a person's
   preferences are their endpoints' together. Marketing sent as if it were a service message.
 
@@ -708,7 +710,8 @@ during the recipient's quiet hours; service messages exempt.
 - **In Harbinger:** `messaging`, at send time, with counters per endpoint the way the rate limiter counts. A capped
   message is held, never dropped, and is an event, so a journey can branch on it. The defaults (8 a.m. to 8 p.m., 3
   marketing attempts per 24 hours) are [on until a workspace tightens them](#on-by-default).
-- **Status:** New, waves 1 and 2 with the [contact gate](#the-capabilities-that-carry-it).
+- **Status:** quiet hours, attempts and a workspace's rate Built, held and never dropped
+  ([messaging](../engineering/messaging.md)); caps per channel set by a workspace New.
 
 ### Audiences
 
