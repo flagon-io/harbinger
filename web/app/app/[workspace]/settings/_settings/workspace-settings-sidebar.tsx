@@ -21,6 +21,8 @@ import {
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { tapHeight } from "@harbinger/ui/lib/tap";
+import { cn } from "@harbinger/ui/lib/utils";
 
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SettingsGroups } from "@/app/_shell/settings-groups";
@@ -81,7 +83,7 @@ export function AccessNavSkeleton() {
       <div className="flex h-8 items-center px-2">
         <Skeleton className="h-3 w-14" />
       </div>
-      <div className="flex h-9 items-center gap-2 px-2 max-md:h-11">
+      <div className={cn("flex h-9 items-center gap-2 px-2", tapHeight)}>
         <Skeleton className="size-4 rounded-md" />
         <Skeleton className="h-4 w-32" />
       </div>

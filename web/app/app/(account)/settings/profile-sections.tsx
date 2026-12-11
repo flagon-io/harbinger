@@ -1,6 +1,8 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Item, ItemContent, ItemTitle } from "@harbinger/ui/components/ui/item";
 
 import { SettingsHeader } from "./_settings/settings-header";
 
@@ -37,4 +39,12 @@ export const emailSection = {
 };
 
 // The email's box, around the address or, while it loads, a line where it will be.
-export const emailBox = "rounded-lg border px-4 py-3 text-sm font-medium break-all";
+export function EmailBox({ children }: { children: ReactNode }) {
+  return (
+    <Item variant="outline">
+      <ItemContent className="min-w-0">
+        <ItemTitle className="break-all">{children}</ItemTitle>
+      </ItemContent>
+    </Item>
+  );
+}

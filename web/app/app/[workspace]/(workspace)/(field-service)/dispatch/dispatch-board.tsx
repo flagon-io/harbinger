@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@harbinger/ui/components/ui/item";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import {
@@ -141,88 +144,119 @@ export function DispatchBoard({
   }
 
   return (
-    <section aria-labelledby="dispatch-day" className="flex flex-col gap-4" aria-busy={pending}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="me-auto flex flex-col">
-          <h2 id="dispatch-day" className="text-lg font-semibold">
-            {formatDate(date, locale)}
-          </h2>
-          <p className="text-sm text-muted-foreground">Times in {zone.replaceAll("_", " ")}</p>
+    <div aria-busy={pending}>
+      <SettingsSection
+        id="dispatch-day"
+        title={formatDate(date, locale)}
+        description={`Times in ${zone.replaceAll("_", " ")}`}
+        action={<DayNav base={base} previous={previous} next={next} isToday={isToday} slug={slug} />}
+      >
+        <div className="flex flex-col gap-6 xl:flex-row">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <DayBoard
+              date={date}
+              label={`Visits on ${formatDate(date, locale)}`}
+              rows={rows}
+              blocks={blocks}
+              hours={hours}
+              onBlockClick={(id) => {
+                const booking = bookings.find((b) => b.id === id);
+                const job = booking && jobOf(booking);
+                router.push(job ? `/${slug}/jobs/${job.id}` : `/${slug}/schedule?date=${date}`);
+              }}
+              onDropBlock={dropBlock}
+              onDropExternal={dropWaiting}
+            />
+            <p className="text-sm text-muted-foreground">
+              Drag a job onto a technician&apos;s day to book its visit, or a visit to move it. Press a visit, or a job,
+              to open it and book or move its visit there.
+            </p>
+          </div>
+          <div className="shrink-0 xl:w-72">
+            <SettingsSection {...waitingSection}>
+              {waiting.length === 0 ? (
+                <Empty className="border">
+                  <EmptyHeader>
+                    <EmptyTitle>No job is waiting</EmptyTitle>
+                    <EmptyDescription>Every open job has its visit booked.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <ul aria-label={waitingSection.title} className="flex flex-col gap-2">
+                  {waiting.map((job) => (
+                    <li key={job.id}>
+                      <Item
+                        variant="outline"
+                        size="sm"
+                        className="cursor-grab"
+                        render={
+                          <Link
+                            href={`/${slug}/jobs/${job.id}`}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData(DAY_BOARD_DRAG_TYPE, job.id);
+                              e.dataTransfer.setData("text/plain", job.summary);
+                            }}
+                          />
+                        }
+                      >
+                        <ItemContent>
+                          <ItemTitle className="line-clamp-none wrap-break-word">{job.summary}</ItemTitle>
+                          <ItemDescription className="line-clamp-none">
+                            {job.customer.name} · {job.place.label || addressLine(job.place.address)}
+                          </ItemDescription>
+                        </ItemContent>
+                      </Item>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SettingsSection>
+          </div>
         </div>
-        <nav aria-label="Days" className="flex gap-2">
-          <Link href={`${base}?date=${previous}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <ChevronLeftIcon aria-hidden data-icon="inline-start" />
-            Previous
-          </Link>
-          <Link
-            href={base}
-            aria-current={isToday ? "date" : undefined}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            Today
-          </Link>
-          <Link href={`${base}?date=${next}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Next
-            <ChevronRightIcon aria-hidden data-icon="inline-end" />
-          </Link>
-        </nav>
-        <Link href={`/${slug}/jobs`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-          <ClipboardListIcon aria-hidden data-icon="inline-start" />
-          Jobs
+      </SettingsSection>
+    </div>
+  );
+}
+
+/** The board's days, either side of the one shown, and the way to the jobs. */
+function DayNav({
+  base,
+  previous,
+  next,
+  isToday,
+  slug,
+}: {
+  base: string;
+  previous: string;
+  next: string;
+  isToday: boolean;
+  slug: string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <nav aria-label="Days" className="flex gap-2">
+        <Link href={`${base}?date=${previous}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <ChevronLeftIcon aria-hidden data-icon="inline-start" />
+          Previous
         </Link>
-      </div>
-      <div className="flex flex-col gap-6 xl:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <DayBoard
-            date={date}
-            label={`Visits on ${formatDate(date, locale)}`}
-            rows={rows}
-            blocks={blocks}
-            hours={hours}
-            onBlockClick={(id) => {
-              const booking = bookings.find((b) => b.id === id);
-              const job = booking && jobOf(booking);
-              router.push(job ? `/${slug}/jobs/${job.id}` : `/${slug}/schedule?date=${date}`);
-            }}
-            onDropBlock={dropBlock}
-            onDropExternal={dropWaiting}
-          />
-          <p className="text-sm text-muted-foreground">
-            Drag a job onto a technician&apos;s day to book its visit, or a visit to move it. Press a visit, or a job,
-            to open it and book or move its visit there.
-          </p>
-        </div>
-        <section aria-labelledby={waitingSection.id} className="flex shrink-0 flex-col gap-3 xl:w-72">
-          <h2 id={waitingSection.id} className="text-base font-semibold">
-            {waitingSection.title}
-          </h2>
-          {waiting.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No job is waiting for a visit.</p>
-          ) : (
-            <ul aria-label={waitingSection.title} className="flex flex-col gap-2">
-              {waiting.map((job) => (
-                <li key={job.id}>
-                  <Link
-                    href={`/${slug}/jobs/${job.id}`}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData(DAY_BOARD_DRAG_TYPE, job.id);
-                      e.dataTransfer.setData("text/plain", job.summary);
-                    }}
-                    className="flex cursor-grab flex-col rounded-md border bg-background px-3 py-2 text-sm outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    <span className="font-medium wrap-break-word">{job.summary}</span>
-                    <span className="text-muted-foreground">
-                      {job.customer.name} · {job.place.label || addressLine(job.place.address)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-    </section>
+        <Link
+          href={base}
+          aria-current={isToday ? "date" : undefined}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Today
+        </Link>
+        <Link href={`${base}?date=${next}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Next
+          <ChevronRightIcon aria-hidden data-icon="inline-end" />
+        </Link>
+      </nav>
+      <Link href={`/${slug}/jobs`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <ClipboardListIcon aria-hidden data-icon="inline-start" />
+        Jobs
+      </Link>
+    </div>
   );
 }

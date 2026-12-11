@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { SecurityLog } from "@/app/_security-log/security-log";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { workspaceBySlug } from "@/lib/api";
 import { readFilter } from "@/lib/security-log";
 
@@ -41,9 +41,9 @@ async function WorkspaceSecurityLog({
   }
   const { id, name, role } = workspace.data;
   const header = (
-    <SettingsHeader title="Security log">
+    <PageHeader title="Security log">
       <p>Who did what in {name}: its people and invitations, its settings and plan, and the apps let in to it.</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (role !== "owner") {
     return (

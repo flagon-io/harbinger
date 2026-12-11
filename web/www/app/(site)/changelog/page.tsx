@@ -37,8 +37,8 @@ export default function Changelog() {
                 <time dateTime={entry.date}>{formatChangelogDate(entry.date)}</time>
               </p>
               <article className="flex max-w-measure flex-col gap-4">
-                <h2 className="type-heading text-3xl text-balance">
-                  <a href={`#${entry.date}`} className="hover:text-brand">
+                <h2 className="text-3xl font-semibold tracking-tight text-balance">
+                  <a href={`#${entry.date}`} className="hover:underline">
                     {entry.title}
                   </a>
                 </h2>

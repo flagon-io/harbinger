@@ -9,7 +9,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Progress } from "@harbinger/ui/components/ui/progress";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, requestTime, type Result, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";

@@ -104,17 +104,18 @@ export function statusLabel(status: string): string {
   }
 }
 
-/** How a status's badge looks: work open stands out, work closed recedes. */
-export function statusVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
+/** A status's tone, for the workspace's one StatusBadge: work under way is live, work done is settled, work not
+ * started is pending, and work called off is failed. */
+export function statusTone(status: string): "live" | "settled" | "pending" | "failed" {
   switch (status) {
     case "in_progress":
-      return "default";
-    case "scheduled":
-      return "secondary";
+      return "live";
+    case "done":
+      return "settled";
     case "cancelled":
-      return "destructive";
+      return "failed";
     default:
-      return "outline";
+      return "pending";
   }
 }
 

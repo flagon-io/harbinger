@@ -1,6 +1,6 @@
 import { LoadingRegion } from "@harbinger/ui/components/loading";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 
 import { myDayIntro } from "./my-day-sections";
 import { StopsLoading } from "./stops-loading";
@@ -9,9 +9,9 @@ import { StopsLoading } from "./stops-loading";
 export default function Loading() {
   return (
     <LoadingRegion className="flex flex-col">
-      <SettingsHeader title="My day">
+      <PageHeader title="My day">
         <p>{myDayIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       <StopsLoading />
     </LoadingRegion>
   );

@@ -16,12 +16,22 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-import { Badge } from "@harbinger/ui/components/ui/badge";
-import { Button } from "@harbinger/ui/components/ui/button";
-import { Input } from "@harbinger/ui/components/ui/input";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
+import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@harbinger/ui/components/ui/input-group";
 import { Kbd } from "@harbinger/ui/components/ui/kbd";
 import { Label } from "@harbinger/ui/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
+import { tapHeight } from "@harbinger/ui/lib/tap";
+import { cn } from "@harbinger/ui/lib/utils";
 
 import { progressLabel } from "@/lib/apps";
 import {
@@ -72,10 +82,10 @@ export function CategoryNav({
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+        className={cn(buttonVariants({ variant: active ? "secondary" : "ghost" }), "w-full justify-between", tapHeight)}
       >
         <span className="min-w-0 truncate">{name}</span>
-        {count !== null && <span className="text-xs tabular-nums">{count}</span>}
+        {count !== null && <span className="text-muted-foreground tabular-nums">{count}</span>}
       </Link>
     </li>
   );
@@ -140,12 +150,8 @@ export function SearchForm({ slug, query }: { slug: string; query: MarketplaceQu
       <form role="search" aria-label="Apps" action={marketplaceHref(slug)} method="get" className="flex flex-col gap-3">
         {query.category && <input type="hidden" name="category" value={query.category} />}
         <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
+          <InputGroup className="min-w-0 flex-1">
+            <InputGroupInput
               id="marketplace-search"
               type="search"
               name="q"
@@ -154,12 +160,14 @@ export function SearchForm({ slug, query }: { slug: string; query: MarketplaceQu
               aria-label="Search the marketplace"
               aria-describedby="marketplace-search-hint"
               placeholder="Search apps"
-              className="pr-10 pl-8"
             />
-            <Kbd aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 max-sm:hidden">
-              /
-            </Kbd>
-          </div>
+            <InputGroupAddon>
+              <SearchIcon aria-hidden />
+            </InputGroupAddon>
+            <InputGroupAddon align="inline-end" className="max-sm:hidden">
+              <Kbd aria-hidden>/</Kbd>
+            </InputGroupAddon>
+          </InputGroup>
           <Button type="submit">Search</Button>
         </div>
         <p id="marketplace-search-hint" className="sr-only">
@@ -176,7 +184,7 @@ export function SearchForm({ slug, query }: { slug: string; query: MarketplaceQu
           {any && (
             <Link
               href={marketplaceHref(slug, { category: query.category })}
-              className="text-sm underline-offset-4 hover:underline"
+              className={buttonVariants({ variant: "link", size: "sm" })}
             >
               Clear filters
             </Link>
@@ -202,9 +210,7 @@ function FilterSelect({
   const id = `marketplace-${name}`;
   return (
     <div className="flex flex-col gap-1">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {label}
-      </Label>
+      <Label htmlFor={id}>{label}</Label>
       <NativeSelect id={id} name={name} defaultValue={value} size="sm">
         {options.map((o) => (
           <NativeSelectOption key={o.value} value={o.value}>
@@ -250,33 +256,32 @@ export function ListingCard({ slug, listing }: { slug: string; listing: Listing 
   const progress = progressLabel(listing.progress);
   const installs = installationsLabel(listing.installations);
   return (
-    <article className="relative flex w-full flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground transition-colors focus-within:ring-3 focus-within:ring-ring/50 hover:bg-muted/40">
-      <div className="flex items-start gap-3">
-        <ListingIcon listing={listing} />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 className="font-medium wrap-break-word">
-            <Link
-              href={listingHref(slug, listing)}
-              className="outline-none after:absolute after:inset-0 after:rounded-lg"
-            >
+    <Card size="sm" className="relative w-full">
+      <CardHeader>
+        <CardTitle>
+          <h3 className="flex items-center gap-3 wrap-break-word">
+            <ListingIcon listing={listing} />
+            <Link href={listingHref(slug, listing)} className="after:absolute after:inset-0">
               {listing.name}
             </Link>
           </h3>
-          <p className="text-xs text-muted-foreground">{typeLine(listing)}</p>
-        </div>
-      </div>
-      <p className="text-sm text-pretty text-muted-foreground">{listing.summary || "Its publisher hasn't said."}</p>
-      <div className="mt-auto flex flex-wrap items-center gap-1.5">
+        </CardTitle>
+        <CardDescription>{typeLine(listing)}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-pretty text-muted-foreground">{listing.summary || "Its publisher hasn't said."}</p>
+      </CardContent>
+      <CardFooter className="mt-auto flex-wrap gap-1.5">
         {listing.publisher.verified && (
-          <Badge variant="secondary">
+          <StatusBadge tone="settled">
             <BadgeCheckIcon aria-hidden data-icon="inline-start" />
             {listing.by_harbinger ? "Official" : "Verified"}
-          </Badge>
+          </StatusBadge>
         )}
-        {listing.installation_id !== null && <Badge>Installed</Badge>}
-        {progress && <Badge variant="outline">{progress}</Badge>}
+        {listing.installation_id !== null && <StatusBadge tone="live">Installed</StatusBadge>}
+        {progress && <StatusBadge tone="pending">{progress}</StatusBadge>}
         {installs && <span className="text-xs text-muted-foreground">{installs}</span>}
-      </div>
-    </article>
+      </CardFooter>
+    </Card>
   );
 }

@@ -7,6 +7,7 @@ import { Button } from "@harbinger/ui/components/ui/button";
 import { FieldError } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 
@@ -35,13 +36,9 @@ export function RecoveryCode({ workspaceId, slug }: { workspaceId: string; slug:
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className="relative text-sm font-medium text-primary underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
-        onClick={() => setOpen(true)}
-      >
+      <Button variant="link" className={tapHeight} onClick={() => setOpen(true)}>
         Use a recovery code
-      </button>
+      </Button>
     );
   }
   return (

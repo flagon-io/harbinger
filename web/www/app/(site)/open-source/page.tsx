@@ -1,10 +1,19 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { cta } from "@harbinger/ui/components/cta";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 
-import { Checklist, Closer, DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
+import {
+  buttonLink,
+  Checklist,
+  Closer,
+  DocsLink,
+  MarketingPage,
+  PageHero,
+  Points,
+  Section,
+  textLink,
+} from "../marketing";
 import { discordUrl, licenseUrl, repoUrl } from "@/lib/marketing";
 import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
@@ -57,10 +66,10 @@ export default function OpenSource() {
         title="Every line, in the open."
         lede="The whole suite, every app and every feature, is open source under the MIT License. Read it, run it on your own servers, change it to fit your business. No edition with the good parts held back."
       >
-        <a href={repoUrl} className={cta()}>
+        <a href={repoUrl} className={buttonLink()}>
           View on GitHub
         </a>
-        <DocsLink path="/get-started" className={cta("secondary")}>
+        <DocsLink path="/get-started" className={buttonLink("outline")}>
           Read the docs
         </DocsLink>
       </PageHero>
@@ -161,10 +170,10 @@ export default function OpenSource() {
         title="Clone it. Run it. Make it yours."
         body="Everything you need is in the repository, and in the docs."
       >
-        <a href={repoUrl} className={cta()}>
+        <a href={repoUrl} className={buttonLink()}>
           View on GitHub
         </a>
-        <DocsLink path="/get-started" className={cta("secondary")}>
+        <DocsLink path="/get-started" className={buttonLink("outline")}>
           Read the docs
         </DocsLink>
       </Closer>

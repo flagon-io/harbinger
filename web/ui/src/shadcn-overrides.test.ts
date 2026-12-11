@@ -28,101 +28,6 @@ const overrides: Override[] = [
     ],
   },
   {
-    id: "solid-danger",
-    ours: "styles/globals.css",
-    canaries: [
-      { file: "components/ui/button.tsx", has: /bg-destructive\/10/, because: "danger is text on its own tint" },
-      { file: "components/ui/badge.tsx", has: /bg-destructive\/10/, because: "danger is text on its own tint" },
-    ],
-  },
-  {
-    id: "button-shape",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/button.tsx",
-        has: /cva\(\s*"group\/button /,
-        because: "every button carries group/button, the class our shape matches",
-      },
-      { file: "components/ui/button.tsx", has: /\brounded-md\b/, because: "a button's corners are rounded" },
-      {
-        file: "components/ui/button-group.tsx",
-        has: /rounded-r-none/,
-        because: "a group squares its buttons' inner corners itself, which a cut corner would undo",
-      },
-    ],
-  },
-  {
-    id: "marketing-cta",
-    ours: "components/cta.tsx",
-    canaries: [
-      {
-        file: "components/ui/button.tsx",
-        has: /lg: "h-10 /,
-        because: "the largest button is 40 pixels, under a finger's 44",
-      },
-      {
-        file: "components/ui/button.tsx",
-        has: /cva\(\s*"[^"]*\bborder border-transparent\b/,
-        because: "a button's border is a transparent hairline, too faint to outline a call to action",
-      },
-    ],
-  },
-  {
-    id: "cta-edge",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/button.tsx",
-        has: /focus-visible:ring-3/,
-        because: "the focus ring is a box-shadow, which the edge's box-shadow has to keep",
-      },
-      {
-        file: "components/ui/button.tsx",
-        has: /active:not-aria-\[haspopup\]:translate-y-px/,
-        because: "a pressed button nudges a pixel down, which the edge's press replaces",
-      },
-    ],
-  },
-  {
-    id: "field-shape",
-    ours: "styles/globals.css",
-    canaries: [
-      { file: "components/ui/input.tsx", has: /\brounded-md\b/, because: "an input's corners are the menus' step" },
-      {
-        file: "components/ui/textarea.tsx",
-        has: /\brounded-md\b/,
-        because: "a textarea's corners are the menus' step",
-      },
-      {
-        file: "components/ui/select.tsx",
-        has: /data-slot="select-trigger"[\s\S]*?\brounded-md\b/,
-        because: "a select's trigger's corners are the menus' step",
-      },
-      {
-        file: "components/ui/native-select.tsx",
-        has: /\brounded-md\b/,
-        because: "a native select's corners are the menus' step",
-      },
-      {
-        file: "components/ui/input-group.tsx",
-        has: /group\/input-group [^"]*\brounded-md\b/,
-        because: "an input group's corners are the menus' step",
-      },
-      {
-        file: "components/ui/combobox.tsx",
-        has: /data-slot="combobox-chips"[\s\S]*?\brounded-md\b/,
-        because: "a combobox's chips' corners are the menus' step",
-      },
-      {
-        file: "components/ui/input-otp.tsx",
-        has: /first:rounded-l-md[^"]*last:rounded-r-md/,
-        because: "a one-time code's row rounds only its outer slots' corners",
-      },
-      { file: "components/ui/badge.tsx", has: /\brounded-4xl\b/, because: "a badge is a pill" },
-    ],
-  },
-  {
     id: "checkbox-indeterminate",
     ours: "styles/globals.css",
     canaries: [
@@ -146,38 +51,6 @@ const overrides: Override[] = [
         file: "components/ui/trace.tsx",
         has: /data-\[status=pending\]:opacity-60/,
         because: "a waiting step is dimmed under AA",
-      },
-    ],
-  },
-  {
-    id: "command-input-height",
-    ours: "styles/globals.css",
-    canaries: [{ file: "components/ui/command.tsx", has: /h-8!/, because: "the palette's search box is shorter" }],
-  },
-  {
-    id: "search-dialog-overlay",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/dialog.tsx",
-        has: /supports-backdrop-filter:backdrop-blur-xs/,
-        because: "the dialog's overlay blurs the page behind it",
-      },
-    ],
-  },
-  {
-    id: "search-dialog-input",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/command.tsx",
-        has: /data-slot="command-input-wrapper" className="p-1 pb-0"/,
-        because: "the palette's search box is padded inside its list",
-      },
-      {
-        file: "components/ui/command.tsx",
-        has: /<InputGroup className="[^"]*border-input\/30 bg-input\/30/,
-        because: "the palette's search box is a filled, bordered field",
       },
     ],
   },
@@ -210,22 +83,6 @@ const overrides: Override[] = [
         file: "components/ui/sidebar.tsx",
         has: /transition-\[width,height,padding\]/,
         because: "the sidebar's rows ease as it collapses or opens",
-      },
-    ],
-  },
-  {
-    id: "title-face",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/dialog.tsx",
-        has: /data-slot="dialog-title"\s+className=\{cn\("leading-none font-medium"/,
-        because: "a dialog's title is the text's face at a medium weight",
-      },
-      {
-        file: "components/ui/empty.tsx",
-        has: /"text-lg font-medium tracking-tight"/,
-        because: "an empty state's title is the text's face at a medium weight",
       },
     ],
   },
@@ -263,63 +120,6 @@ const overrides: Override[] = [
         file: "components/ui/combobox.tsx",
         has: /data-highlighted:\*\*:text-accent-foreground/,
         because: "a highlighted combobox item colors everything inside it with the accent's foreground",
-      },
-    ],
-  },
-  {
-    id: "menu-spacing",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/dropdown-menu.tsx",
-        has: /rounded-sm px-2 py-1\.5 text-sm/,
-        because: "a menu's row is 32 pixels, 8 inside its edges",
-      },
-      {
-        file: "components/ui/dropdown-menu.tsx",
-        has: /bg-popover p-1 /,
-        because: "a menu's frame is 4 pixels",
-      },
-      {
-        file: "components/ui/dropdown-menu.tsx",
-        has: /-mx-1 my-1 h-px/,
-        because: "a separator has 4 pixels above and below",
-      },
-      {
-        file: "components/ui/select.tsx",
-        has: /rounded-sm py-1\.5 pr-8 pl-2 text-sm/,
-        because: "a select's option is 32 pixels, 8 inside its start",
-      },
-      {
-        file: "components/ui/combobox.tsx",
-        has: /overscroll-contain p-1 /,
-        because: "a combobox's list has a 4-pixel frame",
-      },
-    ],
-  },
-  {
-    id: "code-block-frame",
-    ours: "styles/globals.css",
-    canaries: [
-      {
-        file: "components/ui/code-block.tsx",
-        has: /group\/code-block relative [^"]*\brounded-lg\b/,
-        because: "a code block's corners are rounded",
-      },
-      {
-        file: "components/ui/code-block.tsx",
-        has: /border border-input text-foreground [^"]*dark:bg-input\/30/,
-        because: "a code block is edged and tinted like a field",
-      },
-      {
-        file: "components/ui/code-block.tsx",
-        has: /data-slot="code-block-header"[\s\S]*?"flex min-w-0 shrink-0 items-center gap-2 px-4 pt-4 /,
-        because: "the header is padding over the code, not a band of its own",
-      },
-      {
-        file: "components/ui/code-block.tsx",
-        has: /data-slot="code-block-title"[\s\S]*?truncate font-sans text-sm font-medium text-foreground/,
-        because: "the title is in the text's face, as a sentence",
       },
     ],
   },

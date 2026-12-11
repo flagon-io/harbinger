@@ -11,7 +11,7 @@ import { signedOut } from "@/lib/result";
 import { signInMethod, type UserSession } from "@/lib/sessions";
 import { cursorOf, listPath, within } from "@/lib/when";
 
-import { ListRow, Pager, SettingsList } from "../_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { CurrentBadge } from "./current-badge";
 import { RevokeSession, SignOutOthers } from "./session-actions";

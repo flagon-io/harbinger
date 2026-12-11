@@ -80,7 +80,7 @@ export function AddTeamMemberDialog({
         Add someone
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={opener}>
+        <DialogContent finalFocus={opener}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Add someone</DialogTitle>

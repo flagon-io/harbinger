@@ -22,9 +22,9 @@ import type { ReactNode } from "react";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import {
   type Category,
   type Connection,
@@ -172,11 +172,7 @@ function ConnectorRow({
         <>
           <span id={titleId}>{c.name}</span>
           {c.test && <TestBadge />}
-          {why && (
-            <Badge variant="outline" className="text-muted-foreground">
-              {c.planned ? "Coming soon" : "Not available"}
-            </Badge>
-          )}
+          {why && <StatusBadge tone="pending">{c.planned ? "Coming soon" : "Not available"}</StatusBadge>}
         </>
       }
       description={c.description}
@@ -232,9 +228,9 @@ function ConnectionRow({
           <span id={titleId}>{c.connector_name}</span>
           {connector?.test && <TestBadge />}
           {c.health === "working" ? (
-            <Badge>{healthLabel(c.health)}</Badge>
+            <StatusBadge tone="live">{healthLabel(c.health)}</StatusBadge>
           ) : (
-            <Badge variant="destructive">{healthLabel(c.health)}</Badge>
+            <StatusBadge tone="failed">{healthLabel(c.health)}</StatusBadge>
           )}
         </>
       }

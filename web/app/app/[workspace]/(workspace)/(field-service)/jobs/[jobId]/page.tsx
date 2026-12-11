@@ -3,23 +3,14 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
-import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { catalogPath, type Item } from "@/lib/catalog";
-import {
-  addressLine,
-  formatTotals,
-  isOpen,
-  type Job,
-  jobsPath,
-  statusLabel,
-  statusVariant,
-  visitWhen,
-} from "@/lib/jobs";
+import { addressLine, formatTotals, isOpen, type Job, jobsPath, statusLabel, statusTone, visitWhen } from "@/lib/jobs";
 import { noSuch, signedOut } from "@/lib/result";
 import { type Resource, resourcesPath, resourcesQuery } from "@/lib/schedule";
 import { isZone, todayIn } from "@/lib/zoned";
@@ -71,7 +62,7 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Job" />
+        <PageHeader title="Job" />
         <LoadError title="This job can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -94,15 +85,15 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
   const address = addressLine(job.place.address);
   return (
     <>
-      <SettingsHeader title={job.summary}>
+      <PageHeader title={job.summary}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Badge variant={statusVariant(job.status)}>{statusLabel(job.status)}</Badge>
+          <StatusBadge tone={statusTone(job.status)}>{statusLabel(job.status)}</StatusBadge>
           <span>
             {job.customer.name} · {formatTotals(job.totals)}
           </span>
         </p>
         {job.notes && <p className="mt-2 wrap-break-word whitespace-pre-line">{job.notes}</p>}
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...statusSection}>
           <StatusButtons key={job.version} workspaceId={workspaceId} job={job} />
@@ -137,19 +128,19 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
           <JobLines key={job.version} workspaceId={workspaceId} job={job} items={items?.ok ? items.data : []} />
         </SettingsSection>
         <SettingsSection {...placeSection}>
-          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-            <dt className="text-muted-foreground">Customer</dt>
-            <dd>{job.customer.name}</dd>
-            <dt className="text-muted-foreground">Place</dt>
-            <dd>{job.place.label || "Unnamed"}</dd>
-            <dt className="text-muted-foreground">Address</dt>
-            <dd>
-              <address className="not-italic">
-                {address || "None"}
-                {job.place.address.country && <>, {job.place.address.country}</>}
-              </address>
-            </dd>
-          </dl>
+          <FactList
+            facts={[
+              ["Customer", job.customer.name],
+              ["Place", job.place.label || "Unnamed"],
+              [
+                "Address",
+                <address key="address" className="not-italic">
+                  {address || "None"}
+                  {job.place.address.country && <>, {job.place.address.country}</>}
+                </address>,
+              ],
+            ]}
+          />
         </SettingsSection>
         <SettingsSection {...detailsSection}>
           <DetailsForm key={job.version} workspaceId={workspaceId} job={job} />

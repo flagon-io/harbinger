@@ -15,7 +15,7 @@ import { type Passkey, requestTime } from "@/lib/api";
 import { MAX_PASSKEYS, passkeyKind } from "@/lib/passkeys";
 import { lastUsed } from "@/lib/tokens";
 
-import { ListRow, SettingsList } from "../_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { AddPasskey, RemovePasskey, RenamePasskey } from "./passkey-actions";
 import { passkeysSection } from "./security-sections";
 

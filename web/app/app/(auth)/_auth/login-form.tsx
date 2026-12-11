@@ -5,17 +5,18 @@ import Link from "next/link";
 import { type ChangeEvent, startTransition, useActionState, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
-import { Button } from "@harbinger/ui/components/ui/button";
+import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { FieldError, FieldGroup, FieldSeparator } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { InputGroup, InputGroupInput } from "@harbinger/ui/components/ui/input-group";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { sendCode, signInWithPassword, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
 import { RETURN_TO, withReturnTo } from "@/lib/return-to";
 import type { SeededAccount } from "@/lib/seeded-accounts";
 
-import { AuthFrame, AuthSwitch, ReturnToField, tapHeight } from "./auth-frame";
+import { AuthFrame, AuthSwitch, ReturnToField } from "./auth-frame";
 import { CodeStep } from "./code-step";
 import { SocialButtons } from "./social";
 import { SSOOffer, useSSOOffer } from "./sso-offer";
@@ -51,11 +52,11 @@ export function LoginForm({
             Create an account
           </AuthSwitch>
           {mode === "password" && (
-            <button type="button" className={footLinkClass} onClick={() => setMode("code")}>
+            <Button type="button" variant="link" className={tapHeight} onClick={() => setMode("code")}>
               Email me a sign-in code
-            </button>
+            </Button>
           )}
-          <Link href="/sso" className={footLinkClass}>
+          <Link href="/sso" className={buttonVariants({ variant: "link", className: tapHeight })}>
             Sign in with single sign-on
           </Link>
         </>
@@ -75,10 +76,6 @@ export function LoginForm({
     </AuthFrame>
   );
 }
-
-// The other ways in, under the card: each a link's look, its hit area a finger's 44 pixels tall without moving it.
-const footLinkClass =
-  "relative text-center text-sm font-medium text-primary underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline";
 
 type EmailProps = { email: string; setEmail: (email: string) => void; returnTo?: string };
 
@@ -142,13 +139,9 @@ function PasswordForm({
           id="password"
           label="Password"
           aside={
-            <button
-              type="button"
-              className="relative text-sm text-primary underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline"
-              onClick={onForgot}
-            >
+            <Button type="button" variant="link" size="sm" onClick={onForgot}>
               Forgot password?
-            </button>
+            </Button>
           }
           error={state.errors?.password}
         >
