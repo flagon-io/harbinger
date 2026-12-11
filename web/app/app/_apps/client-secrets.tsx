@@ -8,13 +8,14 @@ import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { NewSecret } from "@harbinger/ui/components/new-secret";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import { type ClientSecret, MAX_CLIENT_SECRETS, type NewClientSecret } from "@/lib/apps";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
@@ -102,7 +103,7 @@ export function ClientSecrets({
             <ListRow
               key={s.id}
               icon={<KeyRoundIcon />}
-              title={<code className="font-mono text-sm">{s.hint}</code>}
+              title={<code className="font-mono">{s.hint}</code>}
               description={used[s.id]}
               actions={
                 <ConfirmButton
@@ -126,9 +127,17 @@ export function ClientSecrets({
         </SettingsList>
       ) : (
         !result?.ok && (
-          <p className="text-sm text-muted-foreground">
-            None yet. Its server needs one, with the client ID, to trade a code for a token.
-          </p>
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <KeyRoundIcon aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>No client secrets yet</EmptyTitle>
+              <EmptyDescription>
+                Its server needs one, with the client ID, to trade a code for a token.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )
       )}
     </SettingsSection>

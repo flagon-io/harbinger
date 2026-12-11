@@ -4,7 +4,7 @@ import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
@@ -57,11 +57,11 @@ export function CheckNow({ workspaceId, domain, titleId }: { workspaceId: string
         <div className="flex flex-col gap-1 text-sm">
           <p className="flex flex-wrap items-center gap-2">
             {check.result === "found" ? (
-              <Badge>Record found</Badge>
+              <StatusBadge tone="live">Record found</StatusBadge>
             ) : check.result === "missing" ? (
-              <Badge variant="destructive">Record missing</Badge>
+              <StatusBadge tone="failed">Record missing</StatusBadge>
             ) : (
-              <Badge variant="outline">DNS didn&apos;t answer</Badge>
+              <StatusBadge tone="pending">DNS didn&apos;t answer</StatusBadge>
             )}
             <span className="text-muted-foreground">
               Checked <LocalTime value={check.checked_at} />

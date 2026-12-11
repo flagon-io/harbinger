@@ -82,10 +82,7 @@ export function EmailBrowser({
         <EmailList ref={list}>
           {byService(emails).map(([service, list]) => (
             <div key={service} className="flex flex-col gap-1">
-              <p
-                id={`emails-${service}`}
-                className="px-3 pt-2 text-xs font-semibold tracking-wide text-brand uppercase"
-              >
+              <p id={`emails-${service}`} className="px-3 pt-2 text-xs font-medium text-muted-foreground">
                 {serviceTitle(service)}
               </p>
               <ul aria-labelledby={`emails-${service}`} className="flex flex-col gap-0.5">
@@ -117,7 +114,7 @@ export function EmailBrowser({
           Showing {email.name}
         </p>
         <header className="flex flex-col gap-3">
-          <h2 id="email-shown" className="type-heading text-2xl text-foreground">
+          <h2 id="email-shown" className="text-2xl font-semibold tracking-tight text-foreground">
             {email.name}
           </h2>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 rounded-xl border p-4 text-sm">

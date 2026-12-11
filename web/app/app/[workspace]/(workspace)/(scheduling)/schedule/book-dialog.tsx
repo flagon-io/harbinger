@@ -52,7 +52,7 @@ export function BookDialog({
   const [pending, setPending] = useState(false);
   return (
     <Dialog open={value !== undefined} onOpenChange={(next) => !next && !pending && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" finalFocus={finalFocus}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" finalFocus={finalFocus}>
         {value && (
           <BookForm
             key={`${value.resourceId} ${value.start}`}

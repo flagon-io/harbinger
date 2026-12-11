@@ -22,30 +22,46 @@ import {
   quantityOf,
   statusAction,
   statusLabel,
-  statusVariant,
+  statusTone,
   visitBody,
   visitJobIds,
   visitMinutes,
   visitTimes,
+  type Visit,
+  visitEnded,
   visitWhen,
 } from "./jobs.ts";
 
 const resource = "resource_01kc54x3swfmn9p7jcbnq7z2mv";
 
-const visit = {
-  booking_id: "booking_01kc54x3swfmn9p7jcbnq7z2mv",
+const visit: Visit = {
+  id: "visit_01kc54x3swfmn9p7jcbnq7z2mv",
+  job_id: "job_01kc54x3swfmn9p7jcbnq7z2mv",
+  status: "scheduled",
+  status_reason: null,
   start_at: { local: "2027-01-05T09:00:00", zone: "America/New_York" },
   end_at: { local: "2027-01-05T10:30:00", zone: "America/New_York" },
   start: "2027-01-05T14:00:00Z",
   end: "2027-01-05T15:30:00Z",
+  window: null,
+  technician: { resource_id: resource, name: "Morgan Hale" },
+  booking_id: "booking_01kc54x3swfmn9p7jcbnq7z2mv",
+  route_position: null,
+  is_locked: false,
+  arrived_at: null,
+  completed_at: null,
+  version: 1,
+  created_at: "2026-12-08T09:30:00Z",
+  updated_at: "2026-12-08T09:30:00Z",
 };
 
 test("a status reads as words, and one the app doesn't know as the API wrote it", () => {
   assert.deepEqual(JOB_STATUSES.map(statusLabel), ["New", "Scheduled", "In progress", "Done", "Cancelled"]);
   assert.equal(statusLabel("paused"), "paused");
-  assert.equal(statusVariant("in_progress"), "default");
-  assert.equal(statusVariant("cancelled"), "destructive");
-  assert.equal(statusVariant("new"), "outline");
+  assert.equal(statusTone("in_progress"), "live");
+  assert.equal(statusTone("done"), "settled");
+  assert.equal(statusTone("cancelled"), "failed");
+  assert.equal(statusTone("new"), "pending");
 });
 
 test("a job moves only where the API lets it, and its buttons say how", () => {
@@ -223,6 +239,13 @@ test("a visit reads as its day and times, and knows its length", () => {
     "9:00 AM – 1:00 AM (+1 d)",
   );
   assert.equal(visitWhen(visit, "en-US"), "Tue, Jan 5, 2027, 9:00 AM – 10:30 AM");
+  assert.equal(visitEnded("on_site"), false);
+  assert.deepEqual(["completed", "not_completed", "cancelled"].map(visitEnded), [true, true, true]);
+  // One with no time yet says so, and has no length.
+  const unplanned = { ...visit, start_at: null, end_at: null, start: null, end: null };
+  assert.equal(visitMinutes(unplanned), null);
+  assert.equal(visitTimes(unplanned, "en-US"), "No time yet");
+  assert.equal(visitWhen(unplanned, "en-US"), "No time yet");
 });
 
 test("a day's bookings name the jobs they're visits of, each once", () => {

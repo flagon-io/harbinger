@@ -17,13 +17,19 @@ import (
 // CatalogPath is where the web apps' copy of the catalog is, from the repository's root.
 const CatalogPath = "web/config/catalog.json"
 
-// AppStatus is how far along an app is.
+// AppStatus is how far along an app is, in three stages: planned, then in development, then available. Only one of
+// Harbinger's own apps past planned is installed (docs/engineering/marketplace.md#built-so-far).
 type AppStatus string
 
 // The statuses.
 const (
+	// Planned is designed and not built: it does nothing yet. It's listed, so a workspace sees what's coming, and never
+	// installed; a foundation app that's planned isn't on in any workspace.
+	Planned AppStatus = "planned"
+	// InDevelopment works once installed, its services and pages real, with more still to come.
 	InDevelopment AppStatus = "in-development"
-	Planned       AppStatus = "planned"
+	// Available is finished: it does everything its listing says.
+	Available AppStatus = "available"
 )
 
 // Tier is what an entry in the catalog is to a workspace (docs/product/core-and-apps.md#three-kinds-of-thing): part

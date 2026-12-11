@@ -35,7 +35,9 @@ func (s *Service) registerStatus(api huma.API) {
 		Summary: "Change a job's status",
 		Description: "Moves the job along: `in_progress` when the technician starts (from new or scheduled), `done` " +
 			"when the work is finished (from in progress), `cancelled` from any open status, which also cancels its " +
-			"visit and frees the technician's time, and `new` to reopen a cancelled one. A job is `scheduled` by " +
+			"visit under way (with `reason`) and frees the technician's time, and `new` to reopen a cancelled one. " +
+			"Its visit under way follows: on site, completed or cancelled. The technician's own record of a visit, " +
+			"from their device, is `POST /visits/{visitId}/events`. A job is `scheduled` by " +
 			"booking its visit (`PUT /jobs/{jobId}/visit`), not here. Another move is 409. Asking for the status it " +
 			"already has changes nothing and answers with the job, so a device replaying its queue is safe. A " +
 			"device that recorded the change offline sends when in `Harbinger-Recorded-At`; it's kept in the job's " +
@@ -51,6 +53,7 @@ type statusInput struct {
 	RecordedAt string `header:"Harbinger-Recorded-At" doc:"When the change happened, by the device that recorded it offline: an RFC 3339 instant. Kept as it says, never trusted for anything else." example:"2027-01-05T16:42:00Z"`
 	Body       struct {
 		Status string `json:"status" enum:"new,in_progress,done,cancelled" doc:"The status to move the job to." example:"in_progress"`
+		Reason string `json:"reason,omitempty" required:"false" enum:"weather,technician_unavailable,customer_asked" doc:"Why a job is cancelled: its visit under way is cancelled with it, for this reason (customer_asked unless it says)." example:"customer_asked"`
 	}
 }
 
@@ -99,25 +102,38 @@ func (s *Service) changeStatus(ctx context.Context, in *statusInput) (*jobOutput
 		}
 	}
 	var v view
-	err := s.write(ctx, id, in.Precondition, func(q *store.Queries, r store.FieldserviceJob) error {
+	err := s.writeTx(ctx, id, in.Precondition, func(tx pgx.Tx, q *store.Queries, r store.FieldserviceJob) error {
 		if err := move(r.Status, to); err != nil {
 			return err
 		}
 		if r.Status != to {
-			var err error
-			if to == StatusCancelled {
-				// The technician stays named, for the record; the visit's gone.
-				_, err = q.SetJobVisit(ctx, store.SetJobVisitParams{ResourceID: r.ResourceID, Status: to,
-					UpdatedBy: who(ctx), ID: id})
-			} else {
-				_, err = q.SetJobStatus(ctx, store.SetJobStatusParams{Status: to, UpdatedBy: who(ctx), ID: id})
-			}
+			r2, err := q.SetJobStatus(ctx, store.SetJobStatusParams{Status: to, UpdatedBy: who(ctx), ID: id})
 			if err != nil {
 				return err
 			}
 			from := r.Status
 			if err := q.RecordStatus(ctx, store.RecordStatusParams{JobID: id, FromStatus: &from, ToStatus: to,
 				RecordedAt: recorded, ChangedBy: who(ctx)}); err != nil {
+				return err
+			}
+			// Its visit under way follows: on site, completed, or cancelled with why.
+			at := time.Now().UTC()
+			if recorded != nil {
+				at = *recorded
+			}
+			switch to {
+			case StatusInProgress:
+				err = s.endOpenVisit(ctx, tx, r2, VisitOnSite, nil, at)
+			case StatusDone:
+				err = s.endOpenVisit(ctx, tx, r2, VisitCompleted, nil, at)
+			case StatusCancelled:
+				reason := in.Body.Reason
+				if reason == "" {
+					reason = "customer_asked"
+				}
+				err = s.endOpenVisit(ctx, tx, r2, VisitCancelled, &reason, at)
+			}
+			if err != nil {
 				return err
 			}
 		}

@@ -1,17 +1,17 @@
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 
 // The Authentication security page's title and what it's for, written once for the page and its loading state: how
 // members sign in to the workspace, which is by single sign-on where its owners set it up.
 export function SsoHeader() {
   return (
-    <SettingsHeader title="Authentication security">
+    <PageHeader title="Authentication security">
       <p>
         How members sign in to the workspace. Single sign-on lets members at your verified domains sign in through your
         identity provider, by OpenID Connect or SAML 2.0, and lets owners require it of them, once they&apos;ve tested
         it. Like every feature, it&apos;s free on every plan. To have the provider add and remove members too, set up
         directory sync.
       </p>
-    </SettingsHeader>
+    </PageHeader>
   );
 }
 

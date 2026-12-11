@@ -32,7 +32,7 @@
     {
       "name": "Avery Brooks",
       "kind": "Publishes Harbinger's apps",
-      "holds": "Owner of Harbinger; Owner of Demo: recurring home services (sample data)",
+      "holds": "Owner of Harbinger; Owner of Demo: recurring home services",
       "email": "avery@harbinger.test",
       "password": "avery-seeded-harbinger"
     },

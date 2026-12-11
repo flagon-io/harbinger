@@ -35,10 +35,10 @@ export function ContactsMock() {
       className="border p-0 sm:p-0"
     >
       <div className="flex items-center gap-2 border-b px-4 py-3 text-sm">
-        <LogoMark size={14} title="" className="text-brand" />
+        <LogoMark size={14} title="" className="text-mark" />
         <span className="font-semibold">Halden Works</span>
         <span className="truncate text-muted-foreground">/ Contacts</span>
-        <span className="ms-auto shrink-0 bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground">
+        <span className="ms-auto shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">
           New contact
         </span>
       </div>
@@ -55,14 +55,14 @@ export function ContactsMock() {
               name={c.name}
               className={cn(
                 "size-8 font-mono text-xs font-semibold",
-                i === 0 ? "bg-brand text-brand-foreground" : "bg-muted",
+                i === 0 ? "bg-primary text-primary-foreground" : "bg-muted",
               )}
             />
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-sm font-semibold">{c.name}</span>
               <span className="truncate font-mono text-xs text-muted-foreground">{c.id}</span>
             </span>
-            <span className={cn("type-display text-xl/none", i === 0 ? "text-brand" : "text-muted-foreground")}>
+            <span className={cn("text-sm font-medium", i === 0 ? "text-primary" : "text-muted-foreground")}>
               {c.stage}
             </span>
             <span className="text-end text-xs text-muted-foreground max-sm:hidden">{c.when}</span>
@@ -91,16 +91,16 @@ const switches: { slug: string; on: boolean }[] = [
 function Toggle({ on }: { on: boolean }) {
   return (
     <span className="flex items-center gap-3">
-      <span className={cn("w-7 type-display text-lg/none", on ? "text-brand" : "text-muted-foreground")}>
+      <span className={cn("w-7 text-sm font-medium", on ? "text-foreground" : "text-muted-foreground")}>
         {on ? "On" : "Off"}
       </span>
       <span
         className={cn(
           "flex h-6 w-11 items-center rounded-full p-1",
-          on ? "justify-end bg-brand" : "border border-input bg-muted",
+          on ? "justify-end bg-primary" : "border border-input bg-muted",
         )}
       >
-        <span className={cn("size-4 rounded-full", on ? "bg-brand-foreground" : "bg-muted-foreground")} />
+        <span className={cn("size-4 rounded-full", on ? "bg-primary-foreground" : "bg-muted-foreground")} />
       </span>
     </span>
   );
@@ -116,7 +116,7 @@ export function AppsMock() {
   return (
     <Mock label="A drawing of a workspace's apps: some switched on, some off, and one of your own" className="sm:p-7">
       <div className="flex items-baseline justify-between gap-3 border-b pb-3">
-        <p className="type-display text-3xl/none">Apps</p>
+        <p className="text-xl font-semibold tracking-tight">Apps</p>
         <p className="truncate text-xs text-muted-foreground">Settings · Halden Works</p>
       </div>
       <ul className="flex flex-col">
@@ -148,20 +148,20 @@ export function IsolationDrawing() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-stretch gap-3">
-        <div className="flex flex-1 flex-col gap-2 rounded-md bg-brand p-3 text-brand-foreground">
-          <span className="type-display text-xl/none">Halden</span>
-          <span className={cn(bar, "w-4/5 bg-brand-foreground/40")} />
-          <span className={cn(bar, "w-1/2 bg-brand-foreground/40")} />
+        <div className="flex flex-1 flex-col gap-2 rounded-md bg-primary p-3 text-primary-foreground">
+          <span className="font-semibold">Halden</span>
+          <span className={cn(bar, "w-4/5 bg-primary-foreground/40")} />
+          <span className={cn(bar, "w-1/2 bg-primary-foreground/40")} />
         </div>
         <span className="w-1.5 shrink-0 rounded-full bg-foreground" />
         <div className="flex flex-1 flex-col gap-2 rounded-md border-2 border-input p-3">
-          <span className="type-display text-xl/none">Fennick</span>
+          <span className="font-semibold">Fennick</span>
           <span className={cn(bar, "w-4/5 bg-muted")} />
           <span className={cn(bar, "w-1/2 bg-muted")} />
         </div>
       </div>
       <p className="flex items-baseline gap-2">
-        <span className="type-display text-4xl/none text-brand">404</span>
+        <span className="text-4xl font-semibold tracking-tight text-primary">404</span>
         <span className="text-xs text-muted-foreground">across the wall, always</span>
       </p>
     </div>
@@ -169,14 +169,14 @@ export function IsolationDrawing() {
 }
 
 const people = [
-  { name: "Mara Ellis", className: "bg-brand text-brand-foreground" },
+  { name: "Mara Ellis", className: "bg-primary text-primary-foreground" },
   { name: "Theo Lindqvist", className: "bg-foreground text-background" },
   { name: "Ines Duarte", className: "bg-agent text-agent-foreground" },
 ];
 
 /** A workspace's people, one more on the way, and the roles they hold. */
 export function PeopleDrawing() {
-  const avatar = "relative size-13 ring-4 ring-background type-display text-lg";
+  const avatar = "relative size-13 text-sm font-medium ring-4 ring-background";
   return (
     <div className="flex flex-col items-center gap-5">
       <div className="flex -space-x-2">
@@ -193,7 +193,7 @@ export function PeopleDrawing() {
         </span>
       </div>
       <div className="flex flex-wrap justify-center gap-2 font-mono text-xs">
-        <span className="rounded-sm border border-brand px-2 py-1 text-brand">Owner</span>
+        <span className="rounded-sm border border-primary px-2 py-1 text-primary">Owner</span>
         <span className="rounded-sm border border-input px-2 py-1">Admin</span>
         <span className="rounded-sm border border-input px-2 py-1">Member</span>
       </div>
@@ -208,12 +208,12 @@ export function AgentDrawing() {
       <div className="flex items-center">
         <span className="flex size-28 items-center justify-center rounded-full border border-input">
           <span className="flex size-19 items-center justify-center rounded-full border border-agent">
-            <span className="flex size-12 items-center justify-center rounded-full bg-agent type-display text-sm text-agent-foreground">
+            <span className="flex size-12 items-center justify-center rounded-full bg-agent text-xs font-medium text-agent-foreground">
               Agent
             </span>
           </span>
         </span>
-        <span className="h-0.5 w-8 bg-brand sm:w-12" />
+        <span className="h-0.5 w-8 bg-primary sm:w-12" />
         <span className="flex flex-col items-center gap-1.5 rounded-md bg-foreground px-3 py-2.5 text-background">
           <LogoMark size={18} title="" />
           <span className="font-mono text-xs">mcp</span>

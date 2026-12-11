@@ -9,6 +9,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -25,7 +26,8 @@ import (
 // the install, so a workspace installs its apps and bundles through the same installations as anyone's. Foundation
 // apps are apps in every way, with a manifest in the same registry, but every workspace has every one of them: no
 // installation is ever made of one, no install or uninstall takes one (422), and the security log never records one
-// installed. A workspace has them on from the moment it's made (InstalledApps).
+// installed. A workspace has them on from the moment it's made (InstalledApps), each once it's past planned: one that
+// does nothing yet is on nowhere, and an app planned, or a bundle whose apps all are, is never installed.
 
 // Kind is what a first-party entry is.
 type Kind string
@@ -53,7 +55,7 @@ type FirstPartyApp struct {
 	Kind        Kind
 	// Area is its area of a business, from the catalog; empty for a bundle.
 	Area string
-	// Status is how far along it is, from the catalog; a bundle's is its least finished app's.
+	// Status is how far along it is, from the catalog; a bundle's, bundleStatus.
 	Status   AppStatus
 	Manifest manifest.Manifest
 }
@@ -264,7 +266,6 @@ func firstParty(c Catalog) []FirstPartyApp {
 			Description: b.For, Version: versionOr(bundleVersions[b.Slug]),
 			Installation:  &manifest.Installation{Scopes: []manifest.ScopeRequest{}},
 			Configuration: &manifest.Configuration{Version: 1}}
-		status := InDevelopment
 		listing := &manifest.Listing{Audience: b.For, Tags: manifest.Tags{Activities: slices.Sorted(maps.Keys(b.Activities)),
 			Sizes: sizesFrom(c, b.MinSize)}}
 		for _, app := range b.Apps {
@@ -282,15 +283,45 @@ func firstParty(c Catalog) []FirstPartyApp {
 			}
 		}
 		m.Listing = listing
-		for _, a := range c.Apps {
-			if slices.Contains(b.Apps, a.Slug) && a.Status == Planned {
-				status = Planned
-			}
-		}
-		out = append(out, FirstPartyApp{Slug: m.Slug, CatalogSlug: b.Slug, Kind: KindBundle, Status: status,
-			Manifest: m})
+		out = append(out, FirstPartyApp{Slug: m.Slug, CatalogSlug: b.Slug, Kind: KindBundle,
+			Status: bundleStatus(c, b), Manifest: m})
 	}
 	return out
+}
+
+// bundleStatus is how far along a bundle is, from the apps it puts together beyond the core: planned when every one
+// of them is, since installing it would do nothing; otherwise its least finished app's that isn't planned, since
+// installing it installs those and leaves the planned ones for when they're built.
+func bundleStatus(c Catalog, b Bundle) AppStatus {
+	status := Planned
+	for _, a := range c.Apps {
+		if !slices.Contains(b.Apps, a.Slug) || a.Tier == Core || a.Status == Planned {
+			continue
+		}
+		if status == Planned || a.Status == InDevelopment {
+			status = a.Status
+		}
+	}
+	return status
+}
+
+// planned reports whether slug is one of Harbinger's own apps or bundles that's planned: it does nothing yet, so
+// nothing installs it.
+func planned(slug string) bool {
+	a, ok := firstPartyApp(slug)
+	return ok && a.Status == Planned
+}
+
+// isBundle reports whether slug is one of Harbinger's own bundles.
+func isBundle(slug string) bool {
+	a, ok := firstPartyApp(slug)
+	return ok && a.Kind == KindBundle
+}
+
+// errPlanned is the 409 for installing, or asking for, an app that's planned.
+func errPlanned(name string) error {
+	return huma.Error409Conflict(name + " is planned: it does nothing yet, so it can't be installed until it's in " +
+		"development.")
 }
 
 // tagsOf are what a business does and its sizes that point to the catalog app slug: the activities of every bundle
@@ -369,6 +400,12 @@ func FoundationApps() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// FoundationAppsOn are the foundation apps every workspace has on, by slug, sorted: those past planned. A planned one
+// does nothing yet, so it's on nowhere until it's in development.
+func FoundationAppsOn() []string {
+	return slices.DeleteFunc(FoundationApps(), planned)
 }
 
 // registries are what every app's manifest is validated against, Harbinger's own and anyone's alike: the platform's

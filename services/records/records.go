@@ -24,6 +24,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/recordref"
 	"github.com/flagon-io/harbinger/internal/sequence"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
@@ -52,6 +53,8 @@ type Service struct {
 	values   fields.Store
 	counters sequence.Counters
 	now      func() time.Time
+	// directory is the objects a record's life reaches, and their owners: what a tag is put on (tags.go).
+	directory *recordref.Directory
 }
 
 // New returns the service, querying through pool as the app role. It needs WithObjects and WithPeople before it

@@ -40,7 +40,7 @@ type Config struct {
 	AccessKeyID     string
 	SecretAccessKey string
 	// PublicURL is where the bucket's public objects are read, a key appended to it: the bucket's own address, or a
-	// domain in front of it.
+	// domain in front of it. Empty for a private bucket, which publishes nothing.
 	PublicURL string
 }
 
@@ -57,6 +57,56 @@ var local = Config{
 // ErrNotConfigured is FromEnv's answer where no bucket's credentials are set: the API runs without storage, and what
 // needs it says it's unavailable.
 var ErrNotConfigured = errors.New("storage is not configured: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are not set")
+
+// ErrFilesNotConfigured is FilesFromEnv's answer where the private bucket's credentials aren't set: files are off,
+// and their operations say they're unavailable. Never the public bucket in its place.
+var ErrFilesNotConfigured = errors.New("the files bucket is not configured: FILES_AWS_ACCESS_KEY_ID and " +
+	"FILES_AWS_SECRET_ACCESS_KEY are not set")
+
+// The local private bucket: compose.yml's RustFS, with the second bucket its bootstrap makes.
+var localFiles = Config{
+	Endpoint:        local.Endpoint,
+	Bucket:          "harbinger-files",
+	Region:          local.Region,
+	AccessKeyID:     local.AccessKeyID,
+	SecretAccessKey: local.SecretAccessKey,
+}
+
+// FilesFromEnv reads the private bucket workspaces' files are kept in (services/files): the same settings as
+// FromEnv's under a FILES_ prefix (FILES_AWS_ENDPOINT_URL_S3, FILES_BUCKET_NAME, FILES_AWS_REGION,
+// FILES_AWS_ACCESS_KEY_ID and FILES_AWS_SECRET_ACCESS_KEY), without a public URL: nothing in it is ever published.
+// Locally each defaults to compose.yml's RustFS. Anywhere else it fails closed as FromEnv does: with neither
+// credential it's ErrFilesNotConfigured, and with either, every setting is required.
+func FilesFromEnv(getenv func(string) string, env config.Env) (*Bucket, error) {
+	if env != config.EnvLocal && getenv("FILES_AWS_ACCESS_KEY_ID") == "" &&
+		getenv("FILES_AWS_SECRET_ACCESS_KEY") == "" {
+		return nil, ErrFilesNotConfigured
+	}
+	var c Config
+	for _, s := range []struct {
+		name  string
+		value *string
+		local string
+	}{
+		{"FILES_AWS_ENDPOINT_URL_S3", &c.Endpoint, localFiles.Endpoint},
+		{"FILES_BUCKET_NAME", &c.Bucket, localFiles.Bucket},
+		{"FILES_AWS_REGION", &c.Region, localFiles.Region},
+		{"FILES_AWS_ACCESS_KEY_ID", &c.AccessKeyID, localFiles.AccessKeyID},
+		{"FILES_AWS_SECRET_ACCESS_KEY", &c.SecretAccessKey, localFiles.SecretAccessKey},
+	} {
+		v, err := config.LocalDefault(getenv, env, s.name, s.local)
+		if err != nil {
+			return nil, err
+		}
+		*s.value = v
+	}
+	if u, err := url.Parse(c.Endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("FILES_AWS_ENDPOINT_URL_S3 is not an http(s) URL: it takes %s",
+			config.Takes("FILES_AWS_ENDPOINT_URL_S3"))
+	}
+	return New(c)
+}
 
 // FromEnv reads the bucket from AWS_ENDPOINT_URL_S3, BUCKET_NAME, AWS_REGION, AWS_ACCESS_KEY_ID and
 // AWS_SECRET_ACCESS_KEY, the secrets `fly storage create` sets on the app it's given, and STORAGE_PUBLIC_URL, where
@@ -99,6 +149,9 @@ type Bucket struct {
 // New returns the bucket c names. It checks the settings' shapes, not that the bucket answers.
 func New(c Config) (*Bucket, error) {
 	for name, origin := range map[string]string{"AWS_ENDPOINT_URL_S3": c.Endpoint, "STORAGE_PUBLIC_URL": c.PublicURL} {
+		if name == "STORAGE_PUBLIC_URL" && origin == "" {
+			continue // a private bucket: nothing in it is published
+		}
 		if u, err := url.Parse(origin); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 			u.RawQuery != "" || u.Fragment != "" {
 			return nil, fmt.Errorf("%s is not an http(s) URL: it takes %s", name, config.Takes(name))
@@ -184,6 +237,44 @@ func (b *Bucket) PresignGet(ctx context.Context, key, filename string, ttl time.
 		return Download{}, fmt.Errorf("presigning a get: %w", err)
 	}
 	return Download{URL: req.URL, ExpiresAt: time.Now().Add(ttl).UTC().Truncate(time.Second)}, nil
+}
+
+// Response is how a presigned GET answers: the content type to serve the object as, and whether a browser shows it
+// (inline) or saves it (an attachment), under Filename.
+type Response struct {
+	ContentType string
+	Inline      bool
+	Filename    string
+}
+
+// PresignGetAs presigns reading the object at key within ttl, answered as r says, never cached. The signature covers
+// the answer's headers, so the link can't be bent into serving the object as anything else.
+func (b *Bucket) PresignGetAs(ctx context.Context, key string, r Response, ttl time.Duration) (Download, error) {
+	disposition := "attachment"
+	if r.Inline {
+		disposition = "inline"
+	}
+	if r.Filename != "" {
+		disposition += `; filename="` + asciiName(r.Filename) + `"; filename*=UTF-8''` + url.PathEscape(r.Filename)
+	}
+	req, err := b.presign.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key),
+		ResponseContentType: aws.String(r.ContentType), ResponseContentDisposition: aws.String(disposition),
+		ResponseCacheControl: aws.String("private, no-store")}, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return Download{}, fmt.Errorf("presigning a get: %w", err)
+	}
+	return Download{URL: req.URL, ExpiresAt: time.Now().Add(ttl).UTC().Truncate(time.Second)}, nil
+}
+
+// asciiName is a filename as a quoted string carries it: printable ASCII, without quotes or backslashes.
+func asciiName(name string) string {
+	out := []byte(name)
+	for i, c := range out {
+		if c < 0x20 || c > 0x7e || c == '"' || c == '\\' {
+			out[i] = '_'
+		}
+	}
+	return string(out)
 }
 
 // Object is what the bucket holds at a key.

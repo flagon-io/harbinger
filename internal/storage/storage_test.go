@@ -198,3 +198,72 @@ func TestFromEnv(t *testing.T) {
 		}
 	}
 }
+
+// A link signed with PresignGetAs answers as it says (a picture inline, as its type, never cached), and stops working
+// once it expires.
+func TestPresignGetAsExpires(t *testing.T) {
+	t.Parallel()
+	b := storagetest.Open(t)
+	key := "files/" + uuid.NewV7().String()
+	body := []byte("\x89PNG\r\n\x1a\n and the rest")
+	if err := b.Put(t.Context(), key, "application/octet-stream", bytes.NewReader(body), int64(len(body))); err != nil {
+		t.Fatal(err)
+	}
+	down, err := b.PresignGetAs(t.Context(), key, storage.Response{ContentType: "image/png", Inline: true,
+		Filename: "Filter, before.png"}, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := get(t, down.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "image/png" ||
+		!strings.HasPrefix(res.Header.Get("Content-Disposition"), `inline; filename="Filter, before.png"`) ||
+		res.Header.Get("Cache-Control") != "private, no-store" {
+		t.Errorf("reading it: %d %v", res.StatusCode, res.Header)
+	}
+	time.Sleep(2 * time.Second)
+	res, err = get(t, down.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("reading it once it expired: %d, want 403", res.StatusCode)
+	}
+}
+
+// The private bucket's settings are FromEnv's under FILES_, without a public URL: locally compose.yml's second
+// bucket; anywhere else, not configured without its own credentials, and every setting required with one.
+func TestFilesFromEnv(t *testing.T) {
+	t.Parallel()
+	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
+	if _, err := storage.FilesFromEnv(env(nil), config.EnvLocal); err != nil {
+		t.Errorf("locally: %v", err)
+	}
+	for _, e := range []config.Env{config.EnvTest, config.EnvStaging, config.EnvProduction} {
+		public := map[string]string{"AWS_ACCESS_KEY_ID": "an-id", "AWS_SECRET_ACCESS_KEY": "a-secret-value"}
+		if _, err := storage.FilesFromEnv(env(public), e); !errors.Is(err, storage.ErrFilesNotConfigured) {
+			t.Errorf("%s with only the public bucket's credentials: %v, want ErrFilesNotConfigured", e, err)
+		}
+		partial := map[string]string{"FILES_AWS_ACCESS_KEY_ID": "an-id",
+			"FILES_AWS_SECRET_ACCESS_KEY": "a-secret-value", "FILES_AWS_REGION": "auto",
+			"FILES_AWS_ENDPOINT_URL_S3": "https://fly.storage.tigris.dev"}
+		_, err := storage.FilesFromEnv(env(partial), e)
+		if err == nil || !strings.Contains(err.Error(), "FILES_BUCKET_NAME") ||
+			strings.Contains(err.Error(), "a-secret-value") {
+			t.Errorf("%s without a bucket: %v, want an error naming FILES_BUCKET_NAME", e, err)
+		}
+		partial["FILES_BUCKET_NAME"], partial["FILES_AWS_ENDPOINT_URL_S3"] = "b", "not a url"
+		if _, err := storage.FilesFromEnv(env(partial), e); err == nil ||
+			!strings.Contains(err.Error(), "FILES_AWS_ENDPOINT_URL_S3") {
+			t.Errorf("%s with an endpoint that isn't one: %v", e, err)
+		}
+		partial["FILES_AWS_ENDPOINT_URL_S3"] = "https://fly.storage.tigris.dev"
+		if _, err := storage.FilesFromEnv(env(partial), e); err != nil {
+			t.Errorf("%s with everything: %v", e, err)
+		}
+	}
+}

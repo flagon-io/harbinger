@@ -144,9 +144,9 @@ var Resources = Registry{
 	// The reference service's, which no environment runs. A record's notes (docs/engineering/records-life.md) are
 	// activity's: the reference moves to another name when they're built.
 	{Workspace, "notes", "example", ""},
-	// Agreements, and the visits they make.
+	// Agreements, and the occurrences they promise.
 	{Workspace, "agreements", "agreements", "agreements"},
-	{Workspace, "visits", "agreements", "agreements"},
+	{Workspace, "occurrences", "agreements", "agreements"},
 	// Application records, and the jurisdictions whose rules they keep.
 	{Workspace, "application-records", "applicationrecords", ""},
 	{Workspace, "jurisdictions", "applicationrecords", ""},
@@ -159,6 +159,13 @@ var Resources = Registry{
 	{Workspace, "connection-requests", "connectors", ""},
 	{Workspace, "connections", "connectors", ""},
 	{Workspace, "connectors", "connectors", ""},
+	// Messaging: what a workspace sends the people it deals with, and what they've agreed to receive.
+	{Workspace, "consent-states", "messaging", ""},
+	{Workspace, "consents", "messaging", ""},
+	{Workspace, "message-senders", "messaging", ""},
+	{Workspace, "message-templates", "messaging", ""},
+	{Workspace, "messages", "messaging", ""},
+	{Workspace, "messaging-settings", "messaging", ""},
 	// Objects, their fields and records (docs/engineering/objects-and-fields.md). An object's records are records'.
 	{Workspace, "configuration-revisions", "objects", ""},
 	{Workspace, "objects", "objects", ""},
@@ -167,6 +174,10 @@ var Resources = Registry{
 	{Workspace, "objects/{objectId}/records", "records", ""},
 	{Workspace, "record-batches", "records", ""},
 	{Workspace, "records", "records", ""},
+	// Places: the workspace's addresses, each one place with its stored point, and suggestions while typing one.
+	{Workspace, "address-searches", "places", ""},
+	{Workspace, "address-suggestions", "places", ""},
+	{Workspace, "addresses", "places", ""},
 	// Routing: territories and a day's routes.
 	{Workspace, "route-plans", "routing", "routing"},
 	{Workspace, "territories", "routing", "routing"},
@@ -184,7 +195,9 @@ var Resources = Registry{
 	{Workspace, "objects/{objectId}/records/{recordId}/notes", "activity", ""},
 	{Workspace, "objects/{objectId}/records/{recordId}/tasks", "tasks", ""},
 	{Workspace, "objects/{objectId}/records/{recordId}/timeline-entries", "activity", ""},
+	{Workspace, "objects/{objectId}/record-tags", "records", ""},
 	{Workspace, "tags", "records", ""},
+	{Workspace, "task-batches", "tasks", ""},
 	{Workspace, "tasks", "tasks", ""},
 	{Workspace, "timeline-entries", "activity", ""},
 	// Planned: docs/engineering/search.md, and saved views, docs/engineering/filters.md.
@@ -225,6 +238,7 @@ var Resources = Registry{
 	{Workspace, "publisher", "apps", ""},
 	{Workspace, "tool-calls", "apps", ""},
 	{Workspace, "jobs", "fieldservice", "field-service"},
+	{Workspace, "visits", "fieldservice", "field-service"},
 }
 
 // spaces are the spaces other than the root, each tried before it.

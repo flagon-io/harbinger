@@ -10,15 +10,17 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
 import {
+  Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
+  FieldTitle,
 } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { Label } from "@harbinger/ui/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
@@ -253,16 +255,14 @@ export function AppForm({
           className="flex flex-col gap-3"
         >
           {(["private", "public"] as const).map((v) => (
-            <FieldLabel
-              key={v}
-              htmlFor={`visibility-${v}`}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal has-data-checked:border-primary"
-            >
-              <RadioGroupItem id={`visibility-${v}`} value={v} className="mt-0.5" />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{visibilityLabel(v)}</span>
-                <span className="text-sm text-muted-foreground">{visibilityHint[v]}</span>
-              </span>
+            <FieldLabel key={v} htmlFor={`visibility-${v}`}>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>{visibilityLabel(v)}</FieldTitle>
+                  <FieldDescription>{visibilityHint[v]}</FieldDescription>
+                </FieldContent>
+                <RadioGroupItem id={`visibility-${v}`} value={v} />
+              </Field>
             </FieldLabel>
           ))}
         </RadioGroup>
@@ -380,48 +380,42 @@ function ScopeReasons({
     <FieldSet data-invalid={error ? true : undefined}>
       <FieldLegend variant="label">{legend}</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
-      <div className="flex flex-col divide-y rounded-lg border">
+      <FieldGroup className="gap-4">
         {listed.map((scope) => {
           const id = `${kind}-${scope.name.replaceAll(":", "-")}`;
           const on = Object.hasOwn(picked, scope.name);
           const reasonError = errors?.[reasonField(kind, scope.name)];
           return (
-            <div key={scope.name} className="flex flex-col gap-2 px-4 py-3">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-                <div className="flex min-w-0 items-center gap-3 sm:w-56 sm:shrink-0">
-                  <Checkbox
-                    id={id}
-                    checked={on}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={`${id}-description`}
-                    onCheckedChange={(checked) =>
-                      setPicked((p) => {
-                        const next = { ...p };
-                        if (checked) {
-                          next[scope.name] = p[scope.name] ?? "";
-                        } else {
-                          delete next[scope.name];
-                        }
-                        return next;
-                      })
-                    }
-                  />
-                  <Label htmlFor={id} className="font-mono text-sm font-normal">
+            <div key={scope.name} className="flex flex-col gap-2">
+              <Field orientation="horizontal">
+                <Checkbox
+                  id={id}
+                  checked={on}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={`${id}-description`}
+                  onCheckedChange={(checked) =>
+                    setPicked((p) => {
+                      const next = { ...p };
+                      if (checked) {
+                        next[scope.name] = p[scope.name] ?? "";
+                      } else {
+                        delete next[scope.name];
+                      }
+                      return next;
+                    })
+                  }
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor={id} className="font-mono">
                     {scope.name}
-                  </Label>
-                </div>
-                <p id={`${id}-description`} className="ps-7 text-sm text-muted-foreground sm:ps-0">
-                  {scope.description}
-                </p>
-              </div>
+                  </FieldLabel>
+                  <FieldDescription id={`${id}-description`}>{scope.description}</FieldDescription>
+                </FieldContent>
+              </Field>
               {on && (
                 <div className="ps-7">
                   <input type="hidden" name={scopeField(kind)} value={scope.name} />
-                  <FormField
-                    id={`${id}-reason`}
-                    label={<span className="text-xs">Why it needs {scope.name}</span>}
-                    error={reasonError}
-                  >
+                  <FormField id={`${id}-reason`} label={`Why it needs ${scope.name}`} error={reasonError}>
                     {(control) => (
                       <Input
                         {...control}
@@ -440,7 +434,7 @@ function ScopeReasons({
             </div>
           );
         })}
-      </div>
+      </FieldGroup>
       <FieldError>{error}</FieldError>
     </FieldSet>
   );

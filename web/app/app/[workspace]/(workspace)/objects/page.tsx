@@ -6,9 +6,9 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type ObjectDef, fieldCount, isCustom, liveFields, managesObjects } from "@/lib/objects";
 import { signedOut } from "@/lib/result";
@@ -39,12 +39,12 @@ export default async function ObjectsPage({ params, searchParams }: PageProps<"/
   const shown = res.ok ? res.data.filter((o) => !o.archived) : [];
   return (
     <>
-      <SettingsHeader title="Objects">
+      <PageHeader title="Objects">
         <p>
           The kinds of records {name} keeps, and the fields each one holds.{" "}
           {creates ? "Owners and admins make new ones." : "Owners and admins make them: ask one of them for a new one."}
         </p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection {...objectsSection} action={creates && <NewObjectDialog slug={slug} workspaceId={id} />}>
           {shown.length === 0 && !page ? (

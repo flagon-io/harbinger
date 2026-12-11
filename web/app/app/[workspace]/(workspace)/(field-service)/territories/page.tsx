@@ -8,9 +8,9 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { memberName, routeDaysLabel, territoryAreas, territoryDepots } from "@/lib/routing";
@@ -36,9 +36,9 @@ export default async function TerritoriesPage({ params }: PageProps<"/[workspace
   const people = members.ok ? members.data : [];
   return (
     <>
-      <SettingsHeader title="Territories">
+      <PageHeader title="Territories">
         <p>{territoriesLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <div className="flex flex-col gap-10">
           <SettingsSection

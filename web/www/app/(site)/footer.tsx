@@ -47,7 +47,7 @@ async function LiveFooter() {
 
 type FooterLink = { label: string; href: string } | { label: string; docs: string } | { label: string; status: true };
 
-const linkClass = "text-foreground hover:text-brand";
+const linkClass = "text-muted-foreground hover:text-foreground";
 
 const columns: { title: string; links: FooterLink[] }[] = [
   {
@@ -98,13 +98,13 @@ function SiteFooter({ docs, status, year }: { docs?: string; status?: string | n
           <Link href="/" className="flex w-fit">
             <Wordmark markColor="var(--mark)" size="1.75rem" />
           </Link>
-          <p className="max-w-2xs type-display text-4xl/display">The platform a business runs on.</p>
+          <p className="max-w-2xs text-xl font-semibold tracking-tight">The platform a business runs on.</p>
           <Community />
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:gap-x-16">
           {columns.map((column) => (
             <div key={column.title} className="flex flex-col gap-4 text-sm">
-              <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">{column.title}</h2>
+              <h2 className="font-medium">{column.title}</h2>
               <ul className="flex flex-col gap-3">
                 {column.links
                   .filter((link) => !("status" in link) || status !== null)

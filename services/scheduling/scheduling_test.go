@@ -309,3 +309,93 @@ func TestInternal(t *testing.T) {
 		t.Errorf("cancel: %d", rec.Code)
 	}
 }
+
+// A resource's skills, licenses and home are written and changed through the API; a day's roster, as route planning
+// asks for it through the client, gives each active resource its skills that day (a license only while it's valid),
+// its home and its open hours, and a closed date none. Another workspace's are never on it.
+func TestResourceAbilitiesAndRoster(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	tenant, other := databasetest.NewTenant(), databasetest.NewTenant()
+	member := typeid.UserID(uuid.NewV7())
+	split := `{"zone":"America/Denver","weekly":{"tue":[{"from":"08:00","to":"12:00"},{"from":"12:30","to":"17:00"}]},` +
+		`"exceptions":[{"on":"2027-01-12","hours":[]}]}`
+	rec := a.do(tenant, http.MethodPost, "/resources", `{"name":"Morgan Hale","user_id":"`+member.String()+
+		`","calendar":`+split+`,"skills":["ladder","ladder"," lift_certified "],"licenses":[{"skill":"restricted_use",`+
+		`"number":"RU-204817","valid_from":"2026-01-01","valid_until":"2027-01-31"}],"home":{"longitude":-104.99,"latitude":39.74}}`)
+	r := decode[scheduling.Resource](t, rec)
+	if rec.Code != http.StatusCreated || len(r.Skills) != 2 || r.Skills[1] != "lift_certified" || len(r.Licenses) != 1 ||
+		r.Licenses[0].Number != "RU-204817" || r.Home == nil || r.Home.Latitude != 39.74 {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	for name, body := range map[string]string{
+		"a skill with a space":    `{"skills":["two words"]}`,
+		"a license ending early":  `{"licenses":[{"skill":"x","number":"1","valid_from":"2027-01-01","valid_until":"2026-01-01"}]}`,
+		"a license with no start": `{"licenses":[{"skill":"x","number":"1","valid_from":"soon"}]}`,
+		"a license with no skill": `{"licenses":[{"skill":"","number":"1","valid_from":"2027-01-01"}]}`,
+	} {
+		if rec := a.do(tenant, http.MethodPatch, "/resources/"+r.ID.String(), body); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	theirs := a.resource(other, "Theirs") // another workspace's, never on ours
+	roster := func(day string, resources ...typeid.ResourceID) schedulingclient.Roster {
+		t.Helper()
+		loc, _ := time.LoadLocation("America/Denver")
+		d, _ := time.ParseInLocation(time.DateOnly, day, loc)
+		body, _ := json.Marshal(schedulingclient.RosterQuery{UserIDs: []typeid.UserID{member}, ResourceIDs: resources,
+			Day: day, From: d, Until: d.AddDate(0, 0, 1)})
+		rec := a.serve(a.internal, tenant, http.MethodPost, schedulingclient.RosterPath, string(body))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("roster %s: %d %s", day, rec.Code, rec.Body)
+		}
+		return decode[schedulingclient.Roster](t, rec)
+	}
+	got := roster("2027-01-05", theirs.ID).Resources
+	if len(got) != 1 || got[0].ID != r.ID || got[0].Home == nil || len(got[0].Open) != 2 ||
+		!got[0].Open[0].Start.Equal(time.Date(2027, 1, 5, 15, 0, 0, 0, time.UTC)) ||
+		!got[0].Open[1].Start.Equal(time.Date(2027, 1, 5, 19, 30, 0, 0, time.UTC)) ||
+		strings.Join(got[0].Skills, ",") != "ladder,lift_certified,restricted_use" {
+		t.Errorf("a working Tuesday: %+v", got)
+	}
+	if got := roster("2027-01-12").Resources; len(got) != 1 || len(got[0].Open) != 0 {
+		t.Errorf("a closed Tuesday: %+v, want no open hours", got)
+	}
+	if got := roster("2027-02-02").Resources; len(got) != 1 || strings.Join(got[0].Skills, ",") != "ladder,lift_certified" {
+		t.Errorf("after the license ran out: %+v", got)
+	}
+	rec = a.do(tenant, http.MethodPatch, "/resources/"+r.ID.String(), `{"home":null,"skills":null,"active":false}`)
+	if p := decode[scheduling.Resource](t, rec); rec.Code != http.StatusOK || p.Home != nil || len(p.Skills) != 0 ||
+		len(p.Licenses) != 1 {
+		t.Errorf("clearing: %d %s", rec.Code, rec.Body)
+	}
+	if got := roster("2027-01-05").Resources; len(got) != 0 {
+		t.Errorf("an inactive resource is on the roster: %+v", got)
+	}
+}
+
+// One object's bookings starting in a span, through the client, in its workspace alone.
+func TestSubjectBookings(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	tenant, other := databasetest.NewTenant(), databasetest.NewTenant()
+	job := func(local string) string {
+		return `,"start_at":{"local":"` + local + `","zone":"America/Denver"},"duration":3600,` +
+			`"subject":{"object":"fieldservice.job","id":"` + typeid.JobID(uuid.NewV7()).String() + `"}}`
+	}
+	for _, ws := range []uuid.UUID{tenant, other} {
+		r := a.resource(ws, "Morgan Hale")
+		a.book(ws, `{"resource_id":"`+r.ID.String()+`"`+job("2027-01-05T09:00:00"))
+		a.book(ws, booking(r.ID, "2027-01-05T11:00:00", "3600")) // for nothing
+		a.book(ws, `{"resource_id":"`+r.ID.String()+`"`+job("2027-01-06T09:00:00"))
+	}
+	from := time.Date(2027, 1, 5, 7, 0, 0, 0, time.UTC)
+	body, _ := json.Marshal(schedulingclient.SubjectBookingsQuery{Object: "fieldservice.job", From: from,
+		Until: from.AddDate(0, 0, 1)})
+	rec := a.serve(a.internal, tenant, http.MethodPost, schedulingclient.SubjectBookingsPath, string(body))
+	got := decode[schedulingclient.Bookings](t, rec)
+	if rec.Code != http.StatusOK || len(got.Bookings) != 1 || got.Bookings[0].Subject == nil ||
+		got.Bookings[0].Subject.Object != "fieldservice.job" {
+		t.Errorf("the day's jobs' bookings: %d %s", rec.Code, rec.Body)
+	}
+}

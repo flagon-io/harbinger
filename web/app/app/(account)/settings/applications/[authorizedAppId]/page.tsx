@@ -1,7 +1,9 @@
+import { BuildingIcon, KeyRoundIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
@@ -92,33 +94,36 @@ export default async function AuthorizedAppPage({ params }: PageProps<"/settings
           />
         </SettingsSection>
         <SettingsSection {...scopesSection}>
-          <ul aria-label="Scopes" className="flex flex-col rounded-lg border">
+          <SettingsList label="Scopes">
             {a.scopes.map((scope) => {
               const titleId = `scope-${scope.replace(/[^a-z0-9]+/gi, "-")}`;
               return (
-                <li
+                <ListRow
                   key={scope}
-                  className="flex flex-col gap-2 border-b px-4 py-3 last:border-b-0 sm:flex-row sm:items-center sm:gap-4"
-                >
-                  <code id={titleId} className="font-mono text-sm font-medium sm:w-48 sm:shrink-0">
-                    {scope}
-                  </code>
-                  <span className="flex-1 text-sm text-muted-foreground">{describe(scope)}</span>
-                  {a.scopes.length > 1 && (
-                    <RemoveFromApp
-                      id={a.id}
-                      what={scope}
-                      titleId={titleId}
-                      section={scopesSection.id}
-                      keep={{ scopes: a.scopes.filter((s) => s !== scope) }}
-                      title={`Remove ${scope}?`}
-                      description={`“${a.app.name}” loses ${scope} at once, the tokens it already holds too. It can ask you for it again.`}
-                    />
-                  )}
-                </li>
+                  icon={<KeyRoundIcon />}
+                  title={
+                    <code id={titleId} className="font-mono">
+                      {scope}
+                    </code>
+                  }
+                  description={describe(scope)}
+                  actions={
+                    a.scopes.length > 1 && (
+                      <RemoveFromApp
+                        id={a.id}
+                        what={scope}
+                        titleId={titleId}
+                        section={scopesSection.id}
+                        keep={{ scopes: a.scopes.filter((s) => s !== scope) }}
+                        title={`Remove ${scope}?`}
+                        description={`“${a.app.name}” loses ${scope} at once, the tokens it already holds too. It can ask you for it again.`}
+                      />
+                    )
+                  }
+                />
               );
             })}
-          </ul>
+          </SettingsList>
         </SettingsSection>
         <SettingsSection
           {...workspacesSection}
@@ -131,40 +136,47 @@ export default async function AuthorizedAppPage({ params }: PageProps<"/settings
           {reached.length === 0 && unnamed === 0 ? (
             <p className="text-sm text-muted-foreground">It reaches none of your workspaces now.</p>
           ) : (
-            <ul aria-label="Workspaces" className="flex flex-col rounded-lg border">
+            <SettingsList label="Workspaces">
               {reached.map((w) => {
                 const titleId = `workspace-${w.id}`;
                 const keep = keptWorkspaces(a, workspaces, w.id);
                 return (
-                  <li key={w.id} className="flex flex-wrap items-center gap-3 border-b px-4 py-3 last:border-b-0">
-                    <WorkspaceMark name={w.name} small />
-                    <span id={titleId} className="min-w-0 flex-1 text-sm font-medium wrap-break-word">
-                      {w.name}
-                    </span>
-                    {keep.length > 0 && (
-                      <RemoveFromApp
-                        id={a.id}
-                        what={w.name}
-                        titleId={titleId}
-                        section={workspacesSection.id}
-                        keep={{ workspaces: keep }}
-                        title={`Remove ${w.name}?`}
-                        description={
-                          a.workspace_mode === "all"
-                            ? `“${a.app.name}” can no longer act as you in ${w.name}, and from now on reaches only the other workspaces you're in now, never those you join later. It can ask you again.`
-                            : `“${a.app.name}” can no longer act as you in ${w.name}, from now on, with the tokens it already holds too. It can ask you again.`
-                        }
-                      />
-                    )}
-                  </li>
+                  <ListRow
+                    key={w.id}
+                    icon={<WorkspaceMark name={w.name} small />}
+                    title={
+                      <span id={titleId} className="wrap-break-word">
+                        {w.name}
+                      </span>
+                    }
+
+                    actions={
+                      keep.length > 0 && (
+                        <RemoveFromApp
+                          id={a.id}
+                          what={w.name}
+                          titleId={titleId}
+                          section={workspacesSection.id}
+                          keep={{ workspaces: keep }}
+                          title={`Remove ${w.name}?`}
+                          description={
+                            a.workspace_mode === "all"
+                              ? `“${a.app.name}” can no longer act as you in ${w.name}, and from now on reaches only the other workspaces you're in now, never those you join later. It can ask you again.`
+                              : `“${a.app.name}” can no longer act as you in ${w.name}, from now on, with the tokens it already holds too. It can ask you again.`
+                          }
+                        />
+                      )
+                    }
+                  />
                 );
               })}
               {unnamed > 0 && (
-                <li className="px-4 py-3 text-sm text-muted-foreground">
-                  {unnamed === 1 ? "1 more workspace" : `${unnamed} more workspaces`}
-                </li>
+                <ListRow
+                  icon={<BuildingIcon />}
+                  title={unnamed === 1 ? "1 more workspace" : `${unnamed} more workspaces`}
+                />
               )}
-            </ul>
+            </SettingsList>
           )}
         </SettingsSection>
       </div>

@@ -4,8 +4,10 @@ import (
 	"encoding/json/v2"
 	"log/slog"
 	"net/http"
+	"slices"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/events"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 )
@@ -16,6 +18,10 @@ import (
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
+	mux.HandleFunc("POST "+fieldserviceclient.OccurrenceJobsPath, s.occurrenceJobsEndpoint)
+	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
+	mux.HandleFunc("POST "+fieldserviceclient.PlanningVisitsPath, s.planningVisitsEndpoint)
+	mux.HandleFunc("POST "+fieldserviceclient.VisitAssignmentsPath, s.visitAssignmentsEndpoint)
 	return mux
 }
 
@@ -40,7 +46,7 @@ func (s *Service) jobLookupsEndpoint(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		views, err = loadLines(ctx, q, rows)
+		views, err = assemble(ctx, q, rows)
 		return err
 	})
 	if err != nil {
@@ -57,7 +63,9 @@ func (s *Service) jobLookupsEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cj := fieldserviceclient.Job{ID: j.ID, Summary: j.Summary, Status: j.Status, CustomerID: j.Customer.ID,
-			PlaceID: j.Place.ID, Lines: make([]fieldserviceclient.Line, 0, len(j.Lines)), Version: j.Version}
+			PlaceID: j.Place.ID, Lines: make([]fieldserviceclient.Line, 0, len(j.Lines)), Version: j.Version,
+			Source: j.Source, AgreementID: j.AgreementID, OccurrenceID: j.OccurrenceID,
+			Visit: visitState(v.latest())}
 		for _, l := range j.Lines {
 			cj.Lines = append(cj.Lines, fieldserviceclient.Line{ID: l.ID, ItemID: l.ItemID, Name: l.Name,
 				Kind: l.Kind, Quantity: l.Quantity, UnitPrice: l.UnitPrice, TaxBehavior: l.TaxBehavior,
@@ -67,4 +75,38 @@ func (s *Service) jobLookupsEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, out)
+}
+
+var wants = []string{fieldserviceclient.WantOpen, fieldserviceclient.WantCancelled, fieldserviceclient.WantWithdrawn,
+	fieldserviceclient.WantState}
+
+func (s *Service) occurrenceJobsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in fieldserviceclient.OccurrenceJobs
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 1<<20), &in); err != nil ||
+		len(in.Jobs) > fieldserviceclient.MaxOccurrenceJobs {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	for _, it := range in.Jobs {
+		bad := !slices.Contains(wants, it.Want) || it.ID.UUID() == uuid.Nil() || it.OccurrenceID.UUID() == uuid.Nil()
+		if it.Want == fieldserviceclient.WantOpen {
+			bad = bad || it.Summary == "" || it.Start.Validate() != nil || it.DurationSeconds < 60 ||
+				it.DurationSeconds > 86400 || it.Window != nil && (it.Window.StartAt.Validate() != nil ||
+				it.Window.EndAt.Validate() != nil || it.Window.StartAt.Zone != it.Start.Zone ||
+				it.Window.EndAt.Zone != it.Start.Zone)
+		}
+		if bad {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+	}
+	ctx := r.Context()
+	states, err := s.occurrenceJobs(ctx, in.Jobs)
+	if err != nil {
+		slog.ErrorContext(ctx, "making occurrences' jobs", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, fieldserviceclient.OccurrenceJobsAnswer{Jobs: states})
 }

@@ -19,13 +19,21 @@ import {
 import Link from "next/link";
 
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge, type Tone } from "@harbinger/ui/components/status-badge";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 
-import { GridFiller } from "./grid-filler";
+import { heading } from "./flare";
 import { discordUrl } from "@/lib/marketing";
 import { areas, appsIn, statusLabels, type AreaSlug, type AppStatus } from "@/lib/apps";
 
-// The suite, drawn from lib/apps.ts: the areas as a grid (home), and every app under its area (the product
+// The suite, drawn from lib/apps.ts: the areas as a grid of cards (home), and every app under its area (the product
 // page). Areas first, apps a click away, so the breadth reads without a wall of names.
 
 const icons: Record<AreaSlug, LucideIcon> = {
@@ -41,62 +49,60 @@ const icons: Record<AreaSlug, LucideIcon> = {
   platform: BlocksIcon,
 };
 
-/** How far along an app is: honest, and small. */
-export function StatusBadge({ status }: { status: AppStatus }) {
-  return (
-    <Badge variant={status === "in-development" ? "secondary" : "outline"} className="font-normal">
-      {status === "in-development" && <span aria-hidden className="size-1.5 rounded-full bg-brand" />}
-      {statusLabels[status]}
-    </Badge>
-  );
+/** An app's progress as a status: one being built is live work; one planned hasn't started. */
+const tones: Record<Exclude<AppStatus, "available">, Tone> = { "in-development": "live", planned: "pending" };
+
+/** How far along an app is: honest, and small. One that's available needs no badge. */
+export function AppStatusBadge({ status }: { status: AppStatus }) {
+  return status === "available" ? null : <StatusBadge tone={tones[status]}>{statusLabels[status]}</StatusBadge>;
 }
 
 /** Every area, each a card naming its apps and leading to them on the product page. */
 export function AreaGrid() {
   return (
-    <ul className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-5">
-      {areas.map((area) => {
-        const Icon = icons[area.slug];
-        return (
-          <li key={area.slug} className="bg-background">
-            <Link href={`/platform#${area.slug}`} className="group flex h-full flex-col gap-3 p-6 hover:bg-muted/50">
-              <Icon aria-hidden className="size-5 text-brand" />
-              <h3 className="text-lg font-medium">
-                {area.name}{" "}
-                <span aria-hidden className="text-muted-foreground group-hover:text-foreground">
-                  &rarr;
-                </span>
-              </h3>
-              <p className="text-pretty text-muted-foreground">{area.summary}</p>
-              <p className="mt-auto pt-2 font-mono text-xs/relaxed text-muted-foreground">
-                {appsIn(area.slug)
-                  .map((m) => m.name)
-                  .join(" · ")}
-              </p>
-            </Link>
-          </li>
-        );
-      })}
-      <GridFiller count={areas.length} columns={{ sm: 2, xl: 5 }}>
-        <Suggestion />
-      </GridFiller>
-    </ul>
+    <div className="flex flex-col gap-4">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {areas.map((area) => {
+          const Icon = icons[area.slug];
+          return (
+            <li key={area.slug}>
+              <Link href={`/platform#${area.slug}`} className="group block h-full rounded-xl">
+                <Card className="h-full transition-colors group-hover:bg-muted/50">
+                  <CardHeader className="gap-2">
+                    <Icon aria-hidden className="size-5 text-muted-foreground" />
+                    <CardTitle>
+                      <h3 className="text-lg font-semibold tracking-tight">
+                        {area.name} <span aria-hidden>&rarr;</span>
+                      </h3>
+                    </CardTitle>
+                    <CardDescription className="text-pretty">{area.summary}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-auto font-mono text-xs/relaxed text-muted-foreground">
+                    {appsIn(area.slug)
+                      .map((m) => m.name)
+                      .join(" · ")}
+                  </CardContent>
+                </Card>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <Suggestion />
+    </div>
   );
 }
 
-/** What fills an app grid's short row: an invitation to say what's missing. */
+/** Under an app grid: an invitation to say what's missing. */
 function Suggestion() {
   return (
-    <>
-      <p className="font-medium text-foreground">Something missing?</p>
-      <p>
-        Suggest an app in the{" "}
-        <NewTabLink href={discordUrl} className="underline underline-offset-4 hover:text-foreground">
-          community Discord
-        </NewTabLink>
-        .
-      </p>
-    </>
+    <p className="text-sm text-pretty text-muted-foreground">
+      Something missing? Suggest an app in the{" "}
+      <NewTabLink href={discordUrl} className="underline underline-offset-4 hover:text-foreground">
+        community Discord
+      </NewTabLink>
+      .
+    </p>
   );
 }
 
@@ -115,29 +121,33 @@ export function AppCatalog() {
             className="grid scroll-mt-8 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10"
           >
             <div className="flex flex-col gap-2">
-              <Icon aria-hidden className="size-5 text-brand" />
-              <h3 id={`${area.slug}-title`} className="type-display text-3xl/none">
+              <Icon aria-hidden className="size-5 text-muted-foreground" />
+              <h3 id={`${area.slug}-title`} className={heading.card}>
                 {area.name}
               </h3>
               <p className="text-pretty text-muted-foreground">{area.summary}</p>
             </div>
-            <ul className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-2">
+            <ul className="grid gap-4 md:grid-cols-2">
               {apps.map((m) => (
-                <li key={m.slug} className="flex flex-col gap-2 bg-background p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-medium">{m.name}</h4>
-                    <StatusBadge status={m.status} />
-                  </div>
-                  <p className="text-sm text-pretty text-muted-foreground">{m.summary}</p>
+                <li key={m.slug}>
+                  <Card size="sm" className="h-full">
+                    <CardHeader>
+                      <CardTitle>
+                        <h4>{m.name}</h4>
+                      </CardTitle>
+                      <CardAction>
+                        <AppStatusBadge status={m.status} />
+                      </CardAction>
+                      <CardDescription className="text-pretty">{m.summary}</CardDescription>
+                    </CardHeader>
+                  </Card>
                 </li>
               ))}
-              <GridFiller count={apps.length} columns={{ md: 2 }}>
-                <Suggestion />
-              </GridFiller>
             </ul>
           </section>
         );
       })}
+      <Suggestion />
     </div>
   );
 }
@@ -155,16 +165,18 @@ const toolKinds: { name: string; line: string; icon: LucideIcon }[] = [
 /** The tools Harbinger works beside, as kinds: what a connector will keep in step. */
 export function ToolKinds() {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {toolKinds.map(({ name, line, icon: Icon }) => (
-        <li key={name} className="flex items-start gap-4 rounded-xl border bg-background p-5">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand">
-            <Icon aria-hidden className="size-5" />
-          </span>
-          <div className="flex flex-col gap-1">
-            <h3 className="font-medium">{name}</h3>
-            <p className="text-sm text-pretty text-muted-foreground">{line}</p>
-          </div>
+        <li key={name}>
+          <Card size="sm" className="h-full flex-row items-start gap-4 px-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <Icon aria-hidden className="size-5" />
+            </span>
+            <div className="flex flex-col gap-1">
+              <h3 className="font-medium">{name}</h3>
+              <p className="text-pretty text-muted-foreground">{line}</p>
+            </div>
+          </Card>
         </li>
       ))}
     </ul>

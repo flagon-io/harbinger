@@ -124,7 +124,7 @@ function unverifiedProblem(error: { message: string; errors?: Record<string, str
 function ConsentSkeleton() {
   return (
     <div className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
-      <div className={`flex w-full flex-col gap-6 ${authWidths.wide.column}`}>
+      <div className={`flex w-full flex-col gap-6 ${authWidths.wide}`}>
         <div className="flex flex-col items-center gap-6">
           <Skeleton className="size-12 rounded-xl" />
           <Skeleton className="h-8 w-64" />

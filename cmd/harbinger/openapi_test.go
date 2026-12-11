@@ -131,6 +131,8 @@ var postsWithoutKeys = map[string]bool{
 	"create-session": true,
 	// It makes nothing: it answers whether an address's domain has single sign-on, the same every time.
 	"create-sso-discovery": true,
+	// It makes nothing: it answers which addresses are in an area, posted for the area's size.
+	"search-addresses": true,
 	// It makes nothing: it answers what the official catalog recommends for the answers given, the same every time.
 	"create-setup-recommendation": true,
 	// Verifying a verified address answers as verifying it did, so a retry is safe without a key.
@@ -257,9 +259,12 @@ var (
 	// session a request carries (/sessions/current), a person's one password (/users/me/password), a workspace's
 	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), its one AI policy
 	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
-	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
-	// (/operator/people), which are its namespace, not a collection.
-	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator"}
+	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), a route plan's one application
+	// (/workspaces/{workspaceId}/route-plans/{routePlanId}/application), and the operators' console's own operations
+	// (/operator/people), which are its namespace, not a collection; and a file's link to its bytes
+	// (/workspaces/{workspaceId}/files/{fileId}/link).
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit",
+		"application", "operator", "link"}
 	// irregularPlurals are plural nouns that don't end in s.
 	irregularPlurals = []string{"people"}
 	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,

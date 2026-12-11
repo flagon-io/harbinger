@@ -4,7 +4,7 @@ import { type MapSource, MapView } from "@harbinger/ui/components/map";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import {
   breakLabel,
   clockIn,

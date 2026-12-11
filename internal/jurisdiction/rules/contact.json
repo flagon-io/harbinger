@@ -198,6 +198,41 @@
       "note": "Stricter than federal law: the FCC's one-to-one consent rule was vacated (Insurance Marketing Coalition v. FCC, 11th Cir. 2025) and its text removed on August 29, 2025."
     },
     {
+      "id": "harbinger.marketing_hours",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "window",
+      "value": { "start": "08:00", "end": "20:00" },
+      "source": {
+        "citation": "Harbinger's default: compliance by default",
+        "title": "Marketing between 8 a.m. and 8 p.m. in the recipient's local time",
+        "url": "https://github.com/flagon-io/harbinger/blob/main/docs/product/universal-capabilities.md#on-by-default"
+      },
+      "references": ["https://www.syntaqx.com/docs/building-blocks/notifications#one-outbound-gate"],
+      "checked": "2026-12-10",
+      "note": "The narrowest state window applied to every channel that reaches a phone, so a workspace serving many places never needs to know which law is strictest. Email waits in an inbox, and isn't held."
+    },
+    {
+      "id": "harbinger.marketing_attempts",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "channels": ["email", "sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "attempts",
+      "value": { "max": 3, "hours": 24 },
+      "source": {
+        "citation": "Harbinger's default: compliance by default",
+        "title": "At most 3 marketing attempts per 24 hours to one person, across all of a workspace's numbers",
+        "url": "https://github.com/flagon-io/harbinger/blob/main/docs/product/universal-capabilities.md#on-by-default"
+      },
+      "references": ["https://www.syntaqx.com/docs/building-blocks/notifications#one-outbound-gate"],
+      "checked": "2026-12-10"
+    },
+    {
       "id": "eu.consent.electronic_marketing",
       "version": 1,
       "jurisdiction": "EU",

@@ -38,7 +38,10 @@ func (s *Service) registerJobs(api huma.API) {
 		Description: "Creates a job: work to do for a customer (`customer_id`, from the Customers app) at one of its " +
 			"places (`place_id`), with what it sells as `lines`, each a catalog item and a quantity, priced at the " +
 			"item's price now and kept at it. It starts `new`, with no technician and no visit: book one with " +
-			"`PUT /jobs/{jobId}/visit`. The customer's name and the place's address are copied onto the job. Send `id` " +
+			"`PUT /jobs/{jobId}/visit`, or let a route plan book it. The customer's name and the place's address and " +
+			"point are copied onto the job. For route planning, it may carry `arrival_windows` (local times in the " +
+			"place's zone), the `required_skills` a technician needs, a `priority`, `locked` to keep its technician " +
+			"and time, and `pinned_resource_id` to keep its technician. Send `id` " +
 			"to give it the ID you made (a `job_` TypeID over a UUIDv7): the same create sent again answers 200 with " +
 			"it, changing nothing, and an ID taken by anything else is 409. Answers 201 with the job. Send an " +
 			"`Idempotency-Key` to retry safely.",
@@ -47,12 +50,11 @@ func (s *Service) registerJobs(api huma.API) {
 		OperationID: "list-jobs", Method: http.MethodGet, Path: jobs, Tags: tags, Security: read,
 		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Summary:    "List jobs",
-		Description: "The workspace's jobs, newest first, a page at a time, each with its lines, technician and visit. " +
-			"`status` keeps those in any of the statuses named, `customer_id` one customer's, `technician` those " +
-			"assigned to one resource, `id` the jobs named, and `q` those whose summary or customer's name has it, " +
-			"case aside. To see a technician's day (\"what's on Sam's route today\"), find their resource, list their " +
-			"bookings for the day in Scheduling, and read the jobs those bookings are for here by `id`. Reads only; " +
-			"changes nothing.",
+		Description: "The workspace's jobs, newest first, a page at a time, each with its lines, technician and " +
+			"visits. `status` keeps those in any of the statuses named, `customer_id` one customer's, `agreement_id` " +
+			"those an agreement's occurrences made, `technician` those with a visit, not cancelled, that is one resource's, `id` " +
+			"the jobs named, and `q` those whose summary or customer's name has it, case aside. A technician's day " +
+			"(what's on Sam's route today) is their visits that day: `GET /visits`. Reads only; changes nothing.",
 	}, s.listJobs)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-job", Method: http.MethodGet, Path: jobs + "/{jobId}", Tags: tags, Security: read,
@@ -66,9 +68,10 @@ func (s *Service) registerJobs(api huma.API) {
 		OperationID: "update-job", Method: http.MethodPatch, Path: jobs + "/{jobId}", Tags: tags, Security: write,
 		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Summary:    "Change a job",
-		Description: "Changes only the fields sent, as a JSON merge patch: its `summary`, its `notes`, or where it's " +
-			"done (`place_id`, one of the customer's places, or another customer's with `customer_id`; the name and " +
-			"address are copied again). Its lines, visit and status have their own operations. Send `If-Match` with " +
+		Description: "Changes only the fields sent, as a JSON merge patch: its `summary`, its `notes`, where it's " +
+			"done (`place_id`, one of the customer's places, or another customer's with `customer_id`; the name, " +
+			"address and point are copied again), or what route planning reads: `arrival_windows` and " +
+			"`required_skills` (each replaced whole), `priority`, `locked` and `pinned_resource_id` (null for anyone). Its lines, visit and status have their own operations. Send `If-Match` with " +
 			"the version you saw to be refused (412) if it changed since, and an `Idempotency-Key` to retry safely. " +
 			"Answers with the job.",
 	}), s.updateJob)
@@ -77,7 +80,7 @@ func (s *Service) registerJobs(api huma.API) {
 		Extensions:    httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Delete a job",
-		Description: "Deletes a job, and cancels its visit, freeing the technician's time. To keep a record of work " +
+		Description: "Deletes a job, and cancels its visit under way, freeing the technician's time. To keep a record of work " +
 			"that won't happen, cancel it instead (`POST /jobs/{jobId}/status-changes` with `cancelled`). " +
 			"Idempotent: one already gone is 204 too. Send `If-Match` with the version you saw to be refused (412) " +
 			"if it changed since.",
@@ -123,6 +126,12 @@ type jobBody struct {
 	CustomerID typeid.CustomerID `json:"customer_id" doc:"Who the work is for: a customer_ TypeID, from the Customers app."`
 	PlaceID    typeid.PlaceID    `json:"place_id" doc:"Where it's done: one of the customer's places, a place_ TypeID."`
 	Lines      []lineBody        `json:"lines,omitempty" required:"false" maxItems:"100" doc:"What it sells, from the catalog, in order."`
+	// What route planning reads.
+	ArrivalWindows   []ArrivalWindow    `json:"arrival_windows,omitempty" required:"false" maxItems:"4" doc:"When the customer was told the technician would arrive, local times in the place's zone: none is any time."`
+	RequiredSkills   []string           `json:"required_skills,omitempty" required:"false" maxItems:"20" doc:"The skills a technician needs for it: lowercase letters, digits, _ and -." example:"[\"ladder\"]"`
+	Priority         string             `json:"priority,omitempty" required:"false" enum:"low,normal,high,urgent" doc:"How much it matters: normal unless it says." example:"high"`
+	Locked           bool               `json:"locked,omitempty" required:"false" doc:"Keep its technician and time as they are: a route plan never moves it." example:"false"`
+	PinnedResourceID *typeid.ResourceID `json:"pinned_resource_id,omitempty" required:"false" doc:"The technician it must go to, whatever the time: a resource_ TypeID."`
 }
 
 type lineBody struct {
@@ -136,10 +145,15 @@ type updateJobInput struct {
 	JobID typeid.JobID `path:"jobId" doc:"The job's ID."`
 	httpapi.Precondition
 	Body struct {
-		Summary    httpapi.Patch[string] `json:"summary" required:"false" minLength:"1" maxLength:"200" doc:"What the job is." example:"Spring tune-up, both units"`
-		Notes      httpapi.Patch[string] `json:"notes" required:"false" maxLength:"10000" doc:"Anything the technician should know; null clears them." example:"Gate code 4471."`
-		CustomerID httpapi.Patch[string] `json:"customer_id" required:"false" doc:"Another customer, a customer_ TypeID: send place_id, one of its places, with it." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
-		PlaceID    httpapi.Patch[string] `json:"place_id" required:"false" doc:"Another of the customer's places, a place_ TypeID." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
+		Summary          httpapi.Patch[string]          `json:"summary" required:"false" minLength:"1" maxLength:"200" doc:"What the job is." example:"Spring tune-up, both units"`
+		Notes            httpapi.Patch[string]          `json:"notes" required:"false" maxLength:"10000" doc:"Anything the technician should know; null clears them." example:"Gate code 4471."`
+		CustomerID       httpapi.Patch[string]          `json:"customer_id" required:"false" doc:"Another customer, a customer_ TypeID: send place_id, one of its places, with it." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
+		PlaceID          httpapi.Patch[string]          `json:"place_id" required:"false" doc:"Another of the customer's places, a place_ TypeID." example:"place_01kc54x3swfmn9p7jcbnq7z2mv"`
+		ArrivalWindows   httpapi.Patch[[]ArrivalWindow] `json:"arrival_windows" required:"false" maxItems:"4" doc:"When the customer was told the technician would arrive, replacing those it has; null or [] for any time."`
+		RequiredSkills   httpapi.Patch[[]string]        `json:"required_skills" required:"false" maxItems:"20" doc:"The skills a technician needs for it, replacing those it has; null or [] for none." example:"[\"ladder\"]"`
+		Priority         httpapi.Patch[string]          `json:"priority" required:"false" enum:"low,normal,high,urgent" doc:"How much it matters." example:"urgent"`
+		Locked           httpapi.Patch[bool]            `json:"locked" required:"false" doc:"Keep its technician and time as they are." example:"true"`
+		PinnedResourceID httpapi.Patch[string]          `json:"pinned_resource_id" required:"false" doc:"The technician it must go to, a resource_ TypeID; null for anyone." example:"resource_01kc54x3swfmn9p7jcbnq7z2mv"`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -148,6 +162,7 @@ type listJobsInput struct {
 	httpapi.Page
 	Status     []string `query:"status" enum:"new,scheduled,in_progress,done,cancelled" doc:"Only jobs in these statuses, comma-separated." example:"scheduled"`
 	CustomerID string   `query:"customer_id" doc:"Only this customer's jobs: a customer_ TypeID." example:"customer_01kc54x3swfmn9p7jcbnq7z2mv"`
+	Agreement  string   `query:"agreement_id" doc:"Only the jobs this agreement's occurrences made: an agreement_ TypeID." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Technician string   `query:"technician" doc:"Only the jobs assigned to this technician: a resource_ TypeID." example:"resource_01kc54x3swfmn9p7jcbnq7z2mv"`
 	IDs        []string `query:"id" maxItems:"100" doc:"Only these jobs: job_ TypeIDs, comma-separated." example:"job_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Q          string   `query:"q" maxLength:"200" doc:"Only those whose summary or customer's name has this in it, case aside." example:"tune-up"`
@@ -288,6 +303,24 @@ func (s *Service) createJob(ctx context.Context, in *createJobInput) (*jobOutput
 	if params.Address, err = at.address(); err != nil {
 		return nil, err
 	}
+	if at.place.Point != nil {
+		params.Longitude, params.Latitude = &at.place.Point.Longitude, &at.place.Point.Latitude
+	}
+	w, err := checkWindows("body.arrival_windows", b.ArrivalWindows)
+	if err != nil {
+		return nil, err
+	}
+	params.ArrivalWindows, params.WindowFrom, params.WindowUntil = w.raw, w.from, w.until
+	if params.RequiredSkills, err = checkSkills("body.required_skills", b.RequiredSkills); err != nil {
+		return nil, err
+	}
+	params.Priority, params.Locked = PriorityNormal, b.Locked
+	if b.Priority != "" {
+		params.Priority = b.Priority
+	}
+	if b.PinnedResourceID != nil {
+		params.PinnedResourceID = new(b.PinnedResourceID.UUID())
+	}
 	lines, err := s.price(ctx, uuid.UUID{}, b.Lines, "body.lines")
 	if err != nil {
 		return nil, err
@@ -316,7 +349,7 @@ func (s *Service) createJob(ctx context.Context, in *createJobInput) (*jobOutput
 				return err
 			}
 			status = http.StatusOK
-			views, err := loadLines(ctx, q, []store.FieldserviceJob{row})
+			views, err := assemble(ctx, q, []store.FieldserviceJob{row})
 			if err == nil {
 				v = views[0]
 			}
@@ -337,7 +370,7 @@ func (s *Service) createJob(ctx context.Context, in *createJobInput) (*jobOutput
 			ChangedBy: who(ctx)}); err != nil {
 			return err
 		}
-		views, err := loadLines(ctx, q, []store.FieldserviceJob{row})
+		views, err := assemble(ctx, q, []store.FieldserviceJob{row})
 		if err == nil {
 			v = views[0]
 		}
@@ -384,6 +417,13 @@ func (s *Service) listJobs(ctx context.Context, in *listJobsInput) (*listJobsOut
 		}
 		params.CustomerID = &id
 	}
+	if in.Agreement != "" {
+		id, err := typeid.Decode("agreement", in.Agreement)
+		if err != nil {
+			return nil, httpapi.Invalid("query.agreement_id", "must be an agreement_ TypeID")
+		}
+		params.AgreementID = &id
+	}
 	if in.Technician != "" {
 		id, err := typeid.Decode("resource", in.Technician)
 		if err != nil {
@@ -414,7 +454,7 @@ func (s *Service) listJobs(ctx context.Context, in *listJobsInput) (*listJobsOut
 		if err != nil {
 			return err
 		}
-		views, err = loadLines(ctx, q, rows)
+		views, err = assemble(ctx, q, rows)
 		return err
 	})
 	if err != nil {
@@ -436,7 +476,7 @@ func (s *Service) load(ctx context.Context, q *store.Queries, id uuid.UUID) (vie
 	if err != nil {
 		return view{}, err
 	}
-	views, err := loadLines(ctx, q, []store.FieldserviceJob{row})
+	views, err := assemble(ctx, q, []store.FieldserviceJob{row})
 	if err != nil {
 		return view{}, err
 	}
@@ -500,6 +540,14 @@ func (s *Service) updateJob(ctx context.Context, in *updateJobInput) (*jobOutput
 		if params.Address, err = at.address(); err != nil {
 			return nil, err
 		}
+		params.SetPoint = true
+		if at.place.Point != nil {
+			params.Longitude, params.Latitude = &at.place.Point.Longitude, &at.place.Point.Latitude
+		}
+	}
+	if err := planningPatch(&params, b.ArrivalWindows, b.RequiredSkills, b.Priority, b.Locked,
+		b.PinnedResourceID); err != nil {
+		return nil, err
 	}
 	var v view
 	err := s.write(ctx, id, in.Precondition, func(q *store.Queries, _ store.FieldserviceJob) error {
@@ -525,7 +573,11 @@ func (s *Service) deleteJob(ctx context.Context, in *writeJobInput) (*struct{}, 
 		}
 		return nil, err
 	}
-	err := s.write(ctx, id, in.Precondition, func(q *store.Queries, _ store.FieldserviceJob) error {
+	err := s.writeTx(ctx, id, in.Precondition, func(tx pgx.Tx, q *store.Queries, r store.FieldserviceJob) error {
+		reason := "customer_asked"
+		if err := s.endOpenVisit(ctx, tx, r, VisitCancelled, &reason, time.Now().UTC()); err != nil {
+			return err
+		}
 		_, err := q.DeleteJob(ctx, store.DeleteJobParams{ID: id, UpdatedBy: who(ctx)})
 		return err
 	})
@@ -558,7 +610,7 @@ func (s *Service) jobChanges(ctx context.Context, in *changesInput) (*jobChanges
 		if err != nil {
 			return err
 		}
-		views, err = loadLines(ctx, q, rows)
+		views, err = assemble(ctx, q, rows)
 		return err
 	})
 	if err != nil {
@@ -573,4 +625,44 @@ func (s *Service) jobChanges(ctx context.Context, in *changesInput) (*jobChanges
 		out = append(out, JobChange{Job: j, DeletedAt: views[i].row.DeletedAt})
 	}
 	return &jobChangesOutput{Link: link, Body: out}, nil
+}
+
+// planningPatch adds what a merge patch changes of what route planning reads to params.
+func planningPatch(params *store.UpdateJobParams, arrival httpapi.Patch[[]ArrivalWindow],
+	skills httpapi.Patch[[]string], priority httpapi.Patch[string], locked httpapi.Patch[bool],
+	pin httpapi.Patch[string]) error {
+	if (priority.Sent && priority.Null) || (locked.Sent && locked.Null) {
+		return httpapi.Invalid("body", "priority and locked can't be cleared")
+	}
+	if arrival.Sent {
+		w, err := checkWindows("body.arrival_windows", arrival.Value)
+		if err != nil {
+			return err
+		}
+		params.ArrivalWindows, params.WindowFrom, params.WindowUntil = w.raw, w.from, w.until
+	}
+	if skills.Sent {
+		s, err := checkSkills("body.required_skills", skills.Value)
+		if err != nil {
+			return err
+		}
+		params.RequiredSkills = s
+	}
+	if priority.Set() {
+		params.Priority = &priority.Value
+	}
+	if locked.Set() {
+		params.Locked = &locked.Value
+	}
+	if pin.Sent {
+		params.SetPin = true
+		if pin.Set() {
+			id, err := typeid.Decode("resource", pin.Value)
+			if err != nil {
+				return httpapi.Invalid("body.pinned_resource_id", "must be a resource_ TypeID")
+			}
+			params.PinnedResourceID = &id
+		}
+	}
+	return nil
 }

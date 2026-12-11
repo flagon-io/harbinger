@@ -7,7 +7,9 @@ import {
   CalendarClockIcon,
   CalendarRangeIcon,
   ClipboardListIcon,
+  FlaskConicalIcon,
   LayoutDashboardIcon,
+  ListTodoIcon,
   type LucideIcon,
   MailPlusIcon,
   MapIcon,
@@ -33,17 +35,28 @@ import { SALES_APP } from "@/lib/sales-app";
 // Every entry is the workspace's own, under its address: never a person's own settings, which aren't one workspace's
 // (lib/nav's NavDestination has no way to say one), nor the docs, which the sidebar's resources link to.
 export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
+  // The workspace's own page, then the signed-in member's own work in it: the tasks given to them on any record, and
+  // the comments that mention them (as My day is their visits: theirs, in this workspace, never an account setting).
   {
     id: "workspace",
-    entries: [{ id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } }],
+    entries: [
+      { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
+      { id: "tasks", label: "My tasks", icon: ListTodoIcon, to: { path: "tasks" } },
+    ],
   },
-  // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
+  // Service done again and again: the agreements that promise it, and the regulated products applied on
+  // their visits, kept as regulators require.
   {
     id: "service",
     label: "Service",
     entries: [
       { id: "agreements", label: "Agreements", icon: ScrollTextIcon, to: { path: "agreements" } },
-      { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
+      {
+        id: "application-records",
+        label: "Application records",
+        icon: FlaskConicalIcon,
+        to: { path: "application-records" },
+      },
     ],
   },
   // Everyone the business deals with: the people and organizations it talks to, and the customers it bills.
@@ -76,8 +89,8 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     ],
   },
   // The Field service app's own, listed where it's installed: its jobs, the work done for customers at their places;
-  // its dispatch board, the technicians' day to put the jobs on; the territories they work; and the route plans that
-  // order a day's visits into each technician's route.
+  // its dispatch board, the technicians' day to put the jobs on; the signed-in member's own day of visits; the
+  // territories they work; and the route plans that order a day's visits into each technician's route.
   {
     id: "field-service",
     label: "Field service",
@@ -85,6 +98,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
       { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },
+      { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
       { id: "territories", label: "Territories", icon: MapIcon, to: { path: "territories" } },
       { id: "route-plans", label: "Route plans", icon: WaypointsIcon, to: { path: "route-plans" } },
     ],

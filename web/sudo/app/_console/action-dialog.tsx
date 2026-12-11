@@ -151,7 +151,7 @@ export function ActionDialog({
         {words.label}
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={opener}>
+        <DialogContent finalFocus={opener}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{words.title}</DialogTitle>

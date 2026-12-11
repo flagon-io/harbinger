@@ -3,12 +3,13 @@ import { connection } from "next/server";
 
 import { siteUrl } from "@harbinger/config";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { currentUser } from "@/lib/api";
 import { knownSignedIn } from "@/lib/result";
 import { singleWorkspace, WORKSPACES_PAGE } from "@/lib/workspace-mode";
 
-import { AuthFrame, tapHeight } from "./auth-frame";
+import { AuthFrame } from "./auth-frame";
 
 // A 404 in the account pages' look: the lockup, the words, and the way on in the card. Signed out (or with the API
 // unable to say), signing in or making a workspace; signed in, back to their workspace. Either way, the way to the

@@ -4,6 +4,8 @@ import { PencilIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
+import { Card, CardContent } from "@harbinger/ui/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
 import { toast } from "@harbinger/ui/components/ui/toast";
@@ -69,9 +71,18 @@ export function NotesForm({
     return (
       <div className="flex flex-col items-start gap-3">
         {notes ? (
-          <p className="w-full rounded-lg border px-4 py-3 text-sm wrap-break-word whitespace-pre-line">{notes}</p>
+          <Card className="w-full">
+            <CardContent>
+              <p className="wrap-break-word whitespace-pre-line">{notes}</p>
+            </CardContent>
+          </Card>
         ) : (
-          <p className="text-sm text-muted-foreground">No notes yet.</p>
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>No notes yet</EmptyTitle>
+              <EmptyDescription>Add what the team should know about this deal.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
         <Button ref={edit} variant="outline" size="sm" onClick={() => setEditing(true)}>
           <PencilIcon aria-hidden data-icon="inline-start" />

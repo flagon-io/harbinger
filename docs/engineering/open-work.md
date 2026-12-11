@@ -74,10 +74,11 @@ as the foundation lands, each additive:
 - **Search** through the core's search rather than each list's `q`; **tags** through the core's tags, left out until
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
-  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
-  `places`' addresses, with their point (only entered or seeded now) and zone from there, and their unit, entrance
-  pin, handoff, instructions and encrypted gate code, captured in four steps, as
-  [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
+  and an authority; parties (payer, served at); nesting; billing details and tax IDs. A place's unit, kind,
+  building, handoff, instructions and encrypted gate code, and the address book as capture's first step, as
+  [the time, place and money design](time-place-money.md#one-address-many-uses) has it. A place already names its
+  `places` address and takes its point, precision, source and zone from there ([places](places.md)); what's left of
+  that move is in [Places, the rest](#places-the-rest).
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
   `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
@@ -153,8 +154,10 @@ book, and open slots. Left for after its first use:
 - **Recomputing future bookings when a zone's rules change**: the fingerprint at startup and the job, as
   [one zone database](time-place-money.md#one-zone-database) designs. `ZONEINFO` in the image is that design's too;
   the binary carries `time/tzdata` meanwhile.
-- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, travel
-  time between places, and arrival windows apart from the slot.
+- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, and
+  travel time between places (Routing's plans account for travel; a booking made by hand doesn't).
+- **Breaks of their own.** A resource's breaks are the gaps between its calendar's hours; a break that floats ("30
+  minutes some time between 11:00 and 14:00") needs a place in the calendar's JSON.
 - **A member's own resource**: `user_id` isn't checked against the workspace's members yet; tenants' client will.
 - **Permissions**: any member may book anyone, until object permissions land.
 - **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
@@ -174,7 +177,7 @@ week of demo jobs. Left for after its first use:
 - **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
 - **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
   feed entry carries the visit as it is when read.
-- **Several visits per job**, crews, and arrival windows; a job has one visit today.
+- **Crews**: a visit has one technician.
 - **Routes**: the routing engine's order of a technician's day, and travel time between visits.
 - **What's used on site**: materials from inventory, photos, signatures, notes per visit, the on-site screens.
 - **The demo's week**: seeded jobs are dated from the first seeding and stay there; a reset brings the week back
@@ -235,31 +238,36 @@ processor for workspaces' data and the controller for its own accounts:
 
 ### Agreements' seams
 
-[Agreements](../../services/agreements/README.md) is built against apps that land beside it. When each does:
+[Agreements](../../services/agreements/README.md) names Customers' customers and places and Catalog's services, makes
+its occurrences' jobs in Field service and hears how their visits went from its events. Still to come:
 
-- **Customers.** Make `customer.id` required on a new agreement, pick the customer and its place on the create form
-  (from the customer's page), and copy the place's address and point from Customers rather than typing them. Existing
-  agreements without one keep their copied name and address.
-- **Catalog.** Take `service_id` in the API, pick the service from Catalog, and copy its name, duration and price.
-- **Field service.** Make each visit a job in Field service's pool through its client, keyed by the visit's ID, and
-  keep `job_id`; the technician's screens then record on the job, and the visit follows the job's events.
-- **Invoicing.** Bill visits priced per visit when completed, and agreements priced per period on their period, with
-  autopay through the payment connector.
+- **Agreements made before Customers and Catalog.** An agreement with no customer or place keeps its copied name and
+  address and makes no jobs (its occurrences only ask how theirs stand); it needs a customer and place chosen.
+- **Jobs only where Field service is installed.** An occurrence's job is made whether or not the workspace has Field
+  service installed; a workspace without it should keep occurrences alone.
+- **The contract migrations.** Agreements' occurrences are still in the table `agreements.visits` (with
+  `visit_events`, and its old `technician_id`, `route_position` and assignment columns unused); a migration a deploy
+  later renames it `occurrences` and drops what's unused. Field service's `work_jobs` keeps `resource_id`,
+  `booking_id` and `route_position`, now each visit's, to drop the same way.
+- **Invoicing.** Bill occurrences priced per visit when completed, and agreements priced per period on their period,
+  with autopay through the payment connector.
 - **Renewals.** An agreement's end date and its renewal terms, through the agreements deadline engine.
-- **Export and import.** Agreements, visits and visit events as Agreements' part of a workspace's export, through
+- **Export and import.** Agreements and occurrences as Agreements' part of a workspace's export, through
   [`internal/export`](../../internal/export/export.go), served on its internal listener and added to `exportParts` in
   `cmd/harbinger`.
 
-**Waits on:** each of those apps; export and import can start now.
+**Waits on:** Invoicing for billing; the rest can start now.
 
 ### Agreements' pages, the rest
 
-The app's Agreements pages (`/<workspace>/agreements`) and the technician's My day (`/<workspace>/my-day`) are built
-against what the API has today. Still to come:
+The app's Agreements pages (`/<workspace>/agreements`: an agreement for one of Customers' customers at one of its
+places, providing one of the catalog's services, and its occurrences, each linking to its job) and Field service's My
+day (`/<workspace>/my-day`: the member's resource's visits, in route order) are built against what the API has today.
+Still to come:
 
-- **New agreement from a customer.** `/<workspace>/agreements/new?customer_id=&customer_name=` starts the form linked to
-  that customer, its name filled in. The customer's page in the Customers app links "New agreement" there once both
-  are in; until Customers' place picker is too, the address is typed.
+- **New agreement from a customer.** `/<workspace>/agreements/new?customer_id=` starts the form for that customer,
+  with their places to choose from. The customer's page in the Customers app links "New agreement" there once both
+  are in.
 - **Photos at a visit.** The completion dialog says photos are coming: they wait for a files service to upload to, then
   go on the visit's events as references.
 - **Application records at a stop.** "Record an application" (product, amount and unit, rate, area, target, weather,
@@ -268,8 +276,8 @@ against what the API has today. Still to come:
 - **Offline.** My day builds every event as the phone app will replay it (its own `visitevent_` ID, an
   Idempotency-Key, the device's time and place), but needs a connection: keeping the day and a queue of what's
   recorded on the device is the phone app's, with the batch endpoint below.
-- **The member's own zone.** My day reads the day in the browser's time zone (`?tz=`); a member's zone kept with their
-  profile would make it the same on every device.
+- **The day's zone.** My day reads the day in the member's resource's zone, and in the browser's (`?tz=`) when the
+  resource has none.
 
 **Waits on:** Customers, a files service, application records (in review) and the phone app.
 
@@ -289,22 +297,57 @@ come, with the platform pieces they need:
 
 ### Routes, the rest
 
-[Routing](../../services/routing/README.md) plans a territory's day and assigns it. Still to come:
+[Routing](../../services/routing/README.md) plans a territory's day of Field service's visits for Scheduling's
+resources (their hours, breaks, skills and homes), with arrival windows, priorities, pins and locks, and books it,
+skipping a job changed since the plan read it. Still to come:
 
 - **Moving the recurring book onto route days.** A territory's route days don't yet move an agreement's visits: an
   action that proposes, for each agreement in a territory, the route day nearest its current weekday, and changes the
   agreements' recurrence once the office accepts.
 - **Balancing the week.** Spreading a territory's agreements across its route days and technicians by hours, not only
   by day, through the engine's vehicle capacities.
-- **Time windows.** A customer's window ("mornings only") on the agreement, passed to the engine as the stop's window.
+- **Recurring windows.** A customer's standing window ("mornings only") on the agreement, copied to each job it makes
+  as its arrival windows.
+- **Naming the visit.** Field service's `PlanningVisits` answers each job's visit under way (`visit_id`) and
+  `AssignVisits` takes it, skipping a visit that's no longer the job's under way; a plan's stops still name only the
+  job, and should carry the visit and send it back.
+- **Planning across days.** A plan is one day: a visit with windows on several days is planned on each day asked for,
+  never moved between them by the engine.
 - **The map.** The day view lists each route's stops in order; drawing the routes and a territory's area on a map
   needs a map tile provider behind a connector.
-- **Re-planning a started day.** Planning again re-orders every scheduled visit; once a technician starts, keep the
-  visits behind them and plan only what's left, from where they are.
+- **Re-planning a started day from where they are.** Planning again keeps a visit under way, or locked, at its time
+  with its technician, and re-orders the rest; the route still starts from the technician's home or the depot, not
+  their last stop or their position.
 - **Export and import.** Territories and route plans as Routing's part of a workspace's export, through
   [`internal/export`](../../internal/export/export.go), as Agreements' part.
 
 **Waits on:** the map needs a tile provider; the rest can start now.
+
+### Places, the rest
+
+[Places](places.md) keeps each address once, with its stored point, and Customers' places name it. Still to come:
+
+- **Customers' contract step.** A place keeps its own copy of the address and point beside `address_id`. Once every
+  place has one (a job resolving those made before, or saved while Places wasn't wired, and seeded ones), readers
+  take the address and point from Places through its client or changes feed, and a later migration drops the copied
+  columns. A place's point is copied when it's saved: one whose address Places places later (the seed geocode timed
+  out) keeps none until it's saved again, or until it follows Places' changes feed.
+- **The map.** The capture's confirm step takes the entrance pin as two coordinates; a map to drop it on, centred on
+  the seed point, with the radius drawn, takes their place (`PinFields` in the web app's `_places/address-capture.tsx`)
+  and needs a map tile provider behind a connector, as routing's map does.
+- **Validation and deliverability.** `deliverability` is a column nothing fills: a `Validator` provider contract and
+  its feedback, as [the design](time-place-money.md#geocoding-behind-a-provider) has it, with `needs_review`'s changed
+  parts shown to the person.
+- **Another provider.** Nominatim is the one adapter. A commercial geocoder plugs in behind `geo.Geocoder` with its
+  retention (`Keep`), through a connector, and metering of its calls, once there's one.
+- **A Nominatim app in each environment.** `GEOCODER_URL` is `none` in staging and production: a Fly app on Flycast,
+  as routing's, with the region's import in its image or on a volume.
+- **Events.** Places' changes reach other services through its changes feed and client today; an
+  `address.placed` event joins the event spine with each service's own events.
+- **PostGIS for areas.** The B-tree box index answers radius and polygon searches today; areas, their membership and
+  previews over many polygons move to PostGIS when they're built.
+
+**Waits on:** the map needs a tile provider; validation needs a provider; the contract step can start now.
 
 ## Platform
 
@@ -726,10 +769,11 @@ signed-webhook fake for its events. Invoicing calls it for a payment link when i
 ### Application records, the rest
 
 [Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against
-its jurisdiction's required fields, and reports a jurisdiction's records as CSV. Still to come:
+its jurisdiction's required fields, and reports a jurisdiction's records as CSV; technicians record them from a stop on
+My day, and the office lists, corrects and reports them. Still to come:
 
-- **Correcting from the app.** A record's page with a "Correct" action that opens the form filled from the record,
-  posts a new record with `corrects_id`, and shows the chain (each record, newest first, with who made it and when).
+- **Jurisdictions in the app.** A page in the workspace's settings to add, change and delete its jurisdictions (the
+  code, the name, the required fields and the retention): today they're made through the API.
 - **Jurisdiction templates per region.** A starting set of jurisdictions a workspace adds with a click (its code,
   name, required fields and retention), kept as data in the repository and reviewed per region, never as code that
   checks records.
@@ -737,14 +781,15 @@ its jurisdiction's required fields, and reports a jurisdiction's records as CSV.
   `applied_at`), with a chain removed only once its latest is past it, and never one under a legal hold. It needs a
   way past the append-only trigger for the job alone (a role of its own, or a function owned by the migration role),
   and a security log entry for each purge.
-- **The visit link on the technician's screen.** Making a record from a visit fills `visit_id`, the customer, the
-  place and the applicator from the visit, and the visit's page lists its records
-  (`GET /application-records?visit_id=`).
+- **Checks against the label.** A product's label version (its rate range, sites and restricted-use status) on its
+  catalog item, and the form warning or refusing an off-label rate as it's entered, with the override and its reason
+  kept on the record.
 - **What [offline-ready writes](architecture.md#offline-ready-writes) have still to come** for every service: the
   batch endpoint the phone app's queue replays through, and 410 for a jurisdictions feed cursor older than the
   tombstone window, once they're in the platform.
 
-**Waits on:** the app's screens for the first and last; nothing for the purge but its design.
+**Waits on:** nothing for the jurisdictions' page; the catalog's label versions for the checks; nothing for the purge
+but its design.
 
 ## Engineering
 
@@ -777,11 +822,3 @@ and location only as long as the audit history (90 days included, longer when a 
 [Pricing](../product/pricing.md)).
 
 **Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
-
-## Design
-
-### The marketing site in the new brand
-
-Once the brand foundation (tokens, faces and the mark in Acid) is on `main`, build the marketing site out to it, as
-the brand canvas shows: one streak and one acid band per page, illustrated cards, and the footer. The app stays
-restrained.

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 
 import { isStale } from "@/app/[workspace]/(workspace)/(field-service)/_routes/write-result";
 import { deleteTerritory } from "../actions";

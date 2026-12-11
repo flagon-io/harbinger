@@ -106,6 +106,7 @@ func (s *Service) Register(api huma.API) {
 			"always was. The past is never rewritten in place: what was believed stays readable with `known_at`.",
 	}), s.createPeriod)
 	s.registerSync(api, tags)
+	s.registerTags(api)
 }
 
 // Record is a record as the API shows it.

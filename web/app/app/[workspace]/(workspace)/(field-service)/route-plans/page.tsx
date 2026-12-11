@@ -11,9 +11,9 @@ import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Input } from "@harbinger/ui/components/ui/input";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { type Resource, resourcesPath, resourcesQuery } from "@/lib/schedule";
@@ -38,9 +38,9 @@ export default async function RoutePlansPage({ params, searchParams }: PageProps
   const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
   const zone = typeof sp.tz === "string" && isZone(sp.tz) ? sp.tz : undefined;
   const header = (
-    <SettingsHeader title="Route plans">
+    <PageHeader title="Route plans">
       <p>{routePlansLine}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!zone) {
     return (

@@ -1,15 +1,16 @@
-import { CircleAlertIcon, CircleCheckIcon, ClockIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@harbinger/ui/components/ui/accordion";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import {
@@ -76,7 +77,7 @@ async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/s
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Webhook" />
+        <PageHeader title="Webhook" />
         <LoadError title="This webhook can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -90,9 +91,9 @@ async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/s
   const page = typeof cursor === "string" ? cursor : undefined;
   return (
     <>
-      <SettingsHeader title={webhookName(w)}>
+      <PageHeader title={webhookName(w)}>
         <p className="font-mono text-sm break-all">{w.url}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...settingsSection}>
           <WebhookSettings key={w.updated_at} workspaceId={workspaceId} webhook={w} />
@@ -141,11 +142,11 @@ async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/s
                 </EmptyHeader>
               </Empty>
             ) : (
-              <ul aria-label="Deliveries" className="flex flex-col rounded-lg border">
+              <Accordion multiple aria-label="Deliveries" className="rounded-lg border">
                 {deliveries.data.map((d) => (
                   <DeliveryRow key={d.id} delivery={d} workspaceId={workspaceId} active={w.active} />
                 ))}
-              </ul>
+              </Accordion>
             )}
             <Pager
               base={`/${slug}/settings/webhooks/${w.id}`}
@@ -176,24 +177,23 @@ function DeliveryRow({
   workspaceId: string;
   active: boolean;
 }) {
-  const Icon = d.state === "succeeded" ? CircleCheckIcon : d.state === "failed" ? CircleAlertIcon : ClockIcon;
-  const tone =
-    d.state === "succeeded" ? "text-success" : d.state === "failed" ? "text-destructive" : "text-muted-foreground";
+  const tone = d.state === "succeeded" ? "live" : d.state === "failed" ? "failed" : "pending";
   const a = d.last_attempt;
   return (
-    <li className="border-b last:border-b-0">
-      <details className="group">
-        <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-          <Icon aria-hidden className={`size-4 shrink-0 ${tone}`} />
-          <span className="font-medium">{deliveryState(d)}</span>
+    <AccordionItem value={d.id} className="px-4">
+      <AccordionTrigger>
+        <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <StatusBadge tone={tone}>{deliveryState(d)}</StatusBadge>
           <code className="font-mono">{d.event_type}</code>
           {d.redelivery_of && <Badge variant="secondary">Redelivery</Badge>}
           {a?.response_status != null && <Badge variant="outline">{a.response_status}</Badge>}
-          <span className="ms-auto text-muted-foreground">
+          <span className="ms-auto font-normal text-muted-foreground">
             <LocalTime value={d.created_at} withTime />
           </span>
-        </summary>
-        <div className="flex flex-col gap-4 border-t p-4 text-sm">
+        </span>
+      </AccordionTrigger>
+      <AccordionContent>
+        <div className="flex flex-col gap-4">
           <p className="text-muted-foreground">
             Event <code className="font-mono">{d.event_id}</code>
             {d.next_attempt_at && (
@@ -210,8 +210,8 @@ function DeliveryRow({
             </div>
           )}
         </div>
-      </details>
-    </li>
+      </AccordionContent>
+    </AccordionItem>
   );
 }
 

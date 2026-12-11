@@ -1,11 +1,7 @@
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import {
-  ButtonSkeleton,
-  ListSkeleton,
-  SettingsHeader,
-  SettingsLoading,
-} from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ButtonSkeleton, ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { resourcesLine, resourcesSection } from "../schedule-sections";
 
@@ -15,9 +11,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Resources">
+        <PageHeader title="Resources">
           <p>{resourcesLine}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <SettingsSection

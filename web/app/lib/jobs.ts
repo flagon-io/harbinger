@@ -48,8 +48,47 @@ export type JobLine = {
   amount: Amount;
 };
 
-/** The visit booked for a job: local where it happens, and the instants it runs between, in UTC. */
-export type JobVisit = { booking_id: string; start_at: LocalTime; end_at: LocalTime; start: string; end: string };
+/**
+ * Where a visit stands: held or scheduled (planned, assigned or not), dispatched, on the way (en_route), on site, then
+ * completed, not completed (nothing could be done there) or cancelled (called off before anyone went).
+ */
+export type VisitStatus =
+  "held" | "scheduled" | "dispatched" | "en_route" | "on_site" | "completed" | "not_completed" | "cancelled";
+
+/**
+ * A trip to do a job: when, local where it happens and as the instants it runs between (UTC), each null until it has a
+ * time; the window promised; who does it, once assigned; its place in their day; and where it stands.
+ */
+export type Visit = {
+  id: string;
+  job_id: string;
+  status: VisitStatus;
+  /** why it was not completed or cancelled; null otherwise */
+  status_reason: string | null;
+  start_at: LocalTime | null;
+  end_at: LocalTime | null;
+  start: string | null;
+  end: string | null;
+  /** the arrival window promised, local in the visit's zone, or null */
+  window: { start: LocalTime; end: LocalTime } | null;
+  technician: { resource_id: string; name: string } | null;
+  /** the booking holding the technician's time, in Scheduling, or null */
+  booking_id: string | null;
+  /** its place in its technician's day, from 1, or null */
+  route_position: number | null;
+  /** pinned where it is: route planning leaves it */
+  is_locked: boolean;
+  arrived_at: string | null;
+  completed_at: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Whether a visit has ended: completed, not completed or cancelled. Anything else is still to come or under way. */
+export function visitEnded(status: string): boolean {
+  return status === "completed" || status === "not_completed" || status === "cancelled";
+}
 
 /** A job, as every member sees it. */
 export type Job = {
@@ -57,11 +96,19 @@ export type Job = {
   summary: string;
   notes: string;
   status: JobStatus;
+  /** where it came from: an agreement's occurrence, or a request made here */
+  source: "occurrence" | "request";
+  /** the agreement whose occurrence made it, and that occurrence; null for a request */
+  agreement_id: string | null;
+  occurrence_id: string | null;
   customer: { id: string; name: string };
   place: { id: string; label: string; address: Address };
   /** who does it, a resource in Scheduling, once assigned */
   technician: { resource_id: string; name: string } | null;
-  visit: JobVisit | null;
+  /** its latest visit: the one under way, if there is one */
+  visit: Visit | null;
+  /** every visit it has had, oldest first */
+  visits: Visit[];
   lines: JobLine[];
   /** the lines' amounts added up, one per currency, before tax */
   totals: Amount[];
@@ -104,17 +151,18 @@ export function statusLabel(status: string): string {
   }
 }
 
-/** How a status's badge looks: work open stands out, work closed recedes. */
-export function statusVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
+/** A status's tone, for the workspace's one StatusBadge: work under way is live, work done is settled, work not
+ * started is pending, and work called off is failed. */
+export function statusTone(status: string): "live" | "settled" | "pending" | "failed" {
   switch (status) {
     case "in_progress":
-      return "default";
-    case "scheduled":
-      return "secondary";
+      return "live";
+    case "done":
+      return "settled";
     case "cancelled":
-      return "destructive";
+      return "failed";
     default:
-      return "outline";
+      return "pending";
   }
 }
 
@@ -366,21 +414,36 @@ export function visitBody(
   };
 }
 
-/** A visit's length, in whole minutes. */
-export function visitMinutes(visit: JobVisit): number {
+/** A visit's length, in whole minutes; null while it has no time. */
+export function visitMinutes(visit: Pick<Visit, "start" | "end">): number | null {
+  if (visit.start === null || visit.end === null) {
+    return null;
+  }
   return Math.round((Date.parse(visit.end) - Date.parse(visit.start)) / 60_000);
 }
 
+/** What a visit with no time yet reads as. */
+export const NO_TIME = "No time yet";
+
 /** A visit's times, for people, in locale: "9:00 AM – 10:30 AM", its end's day too when it's another. */
-export function visitTimes(visit: Pick<JobVisit, "start_at" | "end_at">, locale?: string): string {
+export function visitTimes(visit: Pick<Visit, "start_at" | "end_at">, locale?: string): string {
+  if (visit.start_at === null) {
+    return NO_TIME;
+  }
   const start = formatTime(visit.start_at.local, locale);
+  if (visit.end_at === null) {
+    return start;
+  }
   const end = formatTime(visit.end_at.local, locale);
   const days = minutesBetween(visit.start_at.local.slice(0, 10), visit.end_at.local.slice(0, 10)) / 1440;
   return days === 0 ? `${start} – ${end}` : `${start} – ${end} (+${days} d)`;
 }
 
 /** A visit on its day and its times, for people, in locale: "Tue, Jan 5, 2027, 9:00 AM – 10:30 AM". */
-export function visitWhen(visit: Pick<JobVisit, "start_at" | "end_at">, locale?: string): string {
+export function visitWhen(visit: Pick<Visit, "start_at" | "end_at">, locale?: string): string {
+  if (visit.start_at === null) {
+    return NO_TIME;
+  }
   const p = localParts(visit.start_at.local);
   const day = new Intl.DateTimeFormat(locale, {
     weekday: "short",

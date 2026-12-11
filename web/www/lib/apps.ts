@@ -30,10 +30,11 @@ export const areas = catalog.areas as readonly (Area & { slug: AreaSlug })[];
 /** Every app, under its area, in the catalog's order. */
 export const apps = catalog.apps as readonly (App & { area: AreaSlug })[];
 
-/** What a status says on its badge. */
-export const statusLabels: Record<AppStatus, string> = {
+/** What a status says on its badge: an available app needs none. */
+export const statusLabels: Record<AppStatus, string | null> = {
   "in-development": "In development",
   planned: "Planned",
+  available: null,
 };
 
 /** An area's apps, in the order they're listed. */

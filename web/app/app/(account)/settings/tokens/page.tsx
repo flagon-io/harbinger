@@ -18,7 +18,7 @@ import { signedOut } from "@/lib/result";
 import { lastUsed, type PersonalAccessToken } from "@/lib/tokens";
 import { cursorOf, listPath } from "@/lib/when";
 
-import { ListRow, Pager, SettingsList } from "../_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { RevokeToken } from "./revoke-token";
 import { ExpiryWarning } from "./token-status";

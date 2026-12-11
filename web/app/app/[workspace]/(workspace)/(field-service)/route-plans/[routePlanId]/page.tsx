@@ -9,7 +9,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import {
@@ -66,7 +66,7 @@ export default async function RoutePlanPage({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Route plan" />
+        <PageHeader title="Route plan" />
         <LoadError title="The plan can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -101,12 +101,12 @@ export default async function RoutePlanPage({ params }: PageProps<"/[workspace]/
 
   return (
     <>
-      <SettingsHeader title={`Route plan for ${formatDate(plan.day, "en-US")}`}>
+      <PageHeader title={`Route plan for ${formatDate(plan.day, "en-US")}`}>
         <p className="flex flex-wrap items-center gap-2">
           {status}
           <span>{planSummary(plan)}</span>
         </p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <div>
           <Link href={back} className={buttonVariants({ variant: "outline", size: "sm" })}>

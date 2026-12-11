@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Eyebrow } from "@/components/site/eyebrow";
 import { Inline } from "@/components/reference/inline";
 import { MethodBadge } from "@/components/reference/method-badge";
 import { OperationSection } from "@/components/reference/operation";
@@ -20,18 +21,18 @@ export default async function ReferenceGroup(props: PageProps<"/api/reference/[g
   const { api } = urls();
   return (
     <ReferenceShell>
-      <p className="text-sm font-semibold tracking-wide text-brand uppercase">
+      <Eyebrow>
         <Link href="/api/reference" className="hover:underline hover:underline-offset-4">
           API reference
         </Link>
-      </p>
+      </Eyebrow>
       {!group ? (
         <div className="mt-6">
           <ReferenceUnavailable />
         </div>
       ) : (
         <>
-          <h1 className="mt-2 type-heading text-4xl">{group.name}</h1>
+          <h1 className="mt-2 text-4xl font-semibold tracking-tight">{group.name}</h1>
           {group.description && (
             <p className="mt-3 max-w-measure text-lg text-muted-foreground">
               <Inline text={group.description} />

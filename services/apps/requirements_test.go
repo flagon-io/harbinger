@@ -223,6 +223,17 @@ func TestUnmetRequirements(t *testing.T) {
 			t.Errorf("requiring %+v: %v", c.requires, err)
 		}
 	}
+	// A planned app is 409 for an app that needs it, and left out of a bundle.
+	_, err := requirements(t.Context(), q, "field-planner", "Field Planner", &manifest.Manifest{
+		Requires: []manifest.Requirement{{App: "quotes", Version: ">=1"}}}, "body.app_id")
+	if se := huma.StatusError(nil); !errors.As(err, &se) || se.GetStatus() != http.StatusConflict {
+		t.Errorf("requiring a planned app: %v, want 409", err)
+	}
+	crm, _ := firstPartyApp("crm" + BundleSuffix)
+	brought, err := requirements(t.Context(), q, crm.Slug, crm.Manifest.Name, &crm.Manifest, "body.app_id")
+	if err != nil || len(brought) != 1 || brought[0].Slug != "pipeline" {
+		t.Errorf("the CRM bundle brings %v, %v: want Pipeline alone, its planned apps left out", brought, err)
+	}
 	got, err := requirements(t.Context(), q, "quotes", "Quotes", &FirstParty[slices.IndexFunc(FirstParty,
 		func(a FirstPartyApp) bool { return a.Slug == "quotes" })].Manifest, "body.app_id")
 	if err != nil || len(got) != 1 || got[0].Slug != "pipeline" {
@@ -237,10 +248,14 @@ func TestConcurrentInstallAndRemove(t *testing.T) {
 	t.Parallel()
 	d := newDevs(t)
 	d.publishFirstParty()
+	// An app that requires Pipeline, as an add-on would: anyone's, since every add-on of ours is still planned.
+	planner := d.register(session(d.alice, time.Minute), d.acme, map[string]any{"visibility": "public",
+		"requires": []map[string]string{{"app": "pipeline", "version": ">=1"}}})
+	d.publish(session(d.alice, time.Minute), planner)
 	for _, c := range []struct{ owner, workspace uuid.UUID }{{d.alice, d.acme}, {d.bob, d.globex}} {
 		var list []InstallableApp
 		d.do(session(c.owner, time.Minute), http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
-		pipeline, quotes := availableApp(t, list, "pipeline"), availableApp(t, list, "quotes")
+		pipeline, addOn := availableApp(t, list, "pipeline"), availableApp(t, list, planner.Slug)
 		post := func(a InstallableApp) int {
 			return d.do(session(c.owner, time.Minute), http.MethodPost, ws(c.workspace)+"/installations",
 				map[string]string{"app_id": a.ID.String(), "app_version_id": a.Version.ID.String()}, nil).Code
@@ -268,11 +283,11 @@ func TestConcurrentInstallAndRemove(t *testing.T) {
 					ws(c.workspace)+"/installations/"+there.ID.String(), nil, nil).Code
 			})
 			wg.Go(func() { codes[1] = post(pipeline) })
-			wg.Go(func() { codes[2] = post(quotes) })
+			wg.Go(func() { codes[2] = post(addOn) })
 			wg.Wait()
 			if !slices.Contains([]int{204, 409}, codes[0]) || !slices.Contains([]int{201, 409}, codes[1]) ||
 				!slices.Contains([]int{201, 409}, codes[2]) {
-				t.Errorf("round %d: removing %d, installing pipeline %d, quotes %d", round, codes[0], codes[1],
+				t.Errorf("round %d: removing %d, installing pipeline %d, the add-on %d", round, codes[0], codes[1],
 					codes[2])
 			}
 			now := installed()
@@ -283,10 +298,10 @@ func TestConcurrentInstallAndRemove(t *testing.T) {
 					}
 				}
 			}
-			if q, ok := now["quotes"]; ok {
+			if q, ok := now[planner.Slug]; ok {
 				if rec := d.do(session(c.owner, time.Minute), http.MethodDelete,
 					ws(c.workspace)+"/installations/"+q.ID.String(), nil, nil); rec.Code != http.StatusNoContent {
-					t.Fatalf("round %d: removing quotes: %d %s", round, rec.Code, rec.Body)
+					t.Fatalf("round %d: removing the add-on: %d %s", round, rec.Code, rec.Body)
 				}
 			}
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	salesclient "github.com/flagon-io/harbinger/services/sales/client"
 	"github.com/flagon-io/harbinger/services/sales/internal/store"
 )
 
@@ -32,10 +33,11 @@ func (s *Service) Components() []migrate.Source {
 	return []migrate.Source{export.LedgerMigrations(Name)}
 }
 
-// Internal is the service's internal handler, for other services over HTTP (internal/rpc): its part of a workspace's
-// export and import, by the contract every part keeps (internal/export).
+// Internal is the service's internal handler, for other services over HTTP (internal/rpc): its deals by ID, and its
+// part of a workspace's export and import, by the contract every part keeps (internal/export).
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+salesclient.DealLookupsPath, s.dealLookupEndpoint)
 	kinds := s.exportKinds()
 	export.Mount(mux, kinds...)
 	export.MountImports(mux, s.pool, Name, kinds...)

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { mapSource } from "@harbinger/config/maps";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { territoryAreas } from "@/lib/routing";
@@ -28,9 +28,9 @@ export default async function NewTerritoryPage({ params }: PageProps<"/[workspac
   const all = territories.ok ? territories.data : [];
   return (
     <>
-      <SettingsHeader title="New territory">
+      <PageHeader title="New territory">
         <p>{newTerritoryLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       <TerritoryForm
         slug={slug}
         workspaceId={workspace.data.id}

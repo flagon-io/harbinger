@@ -1,7 +1,8 @@
-// A workspace's service agreements and the visits they make, as the app shows them and builds what it sends (the
-// Agreements app, services/agreements): the types the API answers, money from minor units, a recurrence in plain
-// words and the rule a form builds, a day's bounds in a time zone, and the bodies of what's recorded at a visit. Kept
-// free of Next.js and React so node --test runs it as it is.
+// A workspace's service agreements and the occurrences they promise, as the app shows them and builds what it sends
+// (the Agreements app, services/agreements): the types the API answers, money from minor units, a recurrence in plain
+// words and the rule a form builds, days and times in a zone, and the bodies that make and change an agreement for a
+// customer at one of its places, providing one of the catalog's services. Each occurrence becomes a job in Field
+// service, whose visits are lib/visits.ts's. Kept free of Next.js and React so node --test runs it as it is.
 
 /** An address in its country's shape: its country, its lines, and the levels the country has. */
 export type Address = {
@@ -41,17 +42,26 @@ export type AgreementStatus = "active" | "paused" | "cancelled";
 /** An agreement as the API answers it. */
 export type Agreement = {
   id: string;
-  customer: { id: string | null; name: string };
+  /** the customer, Customers', and its name as it stood when the agreement was made or last changed */
+  customer: { id: string; name: string };
+  /** the place served, one of the customer's; null only for an agreement made before places were */
   place_id: string | null;
+  /** the place's address and point, copied */
   address: Address;
   point: Point | null;
-  service: { name: string; duration_seconds: number };
+  /** the service, the catalog's (null only for one made before services were the catalog's), and a visit's length */
+  service: { id: string | null; name: string; duration_seconds: number };
   recurrence: Recurrence;
   initial: { at: LocalTime; price: Amount } | null;
   price: Price;
   starts_on: string;
   ends_on: string | null;
+  /** how far ahead its occurrences are made, in days */
   horizon_days: number;
+  /** how far ahead each occurrence becomes a job in Field service, in days */
+  job_horizon_days: number;
+  /** the arrival window promised from each occurrence's time, in seconds, or null for none */
+  arrival_window_seconds: number | null;
   status: AgreementStatus;
   status_reason: string | null;
   paused_until: string | null;
@@ -62,49 +72,40 @@ export type Agreement = {
   deleted_at: string | null;
 };
 
-export type VisitStatus = "scheduled" | "in_progress" | "completed" | "skipped" | "cancelled";
+/**
+ * Where an occurrence's promise stands: upcoming (made ahead, no job yet), open (a job in Field service, nobody
+ * booked), booked (its visit assigned), completed, skipped (the customer called it off), missed (its window closed with
+ * it undone) or cancelled (the agreement paused or ended).
+ */
+export type OccurrenceStatus = "upcoming" | "open" | "booked" | "completed" | "skipped" | "missed" | "cancelled";
 
-/** A visit an agreement made, as the API answers it. */
-export type Visit = {
+/** One of an agreement's occurrences, a visit it promises, as the API answers it. */
+export type Occurrence = {
   id: string;
   agreement_id: string;
+  /** which of the recurrence's it is, by its original local time */
   occurrence: string;
   kind: "initial" | "recurring";
-  scheduled: LocalTime;
-  scheduled_at: string;
+  due: LocalTime;
+  due_at: string;
   duration_seconds: number;
   service_name: string;
   customer_name: string;
   address: Address;
   point: Point | null;
+  /** what its visit costs, or null when the agreement is priced by period */
   price: Amount | null;
-  status: VisitStatus;
-  technician_id: string | null;
-  route_position: number | null;
-  started_at: string | null;
+  status: OccurrenceStatus;
+  /** why its last visit ended undone, from Field service's reasons, or null */
+  status_reason: string | null;
+  /** its job in Field service, or null while it's upcoming */
+  job_id: string | null;
+  visit_id: string | null;
   completed_at: string | null;
   version: number;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-};
-
-/** When and where a person in the field did something, by their device. */
-export type Recorded = { at: string; point?: Point; accuracy_meters?: number };
-
-export type VisitEventKind = "started" | "completed" | "skipped" | "note";
-
-/** Something recorded at a visit, as the API answers it. */
-export type VisitEvent = {
-  id: string;
-  visit_id: string;
-  kind: VisitEventKind;
-  recorded: Recorded;
-  received_at: string;
-  actor_id: string | null;
-  note: string;
-  signed_by?: string;
-  signature?: string;
 };
 
 /** Something that happened to an agreement. */
@@ -126,17 +127,52 @@ export function agreementStatusLabel(status: string): string {
   return Object.hasOwn(AGREEMENT_STATUS_LABEL, status) ? AGREEMENT_STATUS_LABEL[status] : status;
 }
 
-const VISIT_STATUS_LABEL: Record<string, string> = {
-  scheduled: "Scheduled",
-  in_progress: "In progress",
+export const OCCURRENCE_STATUSES: readonly OccurrenceStatus[] = [
+  "upcoming",
+  "open",
+  "booked",
+  "completed",
+  "skipped",
+  "missed",
+  "cancelled",
+];
+
+const OCCURRENCE_STATUS_LABEL: Record<string, string> = {
+  upcoming: "Upcoming",
+  open: "Open",
+  booked: "Booked",
   completed: "Completed",
   skipped: "Skipped",
+  missed: "Missed",
   cancelled: "Cancelled",
 };
 
-/** A visit's status in words. */
-export function visitStatusLabel(status: string): string {
-  return Object.hasOwn(VISIT_STATUS_LABEL, status) ? VISIT_STATUS_LABEL[status] : status;
+/** An occurrence's status in words; one the app doesn't know as the API wrote it. */
+export function occurrenceStatusLabel(status: string): string {
+  return Object.hasOwn(OCCURRENCE_STATUS_LABEL, status) ? OCCURRENCE_STATUS_LABEL[status] : status;
+}
+
+/** Whether an occurrence is still owed: upcoming, open or booked, not yet completed, skipped, missed or cancelled. */
+export function occurrenceOwed(status: string): boolean {
+  return status === "upcoming" || status === "open" || status === "booked";
+}
+
+const REASON_LABEL: Record<string, string> = {
+  no_access: "Couldn't get in",
+  not_home: "Nobody was there",
+  customer_declined: "The customer turned the work down",
+  part_needed: "A part is needed",
+  weather: "The weather",
+  unsafe_condition: "It wasn't safe to work",
+  technician_unavailable: "No technician was free",
+  customer_asked: "The customer asked",
+  expired: "Its time passed",
+  address_not_found: "The address couldn't be found",
+};
+
+/** Why an occurrence's visit ended undone, in words; one the app doesn't know as the API wrote it. */
+export function reasonLabel(reason: string): string {
+  return Object.hasOwn(REASON_LABEL, reason) ? REASON_LABEL[reason] : reason;
 }
 
 const HISTORY_LABEL: Record<string, string> = {
@@ -150,11 +186,6 @@ const HISTORY_LABEL: Record<string, string> = {
 /** What happened to an agreement, in a word. */
 export function historyLabel(kind: string): string {
   return Object.hasOwn(HISTORY_LABEL, kind) ? HISTORY_LABEL[kind] : kind;
-}
-
-/** Whether a visit is still to be done: not yet completed, skipped or cancelled. */
-export function visitOpen(status: string): boolean {
-  return status === "scheduled" || status === "in_progress";
 }
 
 // ---- Money ----
@@ -555,20 +586,6 @@ export function formatDay(day: string, locale = "en-US"): string {
   return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString(locale, { dateStyle: "medium", timeZone: "UTC" });
 }
 
-/** A day with its weekday, for a day's heading: "Tuesday, January 12, 2027". */
-export function formatLongDay(day: string, locale = "en-US"): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString(locale, { dateStyle: "full", timeZone: "UTC" });
-}
-
-/** A local time's wall clock ("2027-01-12T09:00:00") as people read it: "9:00 AM". */
-export function formatClock(local: string, locale = "en-US"): string {
-  const d = new Date(`${local}Z`);
-  return Number.isNaN(d.getTime())
-    ? local
-    : d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
-}
-
 /** A local time as a date and a time: "Jan 12, 2027, 9:00 AM". */
 export function formatLocal(local: string, locale = "en-US"): string {
   const d = new Date(`${local}Z`);
@@ -613,29 +630,6 @@ function wallAt(ms: number, zone: string): { y: number; mo: number; d: number; h
   return { y: get("year"), mo: get("month"), d: get("day"), h: get("hour") % 24, mi: get("minute"), s: get("second") };
 }
 
-/** How far zone's clock is ahead of UTC at an instant, in milliseconds. */
-function offsetAt(ms: number, zone: string): number {
-  const w = wallAt(ms, zone);
-  return Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000;
-}
-
-/**
- * The instant a wall-clock time in zone is ("2027-03-14T00:00:00" in America/New_York), in milliseconds. In a gap
- * the clocks skip, the instant just after it; in an hour they repeat, the first.
- */
-export function zonedInstant(local: string, zone: string): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(local);
-  if (!m) {
-    throw new Error(`not a local time: ${local}`);
-  }
-  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
-  const first = guess - offsetAt(guess, zone);
-  const second = guess - offsetAt(first, zone);
-  const third = guess - offsetAt(second, zone);
-  const real = [first, second, third].filter((t) => t + offsetAt(t, zone) === guess);
-  return real.length > 0 ? Math.min(...real) : Math.max(first, second, third);
-}
-
 /** The day it is in zone at an instant: "2027-01-12". */
 export function dayIn(zone: string, ms: number = Date.now()): string {
   const w = wallAt(ms, zone);
@@ -656,25 +650,6 @@ export function isDay(s: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-/** A day in zone as the instants it starts and ends at, half-open, as GET /visits takes them (from, until). */
-export function dayBounds(day: string, zone: string): { from: string; until: string } {
-  return {
-    from: new Date(zonedInstant(`${day}T00:00:00`, zone)).toISOString(),
-    until: new Date(zonedInstant(`${addDays(day, 1)}T00:00:00`, zone)).toISOString(),
-  };
-}
-
-/** A day's stops in the order they're done: by route position (those without one last), then by time. */
-export function sortStops<V extends Pick<Visit, "route_position" | "scheduled_at" | "id">>(visits: readonly V[]): V[] {
-  return [...visits].sort((a, b) => {
-    const pa = a.route_position ?? Number.MAX_SAFE_INTEGER;
-    const pb = b.route_position ?? Number.MAX_SAFE_INTEGER;
-    if (pa !== pb) return pa - pb;
-    if (a.scheduled_at !== b.scheduled_at) return a.scheduled_at < b.scheduled_at ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-}
-
 // ---- Addresses ----
 
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
@@ -688,22 +663,7 @@ export function countryName(code: string): string {
   }
 }
 
-// Every country and territory ISO 3166-1 gives a code, for the address form's country.
-const COUNTRY_CODES =
-  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(
-    " ",
-  );
-
-/** Every country, by name, for a select. */
-export const COUNTRIES: readonly { code: string; name: string }[] = COUNTRY_CODES.map((code) => ({
-  code,
-  name: countryName(code),
-})).sort((a, b) => a.name.localeCompare(b.name, "en"));
-
-/** The most lines an agreement's address keeps. */
-export const MAX_ADDRESS_LINES = 4;
-
-/** An address on one line, without its country: what a list's row and a stop show. */
+/** An address on one line, without its country: what a list's row shows. */
 export function addressLine(a: Address): string {
   const tail = [a.region, a.postal_code].filter(Boolean).join(" ");
   return [...a.lines.filter((l) => l.trim() !== ""), a.locality, tail].filter(Boolean).join(", ");
@@ -715,40 +675,24 @@ export function addressLines(a: Address): string[] {
   return [...a.lines.filter((l) => l.trim() !== ""), ...(place ? [place] : []), countryName(a.country)];
 }
 
-/**
- * Where to open an address in the device's maps app: a geo: URI (RFC 5870), which phones hand to theirs, at its
- * point when it's known, searching for the address when it isn't; on Apple's devices, which don't take geo:, their
- * maps: scheme.
- */
-export function mapsHref(address: Address, point: Point | null, apple = false): string {
-  const q = encodeURIComponent(point ? `${point.latitude},${point.longitude}` : addressLines(address).join(", "));
-  if (apple) {
-    return point ? `maps:?ll=${point.latitude},${point.longitude}&q=${q}` : `maps:?q=${q}`;
-  }
-  return point ? `geo:${point.latitude},${point.longitude}?q=${q}` : `geo:0,0?q=${q}`;
-}
-
 // ---- What's sent ----
 
-/** A text field as the API takes it: trimmed, and undefined (left out) when it's empty. */
-export function optionalText(value: unknown): string | undefined {
-  const s = typeof value === "string" ? value.trim() : "";
-  return s === "" ? undefined : s;
-}
+/** How far ahead each occurrence becomes a job unless an agreement says, in days, and the most and least it may. */
+export const JOB_HORIZON_DAYS = { default: 28, min: 7, max: 60 } as const;
 
-/** What the create form holds, as typed: the strings its fields have, and the picker's choice. */
+/** The arrival window an agreement may promise, in minutes: 15 minutes to 12 hours. */
+export const ARRIVAL_WINDOW_MINUTES = { min: 15, max: 720 } as const;
+
+/**
+ * What the form holds, as typed: the customer, one of its places and one of the catalog's services, chosen; the
+ * strings its fields have; and the picker's choice. An empty visit length is the service's own; an empty arrival window
+ * is none.
+ */
 export type AgreementDraft = {
   id: string;
-  customer_id?: string;
-  customer_name: string;
-  country: string;
-  lines: string[];
-  locality: string;
-  region: string;
-  postal_code: string;
-  latitude: string;
-  longitude: string;
-  service_name: string;
+  customer_id: string;
+  place_id: string;
+  service_id: string;
   duration_minutes: string;
   repeat: Repeat;
   first_day: string;
@@ -763,54 +707,55 @@ export type AgreementDraft = {
   initial_price: string;
   starts_on: string;
   ends_on: string;
+  /** how far ahead each occurrence becomes a job, in days */
+  job_horizon_days: string;
+  /** the arrival window promised, in minutes; empty for none */
+  arrival_window_minutes: string;
   notes: string;
 };
 
 /** The body of POST /agreements, as the API takes it. */
 export type AgreementBody = {
   id: string;
-  customer: { id?: string; name: string };
-  address: Address;
-  point?: Point;
-  service: { name: string; duration_seconds: number };
+  customer: { id: string };
+  place_id: string;
+  /** the service, and a visit's length when it isn't the service's own */
+  service: { id: string; duration_seconds?: number };
   recurrence: Recurrence;
   initial?: { at: LocalTime; price: Amount };
   price: Price;
   starts_on?: string;
   ends_on?: string;
+  job_horizon_days: number;
+  arrival_window_seconds?: number;
   notes?: string;
 };
 
+/** A whole number as typed, or NaN for anything else. */
+const whole = (s: string) => (/^\s*\d+\s*$/.test(s) ? Number(s) : Number.NaN);
+
 /**
- * The body a draft makes, or each field's problem by the name the API gives it (customer.name, recurrence), so a
- * problem the browser can see is said before anything is sent, where the API would say it too.
+ * The body a draft makes, or each field's problem by the name the API gives it (customer.id, recurrence), so a problem
+ * the browser can see is said before anything is sent, where the API would say it too.
  */
 export function agreementBody(
   d: AgreementDraft,
 ): { ok: true; body: AgreementBody } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
-  const name = d.customer_name.trim();
-  if (name === "") errors["customer.name"] = "Say who the agreement is for.";
-  const lines = d.lines.map((l) => l.trim()).filter((l) => l !== "");
-  if (lines.length === 0) errors["address.lines"] = "Give the street line first.";
-  if (!/^[A-Z]{2}$/.test(d.country.trim().toUpperCase())) errors["address.country"] = "Choose a country.";
-  let point: Point | undefined;
-  if (d.latitude.trim() !== "" || d.longitude.trim() !== "") {
-    const latitude = Number(d.latitude);
-    const longitude = Number(d.longitude);
-    if (d.latitude.trim() === "" || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
-      errors["point.latitude"] = "A latitude is from -90 to 90.";
-    } else if (d.longitude.trim() === "" || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-      errors["point.longitude"] = "A longitude is from -180 to 180.";
-    } else {
-      point = { latitude, longitude };
-    }
-  }
-  const service = d.service_name.trim();
-  if (service === "") errors["service.name"] = "Say what's done at each visit.";
-  const minutes = Number(d.duration_minutes);
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+  if (d.customer_id === "") errors["customer.id"] = "Choose who the agreement is for.";
+  else if (d.place_id === "") errors.place_id = "Choose where the visits are.";
+  if (d.service_id === "") errors["service.id"] = "Choose what's done at each visit.";
+  const minutes = d.duration_minutes.trim() === "" ? undefined : whole(d.duration_minutes);
+  if (minutes !== undefined && !(minutes >= 1 && minutes <= 1440)) {
     errors["service.duration_seconds"] = "A visit takes 1 to 1,440 minutes.";
+  }
+  const horizon = whole(d.job_horizon_days);
+  if (!(horizon >= JOB_HORIZON_DAYS.min && horizon <= JOB_HORIZON_DAYS.max)) {
+    errors.job_horizon_days = `Jobs are made ${JOB_HORIZON_DAYS.min} to ${JOB_HORIZON_DAYS.max} days ahead.`;
+  }
+  const window = d.arrival_window_minutes.trim() === "" ? undefined : whole(d.arrival_window_minutes);
+  if (window !== undefined && !(window >= ARRIVAL_WINDOW_MINUTES.min && window <= ARRIVAL_WINDOW_MINUTES.max)) {
+    errors.arrival_window_seconds = `A window is ${ARRIVAL_WINDOW_MINUTES.min} to ${ARRIVAL_WINDOW_MINUTES.max} minutes, or empty for none.`;
   }
   const rule = buildRule(d.repeat);
   if (d.repeat.kind === "weekly" && d.repeat.weekdays.length === 0) {
@@ -847,26 +792,20 @@ export function agreementBody(
   if (Object.keys(errors).length > 0 || !price.ok) {
     return { ok: false, errors };
   }
-  const address: Address = {
-    country: d.country.trim().toUpperCase(),
-    lines: lines.slice(0, MAX_ADDRESS_LINES),
-    locality: optionalText(d.locality),
-    region: optionalText(d.region),
-    postal_code: optionalText(d.postal_code),
-  };
   return {
     ok: true,
     body: {
       id: d.id,
-      customer: d.customer_id ? { id: d.customer_id, name } : { name },
-      address,
-      ...(point ? { point } : {}),
-      service: { name: service, duration_seconds: minutes * 60 },
+      customer: { id: d.customer_id },
+      place_id: d.place_id,
+      service: { id: d.service_id, ...(minutes !== undefined ? { duration_seconds: minutes * 60 } : {}) },
       recurrence: { rule, starts: `${d.first_day}T${d.first_time}:00`, zone: d.zone, exclusions: [], additions: [] },
       ...(initial ? { initial } : {}),
       price: { amount: price.value, currency, per: d.per },
       ...(d.starts_on ? { starts_on: d.starts_on } : {}),
       ...(d.ends_on ? { ends_on: d.ends_on } : {}),
+      job_horizon_days: horizon,
+      ...(window !== undefined ? { arrival_window_seconds: window * 60 } : {}),
       ...(d.notes.trim() ? { notes: d.notes.trim() } : {}),
     },
   };
@@ -874,27 +813,27 @@ export function agreementBody(
 
 /**
  * A change to an agreement as a merge patch (PATCH): only what's different from the agreement as it was shown, since
- * sending its recurrence, service, place or price makes its unassigned visits again even unchanged. An end day cleared
- * is null, to run until cancelled. Empty when nothing changed.
+ * sending its customer, place, service, recurrence, price or arrival window makes its occurrences still to come again
+ * even unchanged. Another customer goes with one of its places, as the API asks. A visit length left empty is the
+ * service's own, so with the same service it changes nothing. An end day or arrival window cleared is null. Empty when
+ * nothing changed.
  */
 export function agreementPatch(before: Agreement, after: AgreementBody): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  if (after.customer.name !== before.customer.name) {
-    patch.customer = before.customer.id
-      ? { id: before.customer.id, name: after.customer.name }
-      : { name: after.customer.name };
+  if (after.customer.id !== before.customer.id) {
+    patch.customer = after.customer;
+    patch.place_id = after.place_id;
+  } else if (after.place_id !== before.place_id) {
+    patch.place_id = after.place_id;
   }
-  const address = (a: Address): Address => ({
-    country: a.country,
-    lines: a.lines,
-    locality: a.locality || undefined,
-    region: a.region || undefined,
-    postal_code: a.postal_code || undefined,
-  });
-  if (!same(address(before.address), address(after.address))) patch.address = after.address;
-  if (after.point && !same(before.point, after.point)) patch.point = after.point;
-  if (!same(before.service, after.service)) patch.service = after.service;
+  const duration = after.service.duration_seconds;
+  if (
+    after.service.id !== before.service.id ||
+    (duration !== undefined && duration !== before.service.duration_seconds)
+  ) {
+    patch.service = after.service;
+  }
   const rule = (r: Recurrence) => ({ rule: r.rule, starts: r.starts, zone: r.zone });
   if (!same(rule(before.recurrence), rule(after.recurrence))) {
     patch.recurrence = {
@@ -905,87 +844,10 @@ export function agreementPatch(before: Agreement, after: AgreementBody): Record<
   }
   if (!same(before.price, after.price)) patch.price = after.price;
   if ((after.ends_on ?? null) !== before.ends_on) patch.ends_on = after.ends_on ?? null;
+  if (after.job_horizon_days !== before.job_horizon_days) patch.job_horizon_days = after.job_horizon_days;
+  if ((after.arrival_window_seconds ?? null) !== before.arrival_window_seconds) {
+    patch.arrival_window_seconds = after.arrival_window_seconds ?? null;
+  }
   if ((after.notes ?? "") !== before.notes) patch.notes = after.notes ?? "";
   return patch;
-}
-
-// ---- What's recorded at a visit ----
-
-/** The most characters a completion's signature, a PNG's data URL, may have. */
-export const MAX_SIGNATURE = 300_000;
-
-/** Where the device was, from the browser's geolocation, as a record keeps it; nothing when it couldn't tell. */
-export function recordedAt(
-  at: Date,
-  position?: { coords: { latitude: number; longitude: number; accuracy: number } } | null,
-): Recorded {
-  if (!position) {
-    return { at: at.toISOString() };
-  }
-  const { latitude, longitude, accuracy } = position.coords;
-  return {
-    at: at.toISOString(),
-    point: { latitude, longitude },
-    ...(Number.isFinite(accuracy) && accuracy >= 0 ? { accuracy_meters: Math.round(accuracy * 10) / 10 } : {}),
-  };
-}
-
-/** The body of POST /visits/{id}/events, as a phone's queue would replay it: its own ID, what, when and where. */
-export type VisitEventBody = {
-  id: string;
-  kind: VisitEventKind;
-  recorded: Recorded;
-  note?: string;
-  signed_by?: string;
-  signature?: string;
-};
-
-/**
- * An event's body, or why it can't be sent: a skip says why; a signature comes only with a completion, as a PNG's
- * data URL no longer than the API takes.
- */
-export function visitEventBody(input: {
-  id: string;
-  kind: VisitEventKind;
-  recorded: Recorded;
-  note?: string;
-  signedBy?: string;
-  signature?: string;
-}): { ok: true; body: VisitEventBody } | { ok: false; field: string; message: string } {
-  const note = input.note?.trim() ?? "";
-  if (input.kind === "skipped" && note === "") {
-    return { ok: false, field: "note", message: "Say why it's skipped." };
-  }
-  if (input.kind === "note" && note === "") {
-    return { ok: false, field: "note", message: "Write the note." };
-  }
-  const signature = input.signature ?? "";
-  const signedBy = input.signedBy?.trim() ?? "";
-  if ((signature !== "" || signedBy !== "") && input.kind !== "completed") {
-    return { ok: false, field: "signature", message: "Only a completion is signed." };
-  }
-  if (signature !== "" && !signature.startsWith("data:image/png;base64,")) {
-    return { ok: false, field: "signature", message: "The signature is a PNG image." };
-  }
-  if (signature.length > MAX_SIGNATURE) {
-    return {
-      ok: false,
-      field: "signature",
-      message: "The signature is too detailed to send. Clear it and sign again.",
-    };
-  }
-  if (signature !== "" && signedBy === "") {
-    return { ok: false, field: "signed_by", message: "Give the signer's name." };
-  }
-  return {
-    ok: true,
-    body: {
-      id: input.id,
-      kind: input.kind,
-      recorded: input.recorded,
-      ...(note ? { note } : {}),
-      ...(signedBy ? { signed_by: signedBy } : {}),
-      ...(signature ? { signature } : {}),
-    },
-  };
 }

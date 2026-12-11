@@ -7,9 +7,9 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Contact, contactFilter, contactLine, kindLabel, listQuery } from "@/lib/contacts";
 import { signedOut } from "@/lib/result";
@@ -51,9 +51,9 @@ export default async function ContactsPage({ params, searchParams }: PageProps<"
   const searched = Boolean(filter.q);
   return (
     <>
-      <SettingsHeader title="Contacts">
+      <PageHeader title="Contacts">
         <p>{contactsIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...allContactsSection}

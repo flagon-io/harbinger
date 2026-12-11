@@ -3,15 +3,16 @@
 import { useActionState, useRef } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { FieldDescription, FieldError, FieldGroup } from "@harbinger/ui/components/ui/field";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { signInWithCode, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
 
-import { ReturnToField, tapHeight } from "./auth-frame";
+import { ReturnToField } from "./auth-frame";
 
 // The code emailed to an address, traded for a session: signing in without a password, and the last step of signing
 // up (signUp, which says so to the action, for analytics alone). It submits itself once all six digits are in, and goes
@@ -83,14 +84,10 @@ export function CodeStep({
           )}
         </Button>
         <FieldDescription className="text-center">
-          Wrong address?{" "}
-          <button
-            type="button"
-            className="relative underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
-            onClick={onBack}
-          >
+          Wrong address?
+          <Button type="button" variant="link" className={tapHeight} onClick={onBack}>
             Go back
-          </button>
+          </Button>
         </FieldDescription>
       </FieldGroup>
     </form>

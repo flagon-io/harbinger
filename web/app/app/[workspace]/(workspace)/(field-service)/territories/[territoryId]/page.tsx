@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { mapSource } from "@harbinger/config/maps";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { territoryAreas } from "@/lib/routing";
@@ -47,7 +47,7 @@ export default async function TerritoryPage({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Territory" />
+        <PageHeader title="Territory" />
         <LoadError title="The territory can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -56,9 +56,9 @@ export default async function TerritoryPage({ params }: PageProps<"/[workspace]/
   const others = territories.ok ? territories.data.filter((t) => t.id !== territory.id) : [];
   return (
     <>
-      <SettingsHeader title={territory.name}>
+      <PageHeader title={territory.name}>
         <p>{editTerritoryLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <TerritoryForm
           key={territory.version}

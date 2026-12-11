@@ -20,7 +20,7 @@ test("the box's row: the box, Cancel for a phone, and Esc's hint, kept from scre
   const html = render(
     createElement(SearchRow, { onClose: noop, children: createElement("input", { "aria-label": "Find" }) }),
   );
-  assert.match(html, /^<div class="[^"]*border-b[^"]*"><div class="min-w-0 flex-1"><input aria-label="Find"\/><\/div>/);
+  assert.match(html, /^<div class="[^"]*"><div class="min-w-0 flex-1"><input aria-label="Find"\/><\/div>/);
   assert.match(html, /<button[^>]*class="[^"]*sm:hidden[^"]*"[^>]*>Cancel<\/button>/);
   assert.match(html, /<kbd[^>]*aria-hidden="true"[^>]*>Esc<\/kbd>/);
 });

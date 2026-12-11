@@ -1,10 +1,9 @@
 /* Harbinger's design system's structure: shadcn/ui's token names, and ours, mapped to Tailwind's utilities, with the
-   layout's measures and the rules that fix what shadcn leaves. No values of a brand's: each brand is a file in themes/
-   that sets every token this file reads, for light and dark, under its name on <html> (data-brand). Ours, beside
-   shadcn's: the brand's signal (`brand`), the agents' color (`agent`), success (`success`), warning (`warning`), the
-   band (`band`), the mark's color beside the name (`mark`), the faces (`font-sans` for text, `font-display` for
-   marketing's headlines, `font-heading` for a reading surface's titles, `font-mono` for code and IDs, `font-wordmark`
-   for the wordmark), the two kinds of title (`type-heading`, `type-display`), and the marketing site's streak and scythe. An app
+   layout's measures and the few rules that fix what shadcn leaves broken. It looks as shadcn draws it: what a brand
+   chooses is its colors and faces, never its shapes. Each brand is a file in themes/ that sets every token this file
+   reads, for light and dark, under its name on <html> (data-brand). Ours, beside shadcn's: the brand's green
+   (`brand`), the agents' color (`agent`), success (`success`), warning (`warning`), the mark's color beside the name
+   (`mark`) and the faces (`font-sans` for text, `font-mono` for code and IDs, `font-wordmark` for the wordmark). An app
    imports this file once (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, loads the faces
    with next/font (lib/fonts) and puts the brand on <html> (lib/brands).
 
@@ -49,16 +48,9 @@
 
 @theme inline {
   --font-sans: var(--face-sans);
-  /* The loud face (type-display, below): marketing's headlines, the wordmark and the MCP page's. Reading surfaces (the
-     docs, the app) never use it: their titles are type-heading. */
-  --font-display: var(--face-display);
-  /* The calm face for a reading surface's titles (type-heading, below). */
-  --font-heading: var(--face-heading);
   --font-mono: var(--face-mono);
   /* The wordmark's face: Wordmark sets the name in it and sizes the mark from its cap height. */
   --font-wordmark: var(--face-wordmark);
-  /* A marketing headline's leading, set tight. */
-  --leading-display: var(--display-leading);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -95,8 +87,6 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-tint: var(--brand-tint);
-  --color-band: var(--band);
-  --color-band-foreground: var(--band-foreground);
   --color-agent: var(--agent);
   --color-agent-foreground: var(--agent-foreground);
   --color-success: var(--success);
@@ -153,31 +143,6 @@
   }
 }
 
-/* Ours: the two kinds of title, so a page picks one by name rather than a face and a weight. `type-heading` is a reading
-   surface's (a docs page, the app), calm. `type-display` is marketing's and the wordmark's, loud. The brand sets each
-   one's face, weight, tracking and case. Size and leading stay with the page (text-*, leading-*), so they never
-   conflict. */
-@utility type-heading {
-  font-family: var(--font-heading);
-  font-weight: var(--heading-weight);
-  letter-spacing: var(--heading-tracking);
-}
-@utility type-display {
-  font-family: var(--font-display);
-  font-weight: var(--display-weight);
-  letter-spacing: var(--display-tracking);
-  text-transform: var(--display-case);
-}
-
-/* Ours: the streak, the brand's own stroke (--streak, a shape stretched to the box) in the signal. Decoration: its box
-   says where it sweeps, and it's hidden from assistive technology where it's used. */
-@utility streak {
-  background-color: var(--brand);
-  mask-image: var(--streak);
-  mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-}
-
 /* Ours: the scythe's motion (Signal, raised: components/brand-graphics). Each element turns about its foot, the
    module's middle, the origin of the drawing's units. It swings up once as the page opens, from lying toward the right
    to just past upright and back; its blade catches the light as it lands, a strip of light run across the blade; and
@@ -224,15 +189,6 @@
   }
 }
 
-/* Ours: the band, the one solid field of the brand's band color a page may have, with its text, in both themes. Focus
-   shows in the band's text color on it, since the ring may be the band's own color; a panel on it marked dark sets
-   its own. Named band-field, as a diagram's SVG has a "band" class of its own (app/diagrams.css). */
-@utility band-field {
-  background-color: var(--band);
-  color: var(--band-foreground);
-  --ring: var(--band-foreground);
-}
-
 /* Ours: what can be clicked shows the pointer. Tailwind v4's preflight gives buttons the default cursor, and shadcn's
    components don't set the pointer (its menu, select and command items even set cursor-default). Outside any layer
    on purpose: plain CSS outranks every Tailwind utility, so this wins without editing shadcn's files, which stay as
@@ -259,124 +215,6 @@
   [role="slider"]
 ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
   cursor: pointer;
-}
-
-/* Ours: a danger button or badge is solid, the danger color with its foreground on it, as the brand draws it. shadcn's
-   puts danger's text on its own tint (destructive/10), which on bone is 4.3:1, under AA's 4.5:1; solid, it's 5.7:1 in
-   light and 6.7:1 in dark (globals.test.ts). Matched by the tint's class, so this follows shadcn's variant without
-   editing it; the test fails if shadcn renames the class. Hovered, it leans toward the text's color.
-   shadcn override: solid-danger */
-:is([data-slot="button"], [data-slot="badge"]).bg-destructive\/10 {
-  background-color: var(--destructive);
-  color: var(--destructive-foreground);
-}
-:is([data-slot="button"], [data-slot="badge"]).bg-destructive\/10:is(:hover, [data-popup-open]):not(:disabled) {
-  background-color: color-mix(in oklab, var(--destructive) 85%, var(--foreground));
-}
-
-/* Ours: every button's shape and label are the brand's, not shadcn's rounded-md in sentence case. Where the browser can
-   shape a corner (corner-shape), its radii are --control-shape in the shape --control-corner-shape, so the border, the
-   background and the focus ring all follow it; elsewhere --control-radius, the brand's fallback, so a corner the
-   browser can't shape is never rounded by accident. The label takes the brand's case and tracking. A louder button
-   (the marketing site's, `cta` below) sets the same variables on itself. Matched by the class buttonVariants gives
-   every button (shadcn's Button, and a link drawn as one), so it holds without editing shadcn's file. Plain CSS
-   outside any layer outranks each size's rounded-* utility. In a button group the buttons join square.
-   shadcn override: button-shape */
-.group\/button {
-  border-radius: var(--control-radius);
-  text-transform: var(--control-case);
-  letter-spacing: var(--control-tracking);
-}
-@supports (corner-shape: bevel) {
-  .group\/button {
-    border-radius: var(--control-shape);
-    corner-shape: var(--control-corner-shape);
-  }
-}
-[data-slot="button-group"] > .group\/button {
-  border-radius: 0;
-}
-
-/* Ours: a field's corners and a badge's are the brand's (--field-radius, --badge-radius), so they can match its
-   buttons. shadcn rounds a field with rounded-md, the same step of --radius its popovers and menus use, and a badge
-   into a pill (rounded-4xl), so no token reaches a field alone: these rules match each one by its data-slot. A field is
-   an input, a textarea, a select's trigger, a native select, an input group (a combobox's input is one) and a
-   combobox's chips; a one-time code's slots join in a row, so only the row's outer corners take it, as shadcn's do.
-   Plain CSS outside any layer outranks their rounded-* utilities. A brand that wants shadcn's look sets
-   --field-radius to calc(var(--radius) * 0.8) and --badge-radius to a pill's (calc(var(--radius) * 2.6)).
-   shadcn override: field-shape */
-:is(
-  [data-slot="input"],
-  [data-slot="textarea"],
-  [data-slot="select-trigger"],
-  [data-slot="native-select"],
-  [data-slot="input-group"],
-  [data-slot="combobox-chips"]
-) {
-  border-radius: var(--field-radius);
-}
-[data-slot="input-otp-slot"]:first-child {
-  border-top-left-radius: var(--field-radius);
-  border-bottom-left-radius: var(--field-radius);
-}
-[data-slot="input-otp-slot"]:last-child {
-  border-top-right-radius: var(--field-radius);
-  border-bottom-right-radius: var(--field-radius);
-}
-[data-slot="badge"] {
-  border-radius: var(--badge-radius);
-}
-
-/* Ours: a button at the brand's louder intensity, the marketing site's: the brand's own shape, case and tracking for
-   it, through the variables the rule above reads. */
-@utility cta {
-  --control-shape: var(--cta-shape);
-  --control-case: var(--cta-case);
-  --control-tracking: var(--cta-tracking);
-}
-
-/* Ours: a call to action stands on an edge, a hard copy of its own shape (no blur, no spread) offset down and to the
-   left by --cta-offset in --cta-edge, so it reads as a slab a few pixels thick under the button. A box-shadow follows
-   the corners a browser shapes (the cut) and is square where it can't; it takes no space, so nothing moves around it.
-   Hovered, the button sinks halfway onto its edge; pressed, all the way, the edge gone under it: it moves exactly as
-   far as the edge shrinks, so the edge's far side never moves. Each offset is rounded to a whole pixel, so the label
-   never lands between two. Disabled, it has no edge. The ring is a box-shadow too (shadcn's focus-visible:ring-3), so
-   each declaration keeps Tailwind's ring layers first, drawn over the edge; and shadcn's own press, a pixel down,
-   gives way to this one. With reduced motion, it moves without animating. A brand without an edge sets the offset
-   to 0. shadcn override: cta-edge */
-.group\/button.cta {
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000),
-    var(--tw-ring-shadow, 0 0 #0000),
-    round(calc(-1 * var(--cta-offset)), 1px) round(var(--cta-offset), 1px) var(--cta-edge);
-  translate: 0 0;
-}
-@media (hover: hover) {
-  .group\/button.cta:hover {
-    box-shadow:
-      var(--tw-ring-offset-shadow, 0 0 #0000),
-      var(--tw-ring-shadow, 0 0 #0000),
-      calc(round(calc(0.5 * var(--cta-offset)), 1px) - round(var(--cta-offset), 1px))
-        calc(round(var(--cta-offset), 1px) - round(calc(0.5 * var(--cta-offset)), 1px)) var(--cta-edge);
-    translate: calc(-1 * round(calc(0.5 * var(--cta-offset)), 1px)) round(calc(0.5 * var(--cta-offset)), 1px);
-  }
-}
-.group\/button.cta:active:not([aria-haspopup]) {
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000),
-    var(--tw-ring-shadow, 0 0 #0000),
-    0 0 var(--cta-edge);
-  translate: round(calc(-1 * var(--cta-offset)), 1px) round(var(--cta-offset), 1px);
-  transition-duration: 60ms;
-}
-.group\/button.cta:is(:disabled, [aria-disabled="true"], [data-disabled]) {
-  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
-  translate: 0 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .group\/button.cta {
-    transition-property: color, background-color, border-color;
-  }
 }
 
 /* Ours: a partly checked checkbox (Base UI's indeterminate: some of what it stands for, not all) looks chosen and
@@ -409,58 +247,6 @@
   display: none;
 }
 
-/* Ours: a code block is the brand's instrument, not shadcn's rounded box tinted like a field. Square, as the module
-   is, on the card's ground (code's colors, lib/syntax, are checked against it); a header that's a plate of the muted
-   surface across its top, ruled off from the code, its title in small tracked capitals of the mono face after the
-   module's square in the mark's color, like a label on a panel; the code with even room above and below, since the header is its own band now (shadcn's tucks the code
-   up under it). The scrollbar is thin, the quiet text's color, and the signal's while you're in it. Plain CSS,
-   outside any layer, outranks the utilities. components/code.tsx puts the copy button and the tabs in the header.
-   shadcn override: code-block-frame */
-[data-slot="code-block"] {
-  border-radius: 0;
-}
-[data-slot="code-block"][data-variant="default"] {
-  border-color: var(--border);
-  background-color: var(--card);
-}
-[data-slot="code-block-header"] {
-  min-height: --spacing(10);
-  padding-block: 0;
-  padding-inline: --spacing(3) --spacing(1.5);
-  border-bottom: 1px solid var(--border);
-  background-color: var(--muted);
-}
-[data-slot="code-block-title"] {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-[data-slot="code-block"][data-variant="default"] [data-slot="code-block-title"] {
-  color: var(--muted-foreground);
-}
-[data-slot="code-block"][data-variant="default"] [data-slot="code-block-title"]::before {
-  content: "";
-  display: inline-block;
-  width: --spacing(1.5);
-  height: --spacing(1.5);
-  margin-inline-end: --spacing(2.5);
-  vertical-align: 0.1em;
-  background-color: var(--mark);
-}
-[data-slot="code-block-content"] {
-  padding-block: --spacing(3.5);
-  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent) transparent;
-}
-[data-slot="code-block"][data-size="sm"] [data-slot="code-block-content"] {
-  padding-block: --spacing(2.5);
-}
-[data-slot="code-block-content"]:is(:hover, :focus-visible) {
-  scrollbar-color: var(--brand) transparent;
-}
-
 /* Ours: a trace's lines at full strength. shadcn's dims a step's description to 70% and a waiting step to 60%, which
    puts muted text under the 4.5:1 WCAG AA asks of it (2.7:1 in dark mode); a waiting step still says so by its icon.
    Plain CSS, outside any layer, outranks the utilities, as above.
@@ -486,48 +272,6 @@ html[data-sidebar-resizing],
 html[data-sidebar-resizing] * {
   cursor: col-resize !important;
   user-select: none !important;
-}
-
-/* Ours: the command palette's search box at the standard height, an input's (h-9), where shadcn's sets it smaller with
-   an important h-8!. Important rules reverse the order of layers, so plain CSS, outside any layer, can't outrank an
-   important utility; an important rule in the base layer, which comes before Tailwind's utilities, does.
-   shadcn override: command-input-height */
-@layer base {
-  [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
-    height: --spacing(9) !important;
-  }
-}
-
-/* Ours: a search dialog (components/search-dialog.tsx: the docs' search, the product's command palette). The page
-   behind it is dimmed, never blurred: shadcn's overlay blurs whatever it covers, which turns the page to a smear around
-   the dialog. The overlay is the popup's sibling, so it's found from there. Plain CSS, outside any layer, outranks the
-   overlay's utilities.
-   shadcn override: search-dialog-overlay */
-[data-slot="dialog-overlay"]:has(~ [data-search-dialog]) {
-  background-color: oklch(0.2 0 0 / 0.35);
-  backdrop-filter: none;
-  @variant dark {
-    background-color: oklch(0 0 0 / 0.6);
-  }
-}
-
-/* Its search box spans the dialog, a row of its own above the results, rather than a field inside it: no padding
-   around it and no frame. Its height is important in the base layer, as the rule above for the command palette's box
-   is, and more specific than it.
-   shadcn override: search-dialog-input */
-[data-search-dialog] [data-slot="command-input-wrapper"] {
-  padding: 0;
-}
-[data-search-dialog] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-@layer base {
-  [data-search-dialog] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
-    height: --spacing(14) !important;
-    padding-inline-start: --spacing(2);
-  }
 }
 
 /* Ours: someone who asks for less motion gets none. Every animation (tw-animate-css's enter and exit, a spinner) and
@@ -571,23 +315,6 @@ html[data-sidebar-resizing] * {
   background-color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
 }
 
-/* Ours: a dialog's, a sheet's, a card's and an empty state's titles are titles, in the brand's heading (its face,
-   weight and tracking, as type-heading sets them), like a page's and a section's. shadcn's set them in the text's face
-   at a medium weight, a step lighter than everything around them that's also a title. Size and leading stay shadcn's.
-   shadcn override: title-face */
-:is(
-  [data-slot="dialog-title"],
-  [data-slot="alert-dialog-title"],
-  [data-slot="sheet-title"],
-  [data-slot="drawer-title"],
-  [data-slot="card-title"],
-  [data-slot="empty-title"]
-) {
-  font-family: var(--font-heading);
-  font-weight: var(--heading-weight);
-  letter-spacing: var(--heading-tracking);
-}
-
 /* Ours: a sidebar collapsed to its icons lets its rows be pointed at. shadcn's hides a group's label by fading it out
    and pulling it up over the group's first row (-mt-8, opacity-0), where, invisible, it still takes the pointer: the
    first row of every labelled group couldn't be clicked or show its tooltip. A hidden label takes no pointer.
@@ -598,7 +325,7 @@ html[data-sidebar-resizing] * {
 
 /* Ours: a tile (components/tile.tsx), a letter or an icon on a field of its own color, keeps both colors wherever it
    sits. shadcn's menu, select and combobox items color every element inside them with the accent's foreground while
-   they're highlighted (focus:**:text-accent-foreground), so a workspace's letter turned bone on Acid in the switcher,
+   they're highlighted (focus:**:text-accent-foreground), so a workspace's letter took the row's color in the switcher,
    hovered; its command items do the same to every icon. The field and its letter are set together here, outside any
    layer, which outranks those: they're the tile's, never the row's. A tone is the pair.
    shadcn override: tile-colors */
@@ -615,87 +342,6 @@ html[data-sidebar-resizing] * {
 [data-tile="tint"],
 [data-tile="tint"] * {
   color: var(--brand);
-}
-
-/* Ours: menus, selects and comboboxes with room to breathe. shadcn's rows are 32 pixels, 8 pixels inside their edges
-   and between their icon and words, in a 4-pixel frame with 4 pixels around a separator: beside a tile or an avatar
-   it reads cramped. Here a row is at least 36 pixels, with 10 inside its edges and between its icon, its words and
-   what ends it; the popup has a 6-pixel frame, a separator 6 above and below, and a section's label lines up with the
-   rows' words, a little apart from them. An inset row starts where its neighbors' words do. Plain CSS, outside any
-   layer, outranks the utilities; a checkbox or radio row keeps the room shadcn leaves at its end for its mark.
-   shadcn override: menu-spacing */
-:is(
-  [data-slot="dropdown-menu-content"],
-  [data-slot="dropdown-menu-sub-content"],
-  [data-slot="context-menu-content"],
-  [data-slot="context-menu-sub-content"],
-  [data-slot="menubar-content"],
-  [data-slot="menubar-sub-content"],
-  [data-slot="select-content"],
-  [data-slot="combobox-list"]
-) {
-  padding: --spacing(1.5);
-}
-:is(
-  [data-slot="dropdown-menu-item"],
-  [data-slot="dropdown-menu-sub-trigger"],
-  [data-slot="dropdown-menu-checkbox-item"],
-  [data-slot="dropdown-menu-radio-item"],
-  [data-slot="context-menu-item"],
-  [data-slot="context-menu-sub-trigger"],
-  [data-slot="context-menu-checkbox-item"],
-  [data-slot="context-menu-radio-item"],
-  [data-slot="menubar-item"],
-  [data-slot="menubar-sub-trigger"],
-  [data-slot="menubar-checkbox-item"],
-  [data-slot="menubar-radio-item"],
-  [data-slot="select-item"],
-  [data-slot="combobox-item"]
-) {
-  min-height: --spacing(9);
-  gap: --spacing(2.5);
-  padding-block: --spacing(1.5);
-  padding-inline-start: --spacing(2.5);
-}
-:is(
-  [data-slot="dropdown-menu-item"],
-  [data-slot="dropdown-menu-sub-trigger"],
-  [data-slot="context-menu-item"],
-  [data-slot="context-menu-sub-trigger"],
-  [data-slot="menubar-item"],
-  [data-slot="menubar-sub-trigger"]
-) {
-  padding-inline-end: --spacing(2.5);
-}
-:is(
-  [data-slot="dropdown-menu-label"],
-  [data-slot="context-menu-label"],
-  [data-slot="menubar-label"],
-  [data-slot="select-label"],
-  [data-slot="combobox-label"]
-) {
-  padding: --spacing(2) --spacing(2.5) --spacing(1.5);
-}
-:is(
-  [data-slot="dropdown-menu-item"],
-  [data-slot="dropdown-menu-sub-trigger"],
-  [data-slot="dropdown-menu-label"],
-  [data-slot="context-menu-item"],
-  [data-slot="context-menu-sub-trigger"],
-  [data-slot="context-menu-label"],
-  [data-slot="menubar-item"],
-  [data-slot="menubar-label"]
-)[data-inset] {
-  padding-inline-start: --spacing(9);
-}
-:is(
-  [data-slot="dropdown-menu-separator"],
-  [data-slot="context-menu-separator"],
-  [data-slot="menubar-separator"],
-  [data-slot="select-separator"],
-  [data-slot="combobox-separator"]
-) {
-  margin: --spacing(1.5) calc(--spacing(1.5) * -1);
 }
 
 /* The map (components/map.tsx): the few rules of MapLibre GL's stylesheet a map needs, its canvas filling the map and

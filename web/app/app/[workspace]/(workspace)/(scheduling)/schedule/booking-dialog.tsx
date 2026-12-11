@@ -1,6 +1,8 @@
 "use client";
 
-import { type FormEvent, type RefObject, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { type FormEvent, type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { FactList } from "@harbinger/ui/components/settings-section";
@@ -13,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
+import { FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Separator } from "@harbinger/ui/components/ui/separator";
@@ -23,6 +26,7 @@ import { useReaderLocale } from "@/app/_schedule/day-board";
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import { errorFor, formMessage } from "@/lib/forms";
+import { JOB_SUBJECT } from "@/lib/jobs";
 import {
   type Booking,
   bookingTimes,
@@ -59,7 +63,7 @@ export function BookingDialog({
   const [pending, setPending] = useState(false);
   return (
     <Dialog open={booking !== undefined} onOpenChange={(next) => !next && !pending && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" finalFocus={finalFocus}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" finalFocus={finalFocus}>
         {booking && (
           <BookingDetails
             key={`${booking.id} ${booking.version}`}
@@ -95,6 +99,7 @@ function BookingDetails({
   onClose: () => void;
 }) {
   const locale = useReaderLocale();
+  const { workspace: slug } = useParams<{ workspace: string }>();
   const [result, setResult] = useState<ActionResult>();
   const form = useRef<HTMLFormElement>(null);
   const failed = result && !result.ok ? result : undefined;
@@ -143,7 +148,7 @@ function BookingDetails({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
         <DialogTitle className="wrap-break-word">{title}</DialogTitle>
         <DialogDescription>
@@ -154,47 +159,56 @@ function BookingDetails({
         facts={[
           ["When", `${bookingTimes(booking, locale)} (${booking.start_at.zone.replaceAll("_", " ")})`],
           ["Length", formatDuration(booking.duration)],
-          ...(booking.subject ? [["For", `${booking.subject.object} ${booking.subject.id}`] as [string, string]] : []),
+          ...(booking.subject?.object === JOB_SUBJECT
+            ? [
+                [
+                  "For",
+                  <Link key="job" href={`/${slug}/jobs/${booking.subject.id}`} className="underline underline-offset-4">
+                    Open the job
+                  </Link>,
+                ] as [string, ReactNode],
+              ]
+            : []),
         ]}
       />
       <Separator />
       <form ref={form} onSubmit={move} className="flex flex-col gap-4" aria-labelledby="booking-move">
-        <h3 id="booking-move" className="font-medium">
-          Move it
-        </h3>
-        <FailedAlert
-          title="It didn't move"
-          message={failed && formMessage(failed, ["resource_id", "start_at"])}
-          requestId={failed?.requestId}
-        />
-        <FormField id="booking-resource" label="Resource" error={errorFor(failed?.errors, "resource_id")}>
-          {(control) => (
-            <NativeSelect {...control} name="resource_id" defaultValue={booking.resource_id} className="w-full">
-              {resources.map((r) => (
-                <NativeSelectOption key={r.id} value={r.id}>
-                  {r.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          )}
-        </FormField>
-        <FormField
-          id="booking-start"
-          label="Starts"
-          description={`It keeps its length. Times are in ${zone.replaceAll("_", " ")}.`}
-          error={errorFor(failed?.errors, "start_at")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              name="start"
-              type="datetime-local"
-              required
-              step={900}
-              defaultValue={inputLocal(convertLocal(booking.start_at.local, booking.start_at.zone, zone))}
-            />
-          )}
-        </FormField>
+        <FieldSet>
+          <FieldLegend id="booking-move">Move it</FieldLegend>
+          <FailedAlert
+            title="It didn't move"
+            message={failed && formMessage(failed, ["resource_id", "start_at"])}
+            requestId={failed?.requestId}
+          />
+          <FormField id="booking-resource" label="Resource" error={errorFor(failed?.errors, "resource_id")}>
+            {(control) => (
+              <NativeSelect {...control} name="resource_id" defaultValue={booking.resource_id} className="w-full">
+                {resources.map((r) => (
+                  <NativeSelectOption key={r.id} value={r.id}>
+                    {r.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+          <FormField
+            id="booking-start"
+            label="Starts"
+            description={`It keeps its length. Times are in ${zone.replaceAll("_", " ")}.`}
+            error={errorFor(failed?.errors, "start_at")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                name="start"
+                type="datetime-local"
+                required
+                step={900}
+                defaultValue={inputLocal(convertLocal(booking.start_at.local, booking.start_at.zone, zone))}
+              />
+            )}
+          </FormField>
+        </FieldSet>
         <DialogFooter className="sm:justify-between">
           <Button type="button" variant="destructive" onClick={cancel} disabled={pending}>
             Cancel booking
