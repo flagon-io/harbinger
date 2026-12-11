@@ -23,9 +23,41 @@ type QuotesAcceptance struct {
 	IpAddress      *netip.Addr
 	UserAgent      string
 	AcceptedAt     time.Time
+	ConsentID      *uuid.UUID
 	IpCountry      *string
 	IpRegion       *string
 	IpCity         *string
+}
+
+type QuotesConsent struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	QuoteID    uuid.UUID
+	CustomerID *uuid.UUID
+	ContactID  *uuid.UUID
+	Version    string
+	Text       string
+	Channel    string
+	IpAddress  *netip.Addr
+	IpCountry  *string
+	IpRegion   *string
+	IpCity     *string
+	UserAgent  string
+	GivenAt    time.Time
+}
+
+type QuotesDocument struct {
+	TenantID        uuid.UUID
+	ID              uuid.UUID
+	AcceptanceID    uuid.UUID
+	QuoteID         uuid.UUID
+	TemplateVersion string
+	ContentType     string
+	PresentedFileID uuid.UUID
+	PresentedSha256 []byte
+	SignedFileID    uuid.UUID
+	SignedSha256    []byte
+	KeptAt          time.Time
 }
 
 type QuotesIdempotencyKey struct {

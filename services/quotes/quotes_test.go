@@ -13,6 +13,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -135,12 +137,15 @@ func (o *others) WorkspaceName(_ context.Context, _ uuid.UUID) (name, slug strin
 }
 
 type api struct {
-	t      *testing.T
-	mux    *http.ServeMux
-	svc    *quotes.Service
-	others *others
-	mu     sync.Mutex
-	now    time.Time
+	t       *testing.T
+	mux     *http.ServeMux
+	svc     *quotes.Service
+	pool    *pgxpool.Pool
+	files   *keptFiles
+	tenants []uuid.UUID
+	others  *others
+	mu      sync.Mutex
+	now     time.Time
 }
 
 func newAPI(t *testing.T) *api {
@@ -155,9 +160,10 @@ func newAPI(t *testing.T) *api {
 		agreements: map[uuid.UUID]map[typeid.AgreementID]agreementsclient.NewAgreement{},
 		jobs:       map[uuid.UUID]map[typeid.JobID]fieldserviceclient.JobCreation{},
 		installed:  map[uuid.UUID][]string{}}
-	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now()}
+	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now(), pool: pool, files: newKeptFiles()}
 	a.svc = quotes.New(pool).Using(o, contactLookup{o}, o, agreementMaker{o}, jobMaker{o}, o, o).
-		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithLocator(locator(t))
+		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithFiles(a.files).
+		WithLocator(locator(t))
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a
 }
@@ -235,6 +241,9 @@ func (a *api) world(apps ...string) world {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	w := world{tenant: databasetest.NewTenant()}
+	// The runner claims only this test's workspaces' jobs: other tests' share the database.
+	a.tenants = append(a.tenants, w.tenant)
+	a.svc.WithWorkspaces(a.tenants...)
 	o.installed[w.tenant] = append([]string{quotes.App}, apps...)
 	w.customer = customersclient.Customer{ID: typeid.CustomerID(uuid.NewV7()), Kind: "person",
 		Name: "Avery Example", Currency: "USD"}
@@ -449,15 +458,22 @@ func TestAQuoteFromDraftToAgreement(t *testing.T) {
 	if _, err := log.RelayOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	b, err := log.Read(context.Background(), 0, events.Filter{}, 100, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The log is every test's, side by side: read it all, a page at a time.
 	counts := map[string]int{}
-	for _, e := range b.Events {
-		if e.Workspace == w.tenant {
-			counts[e.Type]++
+	for from := events.Position(0); ; {
+		b, err := log.Read(context.Background(), from, events.Filter{}, events.ReadLimit, 0)
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, e := range b.Events {
+			if e.Workspace == w.tenant {
+				counts[e.Type]++
+			}
+		}
+		if len(b.Events) == 0 || b.Through == from {
+			break
+		}
+		from = b.Through
 	}
 	if counts["quotes.quote.sent"] != 2 || counts["quotes.quote.accepted"] != 1 {
 		t.Errorf("events %v", counts)

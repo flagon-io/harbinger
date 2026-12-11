@@ -163,6 +163,7 @@ type File struct {
 	Current     *Version       `json:"current_version" required:"false" doc:"The version people read: null until the first is ready."`
 	Pending     *Version       `json:"pending_version" required:"false" doc:"A newer version not ready yet (uploading, checking or rejected), or null."`
 	Attachments []Attachment   `json:"attachments" nullable:"false" doc:"The records it's attached to, oldest first."`
+	WriteOnce   bool           `json:"write_once" doc:"Whether it is kept as a record, as the app that made it made it (a signed quote, say): it can't be renamed, replaced, detached or deleted." example:"false"`
 	Version     int32          `json:"version" doc:"How many times it's been written: 1 when made. Send it in If-Match." example:"2"`
 	CreatedBy   *typeid.UserID `json:"created_by" nullable:"true" doc:"Who uploaded it, or null for a workspace's token."`
 	CreatedAt   time.Time      `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T14:02:11Z"`
@@ -444,7 +445,7 @@ func (s *Service) listAttachments(ctx context.Context, in *listAttachmentsInput)
 		for _, row := range rows {
 			files = append(files, store.FilesFile{TenantID: row.TenantID, ID: row.ID, Name: row.Name,
 				CurrentVersionID: row.CurrentVersionID, CreatedBy: row.CreatedBy, Version: row.Version,
-				DeletedAt: row.DeletedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt})
+				DeletedAt: row.DeletedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, WriteOnce: row.WriteOnce})
 		}
 		out, err = showAll(ctx, q, files)
 		return err
@@ -513,7 +514,8 @@ func (s *Service) detach(ctx context.Context, in *attachInput) (*struct{}, error
 			return err
 		}
 		q := store.New(tx)
-		if _, err := q.LockFile(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		row, err := q.LockFile(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // idempotent: not there, in the trash, or another workspace's, alike
 		} else if err != nil {
 			return err
@@ -521,6 +523,9 @@ func (s *Service) detach(ctx context.Context, in *attachInput) (*struct{}, error
 		n, err := q.Detach(ctx, store.DetachParams{FileID: id, ObjectKey: r.object, RecordID: r.id})
 		if err != nil || n == 0 {
 			return err
+		}
+		if row.WriteOnce {
+			return errWriteOnce // rolled back, the attachment with it
 		}
 		if _, err := filesclient.FileDetached.Record(ctx, tx, s.events, typeid.FileID(id),
 			filesclient.Attachment{File: typeid.FileID(id), Object: r.object, Record: r.typeID()}); err != nil {
@@ -578,7 +583,7 @@ type renameFileInput struct {
 }
 
 // write runs fn in the tenant's transaction with the request's Idempotency-Key claimed, the file locked and its
-// version checked against If-Match.
+// version checked against If-Match: a write-once file refuses it (409).
 func (s *Service) write(ctx context.Context, pre httpapi.Precondition, id uuid.UUID,
 	fn func(tx pgx.Tx, q *store.Queries) error) error {
 	want, check, err := pre.Expected()
@@ -599,6 +604,9 @@ func (s *Service) write(ctx context.Context, pre httpapi.Precondition, id uuid.U
 		}
 		if check && row.Version != want {
 			return httpapi.PreconditionFailed()
+		}
+		if row.WriteOnce {
+			return errWriteOnce
 		}
 		return fn(tx, q)
 	})
@@ -729,7 +737,7 @@ func showAll(ctx context.Context, q *store.Queries, files []store.FilesFile) ([]
 	}
 	for _, f := range files {
 		file := File{ID: typeid.FileID(f.ID), Name: f.Name, Attachments: []Attachment{}, Version: f.Version,
-			CreatedAt: f.CreatedAt.UTC(), UpdatedAt: f.UpdatedAt.UTC()}
+			WriteOnce: f.WriteOnce, CreatedAt: f.CreatedAt.UTC(), UpdatedAt: f.UpdatedAt.UTC()}
 		if f.CreatedBy != nil {
 			u := typeid.UserID(*f.CreatedBy)
 			file.CreatedBy = &u

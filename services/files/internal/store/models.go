@@ -35,6 +35,7 @@ type FilesFile struct {
 	CreateDigest     []byte
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	WriteOnce        bool
 }
 
 type FilesIdempotencyKey struct {

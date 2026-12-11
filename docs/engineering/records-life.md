@@ -488,8 +488,10 @@ Field service's jobs and Customers' customers do): upload and attach one by a pr
 complete it; `files` checks its size, its first bytes against its type and its SHA-256, then scans it or, with
 `FILES_SCANNER=none`, says the scan was skipped. Attach to another record, detach (the last detach puts the file in
 the trash), rename, delete, a changes feed with tombstones, and links that last 5 minutes, signed for the S3
-endpoint. A sweep each hour deletes uploads never completed after a day, and purges the trash after 30 days. The app
-attaches files and photos (the phone's camera) on a job and a customer. Still to come: previews, multipart uploads
+endpoint. A sweep each hour deletes uploads never completed after a day, and purges the trash after 30 days. A
+service keeps a file it made as a record through the client: **write-once**, never renamed, replaced, detached or put
+in the trash, which triggers refuse whatever a query asks (a signed quote's copies, on the quote and its customer). The
+app attaches files and photos (the phone's camera) on a job and a customer. Still to come: previews, multipart uploads
 past 64 MiB, a file not attached yet (`POST .../files`), versions after the first, `file-links`, links on their own
 domain, metering and the Free ceiling, the readable check (until permissions arrive, any member reads a workspace's
 files), and the security log's entry for an infected file.

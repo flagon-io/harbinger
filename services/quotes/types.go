@@ -150,14 +150,16 @@ type RecurringTotal struct {
 // Acceptance is a customer's acceptance of a quote, as evidence: what they typed and drew, what they agreed to, and
 // when and from where.
 type Acceptance struct {
-	SignedName     string      `json:"signed_name" doc:"The name they typed." example:"Avery Example"`
-	Signature      string      `json:"signature" doc:"The signature they drew, as a PNG's data URL." example:"data:image/png;base64,iVBORw0KGgo="`
-	AcceptedAt     time.Time   `json:"accepted_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
-	IPAddress      *string     `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
-	IPLocation     *IPLocation `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was accepted: where its network says it is, not where the person was. Null when it couldn't be placed."`
-	UserAgent      string      `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
-	DocumentSHA256 string      `json:"document_sha256" doc:"The SHA-256, in hex, of the quote as it was shown to them." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
-	ConsentVersion string      `json:"consent_version" doc:"The version of the consent they agreed to." example:"2026-12-10"`
+	SignedName     string            `json:"signed_name" doc:"The name they typed." example:"Avery Example"`
+	Signature      string            `json:"signature" doc:"The signature they drew, as a PNG's data URL." example:"data:image/png;base64,iVBORw0KGgo="`
+	AcceptedAt     time.Time         `json:"accepted_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
+	IPAddress      *string           `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
+	IPLocation     *IPLocation       `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was accepted: where its network says it is, not where the person was. Null when it couldn't be placed."`
+	UserAgent      string            `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
+	DocumentSHA256 string            `json:"document_sha256" doc:"The SHA-256, in hex, of the quote as it was shown to them." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	ConsentVersion string            `json:"consent_version" doc:"The version of the consent they agreed to." example:"2026-12-11"`
+	Consent        *GivenConsent     `json:"consent" doc:"Their consent to electronic records, its own record, given before the acceptance relying on it; null for an acceptance made before consent was kept apart."`
+	Documents      *AcceptedDocument `json:"documents" doc:"The quote as they saw it and as they signed it, rendered and kept in Files, write-once, with their hashes; null until they're kept, just after accepting."`
 }
 
 // IPLocation is where an address's network is, approximately.
@@ -167,11 +169,36 @@ type IPLocation struct {
 	City    *string `json:"city" nullable:"true" doc:"The city, by its English name; null when it isn't known." example:"San Francisco"`
 }
 
-// view is a quote as stored, with its lines and its acceptance.
+// GivenConsent is consent to electronic records as it was given: the text shown, its version, where, when and from
+// what.
+type GivenConsent struct {
+	Version    string      `json:"version" doc:"The version of the text they agreed to." example:"2026-12-11"`
+	Text       string      `json:"text" doc:"The text as it was shown to them, the seller's name in it." example:"By typing my name and signing, I accept this quote..."`
+	Channel    string      `json:"channel" enum:"quote_link" doc:"Where it was shown and given: the quote's link, opened in their browser." example:"quote_link"`
+	GivenAt    time.Time   `json:"given_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
+	IPAddress  *string     `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
+	IPLocation *IPLocation `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was given. Null when it couldn't be placed."`
+	UserAgent  string      `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
+}
+
+// AcceptedDocument is an acceptance's rendered documents: the quote as shown, and as signed, each a write-once file.
+type AcceptedDocument struct {
+	ContentType     string        `json:"content_type" doc:"The files' type: a self-contained HTML page." example:"text/html"`
+	TemplateVersion string        `json:"template_version" doc:"The version of the template they were rendered with." example:"2026-12-11"`
+	PresentedFileID typeid.FileID `json:"presented_file_id" doc:"The quote as it was shown, before signing: a file in Files."`
+	PresentedSHA256 string        `json:"presented_sha256" doc:"Its SHA-256, in hex." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	SignedFileID    typeid.FileID `json:"signed_file_id" doc:"The quote as signed, with the name, the time and the signature: a file in Files."`
+	SignedSHA256    string        `json:"signed_sha256" doc:"Its SHA-256, in hex." example:"60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"`
+	KeptAt          time.Time     `json:"kept_at" doc:"When they were kept, in UTC." example:"2026-12-11T10:00:05Z"`
+}
+
+// view is a quote as stored, with its lines and its acceptance, the consent it relied on and its kept documents.
 type view struct {
 	row        store.QuotesQuote
 	lines      []store.QuoteLinesRow
 	acceptance *store.QuotesAcceptance
+	consent    *store.QuotesConsent
+	document   *store.QuotesDocument
 }
 
 // loadViews reads the quotes' lines and acceptances.
@@ -193,12 +220,41 @@ func loadViews(ctx context.Context, q *store.Queries, rows []store.QuotesQuote) 
 		byQuote[l.QuoteID] = append(byQuote[l.QuoteID], l)
 	}
 	acceptances := map[uuid.UUID]*store.QuotesAcceptance{}
+	var consentIDs []uuid.UUID
 	for i := range accepted {
 		acceptances[accepted[i].QuoteID] = &accepted[i]
+		if id := accepted[i].ConsentID; id != nil {
+			consentIDs = append(consentIDs, *id)
+		}
+	}
+	consents := map[uuid.UUID]*store.QuotesConsent{}
+	documents := map[uuid.UUID]*store.QuotesDocument{}
+	if len(accepted) > 0 {
+		given, err := q.Consents(ctx, consentIDs)
+		if err != nil {
+			return nil, err
+		}
+		for i := range given {
+			consents[given[i].ID] = &given[i]
+		}
+		kept, err := q.Documents(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range kept {
+			documents[kept[i].AcceptanceID] = &kept[i]
+		}
 	}
 	out := make([]view, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, view{row: r, lines: byQuote[r.ID], acceptance: acceptances[r.ID]})
+		v := view{row: r, lines: byQuote[r.ID], acceptance: acceptances[r.ID]}
+		if a := v.acceptance; a != nil {
+			v.document = documents[a.ID]
+			if a.ConsentID != nil {
+				v.consent = consents[*a.ConsentID]
+			}
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -272,6 +328,24 @@ func toQuote(v view, now time.Time) (Quote, error) {
 		}
 		if a.IpCountry != nil {
 			out.Acceptance.IPLocation = &IPLocation{Country: *a.IpCountry, Region: a.IpRegion, City: a.IpCity}
+		}
+		if c := v.consent; c != nil {
+			out.Acceptance.Consent = &GivenConsent{Version: c.Version, Text: c.Text, Channel: c.Channel,
+				GivenAt: c.GivenAt.UTC(), UserAgent: c.UserAgent}
+			if c.IpAddress != nil {
+				ip := c.IpAddress.String()
+				out.Acceptance.Consent.IPAddress = &ip
+			}
+			if c.IpCountry != nil {
+				out.Acceptance.Consent.IPLocation = &IPLocation{Country: *c.IpCountry, Region: c.IpRegion,
+					City: c.IpCity}
+			}
+		}
+		if d := v.document; d != nil {
+			out.Acceptance.Documents = &AcceptedDocument{ContentType: d.ContentType,
+				TemplateVersion: d.TemplateVersion, PresentedFileID: typeid.FileID(d.PresentedFileID),
+				PresentedSHA256: hex.EncodeToString(d.PresentedSha256), SignedFileID: typeid.FileID(d.SignedFileID),
+				SignedSHA256: hex.EncodeToString(d.SignedSha256), KeptAt: d.KeptAt.UTC()}
 		}
 	}
 	return out, nil

@@ -25,7 +25,8 @@ const seedSignature = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQ
 // Seeder returns the seed.Seeder that makes a seeded workspace's quotes (seed.DemoQuotes, as today makes them): for
 // the seeded customers at their homes, priced from the seeded catalog, at the seed's fixed IDs. A sent or accepted one
 // is numbered as sending numbers it, and an accepted one makes its agreements through Agreements' client, as
-// accepting does. It writes in the workspace's tenant, its own tables only.
+// accepting does, with its consent, and keeping its documents queued. It writes in the workspace's tenant, its own
+// tables only.
 func (s *Service) Seeder(ws seed.Workspace, quotes func() []seed.Quote) seed.Seeder {
 	return seeder{s: s, ws: ws, quotes: quotes}
 }
@@ -166,8 +167,20 @@ func (sd seeder) seedQuote(ctx context.Context, tx pgx.Tx, q *store.Queries, quo
 	if err != nil {
 		return false, err
 	}
-	if err := q.InsertAcceptance(ctx, store.InsertAcceptanceParams{QuoteID: id, SignedName: c.Name,
-		Signature: seedSignature, ConsentVersion: ConsentVersion, DocumentSha256: sum, UserAgent: "Seed"}); err != nil {
+	given, err := q.InsertConsent(ctx, store.InsertConsentParams{QuoteID: id, CustomerID: v.row.CustomerID,
+		ContactID: v.row.ContactID, Version: doc.Consent.Version, Text: doc.Consent.Text, Channel: ConsentChannel,
+		UserAgent: "Seed"})
+	if err != nil {
+		return false, err
+	}
+	acceptance, err := q.InsertAcceptance(ctx, store.InsertAcceptanceParams{QuoteID: id, SignedName: c.Name,
+		Signature: seedSignature, ConsentVersion: ConsentVersion, DocumentSha256: sum, UserAgent: "Seed",
+		ConsentID: &given.ID})
+	if err != nil {
+		return false, err
+	}
+	// Its documents are kept as an acceptance's are, by the job, once Files keeps anything.
+	if err := sd.s.queueKeep(ctx, tx, sd.ws.ID.UUID(), acceptance); err != nil {
 		return false, err
 	}
 	for _, l := range quote.Lines {

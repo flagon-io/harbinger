@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -27,14 +28,25 @@ import (
 
 // ConsentVersion is the version of ConsentText a customer agrees to by accepting: a change to the text is a new
 // version, so each acceptance records exactly what it agreed to.
-const ConsentVersion = "2026-12-10"
+const ConsentVersion = "2026-12-11"
 
-// ConsentText is what a customer agrees to by accepting a quote, with the seller's name for %s: to the quote, to sign
-// it electronically, and to do business electronically, a paper copy theirs for the asking
-// (docs/compliance/electronic-signatures in the owner's playbook).
+// ConsentText is what a customer agrees to by accepting a quote, with the seller's name for each %[1]s: to the quote,
+// to sign it electronically, and to receive its records electronically, with what consumer consent's disclosure says
+// (docs/compliance/electronic-signatures#consumer-consent-comes-first in the owner's playbook): what it covers, a
+// paper copy for the asking, withdrawing and what that does, and what reading and keeping the records needs.
 const ConsentText = "By typing my name and signing, I accept this quote and agree to pay for what it offers on its " +
 	"terms. I agree to sign electronically, and that my electronic signature is as binding as one on paper. I agree " +
-	"to receive this quote and its records electronically from %s, and I can ask them for a paper copy at any time."
+	"to receive this quote, its signed copy and the records of this purchase electronically from %[1]s. I can ask " +
+	"%[1]s for a paper copy at any time, and withdraw this consent by telling them, after which they send me paper " +
+	"records; withdrawing doesn't undo what I've signed. Reading and keeping these records needs a web browser and " +
+	"a way to save or print a page."
+
+// consentText is ConsentText as a quote from seller shows it.
+func consentText(seller string) string { return fmt.Sprintf(ConsentText, seller) }
+
+// ConsentChannel is where consent to electronic records is given today: on the quote's link, opened in the
+// customer's own browser.
+const ConsentChannel = "quote_link"
 
 // MaxSignature is the most a drawn signature may be, as a PNG's data URL.
 const MaxSignature = 200 * 1024
@@ -62,8 +74,10 @@ func (s *Service) registerLinks(api huma.API) {
 		Description: "Accepts the quote a link names, with no sign-in: the customer's name as they typed it, the " +
 			"signature they drew (a PNG's data URL, at most 200 KB), and the `consent_version` they agreed to, the " +
 			"link's own (409 when it's changed since they opened it). It's kept as evidence with the time, the " +
-			"address it came from and the browser, and the SHA-256 of the quote as they were shown it. Accepting " +
-			"makes an agreement for each recurring line and a job for the one-time work, just after. A quote " +
+			"address it came from and the browser, and the SHA-256 of the quote as they were shown it; their " +
+			"consent to electronic records is kept as its own record, first. Just after, the quote as shown and " +
+			"as signed is rendered and kept in Files, write-once, and accepting makes an agreement for each " +
+			"recurring line and a job for the one-time work. A quote " +
 			"that's declined, expired or withdrawn is 409; one accepted already answers as it is, changing " +
 			"nothing, so retrying is safe.",
 	}, s.acceptQuote)
@@ -152,8 +166,7 @@ func toDocument(v view) (document, error) {
 	r := v.row
 	d := document{Number: r.Number, Revision: r.Revision, Title: r.Title, Message: r.Message, From: r.SellerName,
 		CustomerName: r.CustomerName, Currency: r.Currency, ExpiresOn: r.ExpiresOn.Format(time.DateOnly),
-		Zone: r.Zone, Consent: Consent{Version: ConsentVersion,
-			Text: strings.Replace(ConsentText, "%s", r.SellerName, 1)}}
+		Zone: r.Zone, Consent: Consent{Version: ConsentVersion, Text: consentText(r.SellerName)}}
 	if r.PlaceID != nil {
 		d.Address = &Address{}
 		if err := readAddress(r.Address, d.Address); err != nil {
@@ -339,15 +352,28 @@ func (s *Service) acceptQuote(ctx context.Context, in *acceptInput) (*publicOutp
 		if err != nil {
 			return err
 		}
-		params := store.InsertAcceptanceParams{QuoteID: v.row.ID, SignedName: name, Signature: b.Signature,
-			ConsentVersion: b.ConsentVersion, DocumentSha256: sum, UserAgent: ua}
+		// The consent first, its own record, then the acceptance relying on it.
+		consent := store.InsertConsentParams{QuoteID: v.row.ID, CustomerID: v.row.CustomerID,
+			ContactID: v.row.ContactID, Version: d.Consent.Version, Text: d.Consent.Text, Channel: ConsentChannel,
+			UserAgent: ua}
 		if addr, ok := auth.ClientIPFrom(ctx); ok {
-			params.IpAddress = &addr
+			consent.IpAddress = &addr
 			if l, ok := geoip.Locate(s.locator, addr); ok {
-				params.IpCountry, params.IpRegion, params.IpCity = l.Columns()
+				consent.IpCountry, consent.IpRegion, consent.IpCity = l.Columns()
 			}
 		}
-		if err := q.InsertAcceptance(ctx, params); err != nil {
+		given, err := q.InsertConsent(ctx, consent)
+		if err != nil {
+			return err
+		}
+		acceptance, err := q.InsertAcceptance(ctx, store.InsertAcceptanceParams{QuoteID: v.row.ID, SignedName: name,
+			Signature: b.Signature, ConsentVersion: b.ConsentVersion, DocumentSha256: sum,
+			IpAddress: consent.IpAddress, IpCountry: consent.IpCountry, IpRegion: consent.IpRegion,
+			IpCity: consent.IpCity, UserAgent: ua, ConsentID: &given.ID})
+		if err != nil {
+			return err
+		}
+		if err := s.queueKeep(ctx, tx, ws, acceptance); err != nil {
 			return err
 		}
 		f, err := s.fulfilment(ctx, ws, v)

@@ -77,6 +77,32 @@ export type Acceptance = {
   user_agent: string;
   document_sha256: string;
   consent_version: string;
+  /** consent to electronic records, its own record; null for an acceptance from before it was kept apart */
+  consent: GivenConsent | null;
+  /** the quote as shown and as signed, kept in Files write-once; null until they're kept, just after accepting */
+  documents: AcceptedDocuments | null;
+};
+
+/** Consent to electronic records, as it was given on the quote's link. */
+export type GivenConsent = {
+  version: string;
+  text: string;
+  channel: "quote_link";
+  given_at: string;
+  ip_address: string | null;
+  ip_location: Acceptance["ip_location"];
+  user_agent: string;
+};
+
+/** An acceptance's rendered documents: each a write-once file, with its SHA-256. */
+export type AcceptedDocuments = {
+  content_type: string;
+  template_version: string;
+  presented_file_id: string;
+  presented_sha256: string;
+  signed_file_id: string;
+  signed_sha256: string;
+  kept_at: string;
 };
 
 export type Quote = {
