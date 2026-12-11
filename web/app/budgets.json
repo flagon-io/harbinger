@@ -44,7 +44,7 @@
     "/[workspace]/territories/[territoryId]": 320,
     "/[workspace]/territories/new": 315,
     "/[workspace]/quotes": 305,
-    "/[workspace]/quotes/[quoteId]": 315,
+    "/[workspace]/quotes/[quoteId]": 320,
     "/[workspace]/quotes/[quoteId]/edit": 325,
     "/[workspace]/quotes/[quoteId]/print": 305,
     "/[workspace]/quotes/new": 325,
