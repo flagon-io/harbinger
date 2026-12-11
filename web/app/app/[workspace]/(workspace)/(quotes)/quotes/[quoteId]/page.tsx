@@ -13,7 +13,16 @@ import { QuoteLines } from "@/app/_quote/quote-lines";
 import { formatDay } from "@/lib/agreements";
 import { toSignIn } from "@/lib/api";
 import { addressLine } from "@/lib/jobs";
-import { isDraft, type Quote, type QuoteLine, quoteNumber, statusLabel, statusTone, totalsLine } from "@/lib/quotes";
+import {
+  acceptedFrom,
+  isDraft,
+  type Quote,
+  type QuoteLine,
+  quoteNumber,
+  statusLabel,
+  statusTone,
+  totalsLine,
+} from "@/lib/quotes";
 import { signedOut } from "@/lib/result";
 
 import { quoteOf } from "../../_quotes/data";
@@ -137,7 +146,7 @@ export default async function QuotePage({ params }: PageProps<"/[workspace]/quot
                   />,
                 ],
                 ["Accepted", <LocalTime key="accepted" value={quote.acceptance.accepted_at} withTime />],
-                ["From", quote.acceptance.ip_address || "Unknown"],
+                ["From", acceptedFrom(quote.acceptance)],
                 ["Browser", quote.acceptance.user_agent || "Unknown"],
                 [
                   "Document hash",

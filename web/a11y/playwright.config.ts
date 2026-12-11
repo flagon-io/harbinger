@@ -108,6 +108,8 @@ const apiEnv = {
   ROUTING_TRAVEL_URL: "none",
   // Addresses are suggested and placed by the fake geocoder: no geocoder to reach.
   GEOCODER_URL: "fake",
+  // No GeoIP database: an acceptance keeps its address alone.
+  GEOIP_DATABASE: "none",
   // Files on, at a store that isn't there: an upload is signed without reaching it, so a record's files list a file
   // started (auth.setup.ts), waiting for its bytes. Nothing is scanned.
   FILES_AWS_ENDPOINT_URL_S3: closedPort,

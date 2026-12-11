@@ -47,6 +47,9 @@ Three things, and that's a whole install:
   travel times, for routes on real roads.
 - **The geocoder**: off, with `GEOCODER_URL=none`, and addresses are typed in full and placed by people's pins; or
   Nominatim, which you run over the map's data, for suggestions while typing and a point for every address.
+- **The GeoIP database**: off, with `GEOIP_DATABASE=none`, and a quote's acceptance or a consent keeps the address it
+  came from alone; or a city database file, for its approximate location beside it, looked up on your own server: the
+  API's image ships DB-IP's IP to City Lite, and a MaxMind City file you mount is the more accurate choice.
 
 Each of these is said outright, even to say there's none: `none` and `off` are values you set. A setting left out
 stops the process, so nothing is ever off because someone forgot it.

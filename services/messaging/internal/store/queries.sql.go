@@ -95,7 +95,7 @@ func (q *Queries) ClearDefaultSender(ctx context.Context, arg ClearDefaultSender
 }
 
 const consentChanges = `-- name: ConsentChanges :many
-SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid FROM messaging.consents
+SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid, ip_country, ip_region, ip_city FROM messaging.consents
 WHERE change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND ($1::xid8 IS NULL OR (change_xid, id) > ($1::xid8, $2::uuid))
 ORDER BY change_xid, id
@@ -138,6 +138,9 @@ func (q *Queries) ConsentChanges(ctx context.Context, arg ConsentChangesParams) 
 			&i.OccurredAt,
 			&i.CreatedAt,
 			&i.ChangeXid,
+			&i.IpCountry,
+			&i.IpRegion,
+			&i.IpCity,
 		); err != nil {
 			return nil, err
 		}
@@ -373,7 +376,7 @@ func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) 
 }
 
 const currentConsent = `-- name: CurrentConsent :one
-SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid FROM messaging.consents
+SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid, ip_country, ip_region, ip_city FROM messaging.consents
 WHERE address = $1 AND channel = $2 AND purpose = $3
 ORDER BY occurred_at DESC, id DESC
 LIMIT 1
@@ -410,6 +413,9 @@ func (q *Queries) CurrentConsent(ctx context.Context, arg CurrentConsentParams) 
 		&i.OccurredAt,
 		&i.CreatedAt,
 		&i.ChangeXid,
+		&i.IpCountry,
+		&i.IpRegion,
+		&i.IpCity,
 	)
 	return i, err
 }
@@ -484,7 +490,7 @@ func (q *Queries) DeleteTemplate(ctx context.Context, arg DeleteTemplateParams) 
 }
 
 const getConsent = `-- name: GetConsent :one
-SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid FROM messaging.consents WHERE id = $1
+SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid, ip_country, ip_region, ip_city FROM messaging.consents WHERE id = $1
 `
 
 func (q *Queries) GetConsent(ctx context.Context, id uuid.UUID) (MessagingConsent, error) {
@@ -511,6 +517,9 @@ func (q *Queries) GetConsent(ctx context.Context, id uuid.UUID) (MessagingConsen
 		&i.OccurredAt,
 		&i.CreatedAt,
 		&i.ChangeXid,
+		&i.IpCountry,
+		&i.IpRegion,
+		&i.IpCity,
 	)
 	return i, err
 }
@@ -800,7 +809,7 @@ func (q *Queries) LatestTo(ctx context.Context, arg LatestToParams) (MessagingMe
 }
 
 const listConsents = `-- name: ListConsents :many
-SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid FROM messaging.consents
+SELECT id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid, ip_country, ip_region, ip_city FROM messaging.consents
 WHERE ($1::text IS NULL OR address = $1::text)
   AND ($2::uuid IS NULL OR contact_id = $2::uuid)
   AND ($3::uuid IS NULL OR id < $3::uuid)
@@ -851,6 +860,9 @@ func (q *Queries) ListConsents(ctx context.Context, arg ListConsentsParams) ([]M
 			&i.OccurredAt,
 			&i.CreatedAt,
 			&i.ChangeXid,
+			&i.IpCountry,
+			&i.IpRegion,
+			&i.IpCity,
 		); err != nil {
 			return nil, err
 		}
@@ -1567,12 +1579,13 @@ func (q *Queries) RecentAttempts(ctx context.Context, arg RecentAttemptsParams) 
 
 const recordConsent = `-- name: RecordConsent :one
 INSERT INTO messaging.consents (id, address, channel, purpose, action, level, names_seller, method, source, evidence,
-  contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at)
+  contact_id, message_id, ip_address, ip_country, ip_region, ip_city, user_agent, recorded_by, create_digest,
+  occurred_at)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12, $13,
-  $14, $15, $16, coalesce($17::timestamptz, now()))
+  $14, $15, $16, $17, $18, $19, coalesce($20::timestamptz, now()))
 ON CONFLICT ON CONSTRAINT consents_pkey DO NOTHING
-RETURNING id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid
+RETURNING id, tenant_id, address, channel, purpose, action, level, names_seller, method, source, evidence, contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at, created_at, change_xid, ip_country, ip_region, ip_city
 `
 
 type RecordConsentParams struct {
@@ -1589,6 +1602,9 @@ type RecordConsentParams struct {
 	ContactID    *uuid.UUID
 	MessageID    *uuid.UUID
 	IpAddress    *string
+	IpCountry    *string
+	IpRegion     *string
+	IpCity       *string
 	UserAgent    *string
 	RecordedBy   *uuid.UUID
 	CreateDigest []byte
@@ -1610,6 +1626,9 @@ func (q *Queries) RecordConsent(ctx context.Context, arg RecordConsentParams) (M
 		arg.ContactID,
 		arg.MessageID,
 		arg.IpAddress,
+		arg.IpCountry,
+		arg.IpRegion,
+		arg.IpCity,
 		arg.UserAgent,
 		arg.RecordedBy,
 		arg.CreateDigest,
@@ -1637,6 +1656,9 @@ func (q *Queries) RecordConsent(ctx context.Context, arg RecordConsentParams) (M
 		&i.OccurredAt,
 		&i.CreatedAt,
 		&i.ChangeXid,
+		&i.IpCountry,
+		&i.IpRegion,
+		&i.IpCity,
 	)
 	return i, err
 }

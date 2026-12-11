@@ -150,13 +150,21 @@ type RecurringTotal struct {
 // Acceptance is a customer's acceptance of a quote, as evidence: what they typed and drew, what they agreed to, and
 // when and from where.
 type Acceptance struct {
-	SignedName     string    `json:"signed_name" doc:"The name they typed." example:"Avery Example"`
-	Signature      string    `json:"signature" doc:"The signature they drew, as a PNG's data URL." example:"data:image/png;base64,iVBORw0KGgo="`
-	AcceptedAt     time.Time `json:"accepted_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
-	IPAddress      *string   `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
-	UserAgent      string    `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
-	DocumentSHA256 string    `json:"document_sha256" doc:"The SHA-256, in hex, of the quote as it was shown to them." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
-	ConsentVersion string    `json:"consent_version" doc:"The version of the consent they agreed to." example:"2026-12-10"`
+	SignedName     string      `json:"signed_name" doc:"The name they typed." example:"Avery Example"`
+	Signature      string      `json:"signature" doc:"The signature they drew, as a PNG's data URL." example:"data:image/png;base64,iVBORw0KGgo="`
+	AcceptedAt     time.Time   `json:"accepted_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
+	IPAddress      *string     `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
+	IPLocation     *IPLocation `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was accepted: where its network says it is, not where the person was. Null when it couldn't be placed."`
+	UserAgent      string      `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
+	DocumentSHA256 string      `json:"document_sha256" doc:"The SHA-256, in hex, of the quote as it was shown to them." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	ConsentVersion string      `json:"consent_version" doc:"The version of the consent they agreed to." example:"2026-12-10"`
+}
+
+// IPLocation is where an address's network is, approximately.
+type IPLocation struct {
+	Country string  `json:"country" doc:"The country, ISO 3166-1 alpha-2." example:"US"`
+	Region  *string `json:"region" nullable:"true" doc:"The region, by its English name; null when it isn't known." example:"California"`
+	City    *string `json:"city" nullable:"true" doc:"The city, by its English name; null when it isn't known." example:"San Francisco"`
 }
 
 // view is a quote as stored, with its lines and its acceptance.
@@ -261,6 +269,9 @@ func toQuote(v view, now time.Time) (Quote, error) {
 		if a.IpAddress != nil {
 			ip := a.IpAddress.String()
 			out.Acceptance.IPAddress = &ip
+		}
+		if a.IpCountry != nil {
+			out.Acceptance.IPLocation = &IPLocation{Country: *a.IpCountry, Region: a.IpRegion, City: a.IpCity}
 		}
 	}
 	return out, nil

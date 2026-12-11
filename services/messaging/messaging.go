@@ -38,6 +38,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/jurisdiction"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -73,7 +74,9 @@ type Service struct {
 	// twilioToken checks the signatures of what Twilio sends; resendSecret what Resend sends.
 	twilioToken  string
 	resendSecret []byte
-	now          func() time.Time
+	// locator places a consent's address; nil is none.
+	locator geoip.Locator
+	now     func() time.Time
 }
 
 // New returns the service, querying through pool as the app role, sending nothing until its transports are set
@@ -108,6 +111,13 @@ func (s *Service) WithPublicURL(u string) *Service {
 func (s *Service) WithSigning(twilioAuthToken, resendWebhookSecret string) *Service {
 	s.twilioToken = twilioAuthToken
 	s.resendSecret = resendKey(resendWebhookSecret)
+	return s
+}
+
+// WithLocator sets what places a consent's address, approximately, kept beside it as evidence. Without one, the
+// address is kept alone.
+func (s *Service) WithLocator(l geoip.Locator) *Service {
+	s.locator = l
 	return s
 }
 

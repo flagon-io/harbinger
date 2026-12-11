@@ -72,6 +72,9 @@ kill_timeout = 15
   # The geocoder (docs/engineering/places.md): none until a Nominatim app runs on Flycast, so addresses are placed by
   # people's pins alone.
   GEOCODER_URL = "none"
+  # Clients' addresses kept as evidence are placed with the GeoIP database the image ships, DB-IP's IP to City Lite
+  # (internal/geoip), looked up on the machine itself.
+  GEOIP_DATABASE = "/usr/share/harbinger/geoip/dbip-city-lite.mmdb"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there, as the contact address, so a reply
   # reaches someone (web/www/lib/marketing.ts).
   MAIL_FROM = "Harbinger <hey@useharbinger.com>"

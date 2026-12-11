@@ -15,6 +15,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/money"
@@ -342,6 +343,9 @@ func (s *Service) acceptQuote(ctx context.Context, in *acceptInput) (*publicOutp
 			ConsentVersion: b.ConsentVersion, DocumentSha256: sum, UserAgent: ua}
 		if addr, ok := auth.ClientIPFrom(ctx); ok {
 			params.IpAddress = &addr
+			if l, ok := geoip.Locate(s.locator, addr); ok {
+				params.IpCountry, params.IpRegion, params.IpCity = l.Columns()
+			}
 		}
 		if err := q.InsertAcceptance(ctx, params); err != nil {
 			return err

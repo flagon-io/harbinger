@@ -32,7 +32,7 @@ const processors: readonly { name: string; does: string }[] = [
 
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="2026-12-10">
+    <LegalPage title="Privacy Policy" updated="2026-12-11">
       <LegalSection id="who-we-are" title="Who we are">
         <p>
           Harbinger is built and run by Flagon, Inc. This policy covers Harbinger Cloud, the product at
@@ -92,12 +92,33 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
+      <LegalSection id="locations" title="Addresses kept as evidence, and their location">
+        <p>
+          Some records are evidence of what someone agreed to: a customer accepting a quote, and someone agreeing to
+          receive a workspace&apos;s email or texts. Each keeps the IP address it came from and its approximate
+          location: the country, region and city that address&apos;s network is in, not where the person was. The
+          location is worked out on our own servers, from a location database we keep with the API, never by asking
+          anyone else. Both are kept as long as the record they&apos;re evidence for.
+        </p>
+        <p>
+          The location database is{" "}
+          <a href="https://db-ip.com" className={textLink}>
+            IP Geolocation by DB-IP
+          </a>
+          , licensed under{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/" className={textLink}>
+            Creative Commons Attribution 4.0
+          </a>
+          .
+        </p>
+      </LegalSection>
+
       <LegalSection id="audit-log" title="When the audit log arrives">
         <p>
           Every plan will include an audit log of what happens in a workspace. It isn&apos;t built yet. When it ships,
-          each entry will record the IP address the action came from and an approximate location, worked out on our own
-          servers from a location database we keep with the API, never by asking anyone else. Both are kept as long as
-          the workspace&apos;s audit history: 90 days on every plan, longer if a workspace pays to keep more.
+          each entry will record the IP address the action came from and its approximate location, worked out the same
+          way. Both are kept as long as the workspace&apos;s audit history: 90 days on every plan, longer if a workspace
+          pays to keep more.
         </p>
       </LegalSection>
 

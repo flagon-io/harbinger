@@ -71,7 +71,9 @@ export type Acceptance = {
   /** the signature drawn, a PNG data URL */
   signature: string;
   accepted_at: string;
-  ip_address: string;
+  ip_address: string | null;
+  /** where the address's network is, approximately; null when it couldn't be placed */
+  ip_location: { country: string; region: string | null; city: string | null } | null;
   user_agent: string;
   document_sha256: string;
   consent_version: string;
@@ -194,6 +196,18 @@ export function quoteNumber(quote: Pick<Quote, "number" | "revision">): string {
     return quote.revision > 1 ? `Draft, revision ${quote.revision}` : "Draft";
   }
   return quote.revision > 1 ? `Quote ${quote.number}, revision ${quote.revision}` : `Quote ${quote.number}`;
+}
+
+/**
+ * Where an acceptance came from: its address, and the place its network is in, approximately, as the server placed it
+ * ("203.0.113.7, near San Francisco, California, US"); "Unknown" without an address.
+ */
+export function acceptedFrom(acceptance: Pick<Acceptance, "ip_address" | "ip_location">): string {
+  if (!acceptance.ip_address) return "Unknown";
+  const l = acceptance.ip_location;
+  if (!l) return acceptance.ip_address;
+  const place = [l.city, l.region, l.country].filter(Boolean).join(", ");
+  return `${acceptance.ip_address}, near ${place}`;
 }
 
 /** How a line is billed, in words. */

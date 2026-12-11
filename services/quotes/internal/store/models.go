@@ -23,6 +23,9 @@ type QuotesAcceptance struct {
 	IpAddress      *netip.Addr
 	UserAgent      string
 	AcceptedAt     time.Time
+	IpCountry      *string
+	IpRegion       *string
+	IpCity         *string
 }
 
 type QuotesIdempotencyKey struct {
