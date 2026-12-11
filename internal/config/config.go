@@ -185,18 +185,25 @@ var takes = map[string]string{
 		"postgres://harbinger_owner:password@db.example.com:5432/harbinger",
 	"DATABASE_DIRECT_URL": "the app role's connection string straight to Postgres, never through a pooler, for " +
 		"LISTEN alone, such as postgres://harbinger_app:password@db.example.com:5432/harbinger",
-	"MAIL_FROM":             "the address email is from, such as \"Harbinger <hello@example.com>\"",
-	"POSTHOG_HOST":          "PostHog's origin, such as https://us.i.posthog.com",
-	"BREACH_CHECK_URL":      "Pwned Passwords' origin, https://api.pwnedpasswords.com",
-	"AWS_ENDPOINT_URL_S3":   "the S3 API's origin, such as https://s3.example.com",
-	"BUCKET_NAME":           "the bucket's name",
-	"AWS_REGION":            "the region requests are signed for, such as us-east-1 (auto where the store has none)",
-	"STORAGE_PUBLIC_URL":    "where the bucket's published objects are read, such as https://files.example.com",
-	"AWS_ACCESS_KEY_ID":     "the bucket's access key ID",
-	"AWS_SECRET_ACCESS_KEY": "the bucket's secret access key",
-	"CLIENT_IP_HEADER":      "none (the connection's own address), or the name of the header your proxy names the client in, such as X-Forwarded-For",
-	"ORIGIN_LOCK":           "enforce, report or off",
-	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
+	"MAIL_FROM":                   "the address email is from, such as \"Harbinger <hello@example.com>\"",
+	"POSTHOG_HOST":                "PostHog's origin, such as https://us.i.posthog.com",
+	"BREACH_CHECK_URL":            "Pwned Passwords' origin, https://api.pwnedpasswords.com",
+	"AWS_ENDPOINT_URL_S3":         "the S3 API's origin, such as https://s3.example.com",
+	"BUCKET_NAME":                 "the bucket's name",
+	"AWS_REGION":                  "the region requests are signed for, such as us-east-1 (auto where the store has none)",
+	"STORAGE_PUBLIC_URL":          "where the bucket's published objects are read, such as https://files.example.com",
+	"AWS_ACCESS_KEY_ID":           "the bucket's access key ID",
+	"AWS_SECRET_ACCESS_KEY":       "the bucket's secret access key",
+	"FILES_AWS_ENDPOINT_URL_S3":   "the private files bucket's S3 API origin, such as https://s3.example.com",
+	"FILES_BUCKET_NAME":           "the private files bucket's name, never the public bucket's",
+	"FILES_AWS_REGION":            "the region the files bucket's requests are signed for, such as us-east-1 (auto where the store has none)",
+	"FILES_AWS_ACCESS_KEY_ID":     "the files bucket's access key ID",
+	"FILES_AWS_SECRET_ACCESS_KEY": "the files bucket's secret access key",
+	"FILES_SCANNER": "what scans uploaded files: none, for no scanning (each file says it was skipped), or " +
+		"clamd://host:port, a ClamAV daemon on your private network",
+	"CLIENT_IP_HEADER": "none (the connection's own address), or the name of the header your proxy names the client in, such as X-Forwarded-For",
+	"ORIGIN_LOCK":      "enforce, report or off",
+	"BILLING_PROVIDER": "none, for no plans and every workspace unlimited, or stripe",
 	"ROUTING_TRAVEL_URL": "the routing engine's travel times, Valhalla's origin on your private network, such as " +
 		"http://routing.internal:8002, or none, for straight-line ordering with no engine",
 	"GEOCODER_URL": "the geocoder addresses are placed with, Nominatim's origin on your private network, such as " +
@@ -212,6 +219,10 @@ var takes = map[string]string{
 	"SUDO_GATE_KEYS_URL": "where the keys signing the proxy's assertions are, a JSON Web Key Set, such as " +
 		"https://proxy.example.com/keys",
 	"AI_PROVIDER": "none, for no assistant and the onboarding's questions as a form, or anthropic",
+	"MESSAGING_EMAIL_PROVIDER": "resend, log (records each email and marks it delivered, sending nothing; never in " +
+		"production) or none, for no workspace email",
+	"MESSAGING_SMS_PROVIDER": "twilio, log (records each text and marks it delivered, sending nothing; never in " +
+		"production) or none, for no workspace texts",
 	"ENCRYPTION_KEY": "the keys secrets are sealed with at rest, comma-separated name:base64, each 32 random " +
 		"bytes (openssl rand -base64 32), the first sealing and the rest only opening, such as k1:<base64>",
 }

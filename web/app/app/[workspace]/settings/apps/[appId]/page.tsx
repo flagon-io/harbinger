@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { AppDetail, getApp } from "@/app/_apps/app-detail";
 import { ForAppManagers } from "@/app/_apps/workspace-apps";
 import { MembersOnly } from "@/app/[workspace]/members-only";
@@ -18,7 +18,7 @@ export default function WorkspaceAppPage({ params }: PageProps<"/[workspace]/set
   const slug = params.then((p) => p.workspace);
   return (
     <MembersOnly slug={slug}>
-      <ForAppManagers slug={slug} header={<SettingsHeader title="App" />}>
+      <ForAppManagers slug={slug} header={<PageHeader title="App" />}>
         {async (workspace) => (
           <AppDetail appId={(await params).appId} base={appsBase(workspace.slug)} workspaceId={workspace.id} />
         )}

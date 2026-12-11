@@ -27,7 +27,7 @@ function FieldItem({ field }: { field: Field }) {
         <code className="font-mono font-semibold text-foreground">{field.name}</code>
         <span className="text-muted-foreground">{field.type}</span>
         {location && <span className="text-muted-foreground">{location}</span>}
-        {field.required && <span className="font-medium text-brand">required</span>}
+        {field.required && <span className="font-medium text-foreground">required</span>}
       </p>
       {field.description && (
         <p className="text-muted-foreground">

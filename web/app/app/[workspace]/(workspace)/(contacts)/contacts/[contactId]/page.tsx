@@ -12,18 +12,22 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Contact, contactLine, formatPhone, kindLabel, siteName } from "@/lib/contacts";
 import { type Customer } from "@/lib/customers";
+import { RECORD_OBJECTS } from "@/lib/record-life";
 import { signedOut } from "@/lib/result";
 
+import { RecordLife, RecordTags } from "@/app/_record-life/record-life";
+
 import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
+import { ConsentStates } from "@/app/[workspace]/(workspace)/_crm/consent-states";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
+import { MessagesTimeline } from "@/app/[workspace]/(workspace)/_crm/messages-timeline";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { deleteContact } from "../actions";
 import { customersSection, detailsSection, peopleSection } from "../contacts-sections";
 import { MakeCustomer } from "./make-customer";
@@ -52,8 +56,9 @@ const labelled = (value: ReactNode, label: string | null) => (
   </>
 );
 
-// One of the workspace's contacts: who they are and how to reach them, an organization's people, and the customers
-// it holds or acts for. Every member sees it, changes it, makes it a customer and deletes it.
+// One of the workspace's contacts: who they are and how to reach them, an organization's people, the customers it
+// holds or acts for, what they've agreed to receive, and the messages they've been sent. Every member sees it,
+// changes it, makes it a customer and deletes it.
 export default async function ContactPage({ params }: PageProps<"/[workspace]/contacts/[contactId]">) {
   const { workspace: slug, contactId } = await params;
   const { workspace, res } = await contactAt(slug, contactId);
@@ -69,7 +74,7 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Contact" />
+        <PageHeader title="Contact" />
         <LoadError title="This contact can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -156,12 +161,12 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
   facts.push(["Owner", ownerName(owners, contact.owner_id)]);
   facts.push(["Added", <LocalTime key="added" value={contact.created_at} />]);
   facts.push(["Last changed", <LocalTime key="changed" value={contact.updated_at} />]);
+  const record = { object: RECORD_OBJECTS.contact, id: contact.id, name: contact.name };
 
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title={contact.name}
-        badges={<Badge variant="outline">{kindLabel(contact.kind)}</Badge>}
         actions={
           <>
             <Link href={`${base}/${contact.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -172,10 +177,16 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
           </>
         }
       >
-        {contact.kind === "person" && (contact.title || organization) && (
-          <p>{[contact.title, organization?.name].filter(Boolean).join(" at ")}</p>
-        )}
-      </RecordHeader>
+        <p className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">{kindLabel(contact.kind)}</Badge>
+          {contact.kind === "person" && (contact.title || organization) && (
+            <span>{[contact.title, organization?.name].filter(Boolean).join(" at ")}</span>
+          )}
+        </p>
+        <div className="pt-1">
+          <RecordTags workspaceId={workspaceId} record={record} />
+        </div>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
           <FactList facts={facts} />
@@ -255,6 +266,14 @@ export default async function ContactPage({ params }: PageProps<"/[workspace]/co
         ) : (
           <LoadError title="Its customers can't be loaded just now" requestId={customers.requestId} />
         )}
+        <ConsentStates workspaceId={workspaceId} contactId={contact.id} sectionId="contact-consent" />
+        <MessagesTimeline
+          workspaceId={workspaceId}
+          contactIds={[contact.id]}
+          sectionId="contact-messages"
+          empty={`Email and texts sent to ${contact.name}, by a workflow or a member, are listed here.`}
+        />
+        <RecordLife workspaceId={workspaceId} record={record} />
         <DeleteRecord
           noun="contact"
           name={contact.name}

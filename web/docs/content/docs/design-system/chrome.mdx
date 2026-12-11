@@ -12,18 +12,18 @@ on www, the docs and the app, and a change to one reaches them all.
 
 ## What every site uses
 
-| Piece           | Component                                                                | Where                                                             |
-| --------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| A header's row  | [`HeaderRow`](/design-system/components/header-actions#in-a-headers-row) | www's header, the docs' first row, the app's signed-in 404        |
-| A header's end  | [`HeaderActions`](/design-system/components/header-actions)              | www and the docs: the way into the product, then the theme        |
-| A header's link | `headerLink()`                                                           | the site's own links beside it: www's pages, the API reference    |
-| A header's menu | `headerMenuButton`, `appLinks(app)`                                      | www's dropdown and the docs' sheet, below lg                      |
-| The call        | [`cta(…, "header")`](/design-system/components/cta)                      | Sign up or Open app, drawn by HeaderActions: never by a site      |
-| The theme       | [`ThemeToggle`](/design-system/components/theme-toggle)                  | drawn by HeaderActions; `ThemeSubmenu` in a dropdown menu         |
-| The footer      | [`CompactFooter`](/design-system/components/compact-footer)              | the docs' whole footer, and the last row of www's                 |
-| The skip link   | [`SkipLink`](/design-system/components/skip-link)                        | first in every app's root layout, to `id="content"`               |
-| A 404           | [`NotFound`](/design-system/components/not-found)                        | the docs' and the app's; www's is its own hero in the same words  |
-| An error        | [`ErrorBoundaryPage`](/design-system/components/error-state)             | every app's `error.tsx`; `display` on www, in the site's own face |
+| Piece           | Component                                                                | Where                                                            |
+| --------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| A header's row  | [`HeaderRow`](/design-system/components/header-actions#in-a-headers-row) | www's header, the docs' first row, the app's signed-in 404       |
+| A header's end  | [`HeaderActions`](/design-system/components/header-actions)              | www and the docs: the way into the product, then the theme       |
+| A header's link | `headerLink()`                                                           | the site's own links beside it: www's pages, the API reference   |
+| A header's menu | `headerMenuButton`, `appLinks(app)`                                      | www's dropdown and the docs' sheet, below lg                     |
+| The call        | `headerAction`, shadcn's [Button](/design-system/components/button)      | Sign up or Open app, drawn by HeaderActions: never by a site     |
+| The theme       | [`ThemeToggle`](/design-system/components/theme-toggle)                  | drawn by HeaderActions; `ThemeSubmenu` in a dropdown menu        |
+| The footer      | [`CompactFooter`](/design-system/components/compact-footer)              | the docs' whole footer, and the last row of www's                |
+| The skip link   | [`SkipLink`](/design-system/components/skip-link)                        | first in every app's root layout, to `id="content"`              |
+| A 404           | [`NotFound`](/design-system/components/not-found)                        | the docs' and the app's; www's is its own hero in the same words |
+| An error        | [`ErrorBoundaryPage`](/design-system/components/error-state)             | every app's `error.tsx`                                          |
 
 Which link a header shows comes from the app's signed-in hint, read on each site's server with
 `signedInHinted(await cookies())` from `@harbinger/config` and passed in, never read in the browser. A source test
@@ -42,5 +42,5 @@ Which link a header shows comes from the app's signed-in hint, read on each site
 - **The app's signed-in 404 has the sites' row, logo and links, but no theme toggle or way in.** It's the app already,
   and Next.js sends its root 404 with every page, so it ships no script of its own; the app's theme is its account
   menu's and Appearance's.
-- **www's 404 and errors speak in the site's display face**; the docs' and the app's are the quieter NotFound, as the
-  pages around them are.
+- **www's 404 is its own opening**, in the site's header and footer with links on; the docs' and the app's are
+  NotFound.

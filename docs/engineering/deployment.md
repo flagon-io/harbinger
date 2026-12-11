@@ -201,9 +201,8 @@ Each seed has a plain name and one purpose (`runSeed` in [`cmd/harbinger`](../..
 | demo schedule | The demo's four technicians, bookable weekdays 8:00 to 17:00 in Delaware's zone, and their jobs' visits                                                                                           |
 | demo jobs     | A week of jobs around the day it's seeded: done, under way and scheduled, three a day for each technician, and six new ones to dispatch                                                           |
 
-The demo is its own workspace, **Demo: recurring home services (sample data)** (`demo-home-services`), marked as
-sample data (the workspace's `sample_data`, which only seeding sets), so the app shows a "Sample data" badge beside
-its name. Everyone in it is made up: its technicians and office manager are on `example.com`, have no password and
+The demo is its own workspace, **Demo: recurring home services** (`demo-home-services`), marked as sample data (the
+workspace's `sample_data`, which only seeding sets), so the app says "Sample data" beside your role under its name. Everyone in it is made up: its technicians and office manager are on `example.com`, have no password and
 never sign in; its sixty customers have fixed IDs, `example.com` addresses and `555-01xx` numbers, at made-up
 addresses in and around Wilmington, Delaware, where the routing engine's map is. Avery owns it, as do the real owners.
 The apps it uses seed their records into it from their own seeders, after the people. Reset it with the rest: Seed
@@ -623,6 +622,21 @@ starts anyway, says at INFO as it starts that avatars are off, and answers 503 "
 uploading or setting one; every other operation runs, and `avatar_url` is null. A self-hosted install may run without
 storage for good. It still fails closed for what's configured: once either credential is set, every storage setting is
 required, and a missing one stops it from starting.
+
+#### The files' bucket
+
+The files attached to records (`services/files`) are kept in a second bucket, one per environment
+(`harbinger-staging-files`, `harbinger-production-files`; locally `harbinger-files` in `compose.yml`'s RustFS), and
+nothing in it is ever public: the browser uploads by a presigned `PUT` and reads by a presigned `GET` that lasts five
+minutes. The API reads it from `FILES_AWS_ENDPOINT_URL_S3`, `FILES_BUCKET_NAME`, `FILES_AWS_REGION`,
+`FILES_AWS_ACCESS_KEY_ID` and `FILES_AWS_SECRET_ACCESS_KEY`, and scans uploads as `FILES_SCANNER` says (`none`, or
+`clamd://host:port`). Make it as the avatars' (`fly storage create --name harbinger-staging-files`, without
+`--public`), but on an app of its own or by hand, then set its settings on the API under the `FILES_` names, and give
+it the same CORS rule as the avatars' bucket. It needs no ACLs. Its endpoint is the same as the avatars' bucket's, so
+the app's `connect-src` already allows the uploads.
+
+Like the avatars, files are optional and fail closed: with neither files credential set the API starts, says at INFO
+that files are off, and answers 503 to every file operation; once either is set, every files setting is required.
 
 #### Moving files to their own domain
 

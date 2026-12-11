@@ -484,13 +484,18 @@ security log proves it happened, an event tells others ([the playbook's rule](#w
 
 ### What records them
 
-| Service   | Type                            | Visibility, scope         | Recorded when                                                                                                       |
-| --------- | ------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `tenants` | `workspace.created`             | Internal                  | A workspace is made, beside its first owner's `workspace.member.added`                                              |
-| `tenants` | `workspace.updated`             | Public, `workspaces:read` | Its name or address changes: both, as they are after                                                                |
-| `tenants` | `workspace.member.added`        | Public, `members:read`    | Someone becomes a member: by making it, an invitation, a verified domain or directory sync (`via`), with their role |
-| `tenants` | `workspace.member.role_changed` | Public, `members:read`    | A member's role changes, ownership granted included, with the role before                                           |
-| `tenants` | `workspace.member.removed`      | Public, `members:read`    | Someone stops being a member: removed, left, deprovisioned or their account closed (`reason`), with their role      |
+| Service     | Type                            | Visibility, scope         | Recorded when                                                                                                       |
+| ----------- | ------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `tenants`   | `workspace.created`             | Internal                  | A workspace is made, beside its first owner's `workspace.member.added`                                              |
+| `tenants`   | `workspace.updated`             | Public, `workspaces:read` | Its name or address changes: both, as they are after                                                                |
+| `tenants`   | `workspace.member.added`        | Public, `members:read`    | Someone becomes a member: by making it, an invitation, a verified domain or directory sync (`via`), with their role |
+| `tenants`   | `workspace.member.role_changed` | Public, `members:read`    | A member's role changes, ownership granted included, with the role before                                           |
+| `tenants`   | `workspace.member.removed`      | Public, `members:read`    | Someone stops being a member: removed, left, deprovisioned or their account closed (`reason`), with their role      |
+| `messaging` | `message.sent`                  | Public, `messages:read`   | A message is handed to its provider                                                                                 |
+| `messaging` | `message.delivered`             | Public, `messages:read`   | Its provider reports it delivered                                                                                   |
+| `messaging` | `message.failed`                | Public, `messages:read`   | It fails, is blocked by a check, or expires unsent, with the reason                                                 |
+| `messaging` | `message.held`                  | Public, `messages:read`   | A check holds it until it may go: the window, the rate, the attempts so far                                         |
+| `messaging` | `consent.changed`               | Public, `consents:read`   | An entry is added to the consent ledger: a grant or a revocation, by any method                                     |
 
 Seeding an install's workspaces (`harbinger seed`, `release`) writes their rows directly and records none: a follower
 that keeps a copy of memberships backfills from tenants' state.

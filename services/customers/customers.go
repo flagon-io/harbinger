@@ -38,6 +38,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/export"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -84,6 +85,11 @@ func (s *Service) WithContacts(c Contacts) *Service { s.contacts = c; return s }
 // its address there, and takes its point from it, or from a person's entrance pin within the address's radius.
 // Without it, a place keeps the point it's given, as entered.
 func (s *Service) WithPlaces(p Places) *Service { s.places = p; return s }
+
+// Objects implements service.Objects: the customer, so files and a record's life attach to customers by reference.
+func (s *Service) Objects() (string, []fields.Object) {
+	return customersclient.App, customersclient.Objects()
+}
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }

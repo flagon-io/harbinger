@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 
 import { SidebarMenuButton, SidebarMenuItem } from "@harbinger/ui/components/ui/sidebar";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { SoonBadge } from "@/app/_shell/soon-badge";
@@ -19,7 +20,8 @@ export function SoonItem({ label, icon: Icon, className }: { label: string; icon
         data-soon=""
         tooltip={`${label}, coming soon`}
         className={cn(
-          "cursor-default text-muted-foreground select-none hover:bg-transparent hover:text-muted-foreground active:bg-transparent active:text-muted-foreground max-md:h-11",
+          "cursor-default text-muted-foreground select-none hover:bg-transparent hover:text-muted-foreground active:bg-transparent active:text-muted-foreground",
+          tapHeight,
           className,
         )}
         render={<span />}

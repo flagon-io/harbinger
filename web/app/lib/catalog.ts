@@ -23,6 +23,10 @@ export type Item = {
   duration: number | null;
   /** whether it's offered: an inactive item stays on what used it, but isn't offered for anything new */
   active: boolean;
+  /** a regulated product's registration number with its regulator, as its label gives it, or "": one with it is regulated */
+  registration_number: string;
+  /** a regulated product's active ingredients and their share, as its label gives them, or "" */
+  active_ingredient: string;
   /** how many times it's been written: sent back in If-Match, so a change made since isn't lost unseen */
   version: number;
   created_at: string;
@@ -124,6 +128,8 @@ export type ItemFields = {
   duration: string;
   tax_behavior: string;
   tax_code: string;
+  registration_number: string;
+  active_ingredient: string;
 };
 
 /** An item as its form starts: what it is now, the price in major units and the duration in minutes. */
@@ -138,6 +144,8 @@ export function itemFields(item: Item): ItemFields {
     duration: item.duration === null ? "" : String(Math.round(item.duration / 60)),
     tax_behavior: item.tax_behavior,
     tax_code: item.tax_code,
+    registration_number: item.registration_number ?? "",
+    active_ingredient: item.active_ingredient ?? "",
   };
 }
 
@@ -157,6 +165,8 @@ export function fieldsOf(form: { get(name: string): unknown }): ItemFields {
     duration: get("duration"),
     tax_behavior: get("tax_behavior"),
     tax_code: get("tax_code"),
+    registration_number: get("registration_number"),
+    active_ingredient: get("active_ingredient"),
   };
 }
 
@@ -184,6 +194,17 @@ function durationOf(fields: ItemFields): { duration: number | null } | { errors:
   return { duration: minutes * 60 };
 }
 
+/** A product's registration number and active ingredients, those given; a service carries neither. */
+function regulatedOf(fields: ItemFields): { registration_number?: string; active_ingredient?: string } {
+  if (fields.kind !== "product") {
+    return {};
+  }
+  return {
+    ...(fields.registration_number ? { registration_number: fields.registration_number } : {}),
+    ...(fields.active_ingredient ? { active_ingredient: fields.active_ingredient } : {}),
+  };
+}
+
 /** The body making an item (POST /catalog-items), or what's wrong with the form first. */
 export function newItemBody(fields: ItemFields): { body: Record<string, unknown> } | { errors: FieldErrors } {
   const price = rateOf(fields);
@@ -199,6 +220,7 @@ export function newItemBody(fields: ItemFields): { body: Record<string, unknown>
       unit_price: price.rate,
       ...(fields.tax_behavior ? { tax_behavior: fields.tax_behavior } : {}),
       ...(duration.duration !== null ? { duration: duration.duration } : {}),
+      ...regulatedOf(fields),
     },
   };
 }
@@ -242,6 +264,14 @@ export function itemPatch(
   const kept = item.duration === null ? null : Math.round(item.duration / 60) * 60;
   if (duration.duration !== kept) {
     patch.duration = duration.duration;
+  }
+  // A service carries neither: one made a service drops what it had as a product.
+  const regulated = regulatedOf(fields);
+  for (const key of ["registration_number", "active_ingredient"] as const) {
+    const next = regulated[key] ?? "";
+    if (next !== (item[key] ?? "")) {
+      patch[key] = next === "" ? null : next;
+    }
   }
   return { patch };
 }

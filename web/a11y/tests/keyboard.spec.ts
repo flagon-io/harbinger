@@ -584,6 +584,30 @@ test.describe("signed in", () => {
     await expect(dialog).toBeHidden();
   });
 
+  // Recording products applied, by keyboard: the form correcting the record the member made as they signed in
+  // (auth.setup.ts) opens on its product, keeps focus through its fields, and gives it back to Correct on Escape.
+  test("the products applied form takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/application-records`);
+    await page
+      .getByRole("link", { name: /^Sample concentrate/ })
+      .first()
+      .click();
+    await page.waitForURL((url) => /\/application-records\/apprecord_[0-9a-z]{26}$/.test(url.pathname));
+    const keys = new Keyboard(page);
+    await keys.tabTo(named("Correct"));
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: /^Correct the record of / });
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Product" });
+    for (let i = 0; i < 30; i++) {
+      const f = await keys.press(i < 20 ? "Tab" : "Shift+Tab");
+      expect(f?.inDialog, "Tab kept focus in the dialog").toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await focused(page))?.name).toBe("Correct");
+  });
+
   // A highlighted menu row recolors what's inside it; a workspace's tile keeps its own colors, hovered or focused by
   // the keyboard, in both themes.
   for (const scheme of ["light", "dark"] as const) {

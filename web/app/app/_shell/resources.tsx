@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, BookOpenIcon, LifeBuoyIcon } from "lucide-react";
 import { Suspense, use } from "react";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@harbinger/ui/components/ui/sidebar";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { type ResourceLinks, type ResourceRow, resourceRows, type StatusLevel } from "@/lib/resources";
 
@@ -44,7 +45,7 @@ function StatusItem({ links, status }: { links: ResourceLinks; status: Promise<S
 }
 
 // Thumb-sized rows on a phone's sheet, as the sidebars' links are.
-const thumb = "max-md:h-11";
+const thumb = tapHeight;
 
 function ResourceItem({ row: { id, label, href, description }, level }: { row: ResourceRow; level?: StatusLevel }) {
   return (

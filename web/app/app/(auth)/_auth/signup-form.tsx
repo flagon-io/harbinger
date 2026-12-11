@@ -14,6 +14,7 @@ import {
   InputGroupInput,
 } from "@harbinger/ui/components/ui/input-group";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { signUp, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
@@ -27,7 +28,7 @@ import {
 import { withReturnTo } from "@/lib/return-to";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
-import { AuthFrame, AuthSwitch, tapHeight } from "./auth-frame";
+import { AuthFrame, AuthSwitch } from "./auth-frame";
 import { CodeStep } from "./code-step";
 import { SocialButtons } from "./social";
 
@@ -143,13 +144,11 @@ export function SignupForm({ returnTo, home, policies }: { returnTo?: string; ho
                       onChange={(e) => setPassword(e.target.value)}
                     />
                     <InputGroupAddon align="inline-end">
-                      {/* The hit area reaches past the icon, to a finger's 44 pixels. */}
                       <InputGroupButton
                         size="icon-sm"
                         aria-label="Show password"
                         aria-pressed={shown}
                         aria-controls={control.id}
-                        className="relative after:absolute after:-inset-1.5"
                         onClick={() => setShown((s) => !s)}
                       >
                         {shown ? <EyeOffIcon /> : <EyeIcon />}
