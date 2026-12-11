@@ -139,7 +139,9 @@ var needs = map[string]need{
 		audience: "Businesses that price work before it's agreed: one-time work, or a recurring plan the customer " +
 			"signs for.",
 		objects: []string{"Quote", "Quote line"}, pages: []string{"Quotes"},
-		sells: []string{"quotes", "subscriptions"}},
+		sells: []string{"quotes", "subscriptions"},
+		// 2 builds on customers and agreements, and sells subscriptions.
+		version: "2"},
 	"forecasting": {requires: []string{"pipeline"}, scopes: []manifest.ScopeRequest{
 		because(scope.MembersRead, "Forecasts by the member who owns each deal."),
 		because(scope.TeamsRead, "Forecasts by team.")},
@@ -214,6 +216,8 @@ const firstPartyVersion = "1"
 var bundleVersions = map[string]string{
 	// 2 brings the Field service app.
 	"field-service": "2",
+	// 2 brings Quotes' second version.
+	"crm": "2",
 }
 
 // versionOr is v, or the first version when it's empty.
