@@ -5,9 +5,13 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/services/ai"
@@ -15,8 +19,9 @@ import (
 )
 
 // AI usage reaches billing's ledger (docs/engineering/assistant.md#what-it-costs), through the whole API, against
-// real Postgres, with two workspaces: each metered call's cost is in its own workspace's month, once, however billing
-// answered before, and setup and help never are.
+// real Postgres, with two workspaces: each metered call is recorded as its tokens, a kind an event, on its model, once,
+// however billing answered before, and setup and help never are; billing rates them to exactly the cost the AI
+// settings page reports for the same calls.
 
 // answerLost is billing's client whose answer never arrives: the usage is recorded, and the caller can't know.
 type answerLost struct{ billing *billingclient.Client }
@@ -108,11 +113,57 @@ func TestAIUsageIsBilledOnce(t *testing.T) {
 		owner person
 		ws    seed.Workspace
 		want  float64
-	}{{alice, acme, acmeCost}, {bob, globex, globexCost}} {
+		calls int
+	}{{alice, acme, acmeCost, 1}, {bob, globex, globexCost, 2}} {
 		if got := aiBilled(t, a, c.owner, c.ws); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("%s's AI in its month: $%v, want its own metered cost, $%v, once", c.ws.Name, got, c.want)
 		}
+		ledger := aiLedger(t, a, c.ws)
+		if len(ledger) == 0 {
+			t.Fatalf("%s's ledger has no AI tokens", c.ws.Name)
+		}
+		calls := map[string]bool{}
+		for _, e := range ledger {
+			calls[e.key] = true
+			if !strings.HasPrefix(e.meter, "ai_") || !strings.HasSuffix(e.meter, "_tokens") ||
+				!strings.HasPrefix(e.model, "anthropic:") {
+				t.Errorf("%s's ledger: %+v, want tokens of a kind, on the model that answered", c.ws.Name, e)
+			}
+		}
+		if len(calls) != c.calls {
+			t.Errorf("%s's ledger: %d calls' tokens, want its %d metered calls, each once", c.ws.Name, len(calls),
+				c.calls)
+		}
 	}
+}
+
+// ledgerEvent is one AI event in a workspace's ledger.
+type ledgerEvent struct{ meter, key, model string }
+
+// aiLedger is ws's ledger's AI events, read in the workspace: nothing but tokens, each on its model.
+func aiLedger(t *testing.T, a *platformAPI, ws seed.Workspace) []ledgerEvent {
+	t.Helper()
+	var out []ledgerEvent
+	err := database.InTenant(t.Context(), a.p.pools.of("billing"), ws.ID.UUID(), func(tx pgx.Tx) error {
+		rows, err := tx.Query(t.Context(), `SELECT meter, key, coalesce(dimensions->>'model', '')
+			FROM billing.usage_events WHERE meter LIKE 'ai%' ORDER BY meter, key`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e ledgerEvent
+			if err := rows.Scan(&e.meter, &e.key, &e.model); err != nil {
+				return err
+			}
+			out = append(out, e)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // due makes the workspaces' waiting billing jobs due now, as the time they wait for passing would.
@@ -120,7 +171,7 @@ func due(t *testing.T, a *platformAPI, workspaces ...seed.Workspace) {
 	t.Helper()
 	for _, w := range workspaces {
 		if _, err := a.p.pools.of("ai").Exec(t.Context(), `UPDATE ai.jobs SET run_at = now()
-			WHERE kind = 'ai.usage_billing' AND status = 'queued' AND payload->>'workspace_id' = $1`,
+			WHERE kind = 'ai.usage_metering' AND status = 'queued' AND payload->>'workspace_id' = $1`,
 			w.ID.UUID().String()); err != nil {
 			t.Fatal(err)
 		}

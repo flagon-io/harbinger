@@ -814,14 +814,20 @@ func (q *Queries) UsageByModel(ctx context.Context, arg UsageByModelParams) ([]U
 
 const usageToBill = `-- name: UsageToBill :one
 
-SELECT id, cost_micros, created_at, billed_at FROM ai.usage WHERE id = $1
+SELECT id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at, billed_at
+FROM ai.usage WHERE id = $1
 `
 
 type UsageToBillRow struct {
-	ID         uuid.UUID
-	CostMicros int64
-	CreatedAt  time.Time
-	BilledAt   *time.Time
+	ID               uuid.UUID
+	Provider         string
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	CreatedAt        time.Time
+	BilledAt         *time.Time
 }
 
 // Billing a call (billing.go): read and marked in the workspace, by the call's ID.
@@ -831,7 +837,12 @@ func (q *Queries) UsageToBill(ctx context.Context, id uuid.UUID) (UsageToBillRow
 	var i UsageToBillRow
 	err := row.Scan(
 		&i.ID,
-		&i.CostMicros,
+		&i.Provider,
+		&i.Model,
+		&i.InputTokens,
+		&i.OutputTokens,
+		&i.CacheReadTokens,
+		&i.CacheWriteTokens,
 		&i.CreatedAt,
 		&i.BilledAt,
 	)

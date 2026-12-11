@@ -1,17 +1,59 @@
 package ai
 
 import (
+	"maps"
 	"testing"
 	"time"
+	"uuid"
+
+	"github.com/flagon-io/harbinger/services/ai/internal/store"
+	"github.com/flagon-io/harbinger/services/ai/models"
+	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 )
 
-// A call's cost is the exact decimal of dollars billing's ledger takes, never a float's.
-func TestDollars(t *testing.T) {
+// A call is recorded as what it used, never what it cost: an event a kind of token it used, none for a kind it
+// didn't, each its tokens, its model and the call's ID; a prompt past its model's long-context threshold says so.
+func TestUsageEvents(t *testing.T) {
 	t.Parallel()
-	for micros, want := range map[int64]string{1: "0.000001", 1500: "0.0015", 1_000_000: "1", 12_345_678: "12.345678",
-		2_500_000: "2.5"} {
-		if got := dollars(micros); got != want {
-			t.Errorf("dollars(%d) = %q, want %q", micros, got, want)
+	s := &Service{}
+	var long models.Model // a model that charges more for a long prompt, as the registry has it
+	for _, m := range s.registry().All() {
+		if m.LongContext != nil {
+			long = m
+			break
+		}
+	}
+	if long.ID == "" {
+		t.Skip("no model in the registry charges more for a long prompt")
+	}
+	workspace, id, at := uuid.New(), uuid.New(), time.Now()
+	call := store.UsageToBillRow{ID: id, Provider: long.Provider, Model: long.ID, InputTokens: 1200,
+		OutputTokens: 300, CacheWriteTokens: 50, CreatedAt: at}
+	events := s.usageEvents(workspace, call)
+	want := map[string]string{billingclient.MeterAIInputTokens: "1200", billingclient.MeterAIOutputTokens: "300",
+		billingclient.MeterAICacheWriteTokens: "50"}
+	if len(events) != len(want) {
+		t.Fatalf("events: %+v, want one for each of %v", events, want)
+	}
+	for _, e := range events {
+		if want[e.Meter] != e.Quantity || e.Key != id.String() || !e.At.Equal(at) ||
+			e.Workspace.UUID() != workspace ||
+			!maps.Equal(e.Dimensions, map[string]string{"model": long.Ref().String()}) {
+			t.Errorf("event %+v, want %s of %s, keyed by the call, on its model", e, want[e.Meter], e.Meter)
+		}
+	}
+
+	call.InputTokens = long.LongContext.AboveInputTokens + 1
+	for _, e := range s.usageEvents(workspace, call) {
+		if e.Dimensions["context"] != "long" {
+			t.Errorf("a long prompt's %s: %v, want it marked long", e.Meter, e.Dimensions)
+		}
+	}
+	call.Model = "a-model-gone-from-the-registry"
+	for _, e := range s.usageEvents(workspace, call) {
+		gone := long.Provider + ":a-model-gone-from-the-registry"
+		if _, ok := e.Dimensions["context"]; ok || e.Dimensions["model"] != gone {
+			t.Errorf("a model the registry doesn't know: %v, want its model alone", e.Dimensions)
 		}
 	}
 }

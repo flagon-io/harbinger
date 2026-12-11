@@ -207,21 +207,32 @@ Every workspace's usage is counted, in either mode, in billing's ledger, `billin
 forced row-level security, append-only: an event is removed only by [retention](compliance.md#retention-and-legal-hold),
 once it's past its minimum as a tax record and no legal hold keeps it.
 
-- **A row is an event**: its meter (the catalog's ID), its quantity in the meter's raw measure (requests, emails, US
-  dollars of model cost), exact as `numeric`, when it happened, and its recorder's **identifier**. The primary key is
-  the workspace, the meter and the identifier, and a row already there is left as it is (`ON CONFLICT DO NOTHING`):
-  the same identifier twice counts once, however often a retry sends it.
-- **A month's usage** is the sum of its events whose time falls in it, meter by meter. Nothing is aggregated ahead:
-  the sum is the count, and an index on the workspace and the time keeps it quick.
+- **A row is an event, a measurement, never money**: its meter, its quantity in the meter's raw measure (requests,
+  emails, tokens), exact as `numeric`, its **dimensions** (what its price may vary on, such as the model: `jsonb`, a
+  string to a string, at most 8), when it happened, and its recorder's **identifier**. The primary key is the
+  workspace, the meter and the identifier, and a row already there is left as it is (`ON CONFLICT DO NOTHING`): the
+  same identifier twice counts once, however often a retry sends it.
+- **A month's usage** is the sum of its events whose time falls in it, by meter and dimensions. Nothing is aggregated
+  ahead: the sum is the count, and an index on the workspace and the time keeps it quick.
+- **Rating** turns it into the catalog's meters when the month is worked out (`rating.go`). A meter the catalog prices
+  per unit of what it counts is its own sum. AI, priced per dollar of model cost, is recorded as tokens, a meter a
+  kind (`ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`, `ai_cache_write_tokens`), each event's model a
+  dimension, and rated into the `ai` meter: each model's tokens of each kind at its published price per million then,
+  its long-context price for a prompt marked long. The prices are the model registry's, which the `ai` service keeps
+  and answers billing with through its client: one place a price is kept, the installation's own models' included.
+  Exact throughout, rounded once, to the cent, by the invoice. Tokens on a model with no price now aren't rated, never
+  as if free: the month leaves them out and says so (its meter's `unrated`), the log reports the model as an error,
+  and the tokens are kept, rated once the model has its price again. `ai` itself is never recorded.
 - **Recording goes through one seam**: billing's client, `Record` (`POST /usage-events`, internal), from any service
   or the platform, in process or remote. A service never writes the ledger itself, and a future app meters through
-  the same call. A meter the catalog doesn't have, or a quantity that isn't a plain non-negative decimal, is 422.
+  the same call. A meter billing doesn't take (one the catalog doesn't have, or `ai`, which is only rated), a quantity
+  that isn't a plain non-negative decimal, or dimensions that aren't the meter's (a token without its model) is 422.
 - **Something used now and then** (an email, a run, an envelope) is recorded as it happens, its identifier one it
   already has: the message's ID, the run's.
-- **AI** is recorded a model call at a time, by the `ai` service: each call of the workspace's own work, at its
-  model cost in US dollars, its identifier the call's ID. The call and a job to record it commit together, and the job
-  retries until billing answers, so a call is never lost nor counted twice while billing is out of reach
-  ([the assistant](assistant.md#what-it-costs)).
+- **AI** is recorded a model call at a time, by the `ai` service: each call of the workspace's own work, as its
+  tokens, an event a kind it used, on its model, each with the call's ID as its identifier. The call and a job to
+  record it commit together, and the job retries until billing answers, so a call is never lost nor counted twice
+  while billing is out of reach ([the assistant](assistant.md#what-it-costs)).
 - **Requests** are too many to record one at a time. The edge counts each request acting in a workspace by a token or
   an app, the REST API's or an MCP tool call's, in memory (`internal/metering`'s tally), and every 10 seconds records
   each workspace's count as one event with an identifier made for the batch. A batch that fails is kept, its
@@ -244,7 +255,7 @@ What's counted today, and what reads zero:
 | Automation runs            | Not yet: automations aren't built.                                         |
 | Audit history past 90 days | Not yet: keeping history past the included 90 days isn't offered.          |
 | Envelopes for signature    | Not yet: signing isn't built.                                              |
-| AI                         | Yes, by the `ai` service: the model cost of the workspace's own AI work.   |
+| AI                         | Yes, by the `ai` service: its tokens, by model, at the models' prices.     |
 
 A meter not counted yet reads zero, and says why: never a number made up. Each one's recorder comes with what it
 measures, and adds it to `billing.Counting`.

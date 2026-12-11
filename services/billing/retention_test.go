@@ -58,7 +58,7 @@ func TestRetentionKeepsUsageForItsMinimumUnlessHeld(t *testing.T) {
 	for _, ws := range []uuid.UUID{acme, globex} {
 		svc := billing.New(pool)
 		for i, at := range []time.Time{now.AddDate(-7, 0, 0), now.AddDate(-7, 0, 1), now.AddDate(-1, 0, 0)} {
-			if _, err := svc.Record(t.Context(), ws, "requests", "1", "event-"+strconv.Itoa(i), at); err != nil {
+			if _, err := svc.Record(t.Context(), ws, "requests", "1", nil, "event-"+strconv.Itoa(i), at); err != nil {
 				t.Fatal(err)
 			}
 		}
