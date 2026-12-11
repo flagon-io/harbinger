@@ -1,4 +1,4 @@
-package automation
+package workflows
 
 import (
 	"encoding/json/jsontext"
@@ -35,11 +35,14 @@ const (
 // before or after.
 type Trigger struct {
 	Kind       string   `json:"kind" enum:"event,date" doc:"event: a run for each event of these types. date: a run when a date on the record an event of these types is about comes, offset_days before or after; each later event about the record moves it, or keeps it, when it carries no date." example:"event"`
-	EventTypes []string `json:"event_types" nullable:"false" minItems:"1" maxItems:"10" doc:"The event types it follows: public types, as GET /automation-triggers lists them." example:"[\"task.completed\"]"`
+	EventTypes []string `json:"event_types" nullable:"false" minItems:"1" maxItems:"10" doc:"The event types it follows: public types, as GET /workflow-triggers lists them." example:"[\"task.completed\"]"`
 	DateField  string   `json:"date_field,omitempty" required:"false" maxLength:"200" doc:"For a date trigger, the field holding the date, by path in the event (data.due_on): a date (2027-01-04) or a time (RFC 3339)." example:"data.due_on"`
 	OffsetDays int      `json:"offset_days,omitempty" required:"false" minimum:"-365" maximum:"365" doc:"For a date trigger, how many days after the date it fires: negative for before." example:"-1"`
 	TimeOfDay  string   `json:"time_of_day,omitempty" required:"false" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"For a date trigger, the time it fires on its day, in zone: 09:00 unless it says, for a date; for a time, the time itself unless it says." example:"09:00"`
 	Zone       string   `json:"zone,omitempty" required:"false" maxLength:"64" doc:"For a date trigger, the IANA time zone its day and time are in: UTC unless it says." example:"America/New_York"`
+	// FromWorkflows lets another workflow's changes start it: off, the default, only a person's, an app's, a token's
+	// or the platform's do. Its own never do, through however many others.
+	FromWorkflows bool `json:"from_workflows,omitempty" required:"false" doc:"Whether events another workflow's actions caused start it, as part of a chain of at most 10 workflows: false, the default, for only what people, apps, tokens and the platform do. A workflow's own changes never start it, directly or through others." example:"false"`
 }
 
 // Condition compares a field of the event with a value.
@@ -49,10 +52,10 @@ type Condition struct {
 	Value jsontext.Value `json:"value,omitempty" required:"false" doc:"What it's compared with: any JSON value, a list for in; none for exists and not_exists." example:"\"done\""`
 }
 
-// Action is one thing a run does: an action from the catalog (GET /automation-actions), with its input, each value a
+// Action is one thing a run does: an action from the catalog (GET /workflow-actions), with its input, each value a
 // template.
 type Action struct {
-	Type  string            `json:"type" maxLength:"64" doc:"The action, as GET /automation-actions lists it." example:"call_webhook"`
+	Type  string            `json:"type" maxLength:"64" doc:"The action, as GET /workflow-actions lists it." example:"call_webhook"`
 	Input map[string]string `json:"input" nullable:"false" doc:"The action's input, by key: text, where {{ data.<field> }} and the event's other fields stand for their values." example:"{\"url\":\"https://hooks.example.com/visits\"}"`
 }
 
@@ -81,7 +84,7 @@ func (d *Definition) check(at string, types []string, actions map[string]ActionK
 	for i, et := range t.EventTypes {
 		switch {
 		case !slices.Contains(types, et):
-			add(fmt.Sprintf("trigger.event_types.%d", i), "is an event type a workflow can follow, as GET /automation-triggers lists them")
+			add(fmt.Sprintf("trigger.event_types.%d", i), "is an event type a workflow can follow, as GET /workflow-triggers lists them")
 		case seen[et]:
 			add(fmt.Sprintf("trigger.event_types.%d", i), "is named once")
 		}
@@ -134,7 +137,7 @@ func (d *Definition) check(at string, types []string, actions map[string]ActionK
 		loc := fmt.Sprintf("actions.%d", i)
 		kind, ok := actions[a.Type]
 		if !ok {
-			add(loc+".type", "is an action a workflow can take, as GET /automation-actions lists them")
+			add(loc+".type", "is an action a workflow can take, as GET /workflow-actions lists them")
 			continue
 		}
 		for _, in := range kind.Inputs {

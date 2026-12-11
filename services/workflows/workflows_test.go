@@ -1,4 +1,4 @@
-package automation_test
+package workflows_test
 
 import (
 	"bytes"
@@ -31,8 +31,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	"github.com/flagon-io/harbinger/services/automation"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
+	"github.com/flagon-io/harbinger/services/workflows"
 )
 
 // receiver stands in for a workspace's server: every call to any URL reaches it, answering as answer says, and it
@@ -111,7 +111,7 @@ func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at 
 type api struct {
 	t          *testing.T
 	pool       *pgxpool.Pool
-	svc        *automation.Service
+	svc        *workflows.Service
 	mux        *http.ServeMux
 	recv       *receiver
 	clock      *clock
@@ -121,13 +121,13 @@ type api struct {
 
 func newAPI(t *testing.T, workspaces ...uuid.UUID) *api {
 	t.Helper()
-	svc := automation.New(nil)
+	svc := workflows.New(nil)
 	pool := databasetest.Open(t, append(append([]migrate.Source{securitylog.Source()}, svc.Components()...),
 		migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})...)
 	a := &api{t: t, pool: pool, recv: newReceiver(t), clock: &clock{at: time.Now()}, user: uuid.NewV7(),
 		workspaces: workspaces}
-	a.svc = automation.New(pool).WithSender(a.recv).WithClock(a.clock.now).WithWorkspaces(workspaces...).
-		WithProducers(automation.Producer{Types: tenantsclient.EventTypes()})
+	a.svc = workflows.New(pool).WithSender(a.recv).WithClock(a.clock.now).WithWorkspaces(workspaces...).
+		WithProducers(workflows.Producer{Types: tenantsclient.EventTypes()})
 	a.mux = http.NewServeMux()
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a
@@ -165,13 +165,13 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {
 	}
 }
 
-func (a *api) create(workspace uuid.UUID, body string) automation.Workflow {
+func (a *api) create(workspace uuid.UUID, body string) workflows.Workflow {
 	a.t.Helper()
 	rec := a.do(workspace, auth.RoleAdmin, http.MethodPost, "/workflows", body)
 	if rec.Code != http.StatusCreated {
 		a.t.Fatalf("POST /workflows: %d %s", rec.Code, rec.Body)
 	}
-	var w automation.Workflow
+	var w workflows.Workflow
 	decode(a.t, rec, &w)
 	return w
 }
@@ -193,8 +193,8 @@ func (a *api) work() {
 	for _, ws := range a.workspaces {
 		ids = append(ids, ws.String())
 	}
-	if _, err := a.pool.Exec(a.t.Context(), `UPDATE automation.jobs SET run_at = now()
-		WHERE status = 'queued' AND kind <> 'automation.retention' AND payload->>'workspace_id' = ANY($1)`, ids); err != nil {
+	if _, err := a.pool.Exec(a.t.Context(), `UPDATE workflows.jobs SET run_at = now()
+		WHERE status = 'queued' AND kind <> 'workflows.retention' AND payload->>'workspace_id' = ANY($1)`, ids); err != nil {
 		a.t.Fatal(err)
 	}
 	if _, err := a.svc.RunDue(a.t.Context(), 100); err != nil {
@@ -202,24 +202,24 @@ func (a *api) work() {
 	}
 }
 
-func (a *api) runs(workspace uuid.UUID, query string) []automation.Run {
+func (a *api) runs(workspace uuid.UUID, query string) []workflows.Run {
 	a.t.Helper()
 	rec := a.do(workspace, auth.RoleMember, http.MethodGet, "/workflow-runs"+query, "")
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("GET /workflow-runs: %d %s", rec.Code, rec.Body)
 	}
-	var out []automation.Run
+	var out []workflows.Run
 	decode(a.t, rec, &out)
 	return out
 }
 
-func (a *api) run(workspace uuid.UUID, id typeid.WorkflowRunID) automation.RunDetail {
+func (a *api) run(workspace uuid.UUID, id typeid.WorkflowRunID) workflows.RunDetail {
 	a.t.Helper()
 	rec := a.do(workspace, auth.RoleMember, http.MethodGet, "/workflow-runs/"+id.String(), "")
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("GET run: %d %s", rec.Code, rec.Body)
 	}
-	var out automation.RunDetail
+	var out workflows.RunDetail
 	decode(a.t, rec, &out)
 	return out
 }
@@ -297,7 +297,7 @@ func TestWorkflows(t *testing.T) {
 		t.Errorf("PATCH: %d %s", rec.Code, rec.Body)
 	}
 
-	var list []automation.Workflow
+	var list []workflows.Workflow
 	decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/workflows?status=paused", ""), &list)
 	if len(list) != 1 || list[0].ID != id {
 		t.Errorf("list %+v", list)
@@ -317,7 +317,7 @@ func TestWorkflows(t *testing.T) {
 	}
 	// The feed holds back what's newer than the oldest transaction still running anywhere, another test's included:
 	// asked again until it's there.
-	var changes []automation.Workflow
+	var changes []workflows.Workflow
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/workflows/changes", ""), &changes)
 		if len(changes) > 0 || time.Now().After(deadline) {
@@ -440,11 +440,69 @@ func TestLoopsStop(t *testing.T) {
 	a := newAPI(t, ws)
 	a.create(ws, webhookWorkflow("Hook", `[]`))
 	subject := uuid.NewV7()
-	for range automation.LoopRuns + 5 {
+	for range workflows.LoopRuns + 5 {
 		a.apply(memberAdded(ws, subject, `{"role":"member"}`))
 	}
-	if n := len(a.runs(ws, "?limit=100")); n != automation.LoopRuns {
-		t.Errorf("%d runs for one record, want %d", n, automation.LoopRuns)
+	if n := len(a.runs(ws, "?limit=100")); n != workflows.LoopRuns {
+		t.Errorf("%d runs for one record, want %d", n, workflows.LoopRuns)
+	}
+}
+
+// What workflows' runs changed carries their chain: a workflow follows those changes only when its trigger says so,
+// and then is stopped, the stopped run kept, when it's in the chain already or the chain is at its depth. In two
+// workspaces: another's chains start nothing here.
+func TestChains(t *testing.T) {
+	t.Parallel()
+	ws, other := databasetest.NewTenant(), databasetest.NewTenant()
+	a := newAPI(t, ws, other)
+	quiet := a.create(ws, webhookWorkflow("Quiet", `[]`))
+	follows := a.create(ws, `{"name":"Follows","trigger":{"kind":"event","event_types":[`+added+`],`+
+		`"from_workflows":true},"actions":[{"type":"call_webhook","input":{"url":"https://hooks.example.com/f"}}]}`)
+	if !follows.Trigger.FromWorkflows || quiet.Trigger.FromWorkflows {
+		t.Errorf("from_workflows: %+v %+v", quiet.Trigger, follows.Trigger)
+	}
+	byWorkflow := func(chain ...uuid.UUID) events.Event {
+		e := memberAdded(ws, uuid.NewV7(), `{"role":"member"}`)
+		e.Actor = events.Actor{Kind: events.ActorWorkflow, ID: chain[len(chain)-1], User: uuid.NewV7(),
+			Run: uuid.NewV7(), Chain: chain}
+		return e
+	}
+	another := uuid.NewV7()
+	deep := make([]uuid.UUID, workflows.MaxDepth)
+	for i := range deep {
+		deep[i] = uuid.NewV7()
+	}
+	a.apply(byWorkflow(another))                    // Follows runs, caused by another; Quiet doesn't follow it
+	a.apply(byWorkflow(another, follows.ID.UUID())) // Follows is in its chain: a loop
+	a.apply(byWorkflow(deep...))                    // at the depth
+	e := byWorkflow(another)
+	e.Workspace = other
+	a.apply(e)
+	a.work()
+
+	runs := a.runs(ws, "")
+	var stopped, succeeded []workflows.Run
+	for _, r := range runs {
+		if r.WorkflowID != follows.ID {
+			t.Errorf("a run of a workflow following no workflow's changes: %+v", r)
+		}
+		switch r.Status {
+		case "stopped":
+			stopped = append(stopped, r)
+		case "succeeded":
+			succeeded = append(succeeded, r)
+		}
+	}
+	if len(succeeded) != 1 || len(succeeded[0].CausedBy) != 1 || succeeded[0].CausedBy[0].UUID() != another {
+		t.Errorf("the run caused by another workflow: %+v", succeeded)
+	}
+	slices.SortFunc(stopped, func(x, y workflows.Run) int { return len(x.CausedBy) - len(y.CausedBy) })
+	if len(stopped) != 2 || !strings.Contains(stopped[0].Error, "loop") || len(stopped[1].CausedBy) != workflows.MaxDepth ||
+		!strings.Contains(stopped[1].Error, "depth") || len(a.recv.requests()) != 1 {
+		t.Errorf("the stopped runs: %+v; requests %d", stopped, len(a.recv.requests()))
+	}
+	if got := a.runs(other, ""); len(got) != 0 {
+		t.Errorf("another workspace's runs: %+v", got)
 	}
 }
 
@@ -464,7 +522,7 @@ func TestDateTriggers(t *testing.T) {
 	a.apply(memberAdded(other, subject, `{"role":"member","due_on":"`+day+`"}`)) // no workflow there
 	var firesAt time.Time
 	if err := database.InTenant(t.Context(), a.pool, ws, func(tx pgx.Tx) error {
-		return tx.QueryRow(t.Context(), `SELECT fires_at FROM automation.date_timers WHERE workflow_id = $1`,
+		return tx.QueryRow(t.Context(), `SELECT fires_at FROM workflows.date_timers WHERE workflow_id = $1`,
 			w.ID.UUID()).Scan(&firesAt)
 	}); err != nil {
 		t.Fatal(err)
@@ -498,13 +556,13 @@ func TestCatalog(t *testing.T) {
 	t.Parallel()
 	ws := databasetest.NewTenant()
 	a := newAPI(t, ws)
-	var triggers []automation.TriggerType
-	decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/automation-triggers?limit=100", ""), &triggers)
-	if !slices.ContainsFunc(triggers, func(tt automation.TriggerType) bool { return tt.Name == "workspace.member.added" }) {
+	var triggers []workflows.TriggerType
+	decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/workflow-triggers?limit=100", ""), &triggers)
+	if !slices.ContainsFunc(triggers, func(tt workflows.TriggerType) bool { return tt.Name == "workspace.member.added" }) {
 		t.Errorf("triggers %+v", triggers)
 	}
-	var actions []automation.ActionType
-	decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/automation-actions", ""), &actions)
+	var actions []workflows.ActionType
+	decode(t, a.do(ws, auth.RoleMember, http.MethodGet, "/workflow-actions", ""), &actions)
 	if len(actions) != 1 || actions[0].Name != "call_webhook" || len(actions[0].Inputs) != 1 {
 		t.Errorf("actions %+v", actions)
 	}

@@ -126,7 +126,8 @@ func isZero(p auth.Principal) bool {
 		p.CredentialCreatedAt.IsZero() && p.CredentialExpiresAt.IsZero() && p.MaxTokenLifetime == 0 &&
 		p.SignInMethod == "" && p.SignInWorkspace == uuid.Nil() && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
 		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == "" &&
-		len(p.OperatorRoles) == 0 && p.Via == ""
+		len(p.OperatorRoles) == 0 && p.Via == "" && p.Workflow.ID == uuid.Nil() && p.Workflow.Owner == uuid.Nil() &&
+		p.Workflow.Run == uuid.Nil() && len(p.Workflow.Chain) == 0
 }
 
 // claims are a token's: the registered claims (the subject is the principal's user), and the rest of the assertion.
@@ -156,6 +157,11 @@ type claims struct {
 	ActsAsRole string `json:"acts_as_role,omitempty"`
 	// MaxTokenLifetime is its workspace's maximum token lifetime, in seconds.
 	MaxTokenLifetime int64 `json:"max_token_lifetime,omitzero"`
+	// A workflow's acting: the workflow, its owner, the run, and the chain of workflows that led to it.
+	Workflow      string   `json:"workflow,omitempty"`
+	WorkflowOwner string   `json:"workflow_owner,omitempty"`
+	WorkflowRun   string   `json:"workflow_run,omitempty"`
+	WorkflowChain []string `json:"workflow_chain,omitempty"`
 	// An operator session's: the operator's roles on the install.
 	OperatorRoles []string `json:"operator_roles,omitempty"`
 	// Via is what the person acted through: the assistant, for its actions.
@@ -177,7 +183,13 @@ func toClaims(a Assertion) claims {
 		SignInWorkspace: idString(p.SignInWorkspace),
 		App:             idString(p.App),
 		Authorization:   idString(p.Authorization),
+		Workflow:        idString(p.Workflow.ID),
+		WorkflowOwner:   idString(p.Workflow.Owner),
+		WorkflowRun:     idString(p.Workflow.Run),
 		Workspace:       idString(a.Membership.Workspace)}
+	for _, w := range p.Workflow.Chain {
+		c.WorkflowChain = append(c.WorkflowChain, w.String())
+	}
 	if !p.SignedInAt.IsZero() {
 		c.AuthTime = p.SignedInAt.Unix()
 	}
@@ -210,10 +222,18 @@ func (c claims) assertion() (Assertion, error) {
 		s  string
 		to *uuid.UUID
 	}{{c.Subject, &p.User}, {c.Credential, &p.CredentialID}, {c.App, &p.App}, {c.Authorization, &p.Authorization},
-		{c.ActsIn, &p.Workspace}, {c.SignInWorkspace, &p.SignInWorkspace}, {c.Workspace, &a.Membership.Workspace}} {
+		{c.ActsIn, &p.Workspace}, {c.SignInWorkspace, &p.SignInWorkspace}, {c.Workspace, &a.Membership.Workspace},
+		{c.Workflow, &p.Workflow.ID}, {c.WorkflowOwner, &p.Workflow.Owner}, {c.WorkflowRun, &p.Workflow.Run}} {
 		if *f.to, err = parseID(f.s); err != nil {
 			return Assertion{}, err
 		}
+	}
+	for _, w := range c.WorkflowChain {
+		id, err := parseID(w)
+		if err != nil || id == uuid.Nil() {
+			return Assertion{}, errors.New("servicetoken: a workflow in a chain that isn't an ID")
+		}
+		p.Workflow.Chain = append(p.Workflow.Chain, id)
 	}
 	for _, w := range c.Workspaces {
 		id, err := parseID(w)

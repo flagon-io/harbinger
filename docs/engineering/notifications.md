@@ -73,7 +73,7 @@ package notificationsclient
 
 // Type is a kind of notification, declared once in its producer's client package and registered at start.
 type Type struct {
-    Name        string   // <namespace>.<name>: automation.approval_requested, crm.deal_assigned
+    Name        string   // <namespace>.<name>: workflows.approval_requested, crm.deal_assigned
     Category    string   // what people choose by: approvals, mentions, assignments, automation, or an app's own
     Subject     string   // what it's about: an object's key, or approval, workflow_run
     Channels    Channels // on by default: InApp always; Email, Push
@@ -85,15 +85,15 @@ type Type struct {
 
 - **The core's categories**, and the types in them, with the defaults their producers register:
 
-  | Category                    | Types                                                                                                              | By default          |
-  | --------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------- |
-  | Mentions                    | `comment.mentioned` ([a record's life](records-life.md#notifications))                                             | The inbox and email |
-  | Assignments                 | `record.assigned`, `task.assigned`                                                                                 | The inbox and email |
-  | Tasks                       | `task.reminder_due` (the inbox and email), `task.overdue` (the inbox), `task.completed` (off)                      | As each says        |
-  | Comments on what you follow | `comment.on_followed`                                                                                              | The inbox           |
-  | Approvals                   | `automation.approval_requested`, `_reminder`, `_decided`, `_stale` ([approvals](approvals.md#notifying-approvers)) | As each says        |
-  | Automation                  | `automation.run_failed`, `automation.reminder` and a workflow's own notices ([workflows](workflows.md#steps))      | The inbox and email |
-  | The workspace               | For owners and admins: billing, apps and members, where it isn't account mail                                      | The inbox and email |
+  | Category                    | Types                                                                                                             | By default          |
+  | --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------- |
+  | Mentions                    | `comment.mentioned` ([a record's life](records-life.md#notifications))                                            | The inbox and email |
+  | Assignments                 | `record.assigned`, `task.assigned`                                                                                | The inbox and email |
+  | Tasks                       | `task.reminder_due` (the inbox and email), `task.overdue` (the inbox), `task.completed` (off)                     | As each says        |
+  | Comments on what you follow | `comment.on_followed`                                                                                             | The inbox           |
+  | Approvals                   | `workflows.approval_requested`, `_reminder`, `_decided`, `_stale` ([approvals](approvals.md#notifying-approvers)) | As each says        |
+  | Automation                  | `workflows.run_failed`, `workflows.reminder` and a workflow's own notices ([workflows](workflows.md#steps))       | The inbox and email |
+  | The workspace               | For owners and admins: billing, apps and members, where it isn't account mail                                     | The inbox and email |
 
 - **An app's** are its own (`crm.deals`), listed under the app in the settings, so a person can quiet one app without
   touching the rest.

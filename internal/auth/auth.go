@@ -77,8 +77,8 @@ type Principal struct {
 	AllWorkspaces bool
 	Workspaces    []uuid.UUID
 
-	// What follows is a principal's with no user alone: a workspace access token's (later an installation token's),
-	// zero for any other kind.
+	// What follows is a principal's with no user alone: a workspace access token's, or a workflow's (Workflow; later
+	// an installation token's), zero for any other kind.
 
 	// Workspace is the one workspace it acts in, as that workspace itself, not as any person.
 	Workspace uuid.UUID
@@ -88,6 +88,10 @@ type Principal struct {
 	// MaxTokenLifetime is its workspace's maximum token lifetime, zero for none, as its issuer (tenants, which keeps
 	// the setting) read it with the token: what the edge holds it to, as a person's membership carries it for theirs.
 	MaxTokenLifetime time.Duration
+	// Workflow is the workflow a principal with no user is, when a workflow's run is acting (AsWorkflow): its kind is
+	// a workspace access token's, so it calls what one may, and the API's dispatcher alone sets it, never a credential
+	// or a header. Zero for any other.
+	Workflow WorkflowActor
 
 	// What follows is an operator session's alone, zero for any other kind.
 
@@ -184,6 +188,39 @@ func (p Principal) Reach() ([]uuid.UUID, bool) {
 func (p Principal) AsWorkspace() bool {
 	return p.Kind == credential.WorkspaceAccessToken && p.User == uuid.Nil() && p.Workspace != uuid.Nil() &&
 		p.Role != ""
+}
+
+// WorkflowActor is a workflow acting in its workspace (services/workflows): a principal of its own, with a member who
+// owns it, never that member. The edge holds what it does to its owner's role in the workspace when it acts, and what
+// it changes records the workflow, its owner and its run as who did it.
+type WorkflowActor struct {
+	// ID is the workflow, Owner the member who owns it, and Run the run acting.
+	ID, Owner, Run uuid.UUID
+	// Chain is the workflows whose runs led here, oldest first, ending with this one: what the events its changes
+	// record carry, so a workflow never starts again on its own changes, and a chain of them stops at a depth.
+	Chain []uuid.UUID
+}
+
+// AsWorkflow reports whether the principal is a workflow acting: a principal with no user (AsWorkspace), with a
+// workflow, its owner and its run. It calls the operations a workspace's own token may (Workspace), with the scopes it
+// carries, and a role no more than its owner's.
+func (p Principal) AsWorkflow() bool {
+	return p.AsWorkspace() && p.Workflow.ID != uuid.Nil() && p.Workflow.Owner != uuid.Nil() &&
+		p.Workflow.Run != uuid.Nil()
+}
+
+// Lower is the lesser of two roles: the most a principal acting for someone may do, as theirs. A role that isn't one
+// is less than any.
+func Lower(a, b Role) Role {
+	rank := map[Role]int{RoleMember: 1, RoleAdmin: 2, RoleOwner: 3}
+	low := a
+	if rank[b] < rank[a] {
+		low = b
+	}
+	if rank[low] == 0 {
+		return ""
+	}
+	return low
 }
 
 // Has reports whether the principal holds the scope with this name.

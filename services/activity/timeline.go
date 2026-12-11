@@ -20,9 +20,18 @@ type TimelineItem struct {
 	ID         string         `json:"id" doc:"The comment's ID, or the entry's." example:"entry_01kc5d0ksweqhgkcb9mqsmyq4v"`
 	Kind       string         `json:"kind" enum:"comment,entry" doc:"Whether it's a comment or an entry." example:"entry"`
 	OccurredAt time.Time      `json:"occurred_at" doc:"When it happened, in UTC: a comment's writing, an entry's event." example:"2026-12-10T09:30:00Z"`
-	ActorID    *typeid.UserID `json:"actor_id" nullable:"true" doc:"Who did it, or null for a workspace's own token or the platform."`
+	ActorID    *typeid.UserID `json:"actor_id" nullable:"true" doc:"Who did it, or null for a workflow, a workspace's own token or the platform."`
+	Workflow   *WorkflowActor `json:"workflow,omitempty" required:"false" doc:"The workflow that did it, for an entry a workflow's action made."`
 	Comment    *Comment       `json:"comment,omitempty" required:"false" doc:"The comment, for a comment."`
 	Entry      *Entry         `json:"entry,omitempty" required:"false" doc:"The entry, for an entry."`
+}
+
+// WorkflowActor is a workflow that did what an entry records, the run it did it in, and the member who owns it, whose
+// role bounded what it could do.
+type WorkflowActor struct {
+	ID      typeid.WorkflowID    `json:"id" doc:"The workflow." example:"workflow_01kc5d0ksweqhgkcb9mqsmyq4v"`
+	RunID   typeid.WorkflowRunID `json:"run_id" doc:"The run it acted in." example:"workflowrun_01kc5d0ksweqhgkcb9mqsmyq4v"`
+	OwnerID typeid.UserID        `json:"owner_id" doc:"The member who owns the workflow." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
 }
 
 // Entry is what an event put on a record's timeline.
@@ -145,6 +154,10 @@ func (s *Service) timeline(ctx context.Context, in *timelineInput) (*timelineOut
 				}
 				entry.Data.AssigneeID = userID(data.AssigneeID)
 				item.ID, item.ActorID, item.Entry = typeid.EntryID(e.ID).String(), userID(e.ActorID), &entry
+				if e.ActorWorkflowID != nil && e.ActorWorkflowRunID != nil && e.ActorWorkflowOwnerID != nil {
+					item.Workflow = &WorkflowActor{ID: typeid.WorkflowID(*e.ActorWorkflowID),
+						RunID: typeid.WorkflowRunID(*e.ActorWorkflowRunID), OwnerID: typeid.UserID(*e.ActorWorkflowOwnerID)}
+				}
 			}
 			out = append(out, item)
 		}

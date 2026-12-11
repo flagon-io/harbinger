@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"reflect"
 	"regexp"
+	"slices"
 	"time"
 	"uuid"
 
@@ -160,20 +161,26 @@ const (
 	ActorInstallation         ActorKind = "installation"
 	ActorWorkspaceAccessToken ActorKind = "workspace_access_token"
 	ActorOperator             ActorKind = "operator"
+	ActorWorkflow             ActorKind = "workflow"
 	ActorSystem               ActorKind = "system"
 )
 
 // actorPrefixes are each kind's ID's prefix, for the envelope.
 var actorPrefixes = map[ActorKind]string{ActorUser: "user", ActorApp: "app", ActorInstallation: "install",
-	ActorWorkspaceAccessToken: "wat", ActorOperator: "user"}
+	ActorWorkspaceAccessToken: "wat", ActorOperator: "user", ActorWorkflow: "workflow"}
 
 // Actor is who did it: a person, an app acting for one (User is the person), an installation, a workspace's access
-// token, an operator of the install, or the system (no ID).
+// token, an operator of the install, a workflow (User is the member who owns it, Run its run), or the system (no ID).
 type Actor struct {
 	Kind ActorKind
 	ID   uuid.UUID
-	// User is the person an app acted for; zero for any other kind.
+	// User is the person an app acted for, or who owns the workflow that acted; zero for any other kind.
 	User uuid.UUID
+	// Run is the workflow's run that acted, and Chain the workflows whose runs led to it, oldest first, ending with
+	// its own: what a follower starting workflows reads, so none starts on its own changes, and a chain stops at a
+	// depth. Zero for any other kind.
+	Run   uuid.UUID
+	Chain []uuid.UUID
 }
 
 type actorKey struct{}
@@ -195,6 +202,9 @@ func actorFrom(ctx context.Context) Actor {
 		return Actor{Kind: ActorSystem}
 	case p.Kind == credential.OperatorSession:
 		return Actor{Kind: ActorOperator, ID: p.User}
+	case p.AsWorkflow():
+		return Actor{Kind: ActorWorkflow, ID: p.Workflow.ID, User: p.Workflow.Owner, Run: p.Workflow.Run,
+			Chain: slices.Clone(p.Workflow.Chain)}
 	case p.AsWorkspace():
 		return Actor{Kind: ActorWorkspaceAccessToken, ID: p.CredentialID}
 	case p.App != uuid.Nil():
@@ -207,20 +217,40 @@ func actorFrom(ctx context.Context) Actor {
 
 // storedActor is an actor as the log keeps it: UUIDs, made TypeIDs on the way out.
 type storedActor struct {
-	Kind ActorKind  `json:"kind"`
-	ID   *uuid.UUID `json:"id,omitzero"`
-	User *uuid.UUID `json:"user_id,omitzero"`
+	Kind  ActorKind   `json:"kind"`
+	ID    *uuid.UUID  `json:"id,omitzero"`
+	User  *uuid.UUID  `json:"user_id,omitzero"`
+	Run   *uuid.UUID  `json:"run_id,omitzero"`
+	Chain []uuid.UUID `json:"chain,omitempty"`
 }
 
 func (a Actor) stored() storedActor {
-	s := storedActor{Kind: a.Kind}
+	s := storedActor{Kind: a.Kind, Chain: a.Chain}
 	if a.ID != uuid.Nil() {
 		s.ID = &a.ID
 	}
 	if a.User != uuid.Nil() {
 		s.User = &a.User
 	}
+	if a.Run != uuid.Nil() {
+		s.Run = &a.Run
+	}
 	return s
+}
+
+// actor is the actor as stored.
+func (s storedActor) actor() Actor {
+	a := Actor{Kind: s.Kind, Chain: s.Chain}
+	if s.ID != nil {
+		a.ID = *s.ID
+	}
+	if s.User != nil {
+		a.User = *s.User
+	}
+	if s.Run != nil {
+		a.Run = *s.Run
+	}
+	return a
 }
 
 // ErrUndeclared is recording a type the log wasn't made with: every event a service records is declared, so the

@@ -1,4 +1,4 @@
-package automation
+package workflows
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/tenancy"
-	"github.com/flagon-io/harbinger/services/automation/internal/store"
+	"github.com/flagon-io/harbinger/services/workflows/internal/store"
 )
 
 // Automation follows every producer's public events (docs/engineering/workflows.md#from-events), one subscription to
@@ -137,22 +137,26 @@ func (s *Service) applyEvent(ctx context.Context, tx pgx.Tx, e events.Event) err
 	if err != nil {
 		return events.Permanent(err)
 	}
+	chain := causation(e)
 	for _, w := range workflows {
 		var d Definition
 		if err := json.Unmarshal(w.Definition, &d); err != nil {
-			return events.Permanent(fmt.Errorf("automation: workflow %s's definition: %w", w.ID, err))
+			return events.Permanent(fmt.Errorf("workflows: workflow %s's definition: %w", w.ID, err))
 		}
 		switch d.Trigger.Kind {
 		case TriggerEvent:
 			if w.Status != statusActive || !doc.holds(d.Conditions) {
 				continue
 			}
-			if err := s.start(ctx, tx, q, w, "event:"+e.ID.String(), &e.ID, e.Type, e.Subject, e.SubjectID,
-				doc); err != nil {
+			if err := s.start(ctx, tx, q, w, d, origin{key: "event:" + e.ID.String(), eventID: &e.ID,
+				eventType: e.Type, subject: e.Subject, subjectID: e.SubjectID, chain: chain}, doc); err != nil {
 				return err
 			}
 		case TriggerDate:
-			if err := s.moveTimer(ctx, tx, q, w, d, e, doc); err != nil {
+			if ignored, _ := stopped(w.ID, d, chain); ignored {
+				continue
+			}
+			if err := s.moveTimer(ctx, tx, q, w, d, e, doc, chain); err != nil {
 				return err
 			}
 		}
@@ -160,12 +164,73 @@ func (s *Service) applyEvent(ctx context.Context, tx pgx.Tx, e events.Event) err
 	return nil
 }
 
-// start makes a run of w for what started it (key), and its job, in tx: nothing when one was made for it before, or
-// when w has started LoopRuns for the record in the last LoopWindow, which is how a workflow that triggers itself is
-// stopped.
-func (s *Service) start(ctx context.Context, tx pgx.Tx, q *store.Queries, w store.AutomationWorkflow, key string,
-	eventID *uuid.UUID, eventType, subject string, subjectID uuid.UUID, doc Document) error {
-	recent, err := q.RecentRuns(ctx, store.RecentRunsParams{WorkflowID: w.ID, SubjectID: subjectID,
+// causation is the workflows whose runs caused e, oldest first: its actor's chain, when a workflow acted; none when
+// anyone else did.
+func causation(e events.Event) []uuid.UUID {
+	switch {
+	case e.Actor.Kind != events.ActorWorkflow:
+		return []uuid.UUID{}
+	case len(e.Actor.Chain) > 0:
+		return e.Actor.Chain
+	case e.Actor.ID != uuid.Nil():
+		return []uuid.UUID{e.Actor.ID}
+	}
+	return []uuid.UUID{}
+}
+
+// stopped says whether workflow w, defined by d, starts on an event its chain of workflows caused: ignored when it
+// doesn't follow other workflows' changes (FromWorkflows, off by default), which is no run at all; or why it's stopped,
+// when it's in the chain already (a loop) or the chain is at MaxDepth, which is a run recorded as stopped. Neither for
+// an event no workflow caused.
+func stopped(w uuid.UUID, d Definition, chain []uuid.UUID) (ignored bool, why string) {
+	switch {
+	case len(chain) == 0:
+		return false, ""
+	case !d.Trigger.FromWorkflows:
+		return true, ""
+	case slices.Contains(chain, w):
+		return false, "Stopped as a loop: what started it was this workflow's own change, through the workflows " +
+			"that followed it."
+	case len(chain) >= MaxDepth:
+		return false, "Stopped for depth: what started it came at the end of a chain of " + strconv.Itoa(MaxDepth) +
+			" workflows, each started by the one before."
+	}
+	return false, ""
+}
+
+// origin is what starts a run: its key, unique per workflow (an event's ID, or a timer's record and moment), the
+// event it read, its subject, and the chain of workflows whose runs caused it.
+type origin struct {
+	key                string
+	eventID            *uuid.UUID
+	eventType, subject string
+	subjectID          uuid.UUID
+	chain              []uuid.UUID
+}
+
+// start makes a run of w for o, and its job, in tx: nothing when one was made for it before; a run recorded as
+// stopped, with no job, when its chain of workflows says (stopped); and nothing when w has started LoopRuns for the
+// record in the last LoopWindow, the backstop for any loop the chain misses.
+func (s *Service) start(ctx context.Context, tx pgx.Tx, q *store.Queries, w store.WorkflowsWorkflow, d Definition,
+	o origin, doc Document) error {
+	ignored, why := stopped(w.ID, d, o.chain)
+	if ignored {
+		return nil
+	}
+	raw, err := json.Marshal(doc, json.Deterministic(true))
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		chain := o.chain[max(0, len(o.chain)-MaxDepth):]
+		slog.WarnContext(ctx, "a workflow's run was stopped by its chain", "workflow_id", w.ID.String(),
+			"depth", len(o.chain))
+		_, err := q.InsertStoppedRun(ctx, store.InsertStoppedRunParams{WorkflowID: w.ID,
+			WorkflowVersion: w.DefinitionVersion, TriggerKey: o.key, EventID: o.eventID, EventType: o.eventType,
+			Subject: o.subject, SubjectID: o.subjectID, Document: raw, Causation: chain, Error: &why})
+		return err
+	}
+	recent, err := q.RecentRuns(ctx, store.RecentRunsParams{WorkflowID: w.ID, SubjectID: o.subjectID,
 		Since: s.now().Add(-LoopWindow)})
 	if err != nil {
 		return err
@@ -175,12 +240,9 @@ func (s *Service) start(ctx context.Context, tx pgx.Tx, q *store.Queries, w stor
 			"workflow_id", w.ID.String(), "runs", recent)
 		return nil
 	}
-	raw, err := json.Marshal(doc, json.Deterministic(true))
-	if err != nil {
-		return err
-	}
 	r, err := q.InsertRun(ctx, store.InsertRunParams{WorkflowID: w.ID, WorkflowVersion: w.DefinitionVersion,
-		TriggerKey: key, EventID: eventID, EventType: eventType, Subject: subject, SubjectID: subjectID, Document: raw})
+		TriggerKey: o.key, EventID: o.eventID, EventType: o.eventType, Subject: o.subject, SubjectID: o.subjectID,
+		Document: raw, Causation: o.chain})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // started before, when the event was applied before
 	}
@@ -202,16 +264,17 @@ type timerJob struct {
 
 // moveTimer sets the record's timer from e: to the date it carries, offset, with its document; or, carrying no date
 // there, keeps its time with the newer document. A date that has passed takes the timer away: it never fires late.
-func (s *Service) moveTimer(ctx context.Context, tx pgx.Tx, q *store.Queries, w store.AutomationWorkflow,
-	d Definition, e events.Event, doc Document) error {
+func (s *Service) moveTimer(ctx context.Context, tx pgx.Tx, q *store.Queries, w store.WorkflowsWorkflow,
+	d Definition, e events.Event, doc Document, chain []uuid.UUID) error {
 	raw, err := json.Marshal(doc, json.Deterministic(true))
 	if err != nil {
 		return err
 	}
+	chain = chain[max(0, len(chain)-MaxDepth):]
 	at, ok := d.Trigger.firesAt(doc)
 	if !ok {
 		_, err := q.TouchTimerDocument(ctx, store.TouchTimerDocumentParams{WorkflowID: w.ID, SubjectID: e.SubjectID,
-			EventID: e.ID, EventType: e.Type, Document: raw})
+			EventID: e.ID, EventType: e.Type, Document: raw, Causation: chain})
 		return err
 	}
 	cur, err := q.GetTimer(ctx, store.GetTimerParams{WorkflowID: w.ID, SubjectID: e.SubjectID})
@@ -221,7 +284,7 @@ func (s *Service) moveTimer(ctx context.Context, tx pgx.Tx, q *store.Queries, w 
 		return err
 	case cur.FiresAt.Equal(at):
 		_, err := q.TouchTimerDocument(ctx, store.TouchTimerDocumentParams{WorkflowID: w.ID, SubjectID: e.SubjectID,
-			EventID: e.ID, EventType: e.Type, Document: raw})
+			EventID: e.ID, EventType: e.Type, Document: raw, Causation: chain})
 		return err
 	}
 	key := timerKey(w.ID, e.SubjectID)
@@ -232,7 +295,8 @@ func (s *Service) moveTimer(ctx context.Context, tx pgx.Tx, q *store.Queries, w 
 		return q.DeleteTimer(ctx, store.DeleteTimerParams{WorkflowID: w.ID, SubjectID: e.SubjectID})
 	}
 	if _, err := q.UpsertTimer(ctx, store.UpsertTimerParams{WorkflowID: w.ID, SubjectID: e.SubjectID,
-		Subject: e.Subject, FiresAt: at, EventID: e.ID, EventType: e.Type, Document: raw}); err != nil {
+		Subject: e.Subject, FiresAt: at, EventID: e.ID, EventType: e.Type, Document: raw,
+		Causation: chain}); err != nil {
 		return err
 	}
 	_, err = queue.Enqueue(ctx, tx, timerKind, timerJob{Workspace: w.TenantID, Workflow: w.ID, Subject: e.SubjectID,
@@ -276,6 +340,7 @@ func (s *Service) timerJob(ctx context.Context, j jobs.Job) error {
 			return nil
 		}
 		key := "date:" + t.SubjectID.String() + ":" + strconv.FormatInt(t.FiresAt.Unix(), 10)
-		return s.start(ctx, tx, q, w, key, &t.EventID, t.EventType, t.Subject, t.SubjectID, doc)
+		return s.start(ctx, tx, q, w, d, origin{key: key, eventID: &t.EventID, eventType: t.EventType,
+			subject: t.Subject, subjectID: t.SubjectID, chain: t.Causation}, doc)
 	})
 }

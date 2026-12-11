@@ -1,4 +1,4 @@
-package automation
+package workflows
 
 import (
 	"bytes"
@@ -21,14 +21,14 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	"github.com/flagon-io/harbinger/services/automation/internal/store"
+	"github.com/flagon-io/harbinger/services/workflows/internal/store"
 )
 
 const workflowsPath = "/workspaces/{" + httpapi.WorkspaceParam + "}/workflows"
 
 var (
-	read  = auth.User(scope.AutomationRead)
-	write = auth.User(scope.AutomationWrite)
+	read  = auth.User(scope.WorkflowsRead)
+	write = auth.User(scope.WorkflowsWrite)
 )
 
 func storeOf(tx pgx.Tx) *store.Queries { return store.New(tx) }
@@ -42,6 +42,7 @@ type Workflow struct {
 	Trigger           Trigger           `json:"trigger"`
 	Conditions        []Condition       `json:"conditions" nullable:"false" doc:"What must hold of the event for a run to start, every one of them."`
 	Actions           []Action          `json:"actions" nullable:"false" doc:"What a run does, in order."`
+	OwnerID           typeid.UserID     `json:"owner_id" doc:"The member who owns it: who last changed what it does, or turned it on. It acts as itself, never as them, with a role no more than theirs when it acts, and stops acting while they aren't a member." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
 	DefinitionVersion int32             `json:"definition_version" doc:"The number of what it does as it now stands: one more with each change to its trigger, conditions or actions. A run keeps the one it started on." example:"1"`
 	Version           int64             `json:"version" doc:"The workflow's version, one more with every change: its ETag, and what If-Match names." example:"1"`
 	CreatedAt         time.Time         `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-10T15:04:05Z"`
@@ -49,7 +50,7 @@ type Workflow struct {
 	DeletedAt         *time.Time        `json:"deleted_at,omitempty" doc:"When it was deleted, in UTC: only in the changes feed's tombstones." example:"2026-12-10T15:04:05Z"`
 }
 
-func toWorkflow(w store.AutomationWorkflow) Workflow {
+func toWorkflow(w store.WorkflowsWorkflow) Workflow {
 	var d Definition
 	_ = json.Unmarshal(w.Definition, &d) // written by us, always a definition
 	if d.Conditions == nil {
@@ -67,8 +68,9 @@ func toWorkflow(w store.AutomationWorkflow) Workflow {
 		d.Trigger.EventTypes = []string{}
 	}
 	return Workflow{ID: typeid.WorkflowID(w.ID), Name: w.Name, Description: w.Description, Status: w.Status,
-		Trigger: d.Trigger, Conditions: d.Conditions, Actions: d.Actions, DefinitionVersion: w.DefinitionVersion,
-		Version: w.Version, CreatedAt: w.CreatedAt.UTC(), UpdatedAt: w.UpdatedAt.UTC(), DeletedAt: utc(w.DeletedAt)}
+		Trigger: d.Trigger, Conditions: d.Conditions, Actions: d.Actions, OwnerID: typeid.UserID(w.OwnerID),
+		DefinitionVersion: w.DefinitionVersion, Version: w.Version, CreatedAt: w.CreatedAt.UTC(),
+		UpdatedAt: w.UpdatedAt.UTC(), DeletedAt: utc(w.DeletedAt)}
 }
 
 func utc(t *time.Time) *time.Time {
@@ -94,8 +96,8 @@ func (s *Service) registerWorkflows(api huma.API) {
 		OperationID: "create-workflow", Method: http.MethodPost, Path: workflowsPath, Tags: tags, Security: write,
 		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated, Summary: "Create a workflow",
 		Description: "Makes a workflow, for owners and admins: a trigger (an event of a type GET " +
-			"/automation-triggers lists, or a date on the record such an event is about, some days before or " +
-			"after), conditions on the event that must all hold, and actions from GET /automation-actions, taken in " +
+			"/workflow-triggers lists, or a date on the record such an event is about, some days before or " +
+			"after), conditions on the event that must all hold, and actions from GET /workflow-actions, taken in " +
 			"order. It starts runs at once unless `status` is paused. Send `id`, a workflow ID the client made, to " +
 			"make it safely from a queue: the same ID again answers the workflow it made, never a second. An " +
 			"`Idempotency-Key` works too.",
@@ -209,8 +211,8 @@ func (s *Service) createWorkflow(ctx context.Context, in *createWorkflowInput) (
 		id = b.ID.UUID()
 	}
 	params := store.InsertWorkflowParams{ID: id, Name: name, Description: strings.TrimSpace(b.Description),
-		Status: status, Definition: def, CreatedBy: user}
-	var w store.AutomationWorkflow
+		Status: status, Definition: def, OwnerID: *user}
+	var w store.WorkflowsWorkflow
 	code := http.StatusCreated
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
@@ -276,7 +278,7 @@ func sameJSON(a, b []byte) bool {
 
 // indexTriggers writes the event types w listens for, in its transaction, and takes away its timers when it no longer
 // has a date trigger: what the subscription reads.
-func indexTriggers(ctx context.Context, q *store.Queries, w store.AutomationWorkflow) error {
+func indexTriggers(ctx context.Context, q *store.Queries, w store.WorkflowsWorkflow) error {
 	if err := q.ClearTriggers(ctx, w.ID); err != nil {
 		return err
 	}
@@ -324,14 +326,14 @@ func (s *Service) listWorkflows(ctx context.Context, in *listWorkflowsInput) (*l
 	if in.Status != "" {
 		params.Status = &in.Status
 	}
-	var rows []store.AutomationWorkflow
+	var rows []store.WorkflowsWorkflow
 	if err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		rows, err = store.New(tx).ListWorkflows(ctx, params)
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(w store.AutomationWorkflow) any { return w.ID })
+	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(w store.WorkflowsWorkflow) any { return w.ID })
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +359,7 @@ func (s *Service) workflowChanges(ctx context.Context, in *changesInput) (*workf
 	if _, err := in.After(ctx, &from); err != nil {
 		return nil, err
 	}
-	var rows []store.AutomationWorkflow
+	var rows []store.WorkflowsWorkflow
 	if err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		rows, err = store.New(tx).WorkflowChanges(ctx, store.WorkflowChangesParams{
 			Xact: strconv.FormatUint(from.Xact, 10), ID: from.ID, RowLimit: in.Fetch()})
@@ -365,7 +367,7 @@ func (s *Service) workflowChanges(ctx context.Context, in *changesInput) (*workf
 	}); err != nil {
 		return nil, err
 	}
-	out, link, err := offline.Feed(ctx, in.Page, from, rows, func(w store.AutomationWorkflow) offline.Cursor {
+	out, link, err := offline.Feed(ctx, in.Page, from, rows, func(w store.WorkflowsWorkflow) offline.Cursor {
 		x, _ := strconv.ParseUint(w.ChangedXact, 10, 64)
 		return offline.Cursor{Xact: x, ID: w.ID}
 	}, toWorkflow)
@@ -376,7 +378,7 @@ func (s *Service) workflowChanges(ctx context.Context, in *changesInput) (*workf
 }
 
 func (s *Service) getWorkflow(ctx context.Context, in *WorkflowInput) (*workflowOutput, error) {
-	var w store.AutomationWorkflow
+	var w store.WorkflowsWorkflow
 	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		w, err = store.New(tx).GetWorkflow(ctx, in.WorkflowID.UUID())
 		return err
@@ -404,7 +406,7 @@ type updateWorkflowInput struct {
 }
 
 // lockForWrite locks the workflow for a write, checking If-Match: 404 for none (or deleted), 412 for a stale one.
-func lockForWrite(ctx context.Context, q *store.Queries, id uuid.UUID, m offline.IfMatch) (store.AutomationWorkflow,
+func lockForWrite(ctx context.Context, q *store.Queries, id uuid.UUID, m offline.IfMatch) (store.WorkflowsWorkflow,
 	error) {
 	w, err := q.LockWorkflow(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -425,7 +427,7 @@ func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (
 		return nil, err
 	}
 	b := in.Body
-	var w store.AutomationWorkflow
+	var w store.WorkflowsWorkflow
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -436,7 +438,8 @@ func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (
 			return err
 		}
 		p := store.UpdateWorkflowParams{ID: cur.ID, Name: cur.Name, Description: cur.Description, Status: cur.Status,
-			Definition: cur.Definition, DefinitionVersion: cur.DefinitionVersion, UpdatedBy: user}
+			Definition: cur.Definition, DefinitionVersion: cur.DefinitionVersion, OwnerID: cur.OwnerID,
+			UpdatedBy: user}
 		if b.Name != nil {
 			if p.Name = strings.TrimSpace(*b.Name); p.Name == "" {
 				return httpapi.Invalid("body.name", "has a name")
@@ -474,6 +477,11 @@ func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (
 				}
 			}
 		}
+		// Whoever changes what it does, or turns it on, owns it from then: it acts with a role no more than theirs, so
+		// what they give it they could do themselves (docs/engineering/workflows.md#who-a-workflow-is).
+		if p.DefinitionVersion != cur.DefinitionVersion || cur.Status != statusActive && p.Status == statusActive {
+			p.OwnerID = *user
+		}
 		if w, err = q.UpdateWorkflow(ctx, p); err != nil {
 			return err
 		}
@@ -487,8 +495,11 @@ func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (
 		case cur.Status == statusPaused && w.Status == statusActive:
 			action = securitylog.WorkflowResumed
 		}
-		return securitylog.ForWorkspace(ctx, tx, m.Workspace, securitylog.Event{Action: action, User: valueOr(user),
-			Subjects: map[string]uuid.UUID{"workflow_id": w.ID}})
+		e := securitylog.Event{Action: action, User: valueOr(user), Subjects: map[string]uuid.UUID{"workflow_id": w.ID}}
+		if w.OwnerID != cur.OwnerID {
+			e.Details = map[string]any{"owner_id": typeid.UserID(w.OwnerID).String()}
+		}
+		return securitylog.ForWorkspace(ctx, tx, m.Workspace, e)
 	})
 	if err != nil {
 		return nil, err

@@ -4,7 +4,8 @@
 
 /**
  * Who did something: a person, an app acting for them, a workspace's own access token (acting as the workspace, with
- * no person), an operator of the install, or none of them (the installation itself).
+ * no person), a workflow (acting as itself, owned by a member), an operator of the install, or none of them (the
+ * installation itself).
  */
 export type SecurityActor = {
   user_id: string | null;
@@ -12,9 +13,15 @@ export type SecurityActor = {
   workspace_access_token_id: string | null;
   /** an operator of the install, acting as the install, never as a member */
   operator_id?: string | null;
+  /** a workflow that acted as itself: no person pressed anything */
+  workflow_id?: string | null;
+  /** the workflow's run that acted */
+  workflow_run_id?: string | null;
+  /** the member who owns the workflow, whose role bounded it: they didn't act themselves */
+  workflow_owner_id?: string | null;
   /**
    * the person's name, or their address while they've given none; a workspace access token's name, in its workspace's
-   * log; null for none of them, or a person whose account is gone
+   * log; a workflow's owner's; null for none of them, or a person whose account is gone
    */
   name: string | null;
   avatar_url: string | null;
@@ -179,7 +186,8 @@ export function describe(e: SecurityEvent, log: LogOf): string {
 
 /**
  * Who acted, by name: the person, "A workspace token" for a workspace's own access token (with its name where the log
- * knows it: its workspace's, not a person's), "An operator of this install" for one (with their name), "An app" for an
+ * knows it: its workspace's, not a person's), "A workflow" for one (with its owner's name: "A workflow of Ada
+ * Lovelace's"), "An operator of this install" for one (with their name), "An app" for an
  * app alone, "Someone" for a person whose account is gone, and "Harbinger" for none of them, which is the
  * installation itself (its command line, or the payment provider's word). An action the assistant took for the person
  * says so: "Ada Lovelace, through the assistant".
@@ -190,6 +198,7 @@ export function actorName(actor: SecurityActor): string {
 }
 
 function actorOnly(actor: SecurityActor): string {
+  if (actor.workflow_id) return actor.name ? `A workflow of ${actor.name}'s` : "A workflow";
   if (actor.workspace_access_token_id) return actor.name ? `A workspace token: ${actor.name}` : "A workspace token";
   if (actor.operator_id) {
     return actor.name ? `An operator of this install: ${actor.name}` : "An operator of this install";
@@ -340,6 +349,9 @@ const CSV_COLUMNS = [
   "actor_app_id",
   "actor_workspace_access_token_id",
   "actor_operator_id",
+  "actor_workflow_id",
+  "actor_workflow_run_id",
+  "actor_workflow_owner_id",
   "actor_via",
   "operation",
   "subjects",
@@ -367,6 +379,9 @@ export function toCSV(events: readonly SecurityEvent[], log: LogOf): string {
     e.actor.app_id ?? "",
     e.actor.workspace_access_token_id ?? "",
     e.actor.operator_id ?? "",
+    e.actor.workflow_id ?? "",
+    e.actor.workflow_run_id ?? "",
+    e.actor.workflow_owner_id ?? "",
     e.actor.via ?? "",
     e.operation ?? "",
     e.subjects.map((s) => `${s.type}:${s.id}`).join(" "),

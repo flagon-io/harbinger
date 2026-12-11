@@ -1,4 +1,4 @@
-package automation
+package workflows
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	"github.com/flagon-io/harbinger/services/automation/internal/store"
+	"github.com/flagon-io/harbinger/services/workflows/internal/store"
 )
 
 const runsPath = "/workspaces/{" + httpapi.WorkspaceParam + "}/workflow-runs"
@@ -27,8 +27,9 @@ type Run struct {
 	WorkflowVersion int32                `json:"workflow_version" doc:"The workflow's definition it ran on: its definition_version then." example:"1"`
 	EventType       string               `json:"event_type" doc:"The type of the event that started it, or that carried the date it ran for." example:"task.completed"`
 	Subject         string               `json:"subject" doc:"What the event was about, as kind and ID." example:"task/task_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Status          string               `json:"status" enum:"queued,running,retrying,succeeded,failed" doc:"queued, to start; running; retrying, an action that failed on what may pass, to be tried again; succeeded, every action done; failed, an action failed for good or ran out of tries." example:"succeeded"`
-	Error           string               `json:"error" doc:"Why it's retrying or failed, as the failing action said; empty otherwise." example:""`
+	Status          string               `json:"status" enum:"queued,running,retrying,succeeded,failed,stopped" doc:"queued, to start; running; retrying, an action that failed on what may pass, to be tried again; succeeded, every action done; failed, an action failed for good or ran out of tries; stopped, never started by the chain of workflows that caused it: a loop, or past its depth." example:"succeeded"`
+	CausedBy        []typeid.WorkflowID  `json:"caused_by" nullable:"false" doc:"The workflows whose runs caused what started it, oldest first: [] when a person, an app, a token or the platform did."`
+	Error           string               `json:"error" doc:"Why it's retrying, failed or stopped, as the failing action or the chain said; empty otherwise." example:""`
 	CreatedAt       time.Time            `json:"created_at" doc:"When it started, in UTC." example:"2026-12-10T15:04:05Z"`
 	FinishedAt      *time.Time           `json:"finished_at" doc:"When it succeeded or failed, in UTC: null until then." example:"2026-12-10T15:04:06Z"`
 }
@@ -55,17 +56,20 @@ type Step struct {
 	FinishedAt    *time.Time       `json:"finished_at" doc:"When it succeeded or failed, in UTC." example:"2026-12-10T15:04:06Z"`
 }
 
-func toRun(r store.AutomationRun) Run {
+func toRun(r store.WorkflowsRun) Run {
 	out := Run{ID: typeid.WorkflowRunID(r.ID), WorkflowID: typeid.WorkflowID(r.WorkflowID),
 		WorkflowVersion: r.WorkflowVersion, EventType: r.EventType, Subject: r.Subject, Status: r.Status,
-		CreatedAt: r.CreatedAt.UTC(), FinishedAt: utc(r.FinishedAt)}
+		CreatedAt: r.CreatedAt.UTC(), FinishedAt: utc(r.FinishedAt), CausedBy: []typeid.WorkflowID{}}
+	for _, w := range r.Causation {
+		out.CausedBy = append(out.CausedBy, typeid.WorkflowID(w))
+	}
 	if r.Error != nil {
 		out.Error = *r.Error
 	}
 	return out
 }
 
-func toStep(st store.AutomationRunStep) Step {
+func toStep(st store.WorkflowsRunStep) Step {
 	out := Step{ID: typeid.RunStepID(st.ID), Position: st.Position, Action: st.Action, Status: st.Status,
 		Attempts: st.Attempts, Input: jsontext.Value(st.Input), Output: jsontext.Value("null"),
 		NextAttemptAt: utc(st.NextAttemptAt), StartedAt: st.StartedAt.UTC(), FinishedAt: utc(st.FinishedAt)}
@@ -114,7 +118,7 @@ type listRunsInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
 	WorkflowID string `query:"workflow_id" doc:"Only this workflow's runs." example:"workflow_01kc54x3swfmn9p7jcbnq7z2mv"`
-	Status     string `query:"status" enum:"queued,running,retrying,succeeded,failed" doc:"Only those with this status."`
+	Status     string `query:"status" enum:"queued,running,retrying,succeeded,failed,stopped" doc:"Only those with this status."`
 }
 
 type listRunsOutput struct {
@@ -142,14 +146,14 @@ func (s *Service) listRuns(ctx context.Context, in *listRunsInput) (*listRunsOut
 	if in.Status != "" {
 		params.Status = &in.Status
 	}
-	var rows []store.AutomationRun
+	var rows []store.WorkflowsRun
 	if err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		rows, err = store.New(tx).ListRuns(ctx, params)
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(r store.AutomationRun) any { return r.ID })
+	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(r store.WorkflowsRun) any { return r.ID })
 	if err != nil {
 		return nil, err
 	}

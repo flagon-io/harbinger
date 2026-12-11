@@ -14,20 +14,25 @@ import (
 )
 
 const addEntry = `-- name: AddEntry :exec
-INSERT INTO activity.entries (id, event_id, type, actor_id, object_key, record_id, data, occurred_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO activity.entries (id, event_id, type, actor_id, actor_workflow_id, actor_workflow_run_id,
+  actor_workflow_owner_id, object_key, record_id, data, occurred_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11)
 ON CONFLICT (tenant_id, event_id) DO NOTHING
 `
 
 type AddEntryParams struct {
-	ID         uuid.UUID
-	EventID    uuid.UUID
-	Type       string
-	ActorID    *uuid.UUID
-	ObjectKey  string
-	RecordID   uuid.UUID
-	Data       []byte
-	OccurredAt time.Time
+	ID                   uuid.UUID
+	EventID              uuid.UUID
+	Type                 string
+	ActorID              *uuid.UUID
+	ActorWorkflowID      *uuid.UUID
+	ActorWorkflowRunID   *uuid.UUID
+	ActorWorkflowOwnerID *uuid.UUID
+	ObjectKey            string
+	RecordID             uuid.UUID
+	Data                 []byte
+	OccurredAt           time.Time
 }
 
 // An entry from an event; the same event again adds nothing.
@@ -37,6 +42,9 @@ func (q *Queries) AddEntry(ctx context.Context, arg AddEntryParams) error {
 		arg.EventID,
 		arg.Type,
 		arg.ActorID,
+		arg.ActorWorkflowID,
+		arg.ActorWorkflowRunID,
+		arg.ActorWorkflowOwnerID,
 		arg.ObjectKey,
 		arg.RecordID,
 		arg.Data,
@@ -283,7 +291,7 @@ func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) (A
 }
 
 const entriesByID = `-- name: EntriesByID :many
-SELECT tenant_id, id, event_id, type, actor_id, object_key, record_id, data, occurred_at FROM activity.entries WHERE id = ANY($1::uuid[])
+SELECT tenant_id, id, event_id, type, actor_id, object_key, record_id, data, occurred_at, actor_workflow_id, actor_workflow_run_id, actor_workflow_owner_id FROM activity.entries WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) EntriesByID(ctx context.Context, ids []uuid.UUID) ([]ActivityEntry, error) {
@@ -305,6 +313,9 @@ func (q *Queries) EntriesByID(ctx context.Context, ids []uuid.UUID) ([]ActivityE
 			&i.RecordID,
 			&i.Data,
 			&i.OccurredAt,
+			&i.ActorWorkflowID,
+			&i.ActorWorkflowRunID,
+			&i.ActorWorkflowOwnerID,
 		); err != nil {
 			return nil, err
 		}
