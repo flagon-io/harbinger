@@ -7,13 +7,12 @@ import (
 	"encoding/json/v2"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 )
 
 // publishedPath records each first-party manifest as last released: its version and the SHA-256 of its JSON.
-var publishedPath = filepath.Join("testdata", "published.json")
+const publishedPath = "testdata/published.json"
 
 type published struct {
 	Version string `json:"version"`
@@ -39,7 +38,7 @@ func TestPublishedVersions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(publishedPath, append(doc, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(publishedPath, append(doc, '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return
