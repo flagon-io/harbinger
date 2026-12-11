@@ -208,6 +208,9 @@ var takes = map[string]string{
 		"http://routing.internal:8002, or none, for straight-line ordering with no engine",
 	"GEOCODER_URL": "the geocoder addresses are placed with, Nominatim's origin on your private network, such as " +
 		"http://geocoder.internal:8080, or none, for addresses placed by people's pins alone",
+	"GEOIP_DATABASE": "the city database clients' addresses are placed with, a MaxMind DB file's path, such as " +
+		"/usr/share/harbinger/geoip/dbip-city-lite.mmdb (the one the API's image ships), or none, for addresses kept " +
+		"without their location",
 	"WEBAUTHN_RP_ID": "the domain passkeys are made for, which the app's host and the console's are at or under, " +
 		"such as example.com, or none, for an install whose app is at an IP address",
 	"SUDO_GATE": "who may reach the operators' console and its operations: none, networks (SUDO_ALLOWED_NETWORKS) " +

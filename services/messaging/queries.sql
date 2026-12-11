@@ -155,10 +155,11 @@ LIMIT @row_limit;
 
 -- name: RecordConsent :one
 INSERT INTO messaging.consents (id, address, channel, purpose, action, level, names_seller, method, source, evidence,
-  contact_id, message_id, ip_address, user_agent, recorded_by, create_digest, occurred_at)
+  contact_id, message_id, ip_address, ip_country, ip_region, ip_city, user_agent, recorded_by, create_digest,
+  occurred_at)
 VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @address, @channel, @purpose, @action, sqlc.narg(level),
   @names_seller, @method, @source, @evidence, sqlc.narg(contact_id), sqlc.narg(message_id), sqlc.narg(ip_address),
-  sqlc.narg(user_agent), sqlc.narg(recorded_by), sqlc.narg(create_digest), coalesce(sqlc.narg(occurred_at)::timestamptz, now()))
+  sqlc.narg(ip_country), sqlc.narg(ip_region), sqlc.narg(ip_city), sqlc.narg(user_agent), sqlc.narg(recorded_by), sqlc.narg(create_digest), coalesce(sqlc.narg(occurred_at)::timestamptz, now()))
 ON CONFLICT ON CONSTRAINT consents_pkey DO NOTHING
 RETURNING *;
 

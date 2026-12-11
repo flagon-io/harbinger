@@ -30,7 +30,9 @@ its object key and ID, and its words come from the app's template. Members' own 
   logged with why. A send's `key` makes it once: the same key again answers the message it made.
 - **The consent ledger** is appended, never changed: each entry is an address agreeing to (`granted`), or taking back
   (`revoked`), a channel and purpose, with how (a form, an import, the portal, a member, a signed agreement, a STOP or
-  START reply, an unsubscribe link, a provider's report), where, the words they agreed to, and when. An address's state
+  START reply, an unsubscribe link, a provider's report), where, the words they agreed to, and when; with a form's,
+  the address it was sent from and that address's approximate location
+  ([the client's location](architecture.md#requests)). An address's state
   is its newest entry. **Suppression** is apart from it: an address that bounced, complained or can't be reached gets
   nothing on that channel, whatever it agreed to.
 

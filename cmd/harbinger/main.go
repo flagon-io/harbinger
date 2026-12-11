@@ -72,6 +72,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/geo"
+	"github.com/flagon-io/harbinger/internal/geoip"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
@@ -1358,6 +1359,22 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// The GeoIP database clients' addresses are placed with, kept as evidence beside them: required outside local, none
+	// included, and opened here, so a file that isn't there, or isn't a city database, stops the API.
+	geoipConfig, err := geoip.LoadConfig(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	geoipDB, err := geoipConfig.Open()
+	if err != nil {
+		return err
+	}
+	var locator geoip.Locator
+	geoipKind := "none"
+	if geoipDB != nil {
+		defer func() { _ = geoipDB.Close() }()
+		locator, geoipKind = geoipDB, geoipDB.Type()
+	}
 	log := logger(cfg)
 	setDefault(log)
 	// Each role's model, and the fallback, checked against the model registry: one that isn't there, or is retired,
@@ -1444,10 +1461,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
-	p.quotes.WithSites(cfg.Sites)
+	p.quotes.WithSites(cfg.Sites).WithLocator(locator)
 	p.ai.WithModels(routes).WithLayout(layout)
 	p.messaging.WithTransports(messagingTransports(sending)).WithPublicURL(cfg.PublicURL).
-		WithSigning(sending.TwilioAuthToken, sending.ResendWebhookSecret)
+		WithSigning(sending.TwilioAuthToken, sending.ResendWebhookSecret).WithLocator(locator)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
 	// Workspaces' files are kept in a private bucket of their own, never the public one: without it, their uploads
@@ -1472,7 +1489,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
-		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind())
+		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind(),
+		"geoip", geoipKind)
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
 

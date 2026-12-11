@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   acceptanceBody,
+  acceptedFrom,
   canRevise,
   canSendAgain,
   emptyLine,
@@ -131,6 +132,22 @@ test("a quote's number says its revision past the first, and a draft has none", 
   assert.equal(quoteNumber({ number: null, revision: 2 }), "Draft, revision 2");
   assert.equal(quoteNumber({ number: 1042, revision: 1 }), "Quote 1042");
   assert.equal(quoteNumber({ number: "1042", revision: 3 }), "Quote 1042, revision 3");
+});
+
+test("an acceptance says where it came from: the address, and its place when the server placed it", () => {
+  assert.equal(acceptedFrom({ ip_address: null, ip_location: null }), "Unknown");
+  assert.equal(acceptedFrom({ ip_address: "203.0.113.7", ip_location: null }), "203.0.113.7");
+  assert.equal(
+    acceptedFrom({
+      ip_address: "203.0.113.7",
+      ip_location: { country: "US", region: "California", city: "San Francisco" },
+    }),
+    "203.0.113.7, near San Francisco, California, US",
+  );
+  assert.equal(
+    acceptedFrom({ ip_address: "2001:db8::1", ip_location: { country: "NZ", region: null, city: null } }),
+    "2001:db8::1, near NZ",
+  );
 });
 
 test("what can be done follows the status", () => {

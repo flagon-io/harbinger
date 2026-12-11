@@ -3,9 +3,12 @@ package main
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/flagon-io/harbinger/internal/geoip/geoiptest"
 )
 
 // keepDefault leaves the process's default logger be: serve, in a test, mustn't change it under the tests beside it.
@@ -56,6 +59,7 @@ const testEncryptionKey = "test:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 // workspace messaging's providers (MESSAGING_EMAIL_PROVIDER and MESSAGING_SMS_PROVIDER, each a provider, "log" or
 // "none"), the
 // routing engine (ROUTING_TRAVEL_URL, an origin or "none"), the geocoder (GEOCODER_URL, an origin or "none"), the
+// GeoIP database (GEOIP_DATABASE, a path or "none"), the
 // email it sends (MAIL_FROM, and RESEND_API_KEY here, where SMTP_URL would do), where new passwords are checked
 // against breaches, error tracking (POSTHOG_KEY, a key or "off"), and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
@@ -65,7 +69,7 @@ func TestServeFailsClosed(t *testing.T) {
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none"}
 	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "WEBAUTHN_RP_ID", "SUDO_GATE", "ORIGIN_LOCK",
 		"ENCRYPTION_KEY", "BILLING_PROVIDER", "AI_PROVIDER", "MESSAGING_EMAIL_PROVIDER", "MESSAGING_SMS_PROVIDER",
-		"ROUTING_TRAVEL_URL", "GEOCODER_URL", "MAIL_FROM", "RESEND_API_KEY",
+		"ROUTING_TRAVEL_URL", "GEOCODER_URL", "GEOIP_DATABASE", "MAIL_FROM", "RESEND_API_KEY",
 		"BREACH_CHECK_URL", "POSTHOG_KEY", "DATABASE_DIRECT_URL", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
@@ -81,7 +85,7 @@ func TestServeFailsClosed(t *testing.T) {
 			env[missing] = "example.test"
 		case "POSTHOG_KEY", "ORIGIN_LOCK":
 			env[missing] = "off"
-		case "BILLING_PROVIDER", "AI_PROVIDER", "ROUTING_TRAVEL_URL", "GEOCODER_URL":
+		case "BILLING_PROVIDER", "AI_PROVIDER", "ROUTING_TRAVEL_URL", "GEOCODER_URL", "GEOIP_DATABASE":
 			env[missing] = "none"
 		case "MESSAGING_EMAIL_PROVIDER", "MESSAGING_SMS_PROVIDER":
 			env[missing] = "log"
@@ -107,7 +111,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "BREACH_CHECK_URL": "https://pwned.example.test",
-		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
+		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "GEOIP_DATABASE": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"SERVICES": "all", "DATABASE_DIRECT_URL": testDirectURL}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
@@ -120,6 +124,22 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	}
 }
 
+// A GeoIP database that isn't there, or isn't a city database, stops the API, naming the setting.
+func TestServeRefusesABadGeoIPDatabase(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []string{filepath.Join(t.TempDir(), "missing.mmdb"), geoiptest.WriteType(t, "GeoLite2-ASN", nil)} {
+		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
+			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
+			"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "BREACH_CHECK_URL": "https://pwned.example.test",
+			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "GEOIP_DATABASE": bad, "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
+		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
+		if err == nil || !strings.Contains(err.Error(), "GEOIP_DATABASE") {
+			t.Errorf("serve with GEOIP_DATABASE at %s: %v, want it named", filepath.Base(bad), err)
+		}
+	}
+}
+
 // Where new passwords are checked is an origin, or the API doesn't start.
 func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 	t.Parallel()
@@ -128,7 +148,7 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 			"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "BREACH_CHECK_URL": bad,
-			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
+			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "GEOIP_DATABASE": "none", "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "BREACH_CHECK_URL") {
 			t.Errorf("serve with BREACH_CHECK_URL %q: %v, want it named", bad, err)

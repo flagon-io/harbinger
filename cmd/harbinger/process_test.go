@@ -21,7 +21,7 @@ func processEnv() map[string]string {
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test",
 		"RESEND_API_KEY": "set", "BREACH_CHECK_URL": "https://pwned.example.test", "POSTHOG_KEY": "off",
-		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
+		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "MESSAGING_EMAIL_PROVIDER": "log", "MESSAGING_SMS_PROVIDER": "log", "ROUTING_TRAVEL_URL": "none", "GEOCODER_URL": "none", "GEOIP_DATABASE": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"DATABASE_DIRECT_URL": testDirectURL}
 }
 

@@ -849,17 +849,12 @@ last part).
 
 ### The client's location, for evidence
 
-Every record that keeps a client's IP address as evidence keeps an approximate location beside it: audit events (as
-the privacy policy says), quote acceptances, and the consent ledger. Take the address from the request's context
-(`auth.WithClientIP`, set at the edge), never from a header read again. Look the location up on our own servers, from
-a GeoIP database file shipped with the API, read behind one small interface so the provider changes by configuration:
-DB-IP Lite, free, by default, and MaxMind GeoIP2 as the upgrade for a workspace or an install that needs it to be more
-accurate. DB-IP Lite is under CC BY 4.0, so credit it on the privacy page when it ships. Keep the address and location
-only as long as the record they're evidence for (the audit history: 90 days included, longer when a workspace pays for
-it, [Pricing](../product/pricing.md)).
+Audit events keep the client's address and its approximate location beside it, as the privacy policy says, placed as
+quote acceptances and consents are ([the client's location](architecture.md#requests), `internal/geoip`). Keep both
+only as long as the audit history (90 days included, longer when a workspace pays for it,
+[Pricing](../product/pricing.md)).
 
-**Waits on:** nothing for quotes and consent; the audit log itself for audit events. The security log keeps only a hash
-of the client's network, and stays that way.
+**Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
 
 ### Signatures: ours, or a provider's
 

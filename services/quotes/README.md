@@ -64,8 +64,9 @@ workspace has Quotes.
 Accepting records, as evidence ([electronic signatures](https://www.syntaqx.com/docs/compliance/electronic-signatures)):
 the name the customer typed, the signature they drew (a PNG data URL, at most 200 KB), the version of the consent text
 they agreed to (`ConsentVersion`, sent back from the link, 409 if it changed meanwhile), the SHA-256 of the quote as
-they were shown it (the link's document, as deterministic JSON), and the server's time, the client's address and
-browser. An acceptance is written once: a trigger refuses any change, and only a workspace's purge removes it.
+they were shown it (the link's document, as deterministic JSON), and the server's time, the client's address, its
+approximate location (`ip_location`: the country, region and city its network is in, from the API's GeoIP database,
+[the client's location](../../docs/engineering/architecture.md#requests)) and browser. An acceptance is written once: a trigger refuses any change, and only a workspace's purge removes it.
 
 ## What accepting makes
 
@@ -96,6 +97,4 @@ quote makes nothing: there's no customer yet, and a recurring line needs a place
   record, are next ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
 - **An e-signature provider.** Signing is our own ceremony; a workspace connecting a provider instead comes with the
   connectors' registry.
-- **The address's location.** The client's address is kept; its approximate location, from a GeoIP file, comes with
-  [the client's location](../../docs/engineering/open-work.md#the-clients-location-for-evidence).
 - **Options and approvals.** One set of lines a quote: no good-better-best options, and no discount approval bands.

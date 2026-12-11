@@ -15,7 +15,7 @@ import (
 )
 
 const acceptances = `-- name: Acceptances :many
-SELECT tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at FROM quotes.acceptances WHERE quote_id = ANY($1::uuid[])
+SELECT tenant_id, id, quote_id, signed_name, signature, consent_version, document_sha256, ip_address, user_agent, accepted_at, ip_country, ip_region, ip_city FROM quotes.acceptances WHERE quote_id = ANY($1::uuid[])
 `
 
 func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]QuotesAcceptance, error) {
@@ -38,6 +38,9 @@ func (q *Queries) Acceptances(ctx context.Context, quoteIds []uuid.UUID) ([]Quot
 			&i.IpAddress,
 			&i.UserAgent,
 			&i.AcceptedAt,
+			&i.IpCountry,
+			&i.IpRegion,
+			&i.IpCity,
 		); err != nil {
 			return nil, err
 		}
@@ -202,8 +205,9 @@ func (q *Queries) GetQuote(ctx context.Context, id uuid.UUID) (QuotesQuote, erro
 
 const insertAcceptance = `-- name: InsertAcceptance :exec
 INSERT INTO quotes.acceptances (quote_id, signed_name, signature, consent_version, document_sha256, ip_address,
-  user_agent)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+  ip_country, ip_region, ip_city, user_agent)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10)
 `
 
 type InsertAcceptanceParams struct {
@@ -213,6 +217,9 @@ type InsertAcceptanceParams struct {
 	ConsentVersion string
 	DocumentSha256 []byte
 	IpAddress      *netip.Addr
+	IpCountry      *string
+	IpRegion       *string
+	IpCity         *string
 	UserAgent      string
 }
 
@@ -224,6 +231,9 @@ func (q *Queries) InsertAcceptance(ctx context.Context, arg InsertAcceptancePara
 		arg.ConsentVersion,
 		arg.DocumentSha256,
 		arg.IpAddress,
+		arg.IpCountry,
+		arg.IpRegion,
+		arg.IpCity,
 		arg.UserAgent,
 	)
 	return err
