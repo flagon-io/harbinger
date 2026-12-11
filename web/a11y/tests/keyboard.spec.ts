@@ -589,7 +589,6 @@ test.describe("signed in", () => {
     const nav = page.getByRole("navigation", { name: "Workspace" });
     for (const name of [
       "Overview",
-      "Objects",
       "Agreements",
       "My day",
       "Contacts",
@@ -601,6 +600,7 @@ test.describe("signed in", () => {
       "Members",
       "Invitations",
       "Teams",
+      "Objects",
       "Apps",
       "Settings",
     ]) {
