@@ -10,6 +10,7 @@ import {
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
+  MapIcon,
   RouteIcon,
   ScrollTextIcon,
   PackageIcon,
@@ -17,6 +18,7 @@ import {
   StoreIcon,
   UsersIcon,
   UsersRoundIcon,
+  WaypointsIcon,
 } from "lucide-react";
 
 import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
@@ -73,8 +75,9 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "schedule", label: "Schedule", icon: CalendarClockIcon, to: { path: "schedule" } },
     ],
   },
-  // The Field service app's own, listed where it's installed: its jobs, the work done for customers at their places,
-  // and its dispatch board, the technicians' day to put the jobs on.
+  // The Field service app's own, listed where it's installed: its jobs, the work done for customers at their places;
+  // its dispatch board, the technicians' day to put the jobs on; the territories they work; and the route plans that
+  // order a day's visits into each technician's route.
   {
     id: "field-service",
     label: "Field service",
@@ -82,6 +85,8 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
       { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },
+      { id: "territories", label: "Territories", icon: MapIcon, to: { path: "territories" } },
+      { id: "route-plans", label: "Route plans", icon: WaypointsIcon, to: { path: "route-plans" } },
     ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.

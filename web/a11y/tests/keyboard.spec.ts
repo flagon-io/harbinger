@@ -580,6 +580,36 @@ test.describe("signed in", () => {
     });
   }
 
+  // A map is worked by its buttons, never by pointing alone: zoom in and out and show everything, each showing focus,
+  // and drawing an area corner by corner at the map's center, taking one back and clearing it, each said as it's done.
+  test("a map's controls and drawing an area, by keyboard", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/territories/new`);
+    const controls = page.getByRole("group", { name: "Map controls" });
+    await expect(controls.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+    // From the form's last field before the map, past the map itself, which takes focus to pan by the arrow keys.
+    await page.locator("#territory-postal-codes").focus();
+    const keys = new Keyboard(page);
+    const seen = await keys.tabTo(named("Zoom in"), 5);
+    expect(seen.map((f) => f.name)).toEqual(["The territory's area", "Zoom in"]);
+    await page.keyboard.press("Enter");
+    expect((await keys.press("Tab"))?.name).toBe("Zoom out");
+    await page.keyboard.press("Enter");
+    expect((await keys.press("Tab"))?.name).toBe("Show everything");
+    await page.keyboard.press("Enter");
+
+    const said = page.getByText(/^(No area drawn|\d+ corners? drawn)\.$/);
+    await expect(said).toHaveText("No area drawn.");
+    await keys.tabTo(named("Add corner at the center"));
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+    await expect(said).toHaveText("3 corners drawn.");
+    expect((await keys.press("Tab"))?.name).toBe("Take back a corner");
+    await page.keyboard.press("Enter");
+    await expect(said).toHaveText("2 corners drawn.");
+    expect((await keys.press("Tab"))?.name).toBe("Clear the area");
+    await page.keyboard.press("Enter");
+    await expect(said).toHaveText("No area drawn.");
+  });
+
   // Every page is a link. Collapsed to icons, each row, the first under a group's hidden label included, still names
   // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales once installed) and its
   // people, each group under its heading; what configures it is in its settings, grouped under their headings, every

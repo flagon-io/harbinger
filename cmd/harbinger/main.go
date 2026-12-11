@@ -886,9 +886,11 @@ func command(cmd string) error {
 		return runHealthcheck(ctx, os.Getenv, args)
 	case "routing":
 		return runRouting(ctx, os.Getenv, args, os.Stdout)
+	case "map-tiles":
+		return runMapTiles(ctx, os.Getenv, args, os.Stdout)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
-			"listings, operators, import-client-document, service-token-key, reseal, healthcheck or routing", cmd)
+			"listings, operators, import-client-document, service-token-key, reseal, healthcheck, routing or map-tiles", cmd)
 	}
 }
 

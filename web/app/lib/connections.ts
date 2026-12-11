@@ -24,6 +24,7 @@ export const categories = [
   ["email", "Email and marketing"],
   ["signatures", "E-signature"],
   ["files", "Files and storage"],
+  ["maps", "Maps"],
   ["developer", "Developer tools"],
   ["support", "Support"],
   ["commerce", "Commerce"],

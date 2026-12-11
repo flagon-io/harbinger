@@ -309,6 +309,17 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
   // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
   "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),
+  // The territory the member adds as they sign in (auth.setup.ts), in the list and on its map, and on its own page.
+  "/[workspace]/territories": visit(`/${workspace}/territories`, "member"),
+  "/[workspace]/territories/new": visit(`/${workspace}/territories/new`, "member"),
+  "/[workspace]/territories/[territoryId]": visit(`/${workspace}/territories/[territoryId]`, "member", {
+    from: `/${workspace}/territories`,
+  }),
+  // Today's plans in UTC, with the preview the member makes as they sign in, and that plan's own page.
+  "/[workspace]/route-plans": visit(`/${workspace}/route-plans?tz=UTC`, "member", { heading: /^Route plans$/ }),
+  "/[workspace]/route-plans/[routePlanId]": visit(`/${workspace}/route-plans/[routePlanId]`, "member", {
+    from: `/${workspace}/route-plans?tz=UTC`,
+  }),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.

@@ -131,6 +131,8 @@ const webEnv = {
   // never follow.
   STATUS_PAGE_URL: "https://status.example.com",
   SUPPORT_URL: "mailto:help@example.com",
+  // No tiles: the maps draw their places without streets, as an install without any does, and say so.
+  MAP_TILES_URL: "none",
 };
 
 // Production, with analytics on: a project's key that's no one's, and PostHog on a closed port (production takes only

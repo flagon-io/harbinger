@@ -28,7 +28,7 @@ export async function streamed(page: Page) {
  * before that, it has none. Read from React's own markers, since nothing on the page says so: the root is hydrated
  * when it no longer says it's dehydrated, and a part that streamed in (a Suspense boundary, hydrated on its own) when
  * its interactive and labelled elements have their fibers: what hydrating wires up. Not every element: what lives
- * outside React's tree never has one (a <title> streamed into the body, a chart library's measuring span).
+ * outside React's tree never has one (a <title> streamed into the body, a chart library's measuring span, a map's canvas).
  */
 export async function hydrated(page: Page) {
   // What's still waiting, or "" once nothing is: said in the failure, should it never come.
@@ -44,6 +44,9 @@ export async function hydrated(page: Page) {
         "a[href], button, input:not([type=hidden]), select, textarea, label, [role], [tabindex], " +
         "[aria-labelledby], [aria-describedby], [aria-controls]";
       for (const el of document.body.querySelectorAll(wired)) {
+        // A map's insides are MapLibre's own (its canvas, a marker's holder), made in the browser, never React's.
+        const map = el.closest(".maplibregl-map");
+        if (map && map !== el) continue;
         if (!Object.keys(el).some((k) => k.startsWith("__reactFiber$"))) {
           return `a <${el.tagName.toLowerCase()}> without a fiber: ${el.outerHTML.slice(0, 160)}`;
         }

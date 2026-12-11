@@ -21,6 +21,7 @@ const (
 	CategoryEmail         = "email"
 	CategorySignatures    = "signatures"
 	CategoryFiles         = "files"
+	CategoryMaps          = "maps"
 	CategoryDeveloper     = "developer"
 	CategorySupport       = "support"
 	CategoryCommerce      = "commerce"
@@ -44,6 +45,7 @@ var plannedIn = map[string]string{
 	CategoryEmail:         "Email through %s, sent from and filed against your records.",
 	CategorySignatures:    "Agreements and quotes sent for signature through %s, signed copies filed back.",
 	CategoryFiles:         "Files in %s attached to the records they belong to.",
+	CategoryMaps:          "Every map in the workspace drawn from %s's tiles, in place of the built-in OpenStreetMap one.",
 	CategoryDeveloper:     "Issues and changes in %s linked to the work and the customers they're for.",
 	CategorySupport:       "Tickets and conversations in %s tied to the customer they're from.",
 	CategoryCommerce:      "Orders, products and customers from %s kept in step with Harbinger.",
@@ -83,6 +85,9 @@ var planned = func() []Connector {
 		{CategoryFiles, "dropbox", "Dropbox"},
 		{CategoryFiles, "onedrive", "OneDrive"},
 		{CategoryFiles, "box", "Box"},
+		{CategoryMaps, "maptiler", "MapTiler"},
+		{CategoryMaps, "stadia-maps", "Stadia Maps"},
+		{CategoryMaps, "mapbox", "Mapbox"},
 		{CategoryDeveloper, "github", "GitHub"},
 		{CategoryDeveloper, "gitlab", "GitLab"},
 		{CategoryDeveloper, "jira", "Jira"},

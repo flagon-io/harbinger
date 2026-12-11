@@ -30,6 +30,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Sandboxes](sandboxes.md)                                | The design for a workspace's sandboxes: copied configuration, anonymized data, promotion.       |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
 | [The routing engine](routing.md)                         | How stops are ordered and assigned to vehicles: our model, the engine, its fallback, settings.  |
+| [Maps](maps.md)                                          | Map tiles from our own storage: one PMTiles archive, served by the app, drawn by MapLibre GL.   |
 | [Compliance's foundation](compliance.md)                 | The jurisdiction rules engine and its dataset, keeping the rules current, and the invariants.   |
 | [Secrets at rest](secrets.md)                            | How secrets kept for use are sealed, the install's keys, rotating them, and re-sealing.         |
 | [Reporting](reporting.md)                                | The design for numbers over any object: aggregates, metrics, dashboards, scheduled reports.     |

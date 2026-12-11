@@ -147,6 +147,8 @@ services:
       # The app forwards each person's address to the API with it.
       INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
       ORIGIN_LOCK: "off"
+      # Where the maps' streets come from: a folder in object storage holding the region's tiles, or none.
+      MAP_TILES_URL: ${MAP_TILES_URL:?set MAP_TILES_URL in .env, or none}
       POSTHOG_KEY: "off"
       # The API's: the app shows one workspace where it runs one.
       WORKSPACE_MODE: ${WORKSPACE_MODE:-multi}

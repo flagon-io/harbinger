@@ -53,10 +53,11 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
-  # RustFS, S3-compatible object storage, for the files the API keeps (internal/storage): avatars. Hosted, it's Tigris
-  # (docs/engineering/deployment.md). Pinned to a release: RustFS publishes no major or minor tags. On every start,
-  # compose/rustfs/bootstrap makes the harbinger-avatars bucket if it's missing, lets anyone read what's under
-  # avatars/ (and nothing else), and lets the app on :3002 upload to it from the browser. Its console is at
+  # RustFS, S3-compatible object storage, for the files the API keeps (internal/storage): avatars, and the maps' tiles
+  # (`make map-tiles`). Hosted, it's Tigris (docs/engineering/deployment.md). Pinned to a release: RustFS publishes no
+  # major or minor tags. On every start, compose/rustfs/bootstrap makes the harbinger-avatars bucket if it's missing,
+  # lets anyone read what's under avatars/ and maps/ (and nothing else), and lets the app on :3002 upload to it from
+  # the browser. Its console is at
   # http://localhost:9001, as harbinger and the secret below.
   rustfs:
     image: rustfs/rustfs:1.0.7

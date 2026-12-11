@@ -687,6 +687,7 @@ test("scripts run only with the response's nonce, in every environment", () => {
     assert.deepEqual(csp.get("style-src-attr"), ["'unsafe-inline'"]);
     assert.deepEqual(csp.get("default-src"), ["'self'"]);
     assert.deepEqual(csp.get("connect-src"), ["'self'"]);
+    assert.deepEqual(csp.get("worker-src"), ["'self'"], "a map's worker, from the site alone");
     assert.deepEqual(csp.get("object-src"), ["'none'"]);
     assert.deepEqual(csp.get("base-uri"), ["'none'"]);
     assert.deepEqual(csp.get("form-action"), ["'self'"]);

@@ -118,6 +118,8 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   schedule: "Who and what is booked, and when",
   jobs: "The work done for customers, at their places",
   dispatch: "Put jobs on the technicians' day",
+  territories: "The areas technicians work, and on which days",
+  "route-plans": "Order a day's visits into each technician's route",
   members: "Who's in the workspace, and their roles",
   "members/invitations": "Invite people, and see who's yet to join",
   teams: "Groups of members, to share work with",

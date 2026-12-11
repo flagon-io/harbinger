@@ -155,6 +155,37 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newJob.getByRole("button", { name: "Add job" }).click();
   await page.waitForURL((url) => /^\/[^/]+\/jobs\/job_[0-9a-z]{26}$/.test(url.pathname));
 
+  // A territory's page needs a territory, and a route plan's a plan: the member adds one of each through the API, as
+  // the pages would: a territory they work, drawn and with a depot, and today's plan for it (in UTC, the zone the scan
+  // visits the plans in), a preview, so its page offers Apply.
+  const me = await asMember<{ id: string }>("GET", "/users/me");
+  const territory = await asMember<{ id: string }>("POST", `/workspaces/${workspaceId}/territories`, {
+    name: "Accessibility North",
+    color: "#2563eb",
+    postal_codes: ["19801"],
+    area: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [-75.6, 39.7],
+          [-75.5, 39.7],
+          [-75.5, 39.8],
+          [-75.6, 39.8],
+          [-75.6, 39.7],
+        ],
+      ],
+    },
+    route_days: [1, 2, 3, 4, 5, 6, 7],
+    technician_ids: [me.id],
+    depot: { longitude: -75.55, latitude: 39.74 },
+  });
+  await asMember("POST", `/workspaces/${workspaceId}/route-plans`, {
+    day: new Date().toISOString().slice(0, 10),
+    zone: "UTC",
+    territory_id: territory.id,
+    apply: false,
+  });
+
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.
   await visit(page, `${origins.app}/${workspace}/members/invitations`);
