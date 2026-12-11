@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -100,8 +101,8 @@ func TestComposeLinks(t *testing.T) {
 			t.Errorf("a link to %q: want https on staging's www or app", l[1])
 		}
 	}
-	for _, s := range []string{"https://useharbinger.dev/brand/email/wordmark-void-on-bone@2x.png",
-		"https://useharbinger.dev/brand/email/wordmark-bone-on-void@2x.png", "https://app.useharbinger.dev/settings/sessions",
+	for _, s := range []string{"https://useharbinger.dev/brand/email/wordmark-light@2x.png",
+		"https://useharbinger.dev/brand/email/wordmark-dark@2x.png", "https://app.useharbinger.dev/settings/sessions",
 		`href="https://useharbinger.dev/"`} {
 		if !strings.Contains(m.HTML, s) {
 			t.Errorf("the HTML doesn't link %q", s)
@@ -181,7 +182,7 @@ func TestComposeWithoutASite(t *testing.T) {
 			t.Errorf("a link to %q: want the app's alone", l[1])
 		}
 	}
-	for _, s := range []string{"https://harbinger.example.com/brand/email/wordmark-void-on-bone@2x.png",
+	for _, s := range []string{"https://harbinger.example.com/brand/email/wordmark-light@2x.png",
 		`href="https://harbinger.example.com/"`} {
 		if !strings.Contains(m.HTML, s) {
 			t.Errorf("the HTML doesn't link %q", s)
@@ -201,6 +202,27 @@ func TestComposeNeedsALayout(t *testing.T) {
 		}
 	}()
 	Layout{}.Compose("alex@example.com", "Subject", sample)
+}
+
+// Each wordmark is drawn on the card it sits on, the light card's white or the dark one's near-black (email.tmpl), so
+// it shows no box of its own in either scheme: make icons redraws it from the same colors.
+func TestWordmarkGroundIsTheCard(t *testing.T) {
+	t.Parallel()
+	for file, card := range map[string]string{wordmark.Light: "#ffffff", wordmark.Dark: "#171717"} {
+		r, err := os.Open(filepath.Join("..", "..", "web", "www", "public", filepath.FromSlash(file)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(r)
+		_ = r.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		cr, cg, cb, _ := img.At(img.Bounds().Min.X, img.Bounds().Min.Y).RGBA()
+		if got := fmt.Sprintf("#%02x%02x%02x", cr>>8, cg>>8, cb>>8); got != card {
+			t.Errorf("%s's ground is %s, want the card's %s", file, got, card)
+		}
+	}
 }
 
 // The wordmark's files on www are drawn at the size the template shows them: 1x at Width by Height, @2x at twice that,
