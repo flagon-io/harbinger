@@ -50,7 +50,7 @@ func (q *Queries) GetJurisdiction(ctx context.Context, id uuid.UUID) (Applicatio
 }
 
 const getRecord = `-- name: GetRecord :one
-SELECT r.id, r.tenant_id, r.corrects_id, r.jurisdiction, r.product_item_id, r.product_name, r.product_registration_number, r.product_active_ingredient, r.amount_value, r.amount_unit, r.rate_value, r.rate_unit, r.area_value, r.area_unit, r.target, r.method, r.temperature_value, r.temperature_unit, r.wind_speed_value, r.wind_speed_unit, r.wind_direction, r.weather_conditions, r.applied_at, r.zone, r.applicator_id, r.applicator_name, r.applicator_license, r.customer_id, r.customer_name, r.place_id, r.address, r.longitude, r.latitude, r.visit_id, r.notes, r.recorded_at, r.recorded_longitude, r.recorded_latitude, r.recorded_accuracy_meters, r.received_at, r.created_by, r.create_digest, r.changed_xact, coalesce(cb.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS corrected_by
+SELECT r.id, r.tenant_id, r.corrects_id, r.jurisdiction, r.product_item_id, r.product_name, r.product_registration_number, r.product_active_ingredient, r.amount_value, r.amount_unit, r.rate_value, r.rate_unit, r.area_value, r.area_unit, r.target, r.method, r.temperature_value, r.temperature_unit, r.wind_speed_value, r.wind_speed_unit, r.wind_direction, r.weather_conditions, r.applied_at, r.zone, r.applicator_id, r.applicator_name, r.applicator_license, r.customer_id, r.customer_name, r.place_id, r.address, r.longitude, r.latitude, r.visit_id, r.notes, r.recorded_at, r.recorded_longitude, r.recorded_latitude, r.recorded_accuracy_meters, r.received_at, r.created_by, r.create_digest, r.changed_xact, r.job_id, r.location, coalesce(cb.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS corrected_by
 FROM applicationrecords.records r
 LEFT JOIN LATERAL (
   SELECT c.id FROM applicationrecords.records c WHERE c.corrects_id = r.id ORDER BY c.id DESC LIMIT 1
@@ -112,6 +112,8 @@ func (q *Queries) GetRecord(ctx context.Context, id uuid.UUID) (GetRecordRow, er
 		&i.ApplicationrecordsRecord.CreatedBy,
 		&i.ApplicationrecordsRecord.CreateDigest,
 		&i.ApplicationrecordsRecord.ChangedXact,
+		&i.ApplicationrecordsRecord.JobID,
+		&i.ApplicationrecordsRecord.Location,
 		&i.CorrectedBy,
 	)
 	return i, err
@@ -156,7 +158,7 @@ INSERT INTO applicationrecords.records (
   temperature_value, temperature_unit, wind_speed_value, wind_speed_unit, wind_direction, weather_conditions,
   applied_at, zone, applicator_id, applicator_name, applicator_license, customer_id, customer_name, place_id, address,
   longitude, latitude, visit_id, notes, recorded_at, recorded_longitude, recorded_latitude, recorded_accuracy_meters,
-  created_by, create_digest
+  created_by, create_digest, job_id, location
 ) VALUES (
   $1, $2, $3, $4, $5,
   $6, $7, $8,
@@ -167,7 +169,8 @@ INSERT INTO applicationrecords.records (
   $26, $27, $28, $29,
   $30, $31, $32, $33, $34,
   $35, $36, $37,
-  $38, $39, $40
+  $38, $39, $40, $41,
+  $42
 )
 ON CONFLICT (tenant_id, id) DO NOTHING
 `
@@ -213,6 +216,8 @@ type InsertRecordParams struct {
 	RecordedAccuracyMeters    *float64
 	CreatedBy                 *uuid.UUID
 	CreateDigest              []byte
+	JobID                     *uuid.UUID
+	Location                  string
 }
 
 // Appended once: the client's ID again makes nothing, and the caller reads what it made (GetRecord).
@@ -258,6 +263,8 @@ func (q *Queries) InsertRecord(ctx context.Context, arg InsertRecordParams) (int
 		arg.RecordedAccuracyMeters,
 		arg.CreatedBy,
 		arg.CreateDigest,
+		arg.JobID,
+		arg.Location,
 	)
 	if err != nil {
 		return 0, err
@@ -386,7 +393,7 @@ func (q *Queries) ListJurisdictions(ctx context.Context, arg ListJurisdictionsPa
 }
 
 const listRecords = `-- name: ListRecords :many
-SELECT r.id, r.tenant_id, r.corrects_id, r.jurisdiction, r.product_item_id, r.product_name, r.product_registration_number, r.product_active_ingredient, r.amount_value, r.amount_unit, r.rate_value, r.rate_unit, r.area_value, r.area_unit, r.target, r.method, r.temperature_value, r.temperature_unit, r.wind_speed_value, r.wind_speed_unit, r.wind_direction, r.weather_conditions, r.applied_at, r.zone, r.applicator_id, r.applicator_name, r.applicator_license, r.customer_id, r.customer_name, r.place_id, r.address, r.longitude, r.latitude, r.visit_id, r.notes, r.recorded_at, r.recorded_longitude, r.recorded_latitude, r.recorded_accuracy_meters, r.received_at, r.created_by, r.create_digest, r.changed_xact, coalesce(cb.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS corrected_by
+SELECT r.id, r.tenant_id, r.corrects_id, r.jurisdiction, r.product_item_id, r.product_name, r.product_registration_number, r.product_active_ingredient, r.amount_value, r.amount_unit, r.rate_value, r.rate_unit, r.area_value, r.area_unit, r.target, r.method, r.temperature_value, r.temperature_unit, r.wind_speed_value, r.wind_speed_unit, r.wind_direction, r.weather_conditions, r.applied_at, r.zone, r.applicator_id, r.applicator_name, r.applicator_license, r.customer_id, r.customer_name, r.place_id, r.address, r.longitude, r.latitude, r.visit_id, r.notes, r.recorded_at, r.recorded_longitude, r.recorded_latitude, r.recorded_accuracy_meters, r.received_at, r.created_by, r.create_digest, r.changed_xact, r.job_id, r.location, coalesce(cb.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS corrected_by
 FROM applicationrecords.records r
 LEFT JOIN LATERAL (
   SELECT c.id FROM applicationrecords.records c WHERE c.corrects_id = r.id ORDER BY c.id DESC LIMIT 1
@@ -395,15 +402,25 @@ WHERE ($1::boolean
     OR NOT EXISTS (SELECT 1 FROM applicationrecords.records c WHERE c.corrects_id = r.id))
   AND ($2::text IS NULL OR r.jurisdiction = $2::text)
   AND ($3::uuid IS NULL OR r.visit_id = $3::uuid)
-  AND ($4::uuid IS NULL OR r.id < $4::uuid)
+  AND ($4::uuid IS NULL OR r.job_id = $4::uuid)
+  AND ($5::uuid IS NULL OR r.applicator_id = $5::uuid)
+  AND ($6::uuid IS NULL OR r.product_item_id = $6::uuid)
+  AND ($7::timestamptz IS NULL OR r.applied_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR r.applied_at < $8::timestamptz)
+  AND ($9::uuid IS NULL OR r.id < $9::uuid)
 ORDER BY r.id DESC
-LIMIT $5
+LIMIT $10
 `
 
 type ListRecordsParams struct {
 	IncludeCorrected bool
 	Jurisdiction     *string
 	VisitID          *uuid.UUID
+	JobID            *uuid.UUID
+	ApplicatorID     *uuid.UUID
+	ProductItemID    *uuid.UUID
+	AppliedFrom      *time.Time
+	AppliedUntil     *time.Time
 	After            *uuid.UUID
 	RowLimit         int32
 }
@@ -414,13 +431,18 @@ type ListRecordsRow struct {
 }
 
 // Newest first, a page at a time: the latest of each chain of corrections, unless it asks for the corrected too;
-// narrowed to a jurisdiction or a visit.
+// narrowed to a jurisdiction, a visit, a job, who applied it, what was applied, and when it was applied.
 // corrected_by is the nil UUID for none.
 func (q *Queries) ListRecords(ctx context.Context, arg ListRecordsParams) ([]ListRecordsRow, error) {
 	rows, err := q.db.Query(ctx, listRecords,
 		arg.IncludeCorrected,
 		arg.Jurisdiction,
 		arg.VisitID,
+		arg.JobID,
+		arg.ApplicatorID,
+		arg.ProductItemID,
+		arg.AppliedFrom,
+		arg.AppliedUntil,
 		arg.After,
 		arg.RowLimit,
 	)
@@ -475,6 +497,8 @@ func (q *Queries) ListRecords(ctx context.Context, arg ListRecordsParams) ([]Lis
 			&i.ApplicationrecordsRecord.CreatedBy,
 			&i.ApplicationrecordsRecord.CreateDigest,
 			&i.ApplicationrecordsRecord.ChangedXact,
+			&i.ApplicationrecordsRecord.JobID,
+			&i.ApplicationrecordsRecord.Location,
 			&i.CorrectedBy,
 		); err != nil {
 			return nil, err
@@ -512,7 +536,7 @@ func (q *Queries) LockJurisdiction(ctx context.Context, id uuid.UUID) (Applicati
 }
 
 const recordChanges = `-- name: RecordChanges :many
-SELECT id, tenant_id, corrects_id, jurisdiction, product_item_id, product_name, product_registration_number, product_active_ingredient, amount_value, amount_unit, rate_value, rate_unit, area_value, area_unit, target, method, temperature_value, temperature_unit, wind_speed_value, wind_speed_unit, wind_direction, weather_conditions, applied_at, zone, applicator_id, applicator_name, applicator_license, customer_id, customer_name, place_id, address, longitude, latitude, visit_id, notes, recorded_at, recorded_longitude, recorded_latitude, recorded_accuracy_meters, received_at, created_by, create_digest, changed_xact FROM applicationrecords.records
+SELECT id, tenant_id, corrects_id, jurisdiction, product_item_id, product_name, product_registration_number, product_active_ingredient, amount_value, amount_unit, rate_value, rate_unit, area_value, area_unit, target, method, temperature_value, temperature_unit, wind_speed_value, wind_speed_unit, wind_direction, weather_conditions, applied_at, zone, applicator_id, applicator_name, applicator_license, customer_id, customer_name, place_id, address, longitude, latitude, visit_id, notes, recorded_at, recorded_longitude, recorded_latitude, recorded_accuracy_meters, received_at, created_by, create_digest, changed_xact, job_id, location FROM applicationrecords.records
 WHERE (changed_xact, id) > ($1::text::xid8, $2::uuid)
   AND changed_xact < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY changed_xact, id
@@ -580,6 +604,8 @@ func (q *Queries) RecordChanges(ctx context.Context, arg RecordChangesParams) ([
 			&i.CreatedBy,
 			&i.CreateDigest,
 			&i.ChangedXact,
+			&i.JobID,
+			&i.Location,
 		); err != nil {
 			return nil, err
 		}
@@ -603,7 +629,7 @@ func (q *Queries) RecordExists(ctx context.Context, id uuid.UUID) (bool, error) 
 }
 
 const reportRecords = `-- name: ReportRecords :many
-SELECT r.id, r.tenant_id, r.corrects_id, r.jurisdiction, r.product_item_id, r.product_name, r.product_registration_number, r.product_active_ingredient, r.amount_value, r.amount_unit, r.rate_value, r.rate_unit, r.area_value, r.area_unit, r.target, r.method, r.temperature_value, r.temperature_unit, r.wind_speed_value, r.wind_speed_unit, r.wind_direction, r.weather_conditions, r.applied_at, r.zone, r.applicator_id, r.applicator_name, r.applicator_license, r.customer_id, r.customer_name, r.place_id, r.address, r.longitude, r.latitude, r.visit_id, r.notes, r.recorded_at, r.recorded_longitude, r.recorded_latitude, r.recorded_accuracy_meters, r.received_at, r.created_by, r.create_digest, r.changed_xact FROM applicationrecords.records r
+SELECT r.id, r.tenant_id, r.corrects_id, r.jurisdiction, r.product_item_id, r.product_name, r.product_registration_number, r.product_active_ingredient, r.amount_value, r.amount_unit, r.rate_value, r.rate_unit, r.area_value, r.area_unit, r.target, r.method, r.temperature_value, r.temperature_unit, r.wind_speed_value, r.wind_speed_unit, r.wind_direction, r.weather_conditions, r.applied_at, r.zone, r.applicator_id, r.applicator_name, r.applicator_license, r.customer_id, r.customer_name, r.place_id, r.address, r.longitude, r.latitude, r.visit_id, r.notes, r.recorded_at, r.recorded_longitude, r.recorded_latitude, r.recorded_accuracy_meters, r.received_at, r.created_by, r.create_digest, r.changed_xact, r.job_id, r.location FROM applicationrecords.records r
 WHERE r.jurisdiction = $1
   AND r.applied_at >= $2 AND r.applied_at < $3
   AND NOT EXISTS (SELECT 1 FROM applicationrecords.records c WHERE c.corrects_id = r.id)
@@ -684,6 +710,8 @@ func (q *Queries) ReportRecords(ctx context.Context, arg ReportRecordsParams) ([
 			&i.CreatedBy,
 			&i.CreateDigest,
 			&i.ChangedXact,
+			&i.JobID,
+			&i.Location,
 		); err != nil {
 			return nil, err
 		}
