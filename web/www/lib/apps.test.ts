@@ -25,7 +25,7 @@ test("a planned app reads as on the roadmap and not committed, naming what to us
   // every planned app names an integration to use meanwhile, but these, which no connector does the job of yet
   assert.deepEqual(
     planned.filter((m) => meanwhileFor(m.slug).length === 0).map((m) => m.slug),
-    ["forecasting", "forms", "recognition", "dashboards", "reports", "analytics", "approvals", "app-builder"],
+    ["forecasting", "forms", "recognition", "analytics", "approvals", "app-builder"],
   );
 });
 
