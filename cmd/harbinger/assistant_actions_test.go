@@ -131,8 +131,12 @@ func TestAssistantFindsReadsAndProposes(t *testing.T) {
 	if !slices.ContainsFunc(reqs[0].Tools, func(tool ai.Tool) bool { return tool.Name == "call_action" }) {
 		t.Fatalf("the assistant's conversation has no actions: %+v", reqs[0].Tools)
 	}
-	if !strings.Contains(reqs[0].Context, `"page":"teams"`) {
-		t.Errorf("the context doesn't say the page: %s", reqs[0].Context)
+	var said strings.Builder // the context sent with the person's message
+	for _, b := range reqs[0].Messages[len(reqs[0].Messages)-1].Blocks {
+		said.WriteString(b.Context)
+	}
+	if !strings.Contains(said.String(), `"page":"teams"`) {
+		t.Errorf("the context doesn't say the page: %s", said.String())
 	}
 	found := toolResult(t, reqs, 1)
 	if found.IsError || !strings.Contains(found.Content, `"name":"create-workspace-team"`) ||
