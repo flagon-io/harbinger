@@ -354,8 +354,10 @@ earlier one committed. So:
 - **Not ordered:** events of different producers (identity's and tenants' logs have no order between them), events in
   different [partitions](#subscriptions) of one subscription, side effects, and webhook deliveries.
 
-It relays every 500 milliseconds with ±20% jitter, at once when a commit in its process wakes it, and again at once
-after a full batch. No long transaction anywhere holds it back: it never reads a snapshot's horizon. `pg_notify` is
+It relays at once when a commit in its process wakes it, and again at once after a full batch. Otherwise it looks
+500 milliseconds after a look that moved events, then twice as long after each that moved none, up to 5 seconds,
+with ±20% jitter: only a process that records without relaying (a command, another replica) waits for the look, and
+a relay a service looking twice a second kept a small database busy doing nothing. No long transaction anywhere holds it back: it never reads a snapshot's horizon. `pg_notify` is
 sent once per batch by the relay alone, never by a request's transaction: a notification takes a lock on the
 server's shared queue at commit, which every notifying transaction then queues for. `Log.Pending` is what waits to be
 relayed and the age of the oldest, the relay's lag; `Log.Settle` relays until nothing does, for tests and tools.
@@ -448,8 +450,8 @@ the producer's current state through its client.
 A producer serves its log on its internal handler at `POST /events` (`events.FeedPath`, `Log.Feed`), from any
 replica: a `FeedRequest` (`after`, `types`, `partition`, `partitions`, `limit`, `wait_ms`) in, a `FeedAnswer`
 (`events`, `through`, `head`, `horizon`) out, or 410 behind the horizon. It's a long poll: it answers as soon as an
-event the read wants is there, and otherwise looks again when its process's relay moves events, or every second, up
-to `wait_ms` (at most 20 seconds), with no transaction open while it waits. `through` is the position the read
+event the read wants is there, and otherwise looks again when its process's relay moves events or the listener hears
+another's, and on its own every second, or every 20 seconds while the listener hears the log, up to `wait_ms` (at most 20 seconds), with no transaction open while it waits. `through` is the position the read
 covered: every event it wants up to there is in the answer, so a follower moves its cursor there even when none was,
 and a follower of a rare type never reads the same stretch twice. A read answers at most 500 events or about 512 KiB.
 
@@ -706,6 +708,7 @@ type Batch struct {
   In one process the client hands it to the producer's handler, as every in-process call is; split, it goes over the
   private network, authenticated as every internal call is. The producer serves it from any replica: a read waits on
   its own process's relay, or on `LISTEN` where it has a direct connection, and otherwise looks again every second.
+  While the listener hears the log, a read looks on its own only every 20 seconds, as a safety net.
 - **Later, a stream, behind the same interface.** When the internal transport gains streaming (a server stream over
   HTTP/2 or gRPC), the feed can be a long-lived subscription: the follower opens it at its cursor, the producer pushes
   batches as they're relayed, and a dropped stream is reopened at the cursor. Its `Source` reads from the open stream
@@ -802,8 +805,9 @@ holds today ([data](architecture.md#data)) holds for all of this:
   a database, on the channels of the logs it hosts there). `harbinger serve` refuses to start without it, or if it names the
   pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop hearing behind a pooler. Locally it defaults
   to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
-- **When it drops,** nothing waits on it: the relay polls every 500 milliseconds and a waiting feed read looks again
-  every second, so events are a second later at worst. The listener reconnects with backoff, and every minute it
+- **When it drops,** nothing waits on it: waiting feed reads are woken and look again every second, as they do
+  without a listener, so events are a second later at worst, or a relay's idle look (up to 5 seconds) for one
+  recorded by a process that doesn't relay. While it hears, they look on their own only every 20 seconds. The listener reconnects with backoff, and every minute it
   notifies itself and replaces a connection that doesn't hear it within 5 seconds, so one that silently stopped
   delivering is noticed. Readiness never depends on it.
 - **Timeouts.** Everything here runs within the app role's 5-second `statement_timeout` and 15-second

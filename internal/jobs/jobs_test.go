@@ -33,7 +33,7 @@ func open(t *testing.T) *pgxpool.Pool {
 
 func runner(db *pgxpool.Pool, k jobs.Kind) *jobs.Runner {
 	r := jobs.NewRunner(queue, db, nil, slog.New(slog.DiscardHandler))
-	r.Poll = 20 * time.Millisecond
+	r.Poll, r.IdlePoll = 20*time.Millisecond, 20*time.Millisecond
 	r.Register(k)
 	return r
 }
@@ -577,7 +577,7 @@ func TestBusyDatabasesWait(t *testing.T) {
 	enqueue(t, pool, k, "it")
 	var ran atomic.Bool
 	r := jobs.NewRunner(queue, pool, pacer, slog.New(slog.DiscardHandler))
-	r.Poll = 20 * time.Millisecond
+	r.Poll, r.IdlePoll = 20*time.Millisecond, 20*time.Millisecond
 	r.Register(jobs.Kind{Name: k, Handler: func(context.Context, jobs.Job) error { ran.Store(true); return nil }})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

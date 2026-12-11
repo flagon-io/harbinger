@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
 	"uuid"
 
@@ -24,9 +25,14 @@ const (
 	Retention = 7 * 24 * time.Hour
 	// Ring is how many daily partitions the log has, made once by its migration.
 	Ring = 32
-	// RelayEvery is how often the relay looks for committed events when no commit in its process woke it, jittered a
-	// fifth either way.
+	// RelayEvery is how soon the relay looks again for committed events after a look that moved some, when no commit
+	// in its process woke it, jittered a fifth either way. Each look in a row that moves none waits twice as long as
+	// the last, up to RelayIdle: a commit in its own process wakes it at once, so only a process that records without
+	// relaying (a command, another replica) waits for the look. A relay a service, each looking twice a second, kept a
+	// small database busy doing nothing.
 	RelayEvery = 500 * time.Millisecond
+	// RelayIdle is the longest the relay waits between looks while nothing is committed.
+	RelayIdle = 5 * time.Second
 	// RelayBatch is the most events one relay transaction moves.
 	RelayBatch = 1000
 	// ReadLimit is the most events one read returns, and readBytes about the most bytes of them.
@@ -34,8 +40,13 @@ const (
 	readBytes = 512 << 10
 	// MaxWait is the longest a read waits for an event, with no transaction open while it does.
 	MaxWait = 20 * time.Second
-	// recheck is how often a waiting read looks again, when nothing in its process says the log moved.
+	// recheck is how often a waiting read looks again, when nothing in its process says the log moved and no listener
+	// hears the log (Listen).
 	recheck = time.Second
+	// heardRecheck is recheck while a listener hears the log: it wakes the read as any process relays, so the look is
+	// only a safety net. Every follower waits like this, a few dozen in one process, so a look a second each kept a
+	// small database busy doing nothing.
+	heardRecheck = MaxWait
 )
 
 // ErrGone is a read from behind the horizon: events after it have been emptied past retention, so reading on would
@@ -60,6 +71,8 @@ type Log struct {
 	// moved is closed, and replaced, each time the relay moves events: what a waiting read waits on.
 	mu    sync.Mutex
 	moved chan struct{}
+	// listeners is how many listeners hear the log now (Listen): while one does, a waiting read rechecks rarely.
+	listeners atomic.Int32
 	// swept is when the relay last emptied what's past retention.
 	swept time.Time
 	// stopped is closed once Run returns, so reads waiting on the log answer at once: a replica shutting down never
@@ -115,6 +128,14 @@ func (l *Log) changed() <-chan struct{} {
 	return l.moved
 }
 
+// recheck is how long a waiting read goes between looks: rarely while a listener hears the log, else recheck.
+func (l *Log) recheck() time.Duration {
+	if l.listeners.Load() > 0 {
+		return heardRecheck
+	}
+	return recheck
+}
+
 // announce tells waiting reads the log moved.
 func (l *Log) announce() {
 	l.mu.Lock()
@@ -123,11 +144,12 @@ func (l *Log) announce() {
 	l.moved = make(chan struct{})
 }
 
-// Run relays until ctx ends: every RelayEvery, jittered, at once when a commit in this process recorded an event, and
-// at once again after a full batch. Once a day, and whenever the day turns, it first empties the log's partitions
+// Run relays until ctx ends: every RelayEvery, backing off to RelayIdle while nothing moves, jittered, at once when a
+// commit in this process recorded an event, and at once again after a full batch. Once a day, and whenever the day turns, it first empties the log's partitions
 // past Retention.
 func (l *Log) Run(ctx context.Context) error {
 	defer l.stop.Do(func() { close(l.stopped) })
+	wait := RelayEvery
 	for ctx.Err() == nil {
 		n, err := l.RelayOnce(ctx)
 		if err != nil && ctx.Err() == nil {
@@ -136,15 +158,25 @@ func (l *Log) Run(ctx context.Context) error {
 		if n == RelayBatch {
 			continue
 		}
-		t := time.NewTimer(jitter(RelayEvery))
+		wait = relayWait(wait, n > 0)
+		t := time.NewTimer(jitter(wait))
 		select {
 		case <-ctx.Done():
 		case <-l.wakeup:
+			wait = RelayEvery
 		case <-t.C:
 		}
 		t.Stop()
 	}
 	return nil
+}
+
+// relayWait is how long the relay waits before its next look, having waited last and moved events or not.
+func relayWait(last time.Duration, moved bool) time.Duration {
+	if moved {
+		return RelayEvery
+	}
+	return max(RelayEvery, min(last*2, RelayIdle))
 }
 
 // relayLock is the advisory lock one replica relays a service's events under, for its transaction alone.
@@ -335,7 +367,7 @@ func (l *Log) Read(ctx context.Context, from Position, f Filter, limit int, wait
 		if err != nil || len(b.Events) > 0 || !time.Now().Before(deadline) {
 			return b, err
 		}
-		t := time.NewTimer(min(recheck, time.Until(deadline)))
+		t := time.NewTimer(min(l.recheck(), time.Until(deadline)))
 		select {
 		case <-ctx.Done():
 			t.Stop()

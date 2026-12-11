@@ -22,7 +22,8 @@ var errDeaf = errors.New("events: the listener didn't hear itself")
 
 // Listen hears, on one session of its own straight to Postgres (url, the direct host: a pooler in transaction mode
 // drops a LISTEN between transactions), each of logs' relays in any process, and wakes the reads waiting on that log
-// at once. Without it a read waiting here hears another process's relay within a second; with it, as it commits. It
+// at once. Without it a read waiting here hears another process's relay within a second; with it, as it commits, and
+// the read looks on its own only every 20 seconds, as a safety net. It
 // holds its session until ctx ends, reconnecting with backoff, and wakes every log after each connect, in case it
 // missed one meanwhile. Every minute it notifies itself, and replaces a connection that doesn't hear that within 5
 // seconds, so one that silently stopped delivering is noticed. Nothing waits on it: polling covers it when it's down.
@@ -71,6 +72,16 @@ func listen(ctx context.Context, url string, byChannel map[string]*Log, pinger *
 			return false, err
 		}
 	}
+	// Heard from here on: waiting reads recheck rarely, until this session ends, when they're woken to poll again.
+	for _, l := range byChannel {
+		l.listeners.Add(1)
+	}
+	defer func() {
+		for _, l := range byChannel {
+			l.listeners.Add(-1)
+			l.announce()
+		}
+	}()
 	for _, l := range byChannel {
 		l.announce()
 	}
