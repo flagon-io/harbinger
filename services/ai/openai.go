@@ -160,8 +160,10 @@ func oaiBody(req Request) oaiRequest {
 		body.StreamOptions = &oaiStreamOptions{IncludeUsage: true}
 	}
 	body.Messages = append(body.Messages, oaiMessage{Role: "system", Content: new(req.Instructions)})
-	if req.Context != "" {
-		body.Messages = append(body.Messages, oaiMessage{Role: "system", Content: new(req.Context)})
+	// The context of the person's newest message, after the instructions: a model behind this protocol keeps no
+	// reasoning between requests that an earlier context's change could undo.
+	if said := newestContext(req.Messages); said != "" {
+		body.Messages = append(body.Messages, oaiMessage{Role: "system", Content: new(said)})
 	}
 	for _, t := range req.Tools {
 		params := maps.Clone(t.Schema)
@@ -176,6 +178,22 @@ func oaiBody(req Request) oaiRequest {
 		body.Messages = append(body.Messages, oaiMessages(m)...)
 	}
 	return body
+}
+
+// newestContext is the context the service sent with the person's newest message that has one, or "".
+func newestContext(messages []Message) string {
+	for _, message := range slices.Backward(messages) {
+		var newest string
+		for _, b := range message.Blocks {
+			if b.Context != "" {
+				newest = b.Context
+			}
+		}
+		if newest != "" {
+			return newest
+		}
+	}
+	return ""
 }
 
 // oaiMessages is one message as the protocol takes it: an assistant's text and tool calls as one message; a person's

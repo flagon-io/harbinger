@@ -110,17 +110,25 @@ a workspace on the default follows the new plan's.
 ### Capabilities
 
 Each provider declares what it supports (`Supports`), and each model in the registry what it does: streaming, strict
-tool schemas, thinking (adaptive, extended or none), effort, prompt caching, and the provider's own server-side
-fallback. A request carries what both support, and the provider leaves out what isn't there, so a model without
+tool schemas, thinking (adaptive, extended or none), effort, prompt caching, the provider's own server-side
+fallback, and system messages partway through a conversation. A request carries what both support, and the provider leaves out what isn't there, so a model without
 thinking is asked without it, one without strict tools gets plain schemas checked by the service, and one that
 doesn't stream answers whole, which the service passes on as one piece.
 
-On Anthropic's models that support them: adaptive thinking at medium effort, since setup and help are conversation,
-not hard reasoning; replies streamed, so a long one never meets a timeout; the instructions and tools, the same for
-every request of a kind, cached, and what's true of a request (who's asking, their role, the workspace) after them,
-so it never breaks the cache; and, should the model decline a request, the API's own fallback running it again on
-another model in the same call. The model's reply is kept as the API gave it and handed back whole on the next turn,
-its reasoning included, as the model needs.
+On Anthropic's models that support them: adaptive thinking at medium effort, chosen for setup and help, which are
+conversation, not hard reasoning, and used for every route until each is measured; replies streamed, so a long one
+never meets a timeout; the instructions and tools, the same for every request of a conversation, cached, and the
+conversation's own prefix cached at its last block; and, should the model decline a request, the API's own fallback
+running it again on another model in the same call. The model's reply is kept as the API gave it and handed back whole
+on the next turn, its reasoning included, as the model needs.
+
+**The conversation only grows at its end.** These models bind their reasoning to everything sent before it, the
+system prompt included, and refuse it back once any of that changes. So what's true as the person sends a message (who
+they are, their role, the page, the day, what they decided of earlier proposals) is kept with that message and sent
+after it, as a system message where the model takes one and after their words where it doesn't, never folded into the
+system prompt. A conversation longer than the latest 200 messages is cut from its start, and where it's cut moves as it
+grows, so its replies are handed back without their reasoning. The OpenAI-compatible provider, whose models keep no
+reasoning between requests, sends the newest message's context after the instructions.
 
 **Fallback.** `AI_FALLBACK` is a model tried when the one asked for can't be reached, before any of the reply has been
 written: the turn is asked again of the fallback, and what it used is recorded as its own. The log says which model
@@ -222,9 +230,15 @@ a stream of server-sent events (`text/event-stream`):
 | `error`    | It couldn't finish: a message for the person. The turn so far is kept.                      |
 
 The service runs the loop: it asks the provider with the conversation so far, runs any tools the reply asks for,
-hands their results back, and asks again, up to eight times a turn. Each tool's input is checked against its schema
-before it runs, and a failure goes back to the model as an error result. Everything is stored as it happens, so a
-dropped connection loses nothing but the rest of the stream.
+hands their results back, and asks again, up to eight times a turn; the model is told the limit, so it can say what's
+left rather than be stopped mid-task. Each tool's input is checked against its schema before it runs, and a failure
+goes back to the model as an error result. Everything is stored as it happens, so a dropped connection loses nothing
+but the rest of the stream.
+
+A turn that doesn't end in an answer says so, as the stream's `error`, and the log names how it ended (`outcome`):
+`capped` at eight steps, `timed_out` at five minutes, `truncated` when a reply reached its longest (a tool call it was
+writing never runs, and is answered so), and `empty_reply` when the model ended its turn with nothing to show, which
+isn't kept.
 
 A link is the workspace's page (`scope: workspace`, its path after the workspace's slug, which the app puts in front)
 or the person's own (`scope: account`, from the root): the service knows a workspace by its ID, never its address.
@@ -289,8 +303,8 @@ sessions alone, aren't among them. The MCP server derives its tools from the sam
   is shown below the reply, and a confirmed change's with what it did.
 - **The page.** The panel sends the page the person is on, after the workspace's slug, with each message: "this"
   means what's on it, and its record's ID goes in the action's arguments.
-- **What the model is told.** The conversation's latest proposals and what came of them are in each request's
-  context, beside the person's role, the page and when they were last here: data, never instructions.
+- **What the model is told.** The conversation's latest proposals and what came of them are in the context sent with
+  each of the person's messages, beside their role, the page and when they were last here: data, never instructions.
 
 Actions need the API's process: the assistant calls the API's handler. A process running the `ai` service without the
 API has no actions, and the assistant answers and sets up without them. An action served by a service in another
@@ -313,7 +327,7 @@ the model its owners chose, or its plan's default, and is metered.
 
 ### Who's asking
 
-Each request tells the model who's asking and their role, as context, never as instructions. The tools answer by role,
+Each message tells the model who's asking and their role, as context kept with it, never as instructions. The tools answer by role,
 so the model can't be talked past it:
 
 - **Owners and admins** get the workspace's setup: the plan and its apps, inviting people, verifying a domain, single

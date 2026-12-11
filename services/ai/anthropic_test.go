@@ -2,7 +2,9 @@ package ai_test
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -40,6 +42,13 @@ type anthropicBody struct {
 	Messages []any `json:"messages"`
 }
 
+// roleOf is a message's role, as the request carried it.
+func roleOf(message any) string {
+	m, _ := message.(map[string]any)
+	role, _ := m["role"].(string)
+	return role
+}
+
 func decodeBody[T any](t *testing.T, body map[string]any) T {
 	t.Helper()
 	var out T
@@ -52,7 +61,9 @@ func decodeBody[T any](t *testing.T, body map[string]any) T {
 
 // The Anthropic provider asks for what its model supports, and nothing it doesn't: each role's default carries
 // adaptive thinking at medium effort, its instructions cached, strict tools; the API's own fallback where the model
-// has one, and none where it doesn't. Its own reply, thinking and all, goes back whole on the next turn.
+// has one, and none where it doesn't. The context of the person's message follows it as a system message, so the
+// top-level system prompt never changes. Its own reply, thinking and all, goes back whole on the next turn, after an
+// unchanged prefix.
 func TestAnthropicFollowsTheModel(t *testing.T) {
 	t.Parallel()
 	c := providers(t)[0]
@@ -61,8 +72,9 @@ func TestAnthropicFollowsTheModel(t *testing.T) {
 		c.wire.play(ai.Call("Let me look.", "toolu_1", "get_setup", `{"detail":"all"}`), ai.Say("All set."))
 		before := len(c.wire.requests())
 		req := ai.Request{Model: model.ID, Capabilities: model.Capabilities.Intersect(c.provider.Supports()),
-			MaxOutputTokens: model.MaxOutputTokens, Instructions: "Help.", Context: "They're its owner.",
-			Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"}}}},
+			MaxOutputTokens: model.MaxOutputTokens, Instructions: "Help.",
+			Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"},
+				{Context: "They're its owner."}}}},
 			Tools: []ai.Tool{{Name: "get_setup", Description: "What's set up.", Schema: map[string]any{
 				"type": "object", "properties": map[string]any{"detail": map[string]any{"type": "string"}},
 				// As the tools' schemas reach the provider: read back from JSON, so their lists are []any.
@@ -80,9 +92,14 @@ func TestAnthropicFollowsTheModel(t *testing.T) {
 			t.Errorf("%s: fallbacks %v, the model's server fallback %v", role, body.Fallbacks,
 				model.Capabilities.ServerFallback)
 		}
-		if len(body.System) != 2 || body.System[0].CacheControl == nil || body.System[1].Text != "They're its owner." ||
-			body.CacheControl == nil {
-			t.Errorf("%s: system %+v: the instructions cached, then the request's context", role, body.System)
+		if len(body.System) != 1 || body.System[0].CacheControl == nil || body.CacheControl == nil {
+			t.Errorf("%s: system %+v: the instructions alone, cached", role, body.System)
+		}
+		sent, _ := json.Marshal(body.Messages)
+		if len(body.Messages) != 2 || roleOf(body.Messages[0]) != "user" || roleOf(body.Messages[1]) != "system" ||
+			strings.Contains(fmt.Sprint(body.Messages[0]), "They're its owner.") ||
+			!strings.Contains(fmt.Sprint(body.Messages[1]), "They're its owner.") {
+			t.Errorf("%s: messages %s: the person's message, then its context as a system message", role, sent)
 		}
 		if len(body.Tools) != 1 || !body.Tools[0].Strict || body.Tools[0].InputSchema.AdditionalProperties == nil ||
 			*body.Tools[0].InputSchema.AdditionalProperties ||
@@ -99,9 +116,14 @@ func TestAnthropicFollowsTheModel(t *testing.T) {
 		}
 		second := decodeBody[anthropicBody](t, c.wire.requests()[before+1])
 		replayed, _ := json.Marshal(second.Messages)
-		if len(second.Messages) != 3 || !strings.Contains(string(replayed), `"toolu_1"`) ||
-			!strings.Contains(string(replayed), `"tool_result"`) {
-			t.Errorf("%s: the second turn's messages %s", role, replayed)
+		if len(second.Messages) != 4 || !strings.Contains(string(replayed), `"toolu_1"`) ||
+			!strings.Contains(string(replayed), `"tool_result"`) ||
+			!reflect.DeepEqual(second.Messages[:2], body.Messages) {
+			t.Errorf("%s: the second turn's messages %s: the first's, unchanged, then the reply and its results",
+				role, replayed)
+		}
+		if !reflect.DeepEqual(body.System, second.System) {
+			t.Errorf("%s: the system prompt changed between steps", role)
 		}
 	}
 }
@@ -154,8 +176,9 @@ func TestOpenAICompatible(t *testing.T) {
 	c.wire.play(ai.Call("Let me look.", "call_1", "get_setup", `{"detail":"all"}`), ai.Say("All set."))
 	small := c.models.For(models.Fast)
 	req := ai.Request{Model: small.ID, Capabilities: small.Capabilities.Intersect(c.provider.Supports()),
-		MaxOutputTokens: small.MaxOutputTokens, Instructions: "Help.", Context: "They're its owner.",
-		Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"}}}},
+		MaxOutputTokens: small.MaxOutputTokens, Instructions: "Help.",
+		Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"},
+			{Context: "They're its owner."}}}},
 		Tools: []ai.Tool{{Name: "get_setup", Description: "What's set up.", Schema: map[string]any{
 			"type": "object", "properties": map[string]any{"detail": map[string]any{"type": "string"}}}}}}
 	turn, err := c.provider.Converse(t.Context(), req, func(string) {})
