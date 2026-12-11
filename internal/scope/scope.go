@@ -65,6 +65,10 @@ const (
 	// (services/applicationrecords).
 	ApplicationRecordsRead  = "application-records:read"
 	ApplicationRecordsWrite = "application-records:write"
+	// ReportsRead is a workspace's reports and the dashboards a member sees, and DashboardsWrite making and changing
+	// dashboards (services/reporting).
+	ReportsRead     = "reports:read"
+	DashboardsWrite = "dashboards:write"
 	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
 	RoutesRead  = "routes:read"
 	RoutesWrite = "routes:write"
@@ -259,6 +263,10 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: tokens},
 	{Name: AutomationWrite, Description: "Make, change, pause and delete a workspace's workflows, and retry their " +
 		"failed runs, if your role manages them.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ReportsRead, Description: "Read a workspace's reports, export them as CSV, and read its default " +
+		"dashboard and your own, with their cards' numbers.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: DashboardsWrite, Description: "Make, rename, change and delete your own dashboards, and, as an owner or " +
+		"admin, the workspace's default.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the occurrences they promise and " +
 		"how each went.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, and " +

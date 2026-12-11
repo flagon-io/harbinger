@@ -37,13 +37,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
-	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/agreements/internal/store"
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
@@ -78,8 +78,9 @@ var migrations embed.FS
 
 // Service is the Agreements app.
 type Service struct {
-	pool *pgxpool.Pool
-	keys *idempotency.Keys
+	pool   *pgxpool.Pool
+	keys   *idempotency.Keys
+	events *events.Log
 	// now is the clock: time.Now, unless a test sets another.
 	now func() time.Time
 
@@ -99,7 +100,8 @@ func (s *Service) Using(customers Customers, catalog Catalog, fieldservice Field
 
 // New returns the service, querying through pool as the app role.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, keys: idempotency.New(pool, Name), now: time.Now}
+	return &Service{pool: pool, keys: idempotency.New(pool, Name),
+		events: events.NewLog(pool, Name, agreementsclient.EventTypes()...), now: time.Now}
 }
 
 // WithClock sets the service's clock, for tests that need a fixed today.
@@ -120,9 +122,9 @@ func (s *Service) Migrations() fs.FS {
 	return sub
 }
 
-// Components implements service.Components: its job queue, and its follower's cursors.
+// Components implements service.Components: its job queue, its event log, and its follower's cursors.
 func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{jobs.Migrations(Name), events.FollowerMigrations(Name)}
+	return []migrate.Source{jobs.Migrations(Name), events.Migrations(Name), events.FollowerMigrations(Name)}
 }
 
 var queue = jobs.NewQueue(Name)
@@ -132,9 +134,14 @@ var queue = jobs.NewQueue(Name)
 // ended resumed.
 const rollKind = "agreements.roll"
 
-// Background implements service.Background: its job runner, paced to its database.
+// Background implements service.Background: its job runner, paced to its database, and its event log's relay.
 func (s *Service) Background(ctx context.Context) error {
-	return s.runner(jobs.NewPacer(s.pool)).Run(ctx)
+	var relayErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { relayErr = s.events.Run(ctx) })
+	err := s.runner(jobs.NewPacer(s.pool)).Run(ctx)
+	wg.Wait()
+	return errors.Join(err, relayErr)
 }
 
 func (s *Service) runner(pacer *jobs.Pacer) *jobs.Runner {
@@ -243,13 +250,14 @@ func (s *Service) run(ctx context.Context, fn func(*store.Queries) error) error 
 	return s.inTenant(ctx, func(tx pgx.Tx) error { return fn(store.New(tx)) })
 }
 
-// inTenant runs fn in the context's tenant's transaction, refusing a request acting for none.
+// inTenant runs fn in the context's tenant's transaction, refusing a request acting for none, and records the events
+// of what it wrote (inWorkspace).
 func (s *Service) inTenant(ctx context.Context, fn func(pgx.Tx) error) error {
 	t, ok := tenancy.FromContext(ctx)
 	if !ok {
 		return huma.Error401Unauthorized("Sign in to continue.")
 	}
-	return database.InTenant(ctx, s.pool, t, fn)
+	return s.inWorkspace(ctx, t, fn)
 }
 
 // actor is the person acting, or none (an app acting as the workspace, a job).

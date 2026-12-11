@@ -260,13 +260,21 @@ func TestVisits(t *testing.T) {
 		if e.Workspace != w.tenant {
 			continue
 		}
+		seen[e.Type]++
+		if e.Type == fieldserviceclient.JobChanged.Name {
+			// An occurrence's job says which occurrence it does, so a report counts the occurrence and not it again.
+			j, err := events.Decode(fieldserviceclient.JobChanged, e)
+			if err != nil || j.OccurrenceID == nil || j.AgreementID == nil {
+				t.Errorf("%s: %+v %v", e.Type, j, err)
+			}
+			continue
+		}
 		var p fieldserviceclient.Visit
 		if err := json.Unmarshal(e.Data, &p); err != nil || p.Occurrence == nil || p.Job == (typeid.JobID{}) {
 			t.Errorf("%s: %+v %v", e.Type, p, err)
 		}
-		seen[e.Type]++
 	}
-	if seen["visit.assigned"] != 3 || seen["visit.completed"] != 1 || seen["visit.not_completed"] != 1 {
+	if seen["job.changed"] == 0 || seen["visit.assigned"] != 3 || seen["visit.completed"] != 1 || seen["visit.not_completed"] != 1 {
 		t.Errorf("the log: %v", seen)
 	}
 }

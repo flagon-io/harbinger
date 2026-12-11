@@ -97,6 +97,7 @@ type AgreementsVisit struct {
 	ChangedXact      string
 	FieldVisitID     *uuid.UUID
 	VisitStatus      *string
+	ResourceID       *uuid.UUID
 	StatusReason     *string
 	OutcomeVersion   int64
 	JobSyncedVersion int64

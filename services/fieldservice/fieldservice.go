@@ -34,12 +34,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
-	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
-	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
@@ -115,18 +113,6 @@ func (s *Service) Objects() (string, []fields.Object) {
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }
 
-// Components implements service.Components: its event log's tables, in its schema.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{events.Migrations(Name)} }
-
-// Background implements service.Background: its log's relay, moving the events it records into its log.
-func (s *Service) Background(ctx context.Context) error { return s.events.Run(ctx) }
-
-// EventNamespaces implements service.Producer: its events are named in visit, theirs alone.
-func (s *Service) EventNamespaces() []string { return fieldserviceclient.EventNamespaces }
-
-// EventLog implements service.Producer: its log, of the types its client declares (fieldserviceclient.EventTypes).
-func (s *Service) EventLog() *events.Log { return s.events }
-
 // Migrations implements service.Service.
 func (s *Service) Migrations() fs.FS {
 	sub, err := fs.Sub(migrations, "migrations")
@@ -158,7 +144,7 @@ func (s *Service) inTenant(ctx context.Context, fn func(pgx.Tx) error) error {
 	if !ok {
 		return huma.Error401Unauthorized("Sign in to continue.")
 	}
-	return database.InTenant(ctx, s.pool, t, fn)
+	return s.inWorkspace(ctx, t, fn)
 }
 
 func (s *Service) run(ctx context.Context, fn func(*store.Queries) error) error {

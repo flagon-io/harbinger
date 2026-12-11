@@ -67,11 +67,17 @@ func Permanent(err error) error { return permanent{err: err} }
 
 // Start is where a new subscription starts.
 type Start struct {
-	backfill func(ctx context.Context) error
+	backfill  func(ctx context.Context) error
+	fromStart bool
 }
 
 // FromHead starts a new subscription at the producer's head: it hears what happens from now. The default.
 var FromHead = Start{}
+
+// FromStart starts a new subscription at the oldest event the producer's log still holds (its horizon): for a read
+// model built from what the log has, such as reporting's, which wants what happened before it was deployed as far
+// back as the log keeps it.
+var FromStart = Start{fromStart: true}
 
 // Backfill starts a new subscription from the producer's current state: the runner reads the head, then calls fn,
 // which pages through the producer's state through its client and writes it under each subject's version, then
@@ -233,6 +239,9 @@ func (f *Follower) claim(ctx context.Context, s Subscription, p int) (Position, 
 	}
 	if !exists {
 		head, err := Head(ctx, s.Source)
+		if s.Start.fromStart && err == nil {
+			head, err = horizon(ctx, s.Source)
+		}
 		if err != nil {
 			return 0, false, err
 		}
@@ -555,6 +564,12 @@ func Head(ctx context.Context, src Source) (Position, error) {
 	return b.Head, err
 }
 
+// horizon is a log's horizon: the newest position emptied past retention, from which a read is never ErrGone.
+func horizon(ctx context.Context, src Source) (Position, error) {
+	b, err := src.Read(ctx, math.MaxInt64, Filter{}, 1, 0)
+	return b.Horizon, err
+}
+
 // Follow follows a log from its head with no stored cursor, handing fn each event the filter wants, until ctx ends:
 // for a process that only needs to hear of changes, with nothing to keep (a cache to evict). Behind the horizon,
 // it goes on from the head.
@@ -582,4 +597,48 @@ func Follow(ctx context.Context, src Source, f Filter, fn func(Event)) error {
 		pos = b.Through
 	}
 	return nil
+}
+
+// CatchUp brings every subscription's partitions up to their producers' heads and returns, for a process that can't
+// wait for Run's replicas: a seed, which writes through the producers and wants what follows them caught up before it
+// finishes. It claims each partition as Run does (a backfill runs first, as it would), applies what's there as Run
+// would, and lets go of the lease. A partition another replica holds, or one halted, is left as it is.
+func (f *Follower) CatchUp(ctx context.Context) error {
+	for _, name := range f.order {
+		s := f.subs[name]
+		for p := range s.partitions() {
+			if err := f.catchUp(ctx, s, p); err != nil {
+				return fmt.Errorf("events: catching %s up: %w", s.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func (f *Follower) catchUp(ctx context.Context, s Subscription, p int) error {
+	pos, held, err := f.claim(ctx, s, p)
+	if err != nil || !held {
+		return err
+	}
+	defer func() {
+		_, _ = f.pool.Exec(context.WithoutCancel(ctx), `UPDATE `+f.cursor+` SET leased_by = NULL, leased_until = NULL
+			WHERE name = $1 AND partition = $2 AND leased_by = $3`, s.Name, p, f.me)
+	}()
+	names := s.names()
+	for ctx.Err() == nil {
+		b, err := s.Source.Read(ctx, pos, Filter{Types: names, Partition: p, Partitions: s.partitions()}, ReadLimit, 0)
+		if err != nil {
+			return err
+		}
+		if len(b.Events) == 0 && b.Through <= pos {
+			return nil
+		}
+		if pos, err = f.apply(ctx, s, p, pos, b); err != nil {
+			if errors.Is(err, errLost) || errors.Is(err, errHalted) {
+				return nil
+			}
+			return err
+		}
+	}
+	return ctx.Err()
 }

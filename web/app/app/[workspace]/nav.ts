@@ -2,10 +2,12 @@ import {
   BoxesIcon,
   Building2Icon,
   ContactRoundIcon,
+  GaugeIcon,
   HandshakeIcon,
   KanbanIcon,
   CalendarClockIcon,
   CalendarRangeIcon,
+  ChartColumnIcon,
   ClipboardListIcon,
   FlaskConicalIcon,
   LayoutDashboardIcon,
@@ -41,6 +43,16 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
       { id: "tasks", label: "My tasks", icon: ListTodoIcon, to: { path: "tasks" } },
+    ],
+  },
+  // How the business is doing: dashboards, a screen of the numbers checked every morning (the workspace's own, and
+  // each member's), and the reports they come from, each with its filters, its chart and its rows to download.
+  {
+    id: "insight",
+    label: "Insight",
+    entries: [
+      { id: "dashboards", label: "Dashboards", icon: GaugeIcon, to: { path: "dashboards" } },
+      { id: "reports", label: "Reports", icon: ChartColumnIcon, to: { path: "reports" } },
     ],
   },
   // Service done again and again: the agreements that promise it, and the regulated products applied on

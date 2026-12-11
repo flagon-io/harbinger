@@ -562,7 +562,8 @@ test.describe("signed in", () => {
     await page.getByRole("link", { name: "Accessibility Works" }).first().click();
     await page.waitForURL(/\/customers\/customer_[0-9a-z]{26}$/);
     const keys = new Keyboard(page);
-    await keys.tabTo(named("Add a place"));
+    // Past the workspace's whole navigation and the customer's header first.
+    await keys.tabTo(named("Add a place"), 60);
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add a place" });
     await expect(dialog).toBeVisible();

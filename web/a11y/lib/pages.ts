@@ -203,6 +203,16 @@ export const productRoutes: Record<string, Say> = {
   ],
   // An app's install screen.
   "/[workspace]/apps/[appSlug]": visit(`/${workspace}/apps/quotes`, "member"),
+  // The workspace's dashboards, its default made as it's first read, with the New dashboard dialog open over them; its
+  // reports, and the first of them the list links to, its chart, table and filters.
+  "/[workspace]/dashboards": [
+    { path: `/${workspace}/dashboards`, as: "member" },
+    { path: `/${workspace}/dashboards`, as: "member", state: "making a dashboard", open: "New dashboard" },
+  ],
+  "/[workspace]/reports": visit(`/${workspace}/reports`, "member"),
+  "/[workspace]/reports/[reportKey]": visit(`/${workspace}/reports/[reportKey]`, "member", {
+    from: `/${workspace}/reports`,
+  }),
   // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day, Field
   // service's, which the member installs as they sign in, in a zone of its own (?tz=), as the browser would give it,
   // so the page isn't sent on to ask for one while it's scanned.
