@@ -2,20 +2,13 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@harbinger/ui/components/ui/item";
+import { buttonVariants } from "./ui/button";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "./ui/item";
 
-// A list is one bordered <ul> of these, as the app's settings have them: what the thing is (its icon, its title with badges for its state, a
+// A list is one bordered <ul> of these, wherever a page lists things (settings, the console, an app): what the thing is (its icon, its title with badges for its state, a
 // line about it, and any warning under that), and its actions at the right; on a phone, always under it, so every row
 // of a list is the same shape.
-export function List({ label, children }: { label: string; children: ReactNode }) {
+export function SettingsList({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ul aria-label={label} className="flex flex-col rounded-lg border">
       {children}
@@ -32,20 +25,20 @@ export function ListRow({
 }: {
   icon: ReactNode;
   title: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   warning?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <Item render={<li />} className="rounded-none border-b-border last:border-b-transparent">
-      <ItemMedia variant="icon" className="hidden text-muted-foreground sm:flex">
+    <Item render={<li />} className="border-b-border rounded-none last:border-b-transparent">
+      <ItemMedia variant="icon" className="text-muted-foreground hidden sm:flex">
         {icon}
       </ItemMedia>
       <ItemContent className="min-w-0 basis-60 max-sm:basis-full">
         <ItemTitle className="line-clamp-none">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{title}</span>
         </ItemTitle>
-        <ItemDescription className="line-clamp-none">{description}</ItemDescription>
+        {description != null && <ItemDescription className="line-clamp-none">{description}</ItemDescription>}
         {warning}
       </ItemContent>
       {actions && <ItemActions className="flex-wrap empty:hidden">{actions}</ItemActions>}

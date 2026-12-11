@@ -7,7 +7,7 @@ import { currentUser, toSignIn } from "@/lib/api";
 
 import { AvatarEditor } from "../avatar-editor";
 import { NameForm } from "../name-form";
-import { emailBox, emailSection, nameSection, pictureSection, ProfileHeader } from "../profile-sections";
+import { EmailBox, emailSection, nameSection, pictureSection, ProfileHeader } from "../profile-sections";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -29,7 +29,7 @@ export default async function ProfilePage() {
           <NameForm name={user.name} />
         </SettingsSection>
         <SettingsSection {...emailSection}>
-          <p className={emailBox}>{user.email}</p>
+          <EmailBox>{user.email}</EmailBox>
         </SettingsSection>
       </div>
     </>

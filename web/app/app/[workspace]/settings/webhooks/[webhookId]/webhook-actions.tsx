@@ -7,8 +7,16 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewSecret } from "@harbinger/ui/components/new-secret";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Button } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -142,36 +150,42 @@ export function PingOutcome() {
   }
   const r = ping.result;
   return (
-    <section aria-labelledby="ping-result" className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id="ping-result" className="font-medium">
-          Ping
-        </h3>
-        {r.passed ? <Badge>Delivered</Badge> : <Badge variant="destructive">Failed</Badge>}
-        <span className="text-muted-foreground tabular-nums">
-          {r.status ? `${r.status} · ` : ""}
-          {r.ms} ms · <LocalTime value={ping.at} withTime />
-        </span>
-      </div>
-      {r.status ? (
-        r.excerpt ? (
-          <p className="flex flex-col gap-1">
-            <span className="text-muted-foreground">It answered:</span>
-            <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{r.excerpt}</code>
-          </p>
-        ) : (
-          <p className="text-muted-foreground">It answered with an empty body.</p>
-        )
-      ) : (
-        <p className="text-destructive">It didn&apos;t answer: {r.error ?? "no response"}.</p>
-      )}
-      {!r.passed && (
-        <p>
-          <span className="font-medium">To fix:</span> answer a delivery with a 2xx status within ten seconds: anything
-          else is retried.
-        </p>
-      )}
-      <Announce text={pingSentence(r)} />
+    <section aria-labelledby="ping-result">
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>
+            <h3 id="ping-result">Ping</h3>
+          </CardTitle>
+          <CardDescription className="tabular-nums">
+            {r.status ? `${r.status} · ` : ""}
+            {r.ms} ms · <LocalTime value={ping.at} withTime />
+          </CardDescription>
+          <CardAction>
+            <StatusBadge tone={r.passed ? "live" : "failed"}>{r.passed ? "Delivered" : "Failed"}</StatusBadge>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          {r.status ? (
+            r.excerpt ? (
+              <p className="flex flex-col gap-1">
+                <span className="text-muted-foreground">It answered:</span>
+                <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{r.excerpt}</code>
+              </p>
+            ) : (
+              <p className="text-muted-foreground">It answered with an empty body.</p>
+            )
+          ) : (
+            <p className="text-destructive">It didn&apos;t answer: {r.error ?? "no response"}.</p>
+          )}
+          {!r.passed && (
+            <p>
+              <span className="font-medium">To fix:</span> answer a delivery with a 2xx status within ten seconds:
+              anything else is retried.
+            </p>
+          )}
+          <Announce text={pingSentence(r)} />
+        </CardContent>
+      </Card>
     </section>
   );
 }

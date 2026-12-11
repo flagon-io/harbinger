@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Customer, currencies } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
@@ -33,7 +33,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/[workspac
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Edit customer" />
+        <PageHeader title="Edit customer" />
         <LoadError title="This customer can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -42,12 +42,12 @@ export default async function EditCustomerPage({ params }: PageProps<"/[workspac
   const holder = (await contactsById(workspaceId, [customer.contact_id])).get(customer.contact_id);
   return (
     <>
-      <SettingsHeader title={`Edit ${customer.name}`}>
+      <PageHeader title={`Edit ${customer.name}`}>
         <p>
           {holder ? `Held by ${holder.name}, which stays.` : "Who holds it stays."} Changes are saved together, when you
           press Save.
         </p>
-      </SettingsHeader>
+      </PageHeader>
       <CustomerForm
         slug={slug}
         workspaceId={workspaceId}

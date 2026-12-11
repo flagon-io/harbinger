@@ -540,9 +540,7 @@ export function AgreementForm({
                       setR({ weekdays: on ? [...weekdays, d] : weekdays.filter((w) => w !== d) })
                     }
                   />
-                  <Label htmlFor={`agreement-day-${d}`} className="font-normal">
-                    {weekdayName(d)}
-                  </Label>
+                  <Label htmlFor={`agreement-day-${d}`}>{weekdayName(d)}</Label>
                 </div>
               ))}
             </div>
@@ -623,9 +621,7 @@ export function AgreementForm({
                 checked={repeat.seasonal}
                 onCheckedChange={(on) => setR({ seasonal: on })}
               />
-              <Label htmlFor="agreement-seasonal" className="font-normal">
-                Only in some months of the year
-              </Label>
+              <Label htmlFor="agreement-seasonal">Only in some months of the year</Label>
             </div>
             {repeat.seasonal && (
               <fieldset className="flex flex-col gap-3">
@@ -640,9 +636,7 @@ export function AgreementForm({
                           setR({ months: on ? [...repeat.months, i + 1] : repeat.months.filter((m) => m !== i + 1) })
                         }
                       />
-                      <Label htmlFor={`agreement-month-${i + 1}`} className="font-normal">
-                        {name}
-                      </Label>
+                      <Label htmlFor={`agreement-month-${i + 1}`}>{name}</Label>
                     </div>
                   ))}
                 </div>
@@ -764,9 +758,7 @@ export function AgreementForm({
         >
           <div className="flex items-center gap-2">
             <Checkbox id="agreement-initial" checked={fields.initial} onCheckedChange={(on) => set("initial", on)} />
-            <Label htmlFor="agreement-initial" className="font-normal">
-              Add a first visit apart from the rest
-            </Label>
+            <Label htmlFor="agreement-initial">Add a first visit apart from the rest</Label>
           </div>
           {fields.initial && (
             <div className="grid gap-4 sm:grid-cols-3">

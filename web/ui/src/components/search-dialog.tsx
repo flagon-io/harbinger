@@ -5,27 +5,27 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
 import { DialogContent } from "@harbinger/ui/components/ui/dialog";
+import { InputGroup, InputGroupAddon } from "@harbinger/ui/components/ui/input-group";
 import { Kbd, KbdGroup } from "@harbinger/ui/components/ui/kbd";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { cn } from "@harbinger/ui/lib/utils";
 
-// A search dialog's frame: the docs' search and the product's command palette are both one. shadcn's Dialog, as a
-// panel in the top third (the whole screen on a phone): the search box's row, the results, and the keys below. What's
-// inside the results is search-command.tsx's, kept apart so a page can ship this, which is small, and load that, with
-// cmdk, only once it's wanted; until then SearchStandIn holds its place. What it searches, and what choosing a row
-// does, are the caller's: this is only how it looks, so every search looks the same. globals.css draws the box flush,
-// without a field's frame, and dims the page behind the dialog rather than blurring it ([data-search-dialog]).
+// A search dialog's frame: the docs' search and the product's command palette are both one. shadcn's CommandDialog's
+// panel, from the top third down: the search box's row, the results, and the keys below. What's inside the results is
+// search-command.tsx's, kept apart so a page can ship this, which is small, and load that, with cmdk, only once it's
+// wanted; until then SearchStandIn holds its place. What it searches, and what choosing a row does, are the caller's:
+// this is only how it looks, so every search looks the same.
 
-/** The dialog's panel: put it in a Dialog, with a DialogTitle and a DialogDescription, which can be sr-only. */
+/**
+ * The dialog's panel, as shadcn's CommandDialog draws it, a column so the keys sit under the results: put it in a
+ * Dialog, with a DialogTitle and a DialogDescription, which can be sr-only.
+ */
 export function SearchDialogContent({ className, ...props }: ComponentProps<typeof DialogContent>) {
   return (
     <DialogContent
       data-search-dialog=""
       showCloseButton={false}
-      className={cn(
-        "top-0 left-0 flex h-dvh max-w-none translate-0 flex-col gap-0 overflow-hidden rounded-none p-0 shadow-2xl sm:top-[12vh] sm:left-1/2 sm:h-[min(36rem,76vh)] sm:max-w-2xl sm:-translate-x-1/2 sm:rounded-xl",
-        className,
-      )}
+      className={cn("top-1/3 flex translate-y-0 flex-col gap-0 overflow-hidden rounded-xl! p-0", className)}
       {...props}
     />
   );
@@ -34,7 +34,7 @@ export function SearchDialogContent({ className, ...props }: ComponentProps<type
 /** The row the search box sits in: the box, then Cancel on a phone, which has no Escape, and Esc's hint elsewhere. */
 export function SearchRow({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 border-b pe-3 sm:pe-4">
+    <div className="flex items-center gap-2 pe-2">
       <div className="min-w-0 flex-1">{children}</div>
       <Button variant="ghost" className="h-11 sm:hidden" onClick={onClose}>
         Cancel
@@ -47,8 +47,9 @@ export function SearchRow({ onClose, children }: { onClose: () => void; children
 }
 
 /**
- * What the dialog shows while what's inside it loads, the first time it opens: a box like SearchInput, drawn without
- * a command list, that takes what's typed (the panel picks it up), and the results' skeleton.
+ * What the dialog shows while what's inside it loads, the first time it opens: a box like SearchInput (shadcn's
+ * CommandInput), drawn without a command list, that takes what's typed (the panel picks it up), and the results'
+ * skeleton.
  */
 export function SearchStandIn({
   value,
@@ -70,22 +71,26 @@ export function SearchStandIn({
   onClose: () => void;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex flex-col p-1">
       <SearchRow onClose={onClose}>
-        {/* The same box as the command list's, drawn without it: its height, padding, icon and type. */}
-        <div className="flex h-14 items-center gap-2 ps-4">
-          <SearchIcon className="size-4 shrink-0 opacity-50" aria-hidden />
-          <input
-            value={value}
-            maxLength={maxLength}
-            onChange={(e) => onValueChange(e.target.value)}
-            placeholder={placeholder}
-            aria-label={label}
-            className="placeholder:text-muted-foreground w-full min-w-0 bg-transparent text-base outline-hidden sm:text-sm"
-          />
+        {/* The same box as the command list's, drawn without it: its frame, height, icon and type. */}
+        <div className="p-1 pb-0">
+          <InputGroup className="border-input/30 bg-input/30 h-8 rounded-lg shadow-none *:data-[slot=input-group-addon]:pl-2">
+            <input
+              value={value}
+              maxLength={maxLength}
+              onChange={(e) => onValueChange(e.target.value)}
+              placeholder={placeholder}
+              aria-label={label}
+              className="placeholder:text-muted-foreground w-full min-w-0 bg-transparent text-base outline-hidden sm:text-sm"
+            />
+            <InputGroupAddon>
+              <SearchIcon className="size-4 shrink-0 opacity-50" aria-hidden />
+            </InputGroupAddon>
+          </InputGroup>
         </div>
       </SearchRow>
-      <div className="min-h-0 flex-1 overflow-hidden p-2">
+      <div className="max-h-72 overflow-hidden">
         <SearchResultsSkeleton label={loading} />
       </div>
     </div>

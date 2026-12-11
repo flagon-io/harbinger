@@ -1,15 +1,15 @@
 import { MailIcon } from "lucide-react";
 import type { Metadata } from "next";
 
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { api, type Email, toSignIn } from "@/lib/api";
 import { emailDescription, emailState, MAX_EMAILS } from "@/lib/emails";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 
-import { ListRow, Pager, SettingsList } from "../_settings/list-row";
 import { LoadError } from "../_settings/load-error";
 import { AddEmail } from "./add-email";
 import { MakePrimary, RemoveEmail, VerifyEmail } from "./email-actions";
@@ -61,16 +61,8 @@ function Emails({ emails, cursor, next }: { emails: Email[]; cursor?: string; ne
                   <span id={titleId} className="min-w-0 break-all">
                     {email.email}
                   </span>
-                  {state === "primary" && (
-                    <Badge variant="outline" className="border-brand/40 text-brand">
-                      Primary
-                    </Badge>
-                  )}
-                  {state === "unverified" && (
-                    <Badge variant="outline" className="text-muted-foreground">
-                      Unverified
-                    </Badge>
-                  )}
+                  {state === "primary" && <StatusBadge tone="live">Primary</StatusBadge>}
+                  {state === "unverified" && <StatusBadge tone="pending">Unverified</StatusBadge>}
                 </>
               }
               description={emailDescription(state)}

@@ -3,12 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
-import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { ScrollingTable } from "@/app/[workspace]/settings/billing/scrolling-table";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
@@ -20,7 +20,7 @@ import { cursorOf } from "@/lib/when";
 import { customersById, memberMap, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
 import { RecordFilter } from "@/app/[workspace]/(workspace)/_crm/record-filter";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { allDealsSection, dealsIntro } from "../sales-sections";
 
 export const metadata: Metadata = { title: "Deals" };
@@ -64,7 +64,7 @@ export default async function DealsPage({ params, searchParams }: PageProps<"/[w
   ) : undefined;
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title="Deals"
         actions={
           <Link href={`/${slug}/sales`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -74,7 +74,7 @@ export default async function DealsPage({ params, searchParams }: PageProps<"/[w
         }
       >
         <p>{dealsIntro}</p>
-      </RecordHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection {...allDealsSection} action={newDeal}>
           <RecordFilter action={base} label="Deals" name="Search deals by name" placeholder="Name" value={filter.q} />
@@ -144,9 +144,13 @@ export default async function DealsPage({ params, searchParams }: PageProps<"/[w
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={d.stage_category === "open" ? "outline" : "secondary"}>
+                        <StatusBadge
+                          tone={
+                            d.stage_category === "open" ? "pending" : d.stage_category === "won" ? "live" : "settled"
+                          }
+                        >
                           {stageLabel(pipelineById.get(d.pipeline_id), d.stage)}
-                        </Badge>
+                        </StatusBadge>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {d.value ? formatMoney(d.value) : <span className="text-muted-foreground">None</span>}

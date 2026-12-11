@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { currencies } from "@/lib/agreements";
 import { workspaceBySlug } from "@/lib/api";
 
@@ -24,9 +24,9 @@ export default async function NewAgreementPage({ params, searchParams }: PagePro
   const name = typeof sp.customer_name === "string" ? sp.customer_name.trim().slice(0, 200) : "";
   return (
     <>
-      <SettingsHeader title="New agreement">
+      <PageHeader title="New agreement">
         <p>{newAgreementIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="max-w-3xl">
         <AgreementForm
           slug={slug}

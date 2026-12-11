@@ -3,6 +3,7 @@
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 
 import { FormField } from "@harbinger/ui/components/form-field";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
   Dialog,
@@ -12,9 +13,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { errorFor } from "@/lib/forms";
 
@@ -74,7 +75,7 @@ export function VerifyDialog({
   const codeError = errorFor(failed?.errors, "code");
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
+      <DialogContent finalFocus={finalFocus}>
         <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Verify your address</DialogTitle>
@@ -118,20 +119,22 @@ export function VerifyDialog({
               </InputOTP>
             )}
           </FormField>
-          <p className="text-sm text-muted-foreground" role="status">
-            {resent ? "A new code is on its way. The one before no longer works." : "No email? Check your spam, or "}
+          <div className="flex flex-wrap items-center text-sm text-muted-foreground">
+            <p role="status">
+              {resent ? "A new code is on its way. The one before no longer works." : "No email? Check your spam, or"}
+            </p>
             {!resent && (
-              <button
+              <Button
                 type="button"
-                className="underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+                variant="link"
+                className={tapHeight}
                 disabled={resending || pending}
                 onClick={resend}
               >
                 send a new code
-              </button>
+              </Button>
             )}
-            {!resent && "."}
-          </p>
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
               Later

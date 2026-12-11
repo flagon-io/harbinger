@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { currencies } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
@@ -36,7 +36,7 @@ export default async function EditDealPage({ params }: PageProps<"/[workspace]/s
   if (!res.ok || !pipelines.ok) {
     return (
       <>
-        <SettingsHeader title="Edit deal" />
+        <PageHeader title="Edit deal" />
         <LoadError
           title="This deal can't be loaded just now"
           requestId={res.ok ? (pipelines.ok ? undefined : pipelines.requestId) : res.requestId}
@@ -52,9 +52,9 @@ export default async function EditDealPage({ params }: PageProps<"/[workspace]/s
   const customer = deal.customer_id ? customers.get(deal.customer_id) : undefined;
   return (
     <>
-      <SettingsHeader title={`Edit ${deal.name}`}>
+      <PageHeader title={`Edit ${deal.name}`}>
         <p>Changes are saved together, when you press Save.</p>
-      </SettingsHeader>
+      </PageHeader>
       <DealForm
         slug={slug}
         workspaceId={workspaceId}

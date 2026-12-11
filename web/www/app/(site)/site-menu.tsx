@@ -24,9 +24,8 @@ const icons: Record<(typeof mainLinks)[number]["href"], typeof LayersIcon> = {
   "/pricing": TagIcon,
 };
 
-// The page you're on, marked as the header marks it (NavLink): the label in the text's own color and a 2px bar of the
-// brand's color, here at the row's start, over its padding, so nothing moves.
-const currentItem = "text-foreground after:absolute after:inset-y-2 after:start-0 after:w-0.5 after:bg-brand";
+// The page you're on, marked as the header marks it (NavLink): the muted surface, the text's own color.
+const currentItem = "bg-muted text-foreground";
 
 // The header's links that don't fit below lg: there the header keeps its name, its one button (Sign up, or Open app
 // for someone who seems signed in) and this menu, which has the site's pages, the docs, signing in (on the app, at

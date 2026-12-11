@@ -5,7 +5,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, currentUser, toSignIn, workspaceBySlug } from "@/lib/api";
 import { currencies } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
@@ -40,9 +40,9 @@ export default async function NewDealPage({ params, searchParams }: PageProps<"/
     return toSignIn();
   }
   const header = (
-    <SettingsHeader title="New deal">
+    <PageHeader title="New deal">
       <p>{newDealIntro}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!pipelines.ok) {
     return (

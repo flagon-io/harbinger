@@ -19,7 +19,7 @@ export function LegalPage({
 }) {
   return (
     <main id="content" className="mx-auto flex w-full max-w-measure flex-1 flex-col gap-8 px-4 py-16 md:px-6">
-      <h1 className="type-heading text-4xl">{title}</h1>
+      <h1 className="text-4xl font-semibold tracking-tight">{title}</h1>
       <Alert role="note" aria-labelledby="draft-notice">
         <FilePenLineIcon aria-hidden />
         <AlertTitle id="draft-notice">A draft, not in effect yet</AlertTitle>
@@ -42,7 +42,7 @@ export function LegalPage({
 export function LegalSection({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-8 flex-col gap-4">
-      <h2 id={`${id}-title`} className="type-heading text-2xl text-foreground">
+      <h2 id={`${id}-title`} className="text-2xl font-semibold tracking-tight text-foreground">
         {title}
       </h2>
       {children}
@@ -52,5 +52,5 @@ export function LegalSection({ id, title, children }: { id: string; title: strin
 
 /** A plain bulleted list, for the fine print's lists. */
 export function LegalList({ children }: { children: React.ReactNode }) {
-  return <ul className="flex list-disc flex-col gap-2 pl-5 marker:text-brand">{children}</ul>;
+  return <ul className="flex list-disc flex-col gap-2 pl-5 marker:text-muted-foreground">{children}</ul>;
 }
