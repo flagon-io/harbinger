@@ -199,7 +199,8 @@ var Resources = Registry{
 	{Workspace, "notification-stream", "notifications", ""},
 	{Workspace, "notification-threads", "notifications", ""},
 	{Workspace, "notifications", "notifications", ""},
-	// Planned: docs/engineering/workflows.md and docs/engineering/approvals.md.
+	// Automation (docs/engineering/workflows.md): workflows, their runs, and the triggers and actions they can use,
+	// served; apps' events and approvals, planned (docs/engineering/approvals.md).
 	{Workspace, "app-events", "automation", ""},
 	{Workspace, "approval-delegations", "automation", ""},
 	{Workspace, "approval-policies", "automation", ""},

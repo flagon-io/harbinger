@@ -75,6 +75,9 @@ type (
 	routePlan     struct{}
 	file          struct{}
 	fileVersion   struct{}
+	workflow      struct{}
+	workflowRun   struct{}
+	runStep       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -146,6 +149,9 @@ func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
 func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
+func (workflow) prefix() string      { return "workflow" }
+func (workflowRun) prefix() string   { return "workflowrun" }
+func (runStep) prefix() string       { return "runstep" }
 
 // The ID types, one for each kind.
 type (
@@ -287,6 +293,12 @@ type (
 	FileID = ID[file]
 	// FileVersionID is an ID starting filever_.
 	FileVersionID = ID[fileVersion]
+	// WorkflowID is an ID starting workflow_.
+	WorkflowID = ID[workflow]
+	// WorkflowRunID is an ID starting workflowrun_.
+	WorkflowRunID = ID[workflowRun]
+	// RunStepID is an ID starting runstep_.
+	RunStepID = ID[runStep]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -366,4 +378,7 @@ var Types = []Type{
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
 	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
+	{"workflow", "A workspace's workflow: when something happens, or a date comes, what's done, without code."},
+	{"workflowrun", "One run of a workflow: the event or date that started it, and how its actions went."},
+	{"runstep", "One action of a workflow's run: its input, its attempts, its outcome and its error."},
 }
