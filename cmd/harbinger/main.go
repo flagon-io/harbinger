@@ -90,7 +90,6 @@ import (
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/agreements"
-	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/applicationrecords"
 	"github.com/flagon-io/harbinger/services/apps"
@@ -106,6 +105,7 @@ import (
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/fieldservice"
+	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/objects"
@@ -181,8 +181,8 @@ type platform struct {
 	// object's definitions, and the records service, to check references, the same way.
 	objectsClient *objectsclient.Client
 	recordsClient *recordsclient.Client
-	// agreementsClient is Routing's way to Agreements' visits, the same way.
-	agreementsClient *agreementsclient.Client
+	// fieldserviceClient is Routing's way to Field service's visits, the same way.
+	fieldserviceClient *fieldserviceclient.Client
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
@@ -257,7 +257,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.objectsClient = objectsclient.New(rpc.InProcess("objects", p.objects.Internal(), keys))
 	p.recordsClient = recordsclient.New(rpc.InProcess("records", p.records.Internal(), keys))
 	p.declareObjects()
-	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
+	p.fieldserviceClient = fieldserviceclient.New(rpc.InProcess("fieldservice", p.fieldservice.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.wire()
@@ -299,7 +299,7 @@ func (p platform) wire() {
 		parts = append(parts, export.Remote(name, p.parts[name]))
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
-	p.routing.WithAgreements(p.agreementsClient)
+	p.routing.Using(p.fieldserviceClient, p.schedulingClient)
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
@@ -323,7 +323,7 @@ var calls = map[string][]string{
 	"webhooks":     {"tenants"},
 	"connectors":   {"tenants"},
 	"records":      {"objects", "tenants"},
-	"routing":      {"agreements"},
+	"routing":      {"fieldservice", "scheduling"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
 }
 
@@ -471,8 +471,8 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["records"]; u != "" {
 		p.recordsClient = recordsclient.New(rpc.Remote("records", u, p.keys.Signer))
 	}
-	if u := in.URLs["agreements"]; u != "" {
-		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
+	if u := in.URLs["fieldservice"]; u != "" {
+		p.fieldserviceClient = fieldserviceclient.New(rpc.Remote("fieldservice", u, p.keys.Signer))
 	}
 	if u := in.URLs["catalog"]; u != "" {
 		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))

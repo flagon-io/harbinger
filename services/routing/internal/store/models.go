@@ -39,6 +39,11 @@ type RoutingPlan struct {
 	CreatedBy      *uuid.UUID
 	CreatedAt      time.Time
 	ChangedXact    string
+	ResourceIds    []uuid.UUID
+	Off            []byte
+	AppliedAt      *time.Time
+	AppliedBy      *uuid.UUID
+	Skipped        []byte
 }
 
 type RoutingTerritory struct {

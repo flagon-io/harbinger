@@ -153,8 +153,10 @@ book, and open slots. Left for after its first use:
 - **Recomputing future bookings when a zone's rules change**: the fingerprint at startup and the job, as
   [one zone database](time-place-money.md#one-zone-database) designs. `ZONEINFO` in the image is that design's too;
   the binary carries `time/tzdata` meanwhile.
-- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, travel
-  time between places, and arrival windows apart from the slot.
+- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, and
+  travel time between places (Routing's plans account for travel; a booking made by hand doesn't).
+- **Breaks of their own.** A resource's breaks are the gaps between its calendar's hours; a break that floats ("30
+  minutes some time between 11:00 and 14:00") needs a place in the calendar's JSON.
 - **A member's own resource**: `user_id` isn't checked against the workspace's members yet; tenants' client will.
 - **Permissions**: any member may book anyone, until object permissions land.
 - **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
@@ -289,18 +291,26 @@ come, with the platform pieces they need:
 
 ### Routes, the rest
 
-[Routing](../../services/routing/README.md) plans a territory's day and assigns it. Still to come:
+[Routing](../../services/routing/README.md) plans a territory's day of Field service's visits for Scheduling's
+resources (their hours, breaks, skills and homes), with arrival windows, priorities, pins and locks, and books it,
+skipping a job changed since the plan read it. Still to come:
 
 - **Moving the recurring book onto route days.** A territory's route days don't yet move an agreement's visits: an
   action that proposes, for each agreement in a territory, the route day nearest its current weekday, and changes the
   agreements' recurrence once the office accepts.
 - **Balancing the week.** Spreading a territory's agreements across its route days and technicians by hours, not only
   by day, through the engine's vehicle capacities.
-- **Time windows.** A customer's window ("mornings only") on the agreement, passed to the engine as the stop's window.
+- **Recurring windows.** A customer's standing window ("mornings only") on the agreement, copied to each job it makes
+  as its arrival windows.
+- **A visit of its own.** A job has one visit, so a plan names a visit by its job; once a job has several, the
+  client's operations take the visit's ID beside it.
+- **Planning across days.** A plan is one day: a visit with windows on several days is planned on each day asked for,
+  never moved between them by the engine.
 - **The map.** The day view lists each route's stops in order; drawing the routes and a territory's area on a map
   needs a map tile provider behind a connector.
-- **Re-planning a started day.** Planning again re-orders every scheduled visit; once a technician starts, keep the
-  visits behind them and plan only what's left, from where they are.
+- **Re-planning a started day from where they are.** Planning again keeps a visit under way, or locked, at its time
+  with its technician, and re-orders the rest; the route still starts from the technician's home or the depot, not
+  their last stop or their position.
 - **Export and import.** Territories and route plans as Routing's part of a workspace's export, through
   [`internal/export`](../../internal/export/export.go), as Agreements' part.
 
