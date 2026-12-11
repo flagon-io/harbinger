@@ -49,7 +49,8 @@ func haversine(a, b Location) float64 {
 
 // NearestNeighbour plans greedily: again and again, among the stops of the highest priority left, the vehicle and stop
 // whose job can start soonest, among those that keep every rule (its skills and pin, a window, the shift, a break
-// taken before a job that would run past the break's latest start, back to the end in time, capacity and most stops).
+// taken before a job that would run past the break's latest start, back to the end in time, capacity and most stops)
+// and leave every stop pinned to that vehicle with a window still able to start in it.
 // Quick and plain, and far from optimal: the fallback, not the engine.
 type NearestNeighbour struct {
 	Router Router
@@ -149,7 +150,7 @@ func (n NearestNeighbour) Solve(ctx context.Context, p Problem) (Plan, error) {
 					}
 					back = back.Add(seconds(m.Durations[idx.stop[si]][e]))
 				}
-				if back.After(v.Shift.End) {
+				if back.After(v.Shift.End) || strands(p, idx, m, placed, v, si, l.start.Add(s.Service)) {
 					continue
 				}
 				gap := l.start.Sub(d.clock)
@@ -201,6 +202,24 @@ func (n NearestNeighbour) Solve(ctx context.Context, p Problem) (Plan, error) {
 		}
 	}
 	return plan, nil
+}
+
+// strands says whether vehicle v doing stop si, done at done, would leave a stop held for v in a window (one kept
+// where it is) unable to start in it: the greedy never takes work that pushes a booked visit out of its time.
+func strands(p Problem, idx locations, m Matrix, placed []bool, v Vehicle, si int, done time.Time) bool {
+	for oi, o := range p.Stops {
+		if oi == si || placed[oi] || o.Vehicle != v.ID || len(o.Windows) == 0 {
+			continue
+		}
+		travel := m.Durations[idx.stop[si]][idx.stop[oi]]
+		if travel >= Unreachable {
+			continue
+		}
+		if _, ok := startIn(o.Windows, done.Add(seconds(travel))); !ok {
+			return true
+		}
+	}
+	return false
 }
 
 // startIn is the soonest a job arriving at arrival can start in one of windows: arrival itself with none.

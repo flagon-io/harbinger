@@ -3,7 +3,7 @@ title: The routing engine
 description: "How stops are ordered and assigned to vehicles: our model, the engine behind it, its fallback, and its settings."
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
 Routing orders and assigns stops for vehicles on the road: which vehicle visits which stop, in what order and when,
@@ -17,13 +17,20 @@ A `Problem` is a day: its `Vehicles` and the `Stops` to visit. A `Solver` turns 
 engine's own model reaches a caller, so an engine can be swapped without the product noticing.
 
 - **A stop** has the caller's ID (opaque, handed back as given), a place, how long its job takes, any number of time
-  windows the job may start in (none is any time), the skills a vehicle needs for it, a load, and optionally the one
-  vehicle it's pinned to, such as a recurring job that keeps its person.
-- **A vehicle** has the caller's ID, where its day starts and ends, its shift, its skills, its capacity and the most
-  stops it takes in a day.
+  windows the job may start in (none is any time), the skills a vehicle needs for it, a load, a priority from 0 to 100
+  (when a day can't hold everything, the higher are placed first), and optionally the one vehicle it's pinned to, such
+  as a recurring job that keeps its person. A visit kept where it is (locked, or under way) is a stop pinned to its
+  vehicle with a window of one instant, its start.
+- **A vehicle** has the caller's ID, where its day starts and ends, its shift, its skills, its capacity, the most
+  stops it takes in a day, and its breaks: each a length, and the window it may start in.
 - **A plan** is a route per vehicle with stops, each visit with its arrival, its start (after waiting for its window)
-  and its departure, and the driving from the stop before, with the route's totals; and every stop it couldn't place,
+  and its departure, and the driving from the stop before, with the route's breaks and totals; and every stop it couldn't place,
   with the reason in words. Every stop is in exactly one of the two: **nothing is dropped silently**.
+
+[Routing's service](../../services/routing/README.md) builds a day's problem from the core's records: Scheduling's
+roster gives the vehicles (each resource's open hours that day as its shift, the gaps in them its breaks, its skills
+and home), and Field service's visits the stops (arrival windows, local times in the place's zone, become instants
+there, at the engine's edge).
 
 Ordering one vehicle's stops from where it is, is a problem with one vehicle. Weekday and territory planning, which
 days each stop is visited across a cycle, sits above this, and hands each day to it.
@@ -33,14 +40,15 @@ taking an offline client's request keeps that request's key and version, and get
 
 ## Two solvers
 
-| Solver                   | What                                                                                                                                                                              | When                                        |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `Engine`                 | Travel times on real roads from [Valhalla](https://github.com/valhalla/valhalla) (MIT), then a solve by [VROOM](https://github.com/VROOM-Project/vroom) (BSD-2): both open source | `ROUTING_TRAVEL_URL` names Valhalla         |
-| `Straight`, the fallback | Nearest neighbour on straight lines: again and again, the vehicle and stop whose job can start soonest, keeping every rule. Plain, and far from optimal                           | `ROUTING_TRAVEL_URL=none`, or unset locally |
+| Solver                   | What                                                                                                                                                                                                                                                                                         | When                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `Engine`                 | Travel times on real roads from [Valhalla](https://github.com/valhalla/valhalla) (MIT), then a solve by [VROOM](https://github.com/VROOM-Project/vroom) (BSD-2): both open source                                                                                                            | `ROUTING_TRAVEL_URL` names Valhalla         |
+| `Straight`, the fallback | Nearest neighbour on straight lines: again and again, among the most urgent stops left, the vehicle and stop whose job can start soonest, keeping every rule (a break taken before a job that would run past it, and no stop held at its time pushed out of it). Plain, and far from optimal | `ROUTING_TRAVEL_URL=none`, or unset locally |
 
 The engine asks Valhalla for the matrix of travel between every place in the problem (its `sources_to_targets`
 action, a few rows at a time under its limit of pairs per request), then gives VROOM the problem with that matrix:
-VROOM needs no map of its own. A pin is a skill only its vehicle has. A pair of places no road joins is
+VROOM needs no map of its own. A pin is a skill only its vehicle has; a priority is VROOM's own (0 to 100), and a
+break VROOM's, with its window and service. A pair of places no road joins is
 unreachable, and a stop no vehicle can reach comes back unplaced, saying so.
 
 **It fails closed.** Where an engine is configured and doesn't answer, or fails, the solve is an error

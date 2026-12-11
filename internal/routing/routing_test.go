@@ -240,7 +240,7 @@ func TestEngineTranslatesEveryRule(t *testing.T) {
 		Stops: []Stop{
 			{ID: "stop_1", Location: Location{Lat: 39.75, Lon: -75.60}, Service: 45 * time.Minute, Load: 10,
 				Windows: []Window{{Start: at(8, 0), End: at(10, 0)}, {Start: at(14, 0), End: at(16, 0)}},
-				Skills: []string{"ladder"}, Priority: 100},
+				Skills:  []string{"ladder"}, Priority: 100},
 			{ID: "stop_2", Location: Location{Lat: 39.76, Lon: -75.60}, Service: 20 * time.Minute, Vehicle: "vehicle_b"},
 		},
 	}
@@ -342,6 +342,27 @@ func TestStraightTakesBreaks(t *testing.T) {
 		if v.Start.Before(br.End) && br.Start.Before(v.Departure) {
 			t.Errorf("visit %+v overlaps the break %+v", v, br)
 		}
+	}
+}
+
+// The fallback never takes work that would push a visit kept at its time out of it, however urgent the work.
+func TestStraightKeepsBookedTimes(t *testing.T) {
+	t.Parallel()
+	p := problem()
+	p.Vehicles = p.Vehicles[1:]
+	p.Stops = []Stop{
+		{ID: "urgent_later", Location: Location{Lat: 39.75, Lon: -75.60}, Service: 30 * time.Minute, Priority: 100,
+			Windows: []Window{{Start: at(13, 0), End: at(14, 0)}}},
+		{ID: "booked", Location: Location{Lat: 39.76, Lon: -75.60}, Service: 30 * time.Minute,
+			Vehicle: p.Vehicles[0].ID, Windows: []Window{{Start: at(10, 0), End: at(10, 0)}}},
+	}
+	plan, err := Straight().Solve(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Routes) != 1 || !slices.Equal(stops(plan.Routes[0]), []string{"booked", "urgent_later"}) ||
+		!plan.Routes[0].Visits[0].Start.Equal(at(10, 0)) {
+		t.Errorf("plan %+v, want the booked visit at 10:00, then the urgent one", plan)
 	}
 }
 
