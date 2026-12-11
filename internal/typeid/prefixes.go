@@ -66,6 +66,7 @@ type (
 	job           struct{}
 	jobLine       struct{}
 	agreement     struct{}
+	occurrence    struct{}
 	visit         struct{}
 	visitEvent    struct{}
 	compGrant     struct{}
@@ -137,6 +138,7 @@ func (booking) prefix() string       { return "booking" }
 func (job) prefix() string           { return "job" }
 func (jobLine) prefix() string       { return "jobline" }
 func (agreement) prefix() string     { return "agreement" }
+func (occurrence) prefix() string    { return "occurrence" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
 func (compGrant) prefix() string     { return "compgrant" }
@@ -265,6 +267,8 @@ type (
 	JobLineID = ID[jobLine]
 	// AgreementID is an ID starting agreement_.
 	AgreementID = ID[agreement]
+	// OccurrenceID is an ID starting occurrence_.
+	OccurrenceID = ID[occurrence]
 	// VisitID is an ID starting visit_.
 	VisitID = ID[visit]
 	// VisitEventID is an ID starting visitevent_.
@@ -351,8 +355,9 @@ var Types = []Type{
 	{"job", "A job: work done for a customer at one of its places, priced from the catalog."},
 	{"jobline", "One line of a job: an item from the catalog, its quantity and the price it had."},
 	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
-	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
-	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
+	{"occurrence", "One visit a service agreement promises: an occurrence of its recurrence, with its own state."},
+	{"visit", "A visit that performs a job: its time, its window and who does it, from scheduled to completed."},
+	{"visitevent", "Something recorded at a job's visit, appended and never edited: an arrival, a completion, a note."},
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},

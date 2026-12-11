@@ -26,6 +26,7 @@ export const idPrefixes = {
   invitation: "invite",
   job: "job",
   jobLine: "jobline",
+  occurrence: "occurrence",
   personalAccessToken: "pat",
   pipeline: "pipeline",
   proposal: "prop",

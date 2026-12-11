@@ -43,6 +43,9 @@ type FieldserviceJob struct {
 	UpdatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	Source       string
+	AgreementID  *uuid.UUID
+	OccurrenceID *uuid.UUID
 }
 
 type FieldserviceJobLine struct {
@@ -72,4 +75,44 @@ type FieldserviceJobStatusChange struct {
 	ChangedAt  time.Time
 	RecordedAt *time.Time
 	ChangedBy  *uuid.UUID
+}
+
+type FieldserviceVisit struct {
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	JobID            uuid.UUID
+	Status           string
+	StatusReason     *string
+	StartLocal       *time.Time
+	Zone             *string
+	StartsAt         *time.Time
+	DurationSeconds  *int32
+	WindowStartLocal *time.Time
+	WindowEndLocal   *time.Time
+	ResourceID       *uuid.UUID
+	BookingID        *uuid.UUID
+	RoutePosition    *int32
+	IsLocked         bool
+	ArrivedAt        *time.Time
+	CompletedAt      *time.Time
+	Version          int32
+	ChangeXid        pgtype.Uint64
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type FieldserviceVisitEvent struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	VisitID        uuid.UUID
+	Kind           string
+	RecordedAt     time.Time
+	Longitude      *float64
+	Latitude       *float64
+	AccuracyMeters *float64
+	ReceivedAt     time.Time
+	ActorID        *uuid.UUID
+	Note           string
+	Data           []byte
 }

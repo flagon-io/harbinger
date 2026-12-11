@@ -25,7 +25,10 @@ SELECT * FROM fieldservice.work_jobs
 WHERE deleted_at IS NULL
   AND (cardinality(@statuses::text[]) = 0 OR status = ANY(@statuses::text[]))
   AND (sqlc.narg(customer_id)::uuid IS NULL OR customer_id = sqlc.narg(customer_id))
-  AND (sqlc.narg(resource_id)::uuid IS NULL OR resource_id = sqlc.narg(resource_id))
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM fieldservice.visits v
+    WHERE v.job_id = fieldservice.work_jobs.id AND v.resource_id = sqlc.narg(resource_id)
+      AND v.status <> 'cancelled'))
+  AND (sqlc.narg(agreement_id)::uuid IS NULL OR agreement_id = sqlc.narg(agreement_id))
   AND (cardinality(@ids::uuid[]) = 0 OR id = ANY(@ids::uuid[]))
   AND (sqlc.narg(query)::text IS NULL OR lower(summary) LIKE '%' || lower(sqlc.narg(query)) || '%'
     OR lower(customer_name) LIKE '%' || lower(sqlc.narg(query)) || '%')
@@ -136,3 +139,115 @@ WHERE sqlc.arg(reset)::boolean;
 
 -- name: ClearLines :exec
 DELETE FROM fieldservice.job_lines WHERE job_id = @job_id;
+
+-- name: InsertOccurrenceJob :one
+-- An agreement's occurrence's job, with the ID the caller made: one the occurrence already has, or a job with the ID,
+-- makes nothing, and no row comes back. Any conflict, so two calls at once for one occurrence never fail on the ID.
+INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
+  source, agreement_id, occurrence_id)
+VALUES (@id, @summary, @notes, @customer_id, @customer_name, @place_id, @place_label, @address, 'occurrence',
+  @agreement_id, @occurrence_id)
+ON CONFLICT DO NOTHING
+RETURNING *;
+
+-- name: LockOccurrenceJob :one
+-- An occurrence's job, a tombstone's too, its row locked for the write that follows.
+SELECT * FROM fieldservice.work_jobs WHERE occurrence_id = @occurrence_id FOR UPDATE;
+
+-- name: RenewOccurrenceJob :one
+-- An occurrence's job made over as the occurrence now is: new, out of the trash.
+UPDATE fieldservice.work_jobs
+SET summary = @summary, notes = @notes, customer_id = @customer_id, customer_name = @customer_name,
+    place_id = @place_id, place_label = @place_label, address = @address, status = 'new', deleted_at = NULL,
+    version = version + 1, change_xid = pg_current_xact_id(), updated_by = NULL, updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: CreateVisit :one
+INSERT INTO fieldservice.visits (id, job_id, status, start_local, zone, starts_at, duration_seconds,
+  window_start_local, window_end_local, resource_id, booking_id, route_position, created_by)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @job_id, @status, sqlc.narg(start_local), sqlc.narg(zone),
+  sqlc.narg(starts_at), sqlc.narg(duration_seconds), sqlc.narg(window_start_local), sqlc.narg(window_end_local),
+  sqlc.narg(resource_id), sqlc.narg(booking_id), sqlc.narg(route_position), sqlc.narg(created_by))
+RETURNING *;
+
+-- name: OpenVisit :one
+-- The job's visit under way (one at most), its row locked for the write that follows.
+SELECT * FROM fieldservice.visits
+WHERE job_id = @job_id AND status NOT IN ('completed', 'not_completed', 'cancelled')
+FOR UPDATE;
+
+-- name: GetVisit :one
+SELECT * FROM fieldservice.visits WHERE id = @id;
+
+-- name: LockVisit :one
+SELECT * FROM fieldservice.visits WHERE id = @id FOR UPDATE;
+
+-- name: JobVisits :many
+-- The jobs' visits, each job's in the order they were made.
+SELECT * FROM fieldservice.visits WHERE job_id = ANY(@job_ids::uuid[]) ORDER BY job_id, created_at, id;
+
+-- name: UpdateVisit :one
+-- Everything a visit's writes change, as the caller leaves it: a new version, and a place in the feed.
+UPDATE fieldservice.visits
+SET status = @status, status_reason = sqlc.narg(status_reason), start_local = sqlc.narg(start_local),
+    zone = sqlc.narg(zone), starts_at = sqlc.narg(starts_at), duration_seconds = sqlc.narg(duration_seconds),
+    window_start_local = sqlc.narg(window_start_local), window_end_local = sqlc.narg(window_end_local),
+    resource_id = sqlc.narg(resource_id), booking_id = sqlc.narg(booking_id),
+    route_position = sqlc.narg(route_position), is_locked = @is_locked, arrived_at = sqlc.narg(arrived_at),
+    completed_at = sqlc.narg(completed_at), version = version + 1, change_xid = pg_current_xact_id(),
+    updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: ListVisits :many
+-- Visits starting in a range of instants, a live job's each, narrowed to a technician, to those nobody has yet, or to
+-- statuses, a page at a time.
+SELECT sqlc.embed(v) FROM fieldservice.visits v
+JOIN fieldservice.work_jobs j ON j.tenant_id = v.tenant_id AND j.id = v.job_id AND j.deleted_at IS NULL
+WHERE v.starts_at >= @from_at AND v.starts_at < @until_at
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR v.resource_id = sqlc.narg(resource_id))
+  AND (NOT sqlc.arg(unassigned)::boolean OR v.resource_id IS NULL)
+  AND (cardinality(@statuses::text[]) = 0 OR v.status = ANY(@statuses::text[]))
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+    OR (v.starts_at, v.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY v.starts_at, v.id
+LIMIT @row_limit;
+
+-- name: VisitChanges :many
+-- The visits' changes feed, as the jobs' is.
+SELECT * FROM fieldservice.visits v
+WHERE v.change_xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND (sqlc.narg(after_xid)::xid8 IS NULL OR (v.change_xid, v.id) > (sqlc.narg(after_xid)::xid8, sqlc.narg(after_id)::uuid))
+ORDER BY v.change_xid, v.id
+LIMIT @row_limit;
+
+-- name: InsertVisitEvent :execrows
+-- Appended once: the client's ID again is nothing, so a replayed queue records it once.
+INSERT INTO fieldservice.visit_events (id, visit_id, kind, recorded_at, longitude, latitude, accuracy_meters,
+  actor_id, note, data)
+VALUES (@id, @visit_id, @kind, @recorded_at, sqlc.narg(longitude), sqlc.narg(latitude), sqlc.narg(accuracy_meters),
+  sqlc.narg(actor_id), @note, @data)
+ON CONFLICT ON CONSTRAINT visit_events_pkey DO NOTHING;
+
+-- name: GetVisitEvent :one
+SELECT * FROM fieldservice.visit_events WHERE id = @id;
+
+-- name: VisitEvents :many
+SELECT * FROM fieldservice.visit_events
+WHERE visit_id = @visit_id AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: SeedVisit :execrows
+-- A seeded job's visit (internal/seed), made if it isn't there; with reset, put back as written.
+INSERT INTO fieldservice.visits (id, job_id, status, start_local, zone, starts_at, duration_seconds, resource_id,
+  booking_id)
+VALUES (@id, @job_id, @status, @start_local, @zone, @starts_at, @duration_seconds, @resource_id, @booking_id)
+ON CONFLICT ON CONSTRAINT visits_pkey DO UPDATE
+SET status = excluded.status, status_reason = NULL, start_local = excluded.start_local, zone = excluded.zone,
+    starts_at = excluded.starts_at, duration_seconds = excluded.duration_seconds,
+    resource_id = excluded.resource_id, booking_id = excluded.booking_id, route_position = NULL,
+    arrived_at = NULL, completed_at = NULL, version = fieldservice.visits.version + 1,
+    change_xid = pg_current_xact_id(), updated_at = now()
+WHERE sqlc.arg(reset)::boolean;

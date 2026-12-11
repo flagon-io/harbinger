@@ -76,7 +76,7 @@ INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_na
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $10)
 ON CONFLICT ON CONSTRAINT work_jobs_pkey DO NOTHING
-RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
 `
 
 type CreateJobParams struct {
@@ -130,6 +130,78 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Fieldserv
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
+	)
+	return i, err
+}
+
+const createVisit = `-- name: CreateVisit :one
+INSERT INTO fieldservice.visits (id, job_id, status, start_local, zone, starts_at, duration_seconds,
+  window_start_local, window_end_local, resource_id, booking_id, route_position, created_by)
+VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5,
+  $6, $7, $8, $9,
+  $10, $11, $12, $13)
+RETURNING id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at
+`
+
+type CreateVisitParams struct {
+	ID               *uuid.UUID
+	JobID            uuid.UUID
+	Status           string
+	StartLocal       *time.Time
+	Zone             *string
+	StartsAt         *time.Time
+	DurationSeconds  *int32
+	WindowStartLocal *time.Time
+	WindowEndLocal   *time.Time
+	ResourceID       *uuid.UUID
+	BookingID        *uuid.UUID
+	RoutePosition    *int32
+	CreatedBy        *uuid.UUID
+}
+
+func (q *Queries) CreateVisit(ctx context.Context, arg CreateVisitParams) (FieldserviceVisit, error) {
+	row := q.db.QueryRow(ctx, createVisit,
+		arg.ID,
+		arg.JobID,
+		arg.Status,
+		arg.StartLocal,
+		arg.Zone,
+		arg.StartsAt,
+		arg.DurationSeconds,
+		arg.WindowStartLocal,
+		arg.WindowEndLocal,
+		arg.ResourceID,
+		arg.BookingID,
+		arg.RoutePosition,
+		arg.CreatedBy,
+	)
+	var i FieldserviceVisit
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.Status,
+		&i.StatusReason,
+		&i.StartLocal,
+		&i.Zone,
+		&i.StartsAt,
+		&i.DurationSeconds,
+		&i.WindowStartLocal,
+		&i.WindowEndLocal,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.RoutePosition,
+		&i.IsLocked,
+		&i.ArrivedAt,
+		&i.CompletedAt,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -155,7 +227,7 @@ func (q *Queries) DeleteJob(ctx context.Context, arg DeleteJobParams) (int64, er
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetJob(ctx context.Context, id uuid.UUID) (FieldserviceJob, error) {
@@ -182,12 +254,180 @@ func (q *Queries) GetJob(ctx context.Context, id uuid.UUID) (FieldserviceJob, er
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
 	)
 	return i, err
 }
 
+const getVisit = `-- name: GetVisit :one
+SELECT id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at FROM fieldservice.visits WHERE id = $1
+`
+
+func (q *Queries) GetVisit(ctx context.Context, id uuid.UUID) (FieldserviceVisit, error) {
+	row := q.db.QueryRow(ctx, getVisit, id)
+	var i FieldserviceVisit
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.Status,
+		&i.StatusReason,
+		&i.StartLocal,
+		&i.Zone,
+		&i.StartsAt,
+		&i.DurationSeconds,
+		&i.WindowStartLocal,
+		&i.WindowEndLocal,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.RoutePosition,
+		&i.IsLocked,
+		&i.ArrivedAt,
+		&i.CompletedAt,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getVisitEvent = `-- name: GetVisitEvent :one
+SELECT id, tenant_id, visit_id, kind, recorded_at, longitude, latitude, accuracy_meters, received_at, actor_id, note, data FROM fieldservice.visit_events WHERE id = $1
+`
+
+func (q *Queries) GetVisitEvent(ctx context.Context, id uuid.UUID) (FieldserviceVisitEvent, error) {
+	row := q.db.QueryRow(ctx, getVisitEvent, id)
+	var i FieldserviceVisitEvent
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.VisitID,
+		&i.Kind,
+		&i.RecordedAt,
+		&i.Longitude,
+		&i.Latitude,
+		&i.AccuracyMeters,
+		&i.ReceivedAt,
+		&i.ActorID,
+		&i.Note,
+		&i.Data,
+	)
+	return i, err
+}
+
+const insertOccurrenceJob = `-- name: InsertOccurrenceJob :one
+INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
+  source, agreement_id, occurrence_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'occurrence',
+  $9, $10)
+ON CONFLICT DO NOTHING
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
+`
+
+type InsertOccurrenceJobParams struct {
+	ID           uuid.UUID
+	Summary      string
+	Notes        string
+	CustomerID   uuid.UUID
+	CustomerName string
+	PlaceID      uuid.UUID
+	PlaceLabel   string
+	Address      []byte
+	AgreementID  *uuid.UUID
+	OccurrenceID *uuid.UUID
+}
+
+// An agreement's occurrence's job, with the ID the caller made: one the occurrence already has, or a job with the ID,
+// makes nothing, and no row comes back. Any conflict, so two calls at once for one occurrence never fail on the ID.
+func (q *Queries) InsertOccurrenceJob(ctx context.Context, arg InsertOccurrenceJobParams) (FieldserviceJob, error) {
+	row := q.db.QueryRow(ctx, insertOccurrenceJob,
+		arg.ID,
+		arg.Summary,
+		arg.Notes,
+		arg.CustomerID,
+		arg.CustomerName,
+		arg.PlaceID,
+		arg.PlaceLabel,
+		arg.Address,
+		arg.AgreementID,
+		arg.OccurrenceID,
+	)
+	var i FieldserviceJob
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Summary,
+		&i.Notes,
+		&i.Status,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.PlaceID,
+		&i.PlaceLabel,
+		&i.Address,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.Version,
+		&i.ChangeXid,
+		&i.DeletedAt,
+		&i.CreateDigest,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
+	)
+	return i, err
+}
+
+const insertVisitEvent = `-- name: InsertVisitEvent :execrows
+INSERT INTO fieldservice.visit_events (id, visit_id, kind, recorded_at, longitude, latitude, accuracy_meters,
+  actor_id, note, data)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8, $9, $10)
+ON CONFLICT ON CONSTRAINT visit_events_pkey DO NOTHING
+`
+
+type InsertVisitEventParams struct {
+	ID             uuid.UUID
+	VisitID        uuid.UUID
+	Kind           string
+	RecordedAt     time.Time
+	Longitude      *float64
+	Latitude       *float64
+	AccuracyMeters *float64
+	ActorID        *uuid.UUID
+	Note           string
+	Data           []byte
+}
+
+// Appended once: the client's ID again is nothing, so a replayed queue records it once.
+func (q *Queries) InsertVisitEvent(ctx context.Context, arg InsertVisitEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertVisitEvent,
+		arg.ID,
+		arg.VisitID,
+		arg.Kind,
+		arg.RecordedAt,
+		arg.Longitude,
+		arg.Latitude,
+		arg.AccuracyMeters,
+		arg.ActorID,
+		arg.Note,
+		arg.Data,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const jobChanges = `-- name: JobChanges :many
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs j
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id FROM fieldservice.work_jobs j
 WHERE j.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND ($1::xid8 IS NULL OR (j.change_xid, j.id) > ($1::xid8, $2::uuid))
 ORDER BY j.change_xid, j.id
@@ -232,6 +472,9 @@ func (q *Queries) JobChanges(ctx context.Context, arg JobChangesParams) ([]Field
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Source,
+			&i.AgreementID,
+			&i.OccurrenceID,
 		); err != nil {
 			return nil, err
 		}
@@ -313,25 +556,77 @@ func (q *Queries) JobLines(ctx context.Context, jobIds []uuid.UUID) ([]JobLinesR
 	return items, nil
 }
 
+const jobVisits = `-- name: JobVisits :many
+SELECT id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at FROM fieldservice.visits WHERE job_id = ANY($1::uuid[]) ORDER BY job_id, created_at, id
+`
+
+// The jobs' visits, each job's in the order they were made.
+func (q *Queries) JobVisits(ctx context.Context, jobIds []uuid.UUID) ([]FieldserviceVisit, error) {
+	rows, err := q.db.Query(ctx, jobVisits, jobIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceVisit
+	for rows.Next() {
+		var i FieldserviceVisit
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.JobID,
+			&i.Status,
+			&i.StatusReason,
+			&i.StartLocal,
+			&i.Zone,
+			&i.StartsAt,
+			&i.DurationSeconds,
+			&i.WindowStartLocal,
+			&i.WindowEndLocal,
+			&i.ResourceID,
+			&i.BookingID,
+			&i.RoutePosition,
+			&i.IsLocked,
+			&i.ArrivedAt,
+			&i.CompletedAt,
+			&i.Version,
+			&i.ChangeXid,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobs = `-- name: ListJobs :many
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id FROM fieldservice.work_jobs
 WHERE deleted_at IS NULL
   AND (cardinality($1::text[]) = 0 OR status = ANY($1::text[]))
   AND ($2::uuid IS NULL OR customer_id = $2)
-  AND ($3::uuid IS NULL OR resource_id = $3)
-  AND (cardinality($4::uuid[]) = 0 OR id = ANY($4::uuid[]))
-  AND ($5::text IS NULL OR lower(summary) LIKE '%' || lower($5) || '%'
-    OR lower(customer_name) LIKE '%' || lower($5) || '%')
-  AND ($6::timestamptz IS NULL
-    OR (created_at, id) < ($6::timestamptz, $7::uuid))
+  AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM fieldservice.visits v
+    WHERE v.job_id = fieldservice.work_jobs.id AND v.resource_id = $3
+      AND v.status <> 'cancelled'))
+  AND ($4::uuid IS NULL OR agreement_id = $4)
+  AND (cardinality($5::uuid[]) = 0 OR id = ANY($5::uuid[]))
+  AND ($6::text IS NULL OR lower(summary) LIKE '%' || lower($6) || '%'
+    OR lower(customer_name) LIKE '%' || lower($6) || '%')
+  AND ($7::timestamptz IS NULL
+    OR (created_at, id) < ($7::timestamptz, $8::uuid))
 ORDER BY created_at DESC, id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListJobsParams struct {
 	Statuses     []string
 	CustomerID   *uuid.UUID
 	ResourceID   *uuid.UUID
+	AgreementID  *uuid.UUID
 	Ids          []uuid.UUID
 	Query        *string
 	AfterCreated *time.Time
@@ -344,6 +639,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]Fieldserv
 		arg.Statuses,
 		arg.CustomerID,
 		arg.ResourceID,
+		arg.AgreementID,
 		arg.Ids,
 		arg.Query,
 		arg.AfterCreated,
@@ -378,6 +674,91 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]Fieldserv
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Source,
+			&i.AgreementID,
+			&i.OccurrenceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisits = `-- name: ListVisits :many
+SELECT v.id, v.tenant_id, v.job_id, v.status, v.status_reason, v.start_local, v.zone, v.starts_at, v.duration_seconds, v.window_start_local, v.window_end_local, v.resource_id, v.booking_id, v.route_position, v.is_locked, v.arrived_at, v.completed_at, v.version, v.change_xid, v.created_by, v.created_at, v.updated_at FROM fieldservice.visits v
+JOIN fieldservice.work_jobs j ON j.tenant_id = v.tenant_id AND j.id = v.job_id AND j.deleted_at IS NULL
+WHERE v.starts_at >= $1 AND v.starts_at < $2
+  AND ($3::uuid IS NULL OR v.resource_id = $3)
+  AND (NOT $4::boolean OR v.resource_id IS NULL)
+  AND (cardinality($5::text[]) = 0 OR v.status = ANY($5::text[]))
+  AND ($6::timestamptz IS NULL
+    OR (v.starts_at, v.id) > ($6::timestamptz, $7::uuid))
+ORDER BY v.starts_at, v.id
+LIMIT $8
+`
+
+type ListVisitsParams struct {
+	FromAt     *time.Time
+	UntilAt    *time.Time
+	ResourceID *uuid.UUID
+	Unassigned bool
+	Statuses   []string
+	AfterAt    *time.Time
+	AfterID    *uuid.UUID
+	RowLimit   int32
+}
+
+type ListVisitsRow struct {
+	FieldserviceVisit FieldserviceVisit
+}
+
+// Visits starting in a range of instants, a live job's each, narrowed to a technician, to those nobody has yet, or to
+// statuses, a page at a time.
+func (q *Queries) ListVisits(ctx context.Context, arg ListVisitsParams) ([]ListVisitsRow, error) {
+	rows, err := q.db.Query(ctx, listVisits,
+		arg.FromAt,
+		arg.UntilAt,
+		arg.ResourceID,
+		arg.Unassigned,
+		arg.Statuses,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVisitsRow
+	for rows.Next() {
+		var i ListVisitsRow
+		if err := rows.Scan(
+			&i.FieldserviceVisit.ID,
+			&i.FieldserviceVisit.TenantID,
+			&i.FieldserviceVisit.JobID,
+			&i.FieldserviceVisit.Status,
+			&i.FieldserviceVisit.StatusReason,
+			&i.FieldserviceVisit.StartLocal,
+			&i.FieldserviceVisit.Zone,
+			&i.FieldserviceVisit.StartsAt,
+			&i.FieldserviceVisit.DurationSeconds,
+			&i.FieldserviceVisit.WindowStartLocal,
+			&i.FieldserviceVisit.WindowEndLocal,
+			&i.FieldserviceVisit.ResourceID,
+			&i.FieldserviceVisit.BookingID,
+			&i.FieldserviceVisit.RoutePosition,
+			&i.FieldserviceVisit.IsLocked,
+			&i.FieldserviceVisit.ArrivedAt,
+			&i.FieldserviceVisit.CompletedAt,
+			&i.FieldserviceVisit.Version,
+			&i.FieldserviceVisit.ChangeXid,
+			&i.FieldserviceVisit.CreatedBy,
+			&i.FieldserviceVisit.CreatedAt,
+			&i.FieldserviceVisit.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -390,7 +771,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]Fieldserv
 }
 
 const lockJob = `-- name: LockJob :one
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 // The job, its row locked for the write that follows.
@@ -416,6 +797,116 @@ func (q *Queries) LockJob(ctx context.Context, id uuid.UUID) (FieldserviceJob, e
 		&i.CreateDigest,
 		&i.CreatedBy,
 		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
+	)
+	return i, err
+}
+
+const lockOccurrenceJob = `-- name: LockOccurrenceJob :one
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id FROM fieldservice.work_jobs WHERE occurrence_id = $1 FOR UPDATE
+`
+
+// An occurrence's job, a tombstone's too, its row locked for the write that follows.
+func (q *Queries) LockOccurrenceJob(ctx context.Context, occurrenceID *uuid.UUID) (FieldserviceJob, error) {
+	row := q.db.QueryRow(ctx, lockOccurrenceJob, occurrenceID)
+	var i FieldserviceJob
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Summary,
+		&i.Notes,
+		&i.Status,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.PlaceID,
+		&i.PlaceLabel,
+		&i.Address,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.Version,
+		&i.ChangeXid,
+		&i.DeletedAt,
+		&i.CreateDigest,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
+	)
+	return i, err
+}
+
+const lockVisit = `-- name: LockVisit :one
+SELECT id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at FROM fieldservice.visits WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockVisit(ctx context.Context, id uuid.UUID) (FieldserviceVisit, error) {
+	row := q.db.QueryRow(ctx, lockVisit, id)
+	var i FieldserviceVisit
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.Status,
+		&i.StatusReason,
+		&i.StartLocal,
+		&i.Zone,
+		&i.StartsAt,
+		&i.DurationSeconds,
+		&i.WindowStartLocal,
+		&i.WindowEndLocal,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.RoutePosition,
+		&i.IsLocked,
+		&i.ArrivedAt,
+		&i.CompletedAt,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const openVisit = `-- name: OpenVisit :one
+SELECT id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at FROM fieldservice.visits
+WHERE job_id = $1 AND status NOT IN ('completed', 'not_completed', 'cancelled')
+FOR UPDATE
+`
+
+// The job's visit under way (one at most), its row locked for the write that follows.
+func (q *Queries) OpenVisit(ctx context.Context, jobID uuid.UUID) (FieldserviceVisit, error) {
+	row := q.db.QueryRow(ctx, openVisit, jobID)
+	var i FieldserviceVisit
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.Status,
+		&i.StatusReason,
+		&i.StartLocal,
+		&i.Zone,
+		&i.StartsAt,
+		&i.DurationSeconds,
+		&i.WindowStartLocal,
+		&i.WindowEndLocal,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.RoutePosition,
+		&i.IsLocked,
+		&i.ArrivedAt,
+		&i.CompletedAt,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -463,9 +954,70 @@ func (q *Queries) RemoveLine(ctx context.Context, arg RemoveLineParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const renewOccurrenceJob = `-- name: RenewOccurrenceJob :one
+UPDATE fieldservice.work_jobs
+SET summary = $1, notes = $2, customer_id = $3, customer_name = $4,
+    place_id = $5, place_label = $6, address = $7, status = 'new', deleted_at = NULL,
+    version = version + 1, change_xid = pg_current_xact_id(), updated_by = NULL, updated_at = now()
+WHERE id = $8
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
+`
+
+type RenewOccurrenceJobParams struct {
+	Summary      string
+	Notes        string
+	CustomerID   uuid.UUID
+	CustomerName string
+	PlaceID      uuid.UUID
+	PlaceLabel   string
+	Address      []byte
+	ID           uuid.UUID
+}
+
+// An occurrence's job made over as the occurrence now is: new, out of the trash.
+func (q *Queries) RenewOccurrenceJob(ctx context.Context, arg RenewOccurrenceJobParams) (FieldserviceJob, error) {
+	row := q.db.QueryRow(ctx, renewOccurrenceJob,
+		arg.Summary,
+		arg.Notes,
+		arg.CustomerID,
+		arg.CustomerName,
+		arg.PlaceID,
+		arg.PlaceLabel,
+		arg.Address,
+		arg.ID,
+	)
+	var i FieldserviceJob
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Summary,
+		&i.Notes,
+		&i.Status,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.PlaceID,
+		&i.PlaceLabel,
+		&i.Address,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.Version,
+		&i.ChangeXid,
+		&i.DeletedAt,
+		&i.CreateDigest,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
+	)
+	return i, err
+}
+
 const reserveBooking = `-- name: ReserveBooking :one
 UPDATE fieldservice.work_jobs SET booking_id = $1 WHERE id = $2 AND deleted_at IS NULL
-RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
 `
 
 type ReserveBookingParams struct {
@@ -498,6 +1050,9 @@ func (q *Queries) ReserveBooking(ctx context.Context, arg ReserveBookingParams) 
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
 	)
 	return i, err
 }
@@ -552,12 +1107,58 @@ func (q *Queries) SeedJob(ctx context.Context, arg SeedJobParams) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const seedVisit = `-- name: SeedVisit :execrows
+INSERT INTO fieldservice.visits (id, job_id, status, start_local, zone, starts_at, duration_seconds, resource_id,
+  booking_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT ON CONSTRAINT visits_pkey DO UPDATE
+SET status = excluded.status, status_reason = NULL, start_local = excluded.start_local, zone = excluded.zone,
+    starts_at = excluded.starts_at, duration_seconds = excluded.duration_seconds,
+    resource_id = excluded.resource_id, booking_id = excluded.booking_id, route_position = NULL,
+    arrived_at = NULL, completed_at = NULL, version = fieldservice.visits.version + 1,
+    change_xid = pg_current_xact_id(), updated_at = now()
+WHERE $10::boolean
+`
+
+type SeedVisitParams struct {
+	ID              uuid.UUID
+	JobID           uuid.UUID
+	Status          string
+	StartLocal      *time.Time
+	Zone            *string
+	StartsAt        *time.Time
+	DurationSeconds *int32
+	ResourceID      *uuid.UUID
+	BookingID       *uuid.UUID
+	Reset           bool
+}
+
+// A seeded job's visit (internal/seed), made if it isn't there; with reset, put back as written.
+func (q *Queries) SeedVisit(ctx context.Context, arg SeedVisitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedVisit,
+		arg.ID,
+		arg.JobID,
+		arg.Status,
+		arg.StartLocal,
+		arg.Zone,
+		arg.StartsAt,
+		arg.DurationSeconds,
+		arg.ResourceID,
+		arg.BookingID,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setJobStatus = `-- name: SetJobStatus :one
 UPDATE fieldservice.work_jobs
 SET status = $1, version = version + 1, change_xid = pg_current_xact_id(), updated_by = $2,
     updated_at = now()
 WHERE id = $3 AND deleted_at IS NULL
-RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
 `
 
 type SetJobStatusParams struct {
@@ -590,6 +1191,9 @@ func (q *Queries) SetJobStatus(ctx context.Context, arg SetJobStatusParams) (Fie
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
 	)
 	return i, err
 }
@@ -599,7 +1203,7 @@ UPDATE fieldservice.work_jobs
 SET resource_id = $1, booking_id = $2, status = $3,
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = $4, updated_at = now()
 WHERE id = $5 AND deleted_at IS NULL
-RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
 `
 
 type SetJobVisitParams struct {
@@ -641,6 +1245,9 @@ func (q *Queries) SetJobVisit(ctx context.Context, arg SetJobVisitParams) (Field
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
 	)
 	return i, err
 }
@@ -725,7 +1332,7 @@ SET summary = coalesce($1, summary),
     address = coalesce($7, address),
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = $8, updated_at = now()
 WHERE id = $9 AND deleted_at IS NULL
-RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
+RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id
 `
 
 type UpdateJobParams struct {
@@ -774,6 +1381,191 @@ func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) (Fieldserv
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Source,
+		&i.AgreementID,
+		&i.OccurrenceID,
 	)
 	return i, err
+}
+
+const updateVisit = `-- name: UpdateVisit :one
+UPDATE fieldservice.visits
+SET status = $1, status_reason = $2, start_local = $3,
+    zone = $4, starts_at = $5, duration_seconds = $6,
+    window_start_local = $7, window_end_local = $8,
+    resource_id = $9, booking_id = $10,
+    route_position = $11, is_locked = $12, arrived_at = $13,
+    completed_at = $14, version = version + 1, change_xid = pg_current_xact_id(),
+    updated_at = now()
+WHERE id = $15
+RETURNING id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at
+`
+
+type UpdateVisitParams struct {
+	Status           string
+	StatusReason     *string
+	StartLocal       *time.Time
+	Zone             *string
+	StartsAt         *time.Time
+	DurationSeconds  *int32
+	WindowStartLocal *time.Time
+	WindowEndLocal   *time.Time
+	ResourceID       *uuid.UUID
+	BookingID        *uuid.UUID
+	RoutePosition    *int32
+	IsLocked         bool
+	ArrivedAt        *time.Time
+	CompletedAt      *time.Time
+	ID               uuid.UUID
+}
+
+// Everything a visit's writes change, as the caller leaves it: a new version, and a place in the feed.
+func (q *Queries) UpdateVisit(ctx context.Context, arg UpdateVisitParams) (FieldserviceVisit, error) {
+	row := q.db.QueryRow(ctx, updateVisit,
+		arg.Status,
+		arg.StatusReason,
+		arg.StartLocal,
+		arg.Zone,
+		arg.StartsAt,
+		arg.DurationSeconds,
+		arg.WindowStartLocal,
+		arg.WindowEndLocal,
+		arg.ResourceID,
+		arg.BookingID,
+		arg.RoutePosition,
+		arg.IsLocked,
+		arg.ArrivedAt,
+		arg.CompletedAt,
+		arg.ID,
+	)
+	var i FieldserviceVisit
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.Status,
+		&i.StatusReason,
+		&i.StartLocal,
+		&i.Zone,
+		&i.StartsAt,
+		&i.DurationSeconds,
+		&i.WindowStartLocal,
+		&i.WindowEndLocal,
+		&i.ResourceID,
+		&i.BookingID,
+		&i.RoutePosition,
+		&i.IsLocked,
+		&i.ArrivedAt,
+		&i.CompletedAt,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const visitChanges = `-- name: VisitChanges :many
+SELECT id, tenant_id, job_id, status, status_reason, start_local, zone, starts_at, duration_seconds, window_start_local, window_end_local, resource_id, booking_id, route_position, is_locked, arrived_at, completed_at, version, change_xid, created_by, created_at, updated_at FROM fieldservice.visits v
+WHERE v.change_xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND ($1::xid8 IS NULL OR (v.change_xid, v.id) > ($1::xid8, $2::uuid))
+ORDER BY v.change_xid, v.id
+LIMIT $3
+`
+
+type VisitChangesParams struct {
+	AfterXid pgtype.Uint64
+	AfterID  *uuid.UUID
+	RowLimit int32
+}
+
+// The visits' changes feed, as the jobs' is.
+func (q *Queries) VisitChanges(ctx context.Context, arg VisitChangesParams) ([]FieldserviceVisit, error) {
+	rows, err := q.db.Query(ctx, visitChanges, arg.AfterXid, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceVisit
+	for rows.Next() {
+		var i FieldserviceVisit
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.JobID,
+			&i.Status,
+			&i.StatusReason,
+			&i.StartLocal,
+			&i.Zone,
+			&i.StartsAt,
+			&i.DurationSeconds,
+			&i.WindowStartLocal,
+			&i.WindowEndLocal,
+			&i.ResourceID,
+			&i.BookingID,
+			&i.RoutePosition,
+			&i.IsLocked,
+			&i.ArrivedAt,
+			&i.CompletedAt,
+			&i.Version,
+			&i.ChangeXid,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const visitEvents = `-- name: VisitEvents :many
+SELECT id, tenant_id, visit_id, kind, recorded_at, longitude, latitude, accuracy_meters, received_at, actor_id, note, data FROM fieldservice.visit_events
+WHERE visit_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
+ORDER BY id
+LIMIT $3
+`
+
+type VisitEventsParams struct {
+	VisitID  uuid.UUID
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+func (q *Queries) VisitEvents(ctx context.Context, arg VisitEventsParams) ([]FieldserviceVisitEvent, error) {
+	rows, err := q.db.Query(ctx, visitEvents, arg.VisitID, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceVisitEvent
+	for rows.Next() {
+		var i FieldserviceVisitEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.VisitID,
+			&i.Kind,
+			&i.RecordedAt,
+			&i.Longitude,
+			&i.Latitude,
+			&i.AccuracyMeters,
+			&i.ReceivedAt,
+			&i.ActorID,
+			&i.Note,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
