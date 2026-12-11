@@ -125,6 +125,16 @@ const (
 	// and status (services/fieldservice).
 	JobsRead  = "jobs:read"
 	JobsWrite = "jobs:write"
+	// TagsRead and TagsWrite are a workspace's tags and the records they're applied to (services/records), TasksRead
+	// and TasksWrite its tasks (services/tasks), CommentsRead and CommentsWrite the comments on its records and
+	// TimelineRead their timelines (services/activity): a record's life (docs/engineering/records-life.md).
+	TagsRead      = "tags:read"
+	TagsWrite     = "tags:write"
+	TasksRead     = "tasks:read"
+	TasksWrite    = "tasks:write"
+	CommentsRead  = "comments:read"
+	CommentsWrite = "comments:write"
+	TimelineRead  = "timeline:read"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -232,6 +242,20 @@ var catalog = []Scope{
 		"jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ApplicationRecordsWrite, Description: "Make and correct a workspace's application records, and add, " +
 		"change and remove its jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: TagsRead, Description: "Read a workspace's tags and which of its records each is on.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TagsWrite, Description: "Make, change and delete a workspace's tags, and apply them to records and take " +
+		"them off.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TasksRead, Description: "Read a workspace's tasks: who they're for, when they're due and the records " +
+		"they're on.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TasksWrite, Description: "Make, assign, complete, change and delete a workspace's tasks.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CommentsRead, Description: "Read the comments on a workspace's records, and where you were mentioned.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CommentsWrite, Description: "Comment on a workspace's records, mentioning members and teams, and edit " +
+		"and delete your own comments.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: TimelineRead, Description: "Read a record's timeline: its comments and what happened to it and around it.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: RoutesRead, Description: "Read a workspace's territories and route plans.", Level: LevelWorkspace,
 		Kinds: tokens},
 	{Name: RoutesWrite, Description: "Make, change and delete a workspace's territories, and plan its days' " +

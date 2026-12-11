@@ -7,12 +7,15 @@ export function RecordHeader({
   title,
   badges,
   children,
+  tags,
   actions,
 }: {
   title: ReactNode;
   /** beside the title: what kind of record, or where it stands */
   badges?: ReactNode;
   children?: ReactNode;
+  /** under the line: the record's tags, in the foreground, so they're seen at a glance */
+  tags?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
@@ -23,6 +26,7 @@ export function RecordHeader({
           {badges}
         </div>
         {children && <div className="text-pretty text-muted-foreground">{children}</div>}
+        {tags && <div className="pt-1">{tags}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </header>

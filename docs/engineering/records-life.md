@@ -8,7 +8,7 @@ owner: "@syntaqx"
 reviewed: 2026-12-10
 ---
 
-This is a design: nothing here is built yet. It's item 6 of [the foundation's order](../product/universal-capabilities.md#sequencing),
+This is a design, partly built: [what's built](#whats-built) says which parts, and how they're built. It's item 6 of [the foundation's order](../product/universal-capabilities.md#sequencing),
 the core's [A record's life](../product/universal-capabilities.md#a-records-life), and every rule in
 [AGENTS.md](../../AGENTS.md) applies. It comes after, and builds on, four other designs:
 
@@ -21,6 +21,34 @@ the core's [A record's life](../product/universal-capabilities.md#a-records-life
 
 Where this page needs something from one of them, it says so under [what it needs from the others](#what-it-needs-from-the-others),
 and doesn't build a model of its own beside theirs.
+
+## What's built
+
+Tags, tasks, comments with mentions, and the timeline, on the records of customers, contacts, deals, jobs and custom
+objects, with a section on each of those record pages in the app and a member's My tasks.
+
+- **The directory of a record's life** (`internal/recordref`) is the objects whose records have a life, each with its
+  TypeID prefix and its owner. The API's composition (`cmd/harbinger/recordlife.go`) builds it from the owners'
+  clients: customers', contacts', sales' and the field service's lookups, and `records`' for custom objects. Asking an
+  owner is the readable check: until [permissions](permissions.md) add the record level, readable is "the
+  workspace's, and not in the trash". There's no access copy yet: My tasks and a person's mentions read the service's
+  own rows, then drop any on a record the check refuses.
+- **Tags** are in `records`, as [tags, owners and statuses](#tags-owners-and-statuses) says.
+- **Tasks** are the `tasks` service's: a title, a description, a status (`todo`, `doing`, `done`, `wont_do`), a due
+  day or time, an assignee who must be a member, and an optional record. `POST /task-batches` assigns or closes up to
+  100 at once, each answered alone. `GET /tasks?assignee=me&status=open` is My tasks, soonest due first. A task on a
+  record the caller may not read is hidden, except from its assignee and its maker. It records `task.created`,
+  `task.assigned`, `task.completed` and `task.reopened`, public, each with whom to tell. It isn't an object yet: no
+  custom fields, views or board on it, and no reminders, recurrence or checklists.
+- **Comments** are `activity`'s: append-only, an edit a new revision (its author's alone), a deletion leaving the
+  comment in its thread with its body and revisions cleared, replies one level deep. A mention is a CommonMark link to
+  `mention:user_…` or `mention:team_…`; one naming anyone not the workspace's is refused. `GET
+/comments?mentions=me` lists the comments mentioning a person by name; a team's mention reaches no one yet.
+- **The timeline** (`GET .../records/{recordId}/timeline-entries`) is a record's comments and the entries `activity`
+  makes from the tasks service's events about it, newest first.
+
+Not built yet: notes, followers, history and stages from `record.*` events, files, the access copy, entries from any
+producer but `tasks`, and the notifications these events' recipients are for.
 
 ## The decisions
 
@@ -589,17 +617,18 @@ included, as one reading, the meter and the date its identifier ([billing](billi
 
 ## Tags, owners and statuses
 
-These are fields on the record's own row, so they're filtered, sorted and changed in the owner's transaction like
-any field. This page fixes what a record's life needs of them; objects and fields defines them.
+Owners and statuses are fields on the record's own row, so they're filtered, sorted and changed in the owner's
+transaction like any field; tags are applied by reference, beside the record. This page fixes what a record's life
+needs of them; objects and fields defines the fields.
 
 - **Tags.** A workspace's tags are kept in `records` (`records.tags`: a name unique in the workspace regardless of
-  case, a color from the design system's palette, a description, the objects it's offered on or all, and archived or
-  not), at `/workspaces/{workspaceId}/tags`. A record's tags are a `tags` system field, the tags' IDs, on its row,
-  with a GIN index led by `tenant_id`, filtered by `has_any`, `has_all` and `has_none`, as a multi-select is. The owner checks them against the
-  tag list it caches from `records` by its `ETag`, as it does field definitions. Any member creates a tag and applies
-  it to records they may edit; owners and admins rename, merge, archive and delete them (`tags:manage`). Archiving
-  hides a tag from pickers and keeps it on records. Deleting or merging one clears it from records as a deleted
-  reference target is cleared, by each owner following `tag.deleted`.
+  case, a color from the design system's palette, a description, and archived or not), at
+  `/workspaces/{workspaceId}/tags`, with a changes feed. A record's tags are rows of `records.record_tags` (the
+  record's reference and the tag), applied with `PUT .../records/{recordId}/tags/{tagId}` and taken off with
+  `DELETE`, on any object in the directory, after the readable check. So an object's owner keeps no tags column and
+  writes nothing for them. A list filters by a tag through `GET /tags/{tagId}/records`, and a list's page reads its
+  records' tags at once through `GET /objects/{objectId}/record-tags?record_id=…`. Applying an archived tag is
+  refused; archiving keeps it where it's on. Deleting a tag takes it off every record in the same transaction.
 - **Owner and team.** `owner` (a member) and `team` (a team) are system fields an object turns on. The permissions
   design's record level reads them. A change to either is a change like any other in history; `activity` makes the
   new owner a follower and records `record.assigned` with them as its recipient. Assignment rules (round robin, by

@@ -12,8 +12,11 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
+import { RECORD_OBJECTS } from "@/lib/record-life";
 import { signedOut } from "@/lib/result";
 import { type Deal, type Pipeline, categoryLabel, formatDay, formatMoney, stageLabel } from "@/lib/sales";
+
+import { RecordLife, RecordTags } from "@/app/_record-life/record-life";
 
 import { contactsById, customersById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
@@ -79,11 +82,13 @@ export default async function DealPage({ params }: PageProps<"/[workspace]/sales
     </Link>
   );
   const notesTitle = notesSection.id;
+  const record = { object: RECORD_OBJECTS.deal, id: deal.id, name: deal.name };
 
   return (
     <>
       <RecordHeader
         title={deal.name}
+        tags={<RecordTags workspaceId={workspaceId} record={record} />}
         badges={
           deal.stage_category !== "open" && (
             <Badge variant={deal.stage_category === "won" ? "default" : "secondary"}>
@@ -159,6 +164,7 @@ export default async function DealPage({ params }: PageProps<"/[workspace]/sales
         <SettingsSection {...notesSection}>
           <NotesForm workspaceId={workspaceId} dealId={deal.id} notes={deal.description} labelledBy={notesTitle} />
         </SettingsSection>
+        <RecordLife workspaceId={workspaceId} record={record} />
         <DeleteRecord
           noun="deal"
           name={deal.name}

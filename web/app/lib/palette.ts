@@ -106,6 +106,7 @@ export function trailOf(page: Pick<PalettePage, "label" | "trail">): string {
  */
 export const pageDescriptions: Readonly<Record<string, string>> = {
   "": "What's happening in the workspace, and where to start",
+  tasks: "Your open tasks by when they're due, and your mentions",
   objects: "The kinds of records the workspace keeps, and their fields",
   apps: "Find apps and add them to the workspace",
   agreements: "Service promised again and again, and when it's due",
