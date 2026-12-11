@@ -172,10 +172,10 @@ type IPLocation struct {
 // GivenConsent is consent to electronic records as it was given: the text shown, its version, where, when and from
 // what.
 type GivenConsent struct {
-	Version   string    `json:"version" doc:"The version of the text they agreed to." example:"2026-12-11"`
-	Text      string    `json:"text" doc:"The text as it was shown to them, the seller's name in it." example:"By typing my name and signing, I accept this quote..."`
-	Channel   string    `json:"channel" enum:"quote_link" doc:"Where it was shown and given: the quote's link, opened in their browser." example:"quote_link"`
-	GivenAt   time.Time `json:"given_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
+	Version    string      `json:"version" doc:"The version of the text they agreed to." example:"2026-12-11"`
+	Text       string      `json:"text" doc:"The text as it was shown to them, the seller's name in it." example:"By typing my name and signing, I accept this quote..."`
+	Channel    string      `json:"channel" enum:"quote_link" doc:"Where it was shown and given: the quote's link, opened in their browser." example:"quote_link"`
+	GivenAt    time.Time   `json:"given_at" doc:"When, by the server's clock, in UTC." example:"2026-12-11T10:00:00Z"`
 	IPAddress  *string     `json:"ip_address" doc:"The address it came from; null when it isn't known." example:"203.0.113.7"`
 	IPLocation *IPLocation `json:"ip_location" doc:"Where the address is, approximately, from the server's GeoIP database when it was given. Null when it couldn't be placed."`
 	UserAgent  string      `json:"user_agent" doc:"The browser, as it named itself." example:"Mozilla/5.0"`
