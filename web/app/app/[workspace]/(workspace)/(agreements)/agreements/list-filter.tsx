@@ -49,7 +49,7 @@ export function ListFilter({ base, status, q }: { base: string; status?: string;
           maxLength={200}
           placeholder="Customer, service or address"
           autoComplete="off"
-          className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+          className="min-w-48 flex-1 sm:w-64 sm:flex-none"
         />
         <Button type="submit" variant="outline">
           <SearchIcon aria-hidden data-icon="inline-start" />

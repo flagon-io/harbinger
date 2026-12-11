@@ -23,10 +23,10 @@ export async function Header() {
   const sections = visibleSections();
   const { app } = urls();
   const signedIn = signedInHinted(await cookies());
-  // The docs' lockup, the mark / Docs (ProductLockup): a link home here, and the title of the phone's menu, drawn here
+  // The docs' lockup, Harbinger / Docs (ProductLockup): a link home here, and the title of the phone's menu, drawn here
   // on the server and handed to it, so the mark's drawing never ships in the menu's script. Each is called
   // "Harbinger Docs" whole.
-  const lockup = "text-3xl";
+  const lockup = "text-2xl sm:text-3xl";
   return (
     <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-sm supports-backdrop-filter:bg-background/75">
       <div className="border-b">

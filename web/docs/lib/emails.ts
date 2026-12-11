@@ -95,9 +95,12 @@ export function emailRecords(emails: readonly Email[], query: string): EmailReco
     ]);
 }
 
-/** A service's name as a heading: identity is Identity. */
+/** Services whose name is an initialism, written as one: ai is AI. */
+const initialisms: Record<string, string> = { ai: "AI", mcp: "MCP" };
+
+/** A service's name as a heading: identity is Identity, ai is AI. */
 export function serviceTitle(service: string): string {
-  return service.charAt(0).toUpperCase() + service.slice(1);
+  return initialisms[service] ?? service.charAt(0).toUpperCase() + service.slice(1);
 }
 
 /** The emails grouped by the service that sends them, in the index's order. */

@@ -131,7 +131,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     // What it builds on the platform: the apps it registers for others to use.
     {
       title: "Developer settings",
-      sections: [{ label: "Apps", icon: "developer-apps", href: `${base}/apps`, who: "managers" }],
+      sections: [{ label: "Registered apps", icon: "developer-apps", href: `${base}/apps`, who: "managers" }],
     },
   ];
 }

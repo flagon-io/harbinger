@@ -141,7 +141,7 @@ test("each page says where it sits, a settings page's group only where its name 
   assert.equal(trail("members"), "People / Members");
   assert.equal(trail(""), "Overview");
   assert.equal(trail("settings/installations"), "Settings / Authorized apps");
-  assert.equal(trail("settings/apps"), "Settings / Apps");
+  assert.equal(trail("settings/apps"), "Settings / Registered apps");
   assert.equal(all.find((p) => p.path === "settings/webhooks")?.icon, "icon:webhooks");
   assert.equal(all.find((p) => p.path === "teams")?.icon, "teams");
 });
@@ -204,10 +204,10 @@ test("a page matches when every word is in its name, trail or group, its name be
 test("matching pages are best first, keeping the sidebars' order between equals", () => {
   const all = pagesFor("owner", true);
   assert.deepEqual(matchPages(all, "apps").map(trailOf), [
-    "Settings / Apps",
     "Add apps",
     "Settings / Authorized apps",
     "Settings / Installed apps",
+    "Settings / Registered apps",
   ]);
   assert.deepEqual(
     matchPages(all, "TOKEN").map((p) => p.label),
