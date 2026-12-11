@@ -428,12 +428,13 @@ func TestQuietHours(t *testing.T) {
 // twilioSign is Twilio's signature of a request to u with form.
 func twilioSign(u string, form url.Values) string {
 	keys := slices.Sorted(maps.Keys(form))
-	s := u
+	var s strings.Builder
+	s.WriteString(u)
 	for _, k := range keys {
-		s += k + form.Get(k)
+		s.WriteString(k + form.Get(k))
 	}
 	mac := hmac.New(sha1.New, []byte(twilioToken))
-	mac.Write([]byte(s))
+	mac.Write([]byte(s.String()))
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
@@ -639,7 +640,11 @@ func TestLogTransportAndRate(t *testing.T) {
 	if m.State != messaging.StateDelivered || m.To != "+14155550123" || m.Contact == nil || *m.Segments != 1 {
 		t.Fatalf("to a contact: %+v", m)
 	}
-	sent := a.sms.(*messaging.LogTransport).Sent()
+	logged, ok := a.sms.(*messaging.LogTransport)
+	if !ok {
+		t.Fatal("the harness's texts aren't the log transport")
+	}
+	sent := logged.Sent()
 	if len(sent) != 1 || sent[0].Body != "Héllo — on my way." || sent[0].To != "+14155550123" {
 		t.Errorf("the log transport has %+v", sent)
 	}

@@ -105,7 +105,7 @@ func (s *Service) check(ctx context.Context, q *store.Queries, m store.Messaging
 	// The workspace's window is the recipient's quiet hours, for what reaches their phone: an email waits in their
 	// inbox, and an urgent informational text goes at any hour.
 	var tighter jurisdiction.Limits
-	if m.Channel == ChannelSMS && !(m.Urgent && m.Purpose == PurposeInformational) {
+	if m.Channel == ChannelSMS && (!m.Urgent || m.Purpose != PurposeInformational) {
 		tighter.Windows = []jurisdiction.Window{{Start: set.WindowStart, End: set.WindowEnd}}
 	}
 	attempts, err := q.RecentAttempts(ctx, store.RecentAttemptsParams{ToAddress: m.ToAddress, Purpose: m.Purpose,

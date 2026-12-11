@@ -74,7 +74,6 @@ type Service struct {
 	twilioToken  string
 	resendSecret []byte
 	now          func() time.Time
-	mu           sync.Mutex
 }
 
 // New returns the service, querying through pool as the app role, sending nothing until its transports are set
@@ -193,7 +192,7 @@ func manager(ctx context.Context) error {
 
 // logError logs what went wrong, never what a message says or who it's to.
 func logError(ctx context.Context, what string, err error) {
-	slog.ErrorContext(ctx, what, "error", err.Error())
+	slog.ErrorContext(ctx, "messaging failed", "while", what, "error", err.Error())
 }
 
 // tags are every operation's: one, Messaging.

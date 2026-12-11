@@ -75,8 +75,9 @@ func (s *Service) timelineEndpoint(w http.ResponseWriter, r *http.Request) {
 		p.RecordObject, p.RecordID = &in.Record.Object, &in.Record.ID
 	}
 	var rows []store.MessagingMessage
-	err := s.inTenant(r.Context(), func(tx pgx.Tx) (err error) {
-		rows, err = store.New(tx).MessagesFor(r.Context(), p)
+	ctx := r.Context()
+	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
+		rows, err = store.New(tx).MessagesFor(ctx, p)
 		return err
 	})
 	if err != nil {

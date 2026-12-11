@@ -19,6 +19,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Workflows and automation](workflows.md)                 | The design for automation: triggers, conditions, steps, durable runs, and the builder.          |
 | [Approvals](approvals.md)                                | The design for sign-off: requests, policies, approvers, delegation, deadlines, the trail.       |
 | [Notifications](notifications.md)                        | The design for telling members: the inbox in real time, email, digests, choices, mentions.      |
+| [Messaging](messaging.md)                                | How a workspace emails and texts its contacts: senders, templates, consent, checks, the log.    |
 | [Locale and offline sync](locale-and-offline.md)         | The design for languages, formats and right to left, and the offline sync contract.             |
 | [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |

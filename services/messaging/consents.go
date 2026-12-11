@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -466,12 +467,7 @@ func (s *Service) consentStates(ctx context.Context, in *consentStatesInput) (*c
 }
 
 func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 // tenantOf is the request's workspace.

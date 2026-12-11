@@ -55,7 +55,7 @@ type updateSettingsInput struct {
 	} `contentType:"application/merge-patch+json"`
 }
 
-var clock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$|^24:00$`)
+var clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$|^24:00$`)
 
 func (s *Service) registerSettings(api huma.API) {
 	path := workspacePath("messaging-settings")

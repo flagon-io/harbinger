@@ -56,8 +56,9 @@ const (
 
 // segments is how many parts a text of body is sent as: in GSM-7, 160 characters fit one and 153 each of several;
 // with any character outside it, the whole text is UCS-2, 70 fit one and 67 each of several.
-func segments(body string) int {
-	septets, ucs2 := 0, false
+func segments(body string) int32 {
+	var septets int32
+	ucs2 := false
 	for _, r := range body {
 		switch {
 		case strings.ContainsRune(gsm7, r):
@@ -69,7 +70,7 @@ func segments(body string) int {
 		}
 	}
 	if ucs2 {
-		units := 0
+		var units int32
 		for _, r := range body {
 			units += utf16Len(r)
 		}
@@ -78,14 +79,14 @@ func segments(body string) int {
 	return parts(septets, 160, 153)
 }
 
-func utf16Len(r rune) int {
+func utf16Len(r rune) int32 {
 	if r >= 0x10000 && utf8.ValidRune(r) {
 		return 2
 	}
 	return 1
 }
 
-func parts(n, single, each int) int {
+func parts(n, single, each int32) int32 {
 	if n <= single {
 		return 1
 	}

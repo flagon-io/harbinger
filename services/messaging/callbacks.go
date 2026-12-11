@@ -335,7 +335,7 @@ func resendSigned(key []byte, id, timestamp, signatures string, body []byte, now
 	mac.Write([]byte(id + "." + timestamp + "."))
 	mac.Write(body)
 	want := base64.StdEncoding.EncodeToString(mac.Sum(nil))
-	for _, sig := range strings.Fields(signatures) {
+	for sig := range strings.FieldsSeq(signatures) {
 		if v, ok := strings.CutPrefix(sig, "v1,"); ok && hmac.Equal([]byte(v), []byte(want)) {
 			return true
 		}
@@ -409,7 +409,7 @@ func (s *Service) resendEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // unsubscribePage is what an unsubscribe link opens: a button, so a link scanner opening it unsubscribes no one.
-func (s *Service) unsubscribePage(w http.ResponseWriter, r *http.Request) {
+func (s *Service) unsubscribePage(w http.ResponseWriter, _ *http.Request) {
 	page(w, http.StatusOK, "Unsubscribe", `<p>Stop marketing email to this address?</p><form method="post">`+
 		`<button type="submit">Unsubscribe</button></form>`)
 }

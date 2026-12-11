@@ -29,7 +29,7 @@ func TestSegments(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		body string
-		want int
+		want int32
 	}{
 		{"", 1},
 		{strings.Repeat("a", 160), 1},

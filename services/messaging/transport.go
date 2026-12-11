@@ -165,7 +165,7 @@ func (t *Resend) Send(ctx context.Context, m Outgoing) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, fmt.Errorf("resend: %w", err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	if res.StatusCode/100 == 2 {
 		var out struct {
@@ -243,7 +243,7 @@ func (t *Twilio) Send(ctx context.Context, m Outgoing) (Receipt, error) {
 	if err != nil {
 		return Receipt{}, fmt.Errorf("twilio: %w", err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	if res.StatusCode/100 == 2 {
 		var out struct {

@@ -455,7 +455,7 @@ func (s *Service) prepare(ctx context.Context, q *store.Queries, in messagingcli
 		p.Body += "\nReply STOP to opt out."
 	}
 	if in.Channel == ChannelSMS {
-		n := int32(segments(p.Body))
+		n := segments(p.Body)
 		p.Segments = &n
 	}
 	if in.TimeZone != "" {
