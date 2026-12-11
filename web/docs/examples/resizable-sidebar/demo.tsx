@@ -33,7 +33,7 @@ export default function ResizableSidebarDemo() {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground font-display text-background">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground font-semibold text-background">
                   A
                 </span>
                 <span className="font-medium">Acme Supply</span>

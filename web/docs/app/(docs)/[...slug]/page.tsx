@@ -4,6 +4,7 @@ import { loadEnvironment } from "@harbinger/config";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { Eyebrow } from "@/components/site/eyebrow";
 import { GalleryToaster } from "@/components/gallery/toaster";
 import { getMDXComponents } from "@/components/mdx";
 import { Content } from "@/components/site/columns";
@@ -42,9 +43,11 @@ export default async function Page(props: PageProps<"/[...slug]">) {
         {/* The title with its actions at its right, top-aligned with its first line: a long title wraps beside them,
             and they never move under it. Then the description as its subtitle, and the credits across the page. */}
         <header className="border-b pb-6">
-          {section && <p className="text-sm font-semibold tracking-wide text-brand uppercase">{section.title}</p>}
+          {section && <Eyebrow>{section.title}</Eyebrow>}
           <div className="mt-2 flex items-start justify-between gap-3 sm:gap-6">
-            <h1 className="min-w-0 font-semibold tracking-tight text-3xl text-balance sm:text-4xl">{page.data.title}</h1>
+            <h1 className="min-w-0 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+              {page.data.title}
+            </h1>
             <div className="shrink-0 pt-0.5 sm:pt-1">
               <PageActions markdownUrl={`${page.url}.md`} pageUrl={`${urls().docs}${page.url}`} file={file} />
             </div>

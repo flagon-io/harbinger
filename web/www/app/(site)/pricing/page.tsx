@@ -2,13 +2,20 @@ import { CheckIcon } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { cta } from "@harbinger/ui/components/cta";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 import { cn } from "@harbinger/ui/lib/utils";
 
-import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
-import { Band, display } from "../flare";
+import { buttonLink, Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
+import { heading } from "../flare";
 import { AppLink } from "../app-link";
 import { Estimator } from "./estimator";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
@@ -203,7 +210,7 @@ const questions = [
 function SignUp({ label = "Make a workspace", note }: { label?: string; note?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <AppLink path={signup} className={cta()}>
+      <AppLink path={signup} className={buttonLink()}>
         {label}
       </AppLink>
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
@@ -213,7 +220,8 @@ function SignUp({ label = "Make a workspace", note }: { label?: string; note?: s
 
 const reassurance = ["No card for Free", `A $${defaultSpendCapUsd} spend cap on pay as you go`, "Never per seat"];
 
-const cell = "h-auto px-3 py-3 align-top whitespace-normal md:px-4";
+// A cell's text wraps, so a table's long answers read on a phone.
+const cell = "whitespace-normal";
 
 /**
  * The hero's card: both plans side by side (stacked on a phone), each a heading, its price and what it is, with its own
@@ -222,36 +230,41 @@ const cell = "h-auto px-3 py-3 align-top whitespace-normal md:px-4";
  */
 function PlanCard() {
   return (
-    <div className="dark rounded-2xl bg-card p-6 text-card-foreground scheme-dark md:p-8">
-      <ul aria-label="The two plans" className="grid gap-6 sm:grid-cols-2 sm:gap-0">
-        {plans.map((plan) => (
-          <li
-            key={plan.id}
-            className="flex flex-col gap-4 not-first:border-t not-first:pt-6 sm:not-first:border-t-0 sm:not-first:border-l sm:not-first:ps-6 sm:not-first:pt-0 sm:not-last:pe-6"
-          >
-            <h2 className={cn(display.card, "text-2xl", plan.needsCard && "text-brand")}>{plan.name}</h2>
-            <p className="flex flex-col gap-1">
-              <span className="flex items-baseline gap-2">
-                <span className={cn(display.card, "text-6xl")}>{plan.price}</span>
-                <span className="text-muted-foreground">{plan.priceNote}</span>
-              </span>
-              <span className="font-mono text-xs text-brand">{plan.priceMeans}</span>
-            </p>
-            <ul className="flex flex-col gap-2 text-sm">
-              {plan.points.map((point) => (
-                <li key={point} className="flex gap-2 text-pretty">
-                  <CheckIcon aria-hidden strokeWidth={3} className="mt-0.5 size-4 shrink-0 text-brand" />
-                  {point}
-                </li>
-              ))}
-            </ul>
-            <AppLink path={plan.start.path} className={cn(textLink, "mt-auto w-fit pt-1 text-sm")}>
-              {plan.start.label}
-            </AppLink>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul aria-label="The two plans" className="grid gap-4 sm:grid-cols-2">
+      {plans.map((plan) => (
+        <li key={plan.id}>
+          <Card className="h-full">
+            <CardHeader>
+              <CardTitle>
+                <h2 className={heading.card}>{plan.name}</h2>
+              </CardTitle>
+              <CardDescription className="flex flex-col gap-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="text-4xl font-semibold tracking-tight text-foreground">{plan.price}</span>
+                  <span>{plan.priceNote}</span>
+                </span>
+                <span className="font-mono text-xs">{plan.priceMeans}</span>
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="flex flex-col gap-2">
+                {plan.points.map((point) => (
+                  <li key={point} className="flex gap-2 text-pretty">
+                    <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+            <CardFooter className="mt-auto">
+              <AppLink path={plan.start.path} className={cn(textLink, "text-sm")}>
+                {plan.start.label}
+              </AppLink>
+            </CardFooter>
+          </Card>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -261,10 +274,8 @@ function PlanCard() {
  */
 function Allowance() {
   return (
-    <div className="flex flex-col gap-4 border-t-2 pt-6">
-      <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">
-        The same allowance on both, every month
-      </h2>
+    <div className="flex flex-col gap-4 border-t pt-6">
+      <h2 className="text-lg font-semibold tracking-tight">The same allowance on both, every month</h2>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         {freeAllowance.map((a) => (
           <div key={a.name} className="flex flex-col gap-1">
@@ -287,16 +298,16 @@ export default function Pricing() {
         aside={<PlanCard />}
         foot={<Allowance />}
       >
-        <AppLink path={signup} className={cta()}>
+        <AppLink path={signup} className={buttonLink()}>
           Make a workspace
         </AppLink>
-        <a href="#estimate" className={cta("secondary")}>
+        <a href="#estimate" className={buttonLink("outline")}>
           Estimate your bill
         </a>
         <ul aria-label="What it takes to start" className="flex basis-full flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
           {reassurance.map((r) => (
             <li key={r} className="flex items-center gap-1.5 text-muted-foreground">
-              <CheckIcon aria-hidden className="size-4 text-brand" />
+              <CheckIcon aria-hidden className="size-4 text-primary" />
               {r}
             </li>
           ))}
@@ -308,15 +319,15 @@ export default function Pricing() {
         title="Where the plans differ."
         lede="Capacity and care, never features. Free isn't a trial: its allowance comes back every month, for as long as you like."
       >
-        <div className="overflow-x-auto rounded-xl border bg-background">
+        <div className="rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead scope="col" className={cell}>
+                <TableHead scope="col">
                   <span className="sr-only">Where they differ</span>
                 </TableHead>
                 {plans.map((p) => (
-                  <TableHead key={p.id} scope="col" className={cn(cell, "text-foreground")}>
+                  <TableHead key={p.id} scope="col">
                     {p.name}
                   </TableHead>
                 ))}
@@ -325,7 +336,7 @@ export default function Pricing() {
             <TableBody>
               {planDifferences.map((row) => (
                 <TableRow key={row.name}>
-                  <TableHead scope="row" className={cn(cell, "font-medium text-foreground")}>
+                  <TableHead scope="row" className={cell}>
                     {row.name}
                   </TableHead>
                   <TableCell className={cn(cell, "text-muted-foreground")}>{row.free}</TableCell>
@@ -335,92 +346,106 @@ export default function Pricing() {
             </TableBody>
           </Table>
         </div>
-        <div
-          id="security"
-          className="grid gap-6 rounded-2xl bg-card p-6 text-card-foreground md:p-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12"
-        >
-          <div className="flex flex-col gap-3">
-            <h3 className={display.card}>Security is on every plan.</h3>
-            <p className="text-pretty text-muted-foreground">
+        <Card id="security" className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center">
+          <CardHeader>
+            <CardTitle>
+              <h3 className={heading.card}>Security is on every plan.</h3>
+            </CardTitle>
+            <CardDescription className="text-base text-pretty">
               Every workspace has them all, Free included: never a higher plan, never an add-on. Account and security
               email is always free.
-            </p>
-          </div>
-          <ul aria-label="On every plan" className="flex flex-wrap content-center gap-2">
-            {securityFeatures.map((f) => (
-              <li key={f} className="flex items-center gap-2 rounded-md border-2 px-3 py-2 font-mono text-sm">
-                <CheckIcon aria-hidden strokeWidth={3} className="size-4 text-brand" />
-                {capitalized(f.replace(/^the /, ""))}
-              </li>
-            ))}
-          </ul>
-        </div>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul aria-label="On every plan" className="flex flex-wrap gap-2">
+              {securityFeatures.map((f) => (
+                <li key={f} className="flex items-center gap-2 rounded-md border px-3 py-2 font-mono text-sm">
+                  <CheckIcon aria-hidden className="size-4 text-primary" />
+                  {capitalized(f.replace(/^the /, ""))}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
         <SignUp note="Free to start. No card until you want to go past the ceiling." />
       </Section>
-      <Band
+      <Section
         id="estimate"
         title="What would your month cost?"
         lede={`Move the sliders to your business. The total uses the rates printed on this page, and says which plan fits: Free while you're inside the allowance, then pay as you go, at $${monthlyMinimumUsd} or your usage, whichever is more, with the volume steps and your cap applied.`}
       >
-        {/* Marked dark, so the estimator reads the dark theme's colors on the band in either theme. */}
-        <div className="dark pt-4 text-base scheme-dark">
-          <Estimator
-            signup={
-              <AppLink path={signup} className={cta("primary", "w-full")}>
-                Make a workspace
-              </AppLink>
-            }
-          />
-        </div>
-        <p className="text-sm text-pretty">Estimates, not quotes: your own usage decides your bill.</p>
-      </Band>
+        <Estimator
+          signup={
+            <AppLink path={signup} className={buttonLink("default", "w-full")}>
+              Make a workspace
+            </AppLink>
+          }
+        />
+        <p className="text-sm text-pretty text-muted-foreground">
+          Estimates, not quotes: your own usage decides your bill.
+        </p>
+      </Section>
       <Section
         id="rates"
         eyebrow="Rates"
         title="Every rate, printed."
         lede="Usage past the free allowance, by volume: every tier starts past the allowance, and each is billed at its own rate. Rates follow our measured cost, so when it goes down, they do."
       >
-        <ul className="grid gap-4 md:grid-cols-2 lg:gap-5 xl:grid-cols-4">
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {meters.map((m) => (
-            <li key={m.name} className="flex flex-col gap-5 rounded-2xl bg-card p-6 text-card-foreground">
-              <div className="flex flex-col gap-2">
-                <h3 className={cn(display.card, "text-2xl")}>{m.name}</h3>
-                <p className="text-sm text-pretty text-muted-foreground">
-                  {m.unit}, at {shortMarkup[m.markup]}
-                </p>
-              </div>
-              <table className="mt-auto w-full text-sm">
-                <thead className="sr-only">
-                  <tr>
-                    <th scope="col">Usage</th>
-                    <th scope="col">Rate</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {m.tiers.map((tier, i) => (
-                    <tr key={i}>
-                      <th scope="row" className="py-2 text-left font-normal text-muted-foreground">
-                        {tier.range}
-                      </th>
-                      <td className="py-2 text-right font-mono">{rateLabel(tier.rate)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <li key={m.name}>
+              <Card className="h-full">
+                <CardHeader>
+                  <CardTitle>
+                    <h3 className={heading.card}>{m.name}</h3>
+                  </CardTitle>
+                  <CardDescription className="text-pretty">
+                    {m.unit}, at {shortMarkup[m.markup]}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="mt-auto">
+                  <Table>
+                    <TableHeader className="sr-only">
+                      <TableRow>
+                        <TableHead scope="col">Usage</TableHead>
+                        <TableHead scope="col">Rate</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {m.tiers.map((tier, i) => (
+                        <TableRow key={i}>
+                          <TableHead scope="row" className="font-normal text-muted-foreground">
+                            {tier.range}
+                          </TableHead>
+                          <TableCell className="text-right font-mono">{rateLabel(tier.rate)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
             </li>
           ))}
-          <li className="dark flex flex-col gap-5 rounded-2xl border-2 border-brand bg-card p-6 text-card-foreground scheme-dark">
-            <h3 className={cn(display.card, "text-2xl")}>The markup, printed</h3>
-            <dl className="flex flex-col gap-4 text-sm">
-              <div className="flex flex-col gap-1">
-                <dt className="text-muted-foreground">What we run ourselves</dt>
-                <dd className="font-medium text-pretty">{markupLabel("platform")}</dd>
-              </div>
-              <div className="flex flex-col gap-1">
-                <dt className="text-muted-foreground">What we buy and resell as it is: {resold}</dt>
-                <dd className="font-medium">{markupLabel("passThrough")}</dd>
-              </div>
-            </dl>
+          <li>
+            <Card className="h-full">
+              <CardHeader>
+                <CardTitle>
+                  <h3 className={heading.card}>The markup, printed</h3>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1">
+                    <dt className="text-muted-foreground">What we run ourselves</dt>
+                    <dd className="font-medium text-pretty">{markupLabel("platform")}</dd>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <dt className="text-muted-foreground">What we buy and resell as it is: {resold}</dt>
+                    <dd className="font-medium">{markupLabel("passThrough")}</dd>
+                  </div>
+                </dl>
+              </CardContent>
+            </Card>
           </li>
         </ul>
       </Section>
@@ -430,27 +455,33 @@ export default function Pricing() {
         title="Care and commitments, on top."
         lede="Optional, on top of pay as you go. Packages sell service and guarantees, never features."
       >
-        <ul className="grid gap-4 md:grid-cols-3 lg:gap-5">
+        <ul className="grid gap-4 md:grid-cols-3">
           {packages.map((p) => (
-            <li key={p.id} className="flex flex-col gap-5 rounded-2xl bg-card p-6 text-card-foreground md:p-8">
-              <div className="flex flex-col gap-3">
-                <p className="font-mono text-xs text-muted-foreground">{p.status}</p>
-                <h3 className={display.card}>{p.name}</h3>
-                <p className="text-pretty text-muted-foreground">{p.summary}</p>
-              </div>
-              <ul className="flex flex-col gap-2 border-t-2 pt-5 text-sm">
-                {p.includes.map((item) => (
-                  <li key={item} className="flex gap-2">
-                    <CheckIcon aria-hidden strokeWidth={3} className="mt-0.5 size-4 shrink-0 text-brand" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
+            <li key={p.id}>
+              <Card className="h-full">
+                <CardHeader className="gap-2">
+                  <p className="font-mono text-xs text-muted-foreground">{p.status}</p>
+                  <CardTitle>
+                    <h3 className={heading.card}>{p.name}</h3>
+                  </CardTitle>
+                  <CardDescription className="text-base text-pretty">{p.summary}</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ul className="flex flex-col gap-2 border-t pt-4">
+                    {p.includes.map((item) => (
+                      <li key={item} className="flex gap-2">
+                        <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
             </li>
           ))}
         </ul>
         <div>
-          <Link href="/contact" className={cta("secondary")}>
+          <Link href="/contact" className={buttonLink("outline")}>
             Talk to us about a package
           </Link>
         </div>
@@ -461,25 +492,19 @@ export default function Pricing() {
         title="Invite everyone on pay as you go. The bill doesn't notice."
         lede="Per-seat pricing charges for who might use the tools. Harbinger charges for what the business does with them."
       >
-        <div className="max-w-4xl overflow-x-auto rounded-xl border bg-background">
+        <div className="max-w-4xl rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead scope="col" className={cell}>
-                  When
-                </TableHead>
-                <TableHead scope="col" className={cell}>
-                  Per-seat pricing
-                </TableHead>
-                <TableHead scope="col" className={cn(cell, "text-foreground")}>
-                  Harbinger
-                </TableHead>
+                <TableHead scope="col">When</TableHead>
+                <TableHead scope="col">Per-seat pricing</TableHead>
+                <TableHead scope="col">Harbinger</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {perSeat.map((row) => (
                 <TableRow key={row.moment}>
-                  <TableHead scope="row" className={cn(cell, "font-medium text-foreground")}>
+                  <TableHead scope="row" className={cell}>
                     {row.moment}
                   </TableHead>
                   <TableCell className={cn(cell, "text-muted-foreground")}>{row.seats}</TableCell>
@@ -505,30 +530,42 @@ export default function Pricing() {
         title="A fixed bill, at the published rates."
         lede="For when you need one predictable cost a year, and people on call for it. Never a private price, never a feature."
       >
-        <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-          <div className="flex flex-col gap-6 rounded-2xl bg-card p-6 text-card-foreground md:p-8">
-            <h3 className={display.card}>A fixed annual cost</h3>
-            <Checklist
-              items={[
-                "Commit to a year of expected usage at the published rates, with a published commitment discount if you like.",
-                "Pay a fixed monthly or annual invoice.",
-                "Past the commitment, usage is billed at the same published rates, or rolled into next year's commitment.",
-              ]}
-            />
-          </div>
-          <div className="flex flex-col gap-6 rounded-2xl bg-card p-6 text-card-foreground md:p-8">
-            <h3 className={display.card}>Care, by contract</h3>
-            <Checklist
-              items={[
-                "Every package, Support, Assurance and Retention, on terms set in your contract",
-                "Dedicated support: a shared channel in your team's chat, or ours, with named contacts",
-                "Contracts and procurement, the way your company buys",
-              ]}
-            />
-          </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h3 className={heading.card}>A fixed annual cost</h3>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-base">
+              <Checklist
+                items={[
+                  "Commit to a year of expected usage at the published rates, with a published commitment discount if you like.",
+                  "Pay a fixed monthly or annual invoice.",
+                  "Past the commitment, usage is billed at the same published rates, or rolled into next year's commitment.",
+                ]}
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h3 className={heading.card}>Care, by contract</h3>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-base">
+              <Checklist
+                items={[
+                  "Every package, Support, Assurance and Retention, on terms set in your contract",
+                  "Dedicated support: a shared channel in your team's chat, or ours, with named contacts",
+                  "Contracts and procurement, the way your company buys",
+                ]}
+              />
+            </CardContent>
+          </Card>
         </div>
         <div>
-          <Link href="/contact" className={cta("secondary")}>
+          <Link href="/contact" className={buttonLink("outline")}>
             Talk to us about Enterprise
           </Link>
         </div>
@@ -548,10 +585,10 @@ export default function Pricing() {
         title="Make your workspace. It's free."
         body={`Every feature, for up to ${freeMemberCap} people, on Free every month. When you outgrow it, add a card: $${monthlyMinimumUsd} a month, all of it usage credit, with a cap you set, and invite everyone.`}
       >
-        <AppLink path={signup} className={cta()}>
+        <AppLink path={signup} className={buttonLink()}>
           Make a workspace
         </AppLink>
-        <Link href="/contact" className={cta("secondary")}>
+        <Link href="/contact" className={buttonLink("outline")}>
           Talk to us
         </Link>
       </Closer>

@@ -32,3 +32,20 @@ test("a diagram scrolls inside its box below the width it's legible at, never th
   // Its hint shows exactly when the figure is narrower than that.
   assert.ok(css.includes(`@container (width < ${min[1]}rem)`), "the hint's container query must match the min-width");
 });
+
+test("a page's prose is shadcn's typography: semibold, tight headings and links in the primary color", () => {
+  const headings = rule("& :where(h2, h3, h4):not(:where(.not-prose, .not-prose *))");
+  assert.match(headings, /font-weight: 600;/);
+  assert.match(headings, /letter-spacing: -0\.025em;/);
+  const link = rule("& a:not(:where(.not-prose, .not-prose *))");
+  assert.match(link, /color: var\(--primary\);/);
+  assert.match(link, /text-decoration: underline;/);
+  assert.doesNotMatch(css, /--brand|text-decoration-color|uppercase/, "no brand-tinted underline, no capitals");
+});
+
+test("inline code is shadcn's: muted, mono and semibold", () => {
+  const code = rule("& :not(pre) > code:not(:where(.not-prose, .not-prose *))");
+  assert.match(code, /background: var\(--muted\);/);
+  assert.match(code, /font-family: var\(--font-mono\);/);
+  assert.match(code, /font-weight: 600;/);
+});

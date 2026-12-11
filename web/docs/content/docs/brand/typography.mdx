@@ -1,31 +1,44 @@
 ---
 title: Typography
-description: Big Shoulders in capitals for display and the wordmark, Schibsted Grotesk for text, Azeret Mono for code.
+description: Schibsted Grotesk for text and every heading, Azeret Mono for code, and Big Shoulders for the wordmark alone.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
 import { Specimen, Wordmark } from "@/components/brand/specimens";
 
 Three faces, each with one job, all under the SIL Open Font License and loaded by the design system (`lib/fonts`):
 
-| Role                                     | Face                       | Token          |
-| ---------------------------------------- | -------------------------- | -------------- |
-| Display: marketing's headlines, the name | Big Shoulders, in capitals | `font-display` |
-| Text, the interface, a page's titles     | Schibsted Grotesk          | `font-sans`    |
-| Code and IDs                             | Azeret Mono                | `font-mono`    |
+| Role                                  | Face                       | Token           |
+| ------------------------------------- | -------------------------- | --------------- |
+| Text, the interface and every heading | Schibsted Grotesk          | `font-sans`     |
+| Code and IDs                          | Azeret Mono                | `font-mono`     |
+| The wordmark, and nothing else        | Big Shoulders, in capitals | `font-wordmark` |
 
-## Display and the wordmark
+## Text and the interface
 
-**Big Shoulders** is a condensed face drawn from street signage: tall, narrow and legible from far off. Set in capitals,
-ExtraBold, a headline reads as a sign, not a sentence.
+**Schibsted Grotesk** is a newspaper's grotesk, sturdy and slightly warm, with a real italic. It sets everything people
+read and use, and every heading too, in shadcn's typography: semibold and a little tight (`font-semibold
+tracking-tight`), from a settings page's title to a marketing page's headline, never in capitals.
 
-<Specimen>
-  <span className="type-display text-7xl leading-none">Your agents were expected.</span>
+<Specimen ground="bone">
+  <div className="flex max-w-xl flex-col gap-3">
+    <span className="text-4xl font-semibold tracking-tight">Workspaces</span>
+    <span className="text-lg">
+      Everything in Harbinger happens in a workspace: its members, its apps and its data, kept apart from every other.
+    </span>
+  </div>
 </Specimen>
 
-The name beside the mark is set in it too, "HARBINGER" in ExtraBold capitals, a little open (0.025em).
+## Code and IDs
+
+**Azeret Mono** is wide and even, for code, routes, IDs and status codes: `GET /workspaces/{workspaceId}/members`.
+
+## The wordmark
+
+**Big Shoulders** is a condensed face drawn from street signage: tall, narrow and legible from far off. It sets the name
+beside the mark, "HARBINGER" in ExtraBold capitals, a little open (0.025em), and nothing else.
 
 <Specimen ground="bone">
   {/* Its largest where there's room, and narrower than a phone's screen on one. */}
@@ -35,29 +48,6 @@ The name beside the mark is set in it too, "HARBINGER" in ExtraBold capitals, a 
 `Wordmark` sets the word live in the face the `--font-wordmark` token names, and sizes the mark from that face's cap
 height, so changing the token is the whole of changing the face. The files in [Downloads](/brand/downloads) and the
 emails' logo are outlined from it.
-
-It's loud, so it's kept to the places meant to be loud: the marketing site's headlines, the wordmark, and the MCP
-page's headline. A reading surface, the docs or the app, never titles in it.
-
-## Text and the interface
-
-**Schibsted Grotesk** is a newspaper's grotesk, sturdy and slightly warm, with a real italic. It sets everything people
-read and use, and the titles of reading surfaces too, at a strong weight (`font-semibold tracking-tight`), so a docs page or a settings
-page stays calm under the loud headline the marketing site wears.
-
-<Specimen ground="bone">
-  <div className="flex max-w-xl flex-col gap-3">
-    <span className="font-semibold tracking-tight text-4xl">Workspaces</span>
-    <span className="text-lg">
-      Everything in Harbinger happens in a workspace: its members, its apps and its data, kept apart from every other.
-    </span>
-  </div>
-</Specimen>
-
-## Code and IDs
-
-**Azeret Mono** is wide and even, with the display face's square shoulders, for code, routes, IDs and status codes:
-`GET /workspaces/{workspaceId}/members`.
 
 ## The name in text
 
