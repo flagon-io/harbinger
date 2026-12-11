@@ -5,7 +5,14 @@ import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { StatusBadge } from "@harbinger/ui/components/status-badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
@@ -57,6 +64,9 @@ async function Domains({
         <DomainsHeader name={name} />
         <Empty className="flex-none border">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <GlobeIcon aria-hidden />
+            </EmptyMedia>
             <EmptyTitle>Only owners verify domains</EmptyTitle>
             <EmptyDescription>To add one, ask an owner: they&apos;re listed under Members.</EmptyDescription>
           </EmptyHeader>
@@ -75,10 +85,16 @@ async function Domains({
     <>
       <DomainsHeader name={name} />
       {res.ok ? (
-        <SettingsSection {...domainsSection} action={manage && <AddDomainDialog workspaceId={id} />}>
+        <SettingsSection
+          {...domainsSection}
+          action={manage && !(res.data.length === 0 && !page && !next) && <AddDomainDialog workspaceId={id} />}
+        >
           {res.data.length === 0 && !page && !next ? (
             <Empty className="border">
               <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <GlobeIcon aria-hidden />
+                </EmptyMedia>
                 <EmptyTitle>No domains yet</EmptyTitle>
                 <EmptyDescription>
                   {manage
@@ -86,6 +102,11 @@ async function Domains({
                     : "Only owners add domains: ask one of them."}
                 </EmptyDescription>
               </EmptyHeader>
+              {manage && (
+                <EmptyContent>
+                  <AddDomainDialog workspaceId={id} />
+                </EmptyContent>
+              )}
             </Empty>
           ) : (
             <SettingsList label="Domains">

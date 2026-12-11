@@ -12,10 +12,3 @@ export function IntegrationsHeader({ name }: { name?: string }) {
     </PageHeader>
   );
 }
-
-/** The list's section: its heading and line, the same while it loads. */
-export const integrationsSection = {
-  id: "integrations",
-  title: "Integrations",
-  description: "What the workspace has connected, how each stands, and what it can connect.",
-} as const;

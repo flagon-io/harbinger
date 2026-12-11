@@ -33,6 +33,7 @@ export function DeleteRecord({
           actions={
             <ConfirmButton
               label="Delete"
+              variant="destructive"
               ariaLabel={`Delete ${name}`}
               title={`Delete ${name}?`}
               description={consequence}

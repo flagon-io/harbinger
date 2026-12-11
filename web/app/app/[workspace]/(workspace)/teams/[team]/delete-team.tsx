@@ -23,6 +23,7 @@ export function DeleteTeam({ slug, workspaceId, team }: { slug: string; workspac
           actions={
             <ConfirmButton
               label="Delete"
+              variant="destructive"
               title={`Delete ${team.name}?`}
               description="Everyone in it stays in the workspace. The team, and who was in it, can't be brought back."
               confirm="Delete team"
