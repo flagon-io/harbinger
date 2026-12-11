@@ -61,7 +61,9 @@ func (sd seeder) Seed(ctx context.Context, _ seed.Mode, _ []seed.Account) error 
 				return fmt.Errorf("%s: %w", a.ID, err)
 			}
 		}
-		return nil
+		// Each seeded record is told of once, as one made through the API is, so what follows them counts them;
+		// those seeded before application records had events too.
+		return sd.s.publishUnpublished(ctx, tx)
 	})
 	if err != nil {
 		return fmt.Errorf("seeding %s's application records: %w", sd.ws.Slug, err)

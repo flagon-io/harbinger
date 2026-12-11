@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/recurrence"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
@@ -22,6 +22,7 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+agreementsclient.PlanningVisitsPath, s.planningVisitsEndpoint)
 	mux.HandleFunc("POST "+agreementsclient.AssignmentsPath, s.assignmentsEndpoint)
+	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
 	return mux
 }
 
@@ -34,7 +35,7 @@ func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 	var rows []store.AgreementsVisit
-	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) (err error) {
+	err := s.inWorkspace(ctx, in.Workspace.UUID(), func(tx pgx.Tx) (err error) {
 		rows, err = store.New(tx).ListVisits(ctx, store.ListVisitsParams{FromAt: in.From, UntilAt: in.Until,
 			Status: new("scheduled"), RowLimit: agreementsclient.MaxPlanningVisits + 1})
 		return err
@@ -75,7 +76,7 @@ func (s *Service) assignmentsEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	out := agreementsclient.Assigned{Skipped: []typeid.VisitID{}}
-	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
+	err := s.inWorkspace(ctx, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		for _, a := range in.Assignments {
 			cur, err := q.LockVisit(ctx, a.Visit.UUID())

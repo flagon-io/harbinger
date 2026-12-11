@@ -236,6 +236,65 @@ func (q *Queries) AgreementVisits(ctx context.Context, arg AgreementVisitsParams
 	return items, nil
 }
 
+const agreementsWrittenHere = `-- name: AgreementsWrittenHere :many
+SELECT id, tenant_id, customer_id, customer_name, place_id, address, longitude, latitude, service_id, service_name, visit_duration_seconds, recurrence, zone, initial_local, initial_amount, price_amount, currency, price_per, starts_on, ends_on, horizon_days, status, status_reason, paused_until, notes, created_by, version, created_at, updated_at, deleted_at, changed_xact FROM agreements.agreements
+WHERE changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY id
+`
+
+// The agreements this transaction wrote, for the events it records about them: none when it has written nothing.
+func (q *Queries) AgreementsWrittenHere(ctx context.Context) ([]AgreementsAgreement, error) {
+	rows, err := q.db.Query(ctx, agreementsWrittenHere)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgreementsAgreement
+	for rows.Next() {
+		var i AgreementsAgreement
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.Address,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ServiceID,
+			&i.ServiceName,
+			&i.VisitDurationSeconds,
+			&i.Recurrence,
+			&i.Zone,
+			&i.InitialLocal,
+			&i.InitialAmount,
+			&i.PriceAmount,
+			&i.Currency,
+			&i.PricePer,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.HorizonDays,
+			&i.Status,
+			&i.StatusReason,
+			&i.PausedUntil,
+			&i.Notes,
+			&i.CreatedBy,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ChangedXact,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const assignVisit = `-- name: AssignVisit :one
 UPDATE agreements.visits SET
   technician_id = $1, route_position = $2,
@@ -1214,6 +1273,74 @@ func (q *Queries) VisitEvents(ctx context.Context, arg VisitEventsParams) ([]Agr
 			&i.Note,
 			&i.Data,
 			&i.ChangedXact,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const visitsWrittenHere = `-- name: VisitsWrittenHere :many
+SELECT v.id, v.tenant_id, v.agreement_id, v.occurrence, v.kind, v.scheduled_local, v.zone, v.scheduled_at, v.duration_seconds, v.service_name, v.customer_name, v.address, v.longitude, v.latitude, v.price_amount, v.currency, v.status, v.technician_id, v.route_position, v.job_id, v.started_at, v.completed_at, v.version, v.created_at, v.updated_at, v.deleted_at, v.changed_xact, a.customer_id AS agreement_customer_id,
+  COALESCE((SELECT e.note FROM agreements.visit_events e WHERE e.visit_id = v.id AND e.kind = 'skipped'
+   ORDER BY e.id DESC LIMIT 1), '')::text AS skip_reason
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY v.id
+`
+
+type VisitsWrittenHereRow struct {
+	AgreementsVisit     AgreementsVisit
+	AgreementCustomerID *uuid.UUID
+	SkipReason          string
+}
+
+// The visits this transaction wrote, with their agreement's customer and, for one skipped, why: for the events it
+// records about them.
+func (q *Queries) VisitsWrittenHere(ctx context.Context) ([]VisitsWrittenHereRow, error) {
+	rows, err := q.db.Query(ctx, visitsWrittenHere)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VisitsWrittenHereRow
+	for rows.Next() {
+		var i VisitsWrittenHereRow
+		if err := rows.Scan(
+			&i.AgreementsVisit.ID,
+			&i.AgreementsVisit.TenantID,
+			&i.AgreementsVisit.AgreementID,
+			&i.AgreementsVisit.Occurrence,
+			&i.AgreementsVisit.Kind,
+			&i.AgreementsVisit.ScheduledLocal,
+			&i.AgreementsVisit.Zone,
+			&i.AgreementsVisit.ScheduledAt,
+			&i.AgreementsVisit.DurationSeconds,
+			&i.AgreementsVisit.ServiceName,
+			&i.AgreementsVisit.CustomerName,
+			&i.AgreementsVisit.Address,
+			&i.AgreementsVisit.Longitude,
+			&i.AgreementsVisit.Latitude,
+			&i.AgreementsVisit.PriceAmount,
+			&i.AgreementsVisit.Currency,
+			&i.AgreementsVisit.Status,
+			&i.AgreementsVisit.TechnicianID,
+			&i.AgreementsVisit.RoutePosition,
+			&i.AgreementsVisit.JobID,
+			&i.AgreementsVisit.StartedAt,
+			&i.AgreementsVisit.CompletedAt,
+			&i.AgreementsVisit.Version,
+			&i.AgreementsVisit.CreatedAt,
+			&i.AgreementsVisit.UpdatedAt,
+			&i.AgreementsVisit.DeletedAt,
+			&i.AgreementsVisit.ChangedXact,
+			&i.AgreementCustomerID,
+			&i.SkipReason,
 		); err != nil {
 			return nil, err
 		}

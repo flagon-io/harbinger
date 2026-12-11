@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -258,7 +259,8 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: fieldservice.Name, FS: fieldservice.New(nil).Migrations()})
+	pool := databasetest.Open(t, events.Migrations(fieldservice.Name),
+		migrate.Source{Schema: fieldservice.Name, FS: fieldservice.New(nil).Migrations()})
 	a := &api{t: t, mux: http.NewServeMux(),
 		people: &customers{people: map[uuid.UUID]map[uuid.UUID]customersclient.Customer{},
 			places: map[uuid.UUID]map[uuid.UUID]customersclient.Place{}},
