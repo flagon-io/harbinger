@@ -1,0 +1,305 @@
+{
+  "generated": "by go generate ./services/apps, from services/apps/roadmap.go: change it there, never here",
+  "stages": [
+    {
+      "status": "planned",
+      "label": "On the roadmap · not committed",
+      "note": "Designed, not built or scheduled, and it may change before it is: nothing to install yet. Until then, the integrations named with it do the job, each marked coming until it can be connected."
+    },
+    {
+      "status": "in-development",
+      "label": "In development",
+      "note": "Being built now: it works once installed, and more arrives as it's built."
+    },
+    {
+      "status": "available",
+      "label": "Available",
+      "note": "Finished: it does everything its listing says."
+    }
+  ],
+  "apps": {
+    "agents": {
+      "description": "AI agents that work in Harbinger through MCP with a member's permissions and no more, proposing changes for a person to accept.",
+      "meanwhile": []
+    },
+    "agreements": {
+      "description": "Recurring commitments to customers: what's done, how often and at what price, with the visits they promise planned ahead and their renewals tracked.",
+      "meanwhile": [
+        "docusign",
+        "dropbox-sign",
+        "quickbooks"
+      ]
+    },
+    "analytics": {
+      "description": "Trends across every app over time: what's growing, what's slipping, and where.",
+      "meanwhile": []
+    },
+    "api": {
+      "description": "Everything Harbinger does, from code: every operation documented, every write safe to retry, every ID typed.",
+      "meanwhile": []
+    },
+    "app-builder": {
+      "description": "Screens of the workspace's own, laid out on its own data, for the jobs no app does quite the way it works.",
+      "meanwhile": []
+    },
+    "approvals": {
+      "description": "Sign-off by the right person before a quote, purchase, expense or change goes ahead, with who approved what and when on the record.",
+      "meanwhile": []
+    },
+    "apps": {
+      "description": "The workspace's own tools and others' apps, connected with access of their own: only the scopes an owner or admin accepted, each with its reason.",
+      "meanwhile": []
+    },
+    "billing": {
+      "description": "Subscriptions and recurring charges to customers, invoiced and collected on schedule, with upgrades, pauses and cancellations handled.",
+      "meanwhile": [
+        "stripe",
+        "paypal"
+      ]
+    },
+    "campaigns": {
+      "description": "A marketing push planned, run and measured: who it's for, what went out, and what it brought in.",
+      "meanwhile": [
+        "mailchimp"
+      ]
+    },
+    "catalog": {
+      "description": "The products and services the business sells, each with its prices, units and taxes, which quotes, jobs, orders and invoices price from.",
+      "meanwhile": [
+        "shopify",
+        "quickbooks"
+      ]
+    },
+    "connectors": {
+      "description": "Links to the systems a business already keeps: members' calendars and the workspace's contacts today, and the rest as each is built, every one tested step by step.",
+      "meanwhile": []
+    },
+    "contacts": {
+      "description": "Every person and organization the business deals with, before a sale or without one, with who owns each relationship. Every other app that knows a person starts here.",
+      "meanwhile": [
+        "google-contacts",
+        "microsoft-contacts"
+      ]
+    },
+    "custom-objects": {
+      "description": "The workspace's own kinds of record and its own fields on any record, named its way, versioned, and used everywhere a built-in one is.",
+      "meanwhile": []
+    },
+    "customer-portal": {
+      "description": "A signed-in place for a business's customers to see their orders, tickets, invoices and agreements, and to pay or ask for help without a phone call.",
+      "meanwhile": [
+        "stripe",
+        "quickbooks"
+      ]
+    },
+    "customers": {
+      "description": "The accounts the business bills: a person's or an organization's, their places and the contacts who act for each. Quotes, jobs, agreements and invoices all hang off a customer.",
+      "meanwhile": [
+        "quickbooks",
+        "xero"
+      ]
+    },
+    "dashboards": {
+      "description": "The numbers a business checks every morning, from every app, on one screen of its own arranging.",
+      "meanwhile": []
+    },
+    "email": {
+      "description": "Newsletters and follow-up sequences, sent from the workspace's own records to the people who agreed to receive them, with opens, replies and unsubscribes kept.",
+      "meanwhile": [
+        "mailchimp",
+        "resend",
+        "gmail",
+        "outlook-mail"
+      ]
+    },
+    "employees": {
+      "description": "The people who work for the business: their positions, managers, start dates and details, linked to their member accounts.",
+      "meanwhile": [
+        "gusto",
+        "rippling",
+        "adp",
+        "deel"
+      ]
+    },
+    "expenses": {
+      "description": "Receipts captured, expenses approved by the right person, and the money paid back.",
+      "meanwhile": [
+        "expensify",
+        "brex",
+        "ramp",
+        "american-express"
+      ]
+    },
+    "field-service": {
+      "description": "Jobs done at customers' places: priced from the catalog, booked on the schedule, routed and dispatched to technicians, and completed on site.",
+      "meanwhile": [
+        "quickbooks",
+        "xero"
+      ]
+    },
+    "financial-reporting": {
+      "description": "Revenue, costs and margins from the workspace's own invoices and expenses, as they happen, without a spreadsheet.",
+      "meanwhile": [
+        "quickbooks",
+        "xero",
+        "netsuite"
+      ]
+    },
+    "forecasting": {
+      "description": "What the pipeline is likely to bring in, and when: weighted by stage, rolled up by owner and team, and set against targets.",
+      "meanwhile": []
+    },
+    "forms": {
+      "description": "Sign-up and request forms, on the business's own site or a page of ours, that land as records, assigned and followed up, rather than emails.",
+      "meanwhile": []
+    },
+    "import-export": {
+      "description": "Data brought in from spreadsheets and other software, and everything the workspace holds taken out whole, whenever its owners ask, on every plan.",
+      "meanwhile": []
+    },
+    "inbox": {
+      "description": "Email and messages from every channel in one place, shared with a team or kept to yourself, each conversation assigned, answered and filed against the contact it's with.",
+      "meanwhile": [
+        "gmail",
+        "outlook-mail",
+        "twilio",
+        "slack"
+      ]
+    },
+    "inventory": {
+      "description": "What's on hand at each location, what's moved in and out, and what's running low enough to reorder.",
+      "meanwhile": [
+        "shopify",
+        "woocommerce",
+        "quickbooks"
+      ]
+    },
+    "invoicing": {
+      "description": "Invoices from quotes, jobs, orders and agreements, sent to the customer, paid online, and chased when they're late.",
+      "meanwhile": [
+        "quickbooks",
+        "xero",
+        "freshbooks",
+        "stripe"
+      ]
+    },
+    "knowledge-base": {
+      "description": "Answers written once and published, for customers or for staff, organized into collections and found by search.",
+      "meanwhile": [
+        "zendesk",
+        "intercom",
+        "freshdesk"
+      ]
+    },
+    "marketplace": {
+      "description": "Apps from Harbinger and others, each listing saying what it adds and asks for, installed in a click by an owner or admin.",
+      "meanwhile": []
+    },
+    "onboarding": {
+      "description": "A new hire's first weeks as a checklist, with each step assigned to whoever runs it, so every new person starts the same way.",
+      "meanwhile": [
+        "rippling",
+        "deel",
+        "gusto"
+      ]
+    },
+    "orders": {
+      "description": "Every order for goods, online or in person, from placed through paid, picked and delivered.",
+      "meanwhile": [
+        "shopify",
+        "woocommerce",
+        "square"
+      ]
+    },
+    "pipeline": {
+      "description": "Leads and deals by stage, each with its owner, value and next step, on a board or a list. Moving a deal along is a click, and every move is on its timeline.",
+      "meanwhile": []
+    },
+    "projects": {
+      "description": "Work delivered as a project: its plan, owners, milestones and tasks, and how close it is to the finish line.",
+      "meanwhile": [
+        "jira",
+        "linear"
+      ]
+    },
+    "purchasing": {
+      "description": "Suppliers, the purchase orders sent to them, and what's due to arrive, received against the order.",
+      "meanwhile": [
+        "quickbooks",
+        "xero",
+        "netsuite"
+      ]
+    },
+    "quotes": {
+      "description": "Priced proposals built from the catalog, sent to a customer, and accepted with a signature, by Harbinger's own signing or a provider's. An accepted quote becomes the work and the invoice.",
+      "meanwhile": [
+        "quickbooks",
+        "xero",
+        "docusign",
+        "dropbox-sign",
+        "pandadoc"
+      ]
+    },
+    "recognition": {
+      "description": "Thanks for good work in the open, points to spend on rewards, and birthdays and work anniversaries marked on the day.",
+      "meanwhile": []
+    },
+    "reports": {
+      "description": "A question asked of the workspace's data, answered as a table or a chart, saved, shared and scheduled.",
+      "meanwhile": []
+    },
+    "scheduling": {
+      "description": "Calendars, appointments and jobs, booked against members' and teams' availability, with each member's own calendar kept in step.",
+      "meanwhile": [
+        "google-calendar",
+        "microsoft-calendar"
+      ]
+    },
+    "segments": {
+      "description": "Groups of contacts defined by a filter that keep themselves current, for campaigns, email and reports to use.",
+      "meanwhile": [
+        "mailchimp"
+      ]
+    },
+    "support-desk": {
+      "description": "Customers' questions and requests as tickets: queued, assigned, answered and closed, each tied to the customer and everything else known about them.",
+      "meanwhile": [
+        "zendesk",
+        "intercom",
+        "freshdesk"
+      ]
+    },
+    "sync": {
+      "description": "Records kept in step both ways with a connected system, so nothing is typed twice and each side shows the other's changes.",
+      "meanwhile": []
+    },
+    "tasks": {
+      "description": "Work for a member, due on a day or by a time, on any record or on none, moving from to do through doing to done. Every app's follow-ups are tasks.",
+      "meanwhile": []
+    },
+    "time": {
+      "description": "Hours recorded against the work they went into, gathered into timesheets that a manager approves, ready for payroll or billing.",
+      "meanwhile": [
+        "gusto",
+        "rippling",
+        "adp"
+      ]
+    },
+    "time-off": {
+      "description": "Requests for leave, who approves them, what's left of each allowance, and who's out this week.",
+      "meanwhile": [
+        "gusto",
+        "rippling",
+        "adp"
+      ]
+    },
+    "webhooks": {
+      "description": "Every change in the workspace announced, signed, to the URLs its owners add, retried when a delivery fails.",
+      "meanwhile": []
+    },
+    "workflows": {
+      "description": "When something happens, or a date comes round, check conditions and act: send, create, assign or update, without code, with every run recorded.",
+      "meanwhile": []
+    }
+  }
+}
