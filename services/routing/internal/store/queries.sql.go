@@ -497,6 +497,20 @@ func (q *Queries) PlanChanges(ctx context.Context, arg PlanChangesParams) ([]Rou
 	return items, nil
 }
 
+const restoreSeededTerritory = `-- name: RestoreSeededTerritory :execrows
+UPDATE routing.territories SET deleted_at = NULL, version = version + 1
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// A seeded territory someone deleted, back out of the trash: what seeding's reset does before putting it back.
+func (q *Queries) RestoreSeededTerritory(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreSeededTerritory, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const territoryChanges = `-- name: TerritoryChanges :many
 SELECT id, tenant_id, name, color, postal_codes, area, route_days, technician_ids, depot_longitude, depot_latitude, version, created_at, updated_at, deleted_at, changed_xact FROM routing.territories
 WHERE (changed_xact, id) > ($1::text::xid8, $2::uuid)

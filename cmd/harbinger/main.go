@@ -1100,7 +1100,7 @@ func logger(cfg config.Config) *slog.Logger {
 //     catalog, pipeline and deals): businesses at their offices, what it sells, and deals at every stage.
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
 //     records from each app's own seeder after.
-//   - demo catalog: what the demo sells, four services and three products in US dollars (seed.DemoItems).
+//   - demo catalog: what the demo sells, five services and three products in US dollars (seed.DemoItems).
 //   - demo schedule: the demo's four technicians, bookable weekdays 8:00 to 17:00 (seed.DemoResources), and their
 //     jobs' visits.
 //   - demo jobs: a week of jobs around the day it's seeded (seed.DemoJobs), done, under way and scheduled, three a day
@@ -1108,10 +1108,22 @@ func logger(cfg config.Config) *slog.Logger {
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
-//   - demo messaging: the demo's email address and number (seed.DemoSenders), and its templates: a visit's reminder,
-//     the technician on the way, the service report and a seasonal offer (seed.DemoTemplates).
+//   - demo messaging: the demo's email address and number (seed.DemoSenders), its templates: a visit's reminder,
+//     the technician on the way, the service report and a seasonal offer (seed.DemoTemplates), and what it sent:
+//     the last working day's service reports and today's reminders, delivered, one bounced and one undeliverable
+//     (seed.DemoMessages).
 //   - demo quotes: three quotes (seed.DemoQuotes): one accepted and signed, which made its quarterly maintenance
 //     agreement through Agreements, one sent and waiting, and one draft.
+//   - demo agreements: fifty service agreements, one a customer, at a mix of frequencies and prices, most active, four
+//     paused and two cancelled (seed.DemoAgreements), their visits ahead made, and the next four weeks' as jobs.
+//   - demo routes: three territories from the depot (seed.DemoTerritories), and an applied route plan for each day of
+//     the jobs' visits, from the last working day to three ahead (seed.DemoRoutePlans).
+//   - demo billing: the test payment provider, where it's offered (seed.DemoPaymentAccount); Delaware's rate of no
+//     sales tax (seed.DemoTaxRate); and invoices (seed.DemoInvoices): two months of them, paid, one in part and two
+//     overdue, and the last working day's done jobs billed.
+//   - demo tasks: the office's and the technicians' to-dos, on customers and jobs, two done (seed.DemoTasks).
+//   - demo workflows: five, owned by the office manager, each making a task when something needs a person: a text or
+//     an email that didn't arrive, consent withdrawn, a job's task done, a member joined (seed.DemoWorkflows).
 //
 // It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
@@ -1156,8 +1168,22 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
+	// The demo's payment provider is the test provider, where this install offers it: its webhook's secret is sealed
+	// with the install's keys (ENCRYPTION_KEY), which the API opens it with.
+	paying, err := config.LoadPayments(getenv, env)
+	if err != nil {
+		return err
+	}
+	if paying.TestProvider {
+		secrets, err := secretbox.FromEnv(getenv, env)
+		if err != nil {
+			return err
+		}
+		p.payments.WithSecrets(secrets).WithTestProvider(true)
+	}
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
-	// The demo's jobs, around today: the same for Scheduling's visits and for Field service's jobs.
+	// The demo's jobs, around today: the same for Scheduling's visits, Field service's jobs, and the route plans,
+	// invoices, messages and tasks about them.
 	now := time.Now()
 	jobs := func() []seed.Job { return seed.DemoJobs(now) }
 	if err := seed.Run(ctx, env, mode, everyone, p.identity, owners, p.apps.Seeder(seed.Apps),
@@ -1174,8 +1200,19 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs),
 		p.applicationRecords.Seeder(seed.Demo, seed.DemoJurisdictions,
 			func() []seed.Application { return seed.DemoApplications(jobs()) }),
-		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates),
-		p.quotes.Seeder(seed.Demo, func() []seed.Quote { return seed.DemoQuotes(now) })); err != nil {
+		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates,
+			func() []seed.Message { return seed.DemoMessages(now, jobs()) }),
+		p.quotes.Seeder(seed.Demo, func() []seed.Quote { return seed.DemoQuotes(now) }),
+		p.agreements.Seeder(seed.Demo, func() []seed.Agreement { return seed.DemoAgreements(now) }),
+		p.routing.Seeder(seed.Demo, seed.DemoTerritories, func() []seed.RoutePlan {
+			return seed.DemoRoutePlans(jobs())
+		}),
+		p.payments.Seeder(seed.Demo, seed.DemoPaymentAccount),
+		p.invoicing.Seeder(seed.Demo, seed.DemoTaxRate, func() []seed.Invoice {
+			return seed.DemoInvoices(now, jobs())
+		}),
+		p.tasks.Seeder(seed.Demo, func() []seed.Task { return seed.DemoTasks(now, jobs()) }),
+		p.workflows.Seeder(seed.Demo, seed.DemoWorkflows)); err != nil {
 		return err
 	}
 	if err := p.catchUpReports(ctx); err != nil {

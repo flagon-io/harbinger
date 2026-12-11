@@ -1513,6 +1513,20 @@ func (q *Queries) RestoreOccurrences(ctx context.Context, arg RestoreOccurrences
 	return result.RowsAffected(), nil
 }
 
+const restoreSeededAgreement = `-- name: RestoreSeededAgreement :execrows
+UPDATE agreements.agreements SET deleted_at = NULL, version = version + 1
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// A seeded agreement someone deleted, back out of the trash: what seeding's reset does, before its status is put back.
+func (q *Queries) RestoreSeededAgreement(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreSeededAgreement, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const synced = `-- name: Synced :one
 UPDATE agreements.visits SET
   job_id = coalesce($1, job_id), status = $2,
