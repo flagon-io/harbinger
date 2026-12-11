@@ -161,10 +161,9 @@ for (const [name, theme] of Object.entries(everyTheme)) {
     }
   });
 
-  // Each filled color and the text on it: the main button, the sidebar's, the band, the agents', success's and
-  // warning's.
+  // Each filled color and the text on it: the main button, the sidebar's, the agents', success's and warning's.
   test(`${name}: the text on each filled color is 4.5:1`, () => {
-    for (const fill of ["--primary", "--sidebar-primary", "--band", "--agent", "--success", "--warning"]) {
+    for (const fill of ["--primary", "--sidebar-primary", "--agent", "--success", "--warning"]) {
       check(`${fill}-foreground on ${fill}`, contrast(color(theme, `${fill}-foreground`).rgb, surface(fill)), 4.5);
     }
   });
@@ -197,7 +196,7 @@ for (const [name, theme] of Object.entries(everyTheme)) {
     }
   });
 
-  // A danger button or badge is solid (globals.css's rule), its foreground on it; a menu's danger item, focused, is
+  // Danger's foreground on danger itself, where a part of ours fills with it; a menu's danger item, focused, is
   // danger's text on its own tint, destructive/10 (destructive/20 in dark mode), over the popover.
   test(`${name}: danger's text is 4.5:1, solid and on a menu's tint`, () => {
     check(
@@ -237,163 +236,10 @@ for (const [name, theme] of Object.entries(everyTheme)) {
   });
 }
 
-// globals.css makes a danger button and badge solid by matching the tint's class shadcn gives them: still there?
-test("shadcn's danger button and badge still carry the class the solid rule matches", () => {
-  assert.ok(css.includes(':is([data-slot="button"], [data-slot="badge"]).bg-destructive\\/10 {'));
-  for (const file of ["button", "badge"]) {
-    const source = readFileSync(new URL(`../components/ui/${file}.tsx`, import.meta.url), "utf8");
-    assert.match(source, /destructive:\s*"bg-destructive\/10 /, `${file}.tsx's destructive variant`);
-  }
-});
-
-// Every button's shape is the brand's, shaped only where the browser can (corner-shape, so the focus ring follows it,
-// never clip-path, which would cut the ring off), the brand's fallback everywhere else; a louder button (cta) sets
-// the same variables on itself.
-test("a button's shape comes from the brand, shaped only where the browser can, and never clipped", () => {
-  const rule = (selector: string) => {
-    const m = new RegExp(`\\n {0,2}${selector.replace(/[.\\/[\]()]/g, "\\$&")} \\{([^}]*)\\}`).exec(css);
-    assert.ok(m, `globals.css has no ${selector}`);
-    return m[1];
-  };
-  assert.match(rule(".group\\/button"), /border-radius: var\(--control-radius\);/);
-  assert.match(
-    css,
-    /@supports \(corner-shape: bevel\) \{\n {2}\.group\\\/button \{\n {4}border-radius: var\(--control-shape\);\n {4}corner-shape: var\(--control-corner-shape\);/,
-  );
-  assert.doesNotMatch(css, /\.group\\\/button[^{]*\{[^}]*clip-path/);
-  const cta = /@utility cta \{([^}]*)\}/.exec(css)?.[1] ?? "";
-  for (const v of ["shape", "case", "tracking"]) assert.match(cta, new RegExp(`--control-${v}: var\\(--cta-${v}\\);`));
-});
-
-test("flare's buttons cut two corners, the marketing site's deeper, and are square where they can't", () => {
-  const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf8");
-  assert.match(flare, /--control-radius: 0;/);
-  assert.match(flare, /--control-corner-shape: bevel;/);
-  const cut = (token: string) => {
-    // The top-left and bottom-right corners, beveled as deep as they're wide: a 45° cut each, the sides left straight.
-    const m = new RegExp(`${token}: ([\\d.]+)em 0 \\1em 0;`).exec(flare);
-    assert.ok(m, `${token} cuts two opposite corners alike, at 45°`);
-    const depth = Number(m[1]);
-    assert.ok(depth < 1, `${token} cuts a corner, not a side`);
-    return depth;
-  };
-  assert.ok(cut("--control-shape") < cut("--cta-shape"), "the app's cut is slighter than the marketing site's");
-  assert.match(flare, /--control-case: none;/, "the app's labels are in sentence case");
-  assert.match(flare, /--cta-case: uppercase;/, "the marketing site's are in capitals");
-});
-
-// A call to action stands on its edge: a hard copy of its shape, offset down and to the left, that the button sinks
-// onto when hovered and pressed. Drawn as a box-shadow, which follows a cut corner (and is square where a corner
-// can't be cut), takes no space, and keeps Tailwind's ring layers, so the focus ring still shows over it.
-test("a call to action's edge is a hard, unblurred box-shadow it sinks onto, under its focus ring", () => {
-  // Each selector's first rule (reduced motion's comes later, and sets only its transition).
-  const rules = [...css.matchAll(/\n *(\.group\\\/button\.cta[^{\n]*) \{([^}]*)\}/g)];
-  const at = (selector: string) => {
-    const rule = rules.find((m) => m[1] === selector);
-    assert.ok(rule, `globals.css has no ${selector}`);
-    return rule[2];
-  };
-  const ring = /box-shadow:\s*var\(--tw-ring-offset-shadow, 0 0 #0000\),\s*var\(--tw-ring-shadow, 0 0 #0000\)/;
-  const offset = "round\\(var\\(--cta-offset\\), 1px\\)";
-  const half = "round\\(calc\\(0\\.5 \\* var\\(--cta-offset\\)\\), 1px\\)";
-
-  const rest = at(".group\\/button.cta");
-  assert.match(rest, ring, "the ring is drawn first, over the edge");
-  // Two lengths and a color, so no blur and no spread: down and to the left, a whole pixel each way.
-  assert.match(
-    rest,
-    new RegExp(`round\\(calc\\(-1 \\* var\\(--cta-offset\\)\\), 1px\\) ${offset} var\\(--cta-edge\\);`),
-  );
-  assert.match(rest, /translate: 0 0;/, "at rest it hasn't moved, whatever shadcn's press says");
-
-  const hover = at(".group\\/button.cta:hover");
-  assert.match(hover, ring);
-  assert.match(hover, new RegExp(`translate: calc\\(-1 \\* ${half}\\) ${half};`), "hovered, it sinks halfway");
-  assert.match(
-    hover,
-    new RegExp(`calc\\(${half} - ${offset}\\)\\s+calc\\(${offset} - ${half}\\) var\\(--cta-edge\\);`),
-  );
-
-  const pressed = at(".group\\/button.cta:active:not([aria-haspopup])");
-  assert.match(pressed, ring);
-  assert.match(pressed, /,\s*0 0 var\(--cta-edge\);/, "pressed, the edge is gone under it");
-  assert.match(pressed, new RegExp(`translate: round\\(calc\\(-1 \\* var\\(--cta-offset\\)\\), 1px\\) ${offset};`));
-
-  const disabled = at('.group\\/button.cta:is(:disabled, [aria-disabled="true"], [data-disabled])');
-  assert.match(disabled, ring);
-  assert.doesNotMatch(disabled, /--cta-edge/, "disabled, it has no edge");
-  assert.match(disabled, /translate: 0 0;/);
-
-  assert.match(
-    css,
-    /@media \(hover: hover\) \{\n {2}\.group\\\/button\.cta:hover \{/,
-    "only a pointer that hovers sinks it",
-  );
-  assert.match(
-    css,
-    /@media \(prefers-reduced-motion: reduce\) \{\n {2}\.group\\\/button\.cta \{\n {4}transition-property: color, background-color, border-color;/,
-    "with reduced motion, it moves without animating",
-  );
-  for (const [, , body] of rules) assert.doesNotMatch(body, /margin|padding|inset|position/, "the edge takes no space");
-});
-
-test("flare's calls to action stand on an edge of about 4 pixels, the app's buttons on none", () => {
-  const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf8");
-  const m = /--cta-offset: ([\d.]+)em;/.exec(flare);
-  assert.ok(m, "the edge is measured in the button's text, like the cut");
-  // A call to action's label is 14 pixels (text-sm): bold, not a cartoon's.
-  const px = Math.round(Number(m[1]) * 14);
-  assert.ok(px >= 3 && px <= 4, `the edge is ${px}px`);
-  assert.doesNotMatch(css, /\n\.group\\\/button(?!\.cta)[^{]*\{[^}]*box-shadow/, "only a call to action has an edge");
-  // The signal's edge against the page it stands on, 3:1 as a control's edge is, in both themes.
-  for (const theme of ["light", "dark"] as const) {
-    const t = themes[theme];
-    const ratio = contrast(color(t, "--cta-edge").rgb, color(t, "--background").rgb);
-    assert.ok(ratio >= 3, `${theme}: the signal's edge is ${ratio.toFixed(2)}:1 on the page`);
-  }
-});
-
-// A field's corners and a badge's are the brand's, matched by their data-slot, as shadcn gives them the same step of
-// --radius as its popovers and menus; a one-time code's slots take it only on the row's outer corners.
-test("a field's and a badge's corners come from the brand", () => {
-  const fields = /:is\(([^)]*)\) \{\n {2}border-radius: var\(--field-radius\);\n\}/.exec(css);
-  assert.ok(fields, "globals.css rounds fields by --field-radius");
-  for (const slot of ["input", "textarea", "select-trigger", "native-select", "input-group", "combobox-chips"]) {
-    assert.ok(fields[1].includes(`[data-slot="${slot}"]`), `a ${slot} is a field`);
-  }
-  assert.match(
-    css,
-    /\[data-slot="input-otp-slot"\]:first-child \{\n {2}border-top-left-radius: var\(--field-radius\);/,
-  );
-  assert.match(
-    css,
-    /\[data-slot="input-otp-slot"\]:last-child \{\n {2}border-top-right-radius: var\(--field-radius\);/,
-  );
-  assert.match(css, /\[data-slot="badge"\] \{\n {2}border-radius: var\(--badge-radius\);\n\}/);
-});
-
-// Flare matches its cut buttons: square fields and badges, and a small round on what holds them.
-test("flare's fields and badges are square, and its cards, popovers, dialogs and menus slightly rounded", () => {
-  assert.equal(themes.light.get("--field-radius"), "0");
-  assert.equal(themes.light.get("--badge-radius"), "0");
-  const radius = /^([\d.]+)rem$/.exec(themes.light.get("--radius") ?? "");
-  assert.ok(radius, "--radius is in rem");
-  // A card or dialog (rounded-xl, × 1.4) about 8 pixels; a popover or menu (rounded-md, × 0.8) still visibly round.
-  const px = Number(radius[1]) * 16;
-  assert.ok(px * 1.4 >= 6 && px * 1.4 <= 10, `a card's corner is ${px * 1.4}px`);
-  assert.ok(px * 0.8 >= 4, `a menu's corner is ${px * 0.8}px`);
-});
-
-// The band is the one fill that ignores the theme: Acid with void text, in light mode too.
-test("the band is the same Acid, with void text, in both themes", () => {
-  assert.equal(themes.light.get("--band"), themes.dark.get("--band"));
-  assert.equal(themes.light.get("--band-foreground"), themes.dark.get("--band-foreground"));
-  assert.equal(themes.light.get("--band"), themes.dark.get("--brand"), "the band is the dark theme's signal");
-  assert.equal(themes.light.get("--band-foreground"), themes.light.get("--foreground"), "the band's text is void");
-});
-
 // The brand's colors, as the design names them: a change to one is a change to the brand, made on purpose here too.
-test("the signal and the mark are Acid, its deep shade in light, and the grounds are bone and void", () => {
+// shadcn's neutral grounds and text, and the brand's green, Acid, as the primary color, the signal and the mark: its
+// deep shade in light (Acid itself is about 1.2:1 on white), Acid in dark.
+test("the primary, the signal and the mark are Acid, its deep shade in light, on shadcn's neutral grounds", () => {
   const hexOf = (theme: Map<string, string>, token: string) =>
     "#" +
     color(theme, token)
@@ -405,16 +251,18 @@ test("the signal and the mark are Acid, its deep shade in light, and the grounds
       .join("");
   const want = {
     light: {
-      "--background": "#f4f0e8",
+      "--background": "#ffffff",
       "--card": "#ffffff",
-      "--foreground": "#0b0a0c",
+      "--foreground": "#0a0a0a",
+      "--primary": "#4e7300",
       "--brand": "#4e7300",
       "--mark": "#4e7300",
     },
     dark: {
-      "--background": "#0b0a0c",
-      "--card": "#171518",
-      "--foreground": "#ece6da",
+      "--background": "#0a0a0a",
+      "--card": "#171717",
+      "--foreground": "#fafafa",
+      "--primary": "#c6ff3d",
       "--brand": "#c6ff3d",
       "--mark": "#c6ff3d",
     },
@@ -424,6 +272,11 @@ test("the signal and the mark are Acid, its deep shade in light, and the grounds
       assert.equal(hexOf(themes[name as keyof typeof themes], token), hex, `${name} ${token}`);
     }
   }
+});
+
+// shadcn's corners: --radius is the step every component's corners are drawn from.
+test("flare's corners are shadcn's", () => {
+  assert.equal(themes.light.get("--radius"), "0.625rem");
 });
 
 // The page's colors drawn outside the CSS (the manifest, theme-color) are the tokens', in hex.

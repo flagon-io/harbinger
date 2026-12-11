@@ -1,14 +1,22 @@
 "use client";
 
-import { CheckIcon, CopyIcon, RotateCwIcon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, CopyIcon, RotateCwIcon } from "lucide-react";
 import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 import { analytics } from "@harbinger/ui/lib/analytics";
 
 /**
- * Every app's error, in the design system's own tokens: what happened, in plain words, a way to try again, and the
- * identifier support can search the logs by, with a button to copy it. NotFound's sibling.
+ * Every app's error, on shadcn's Empty: what happened, in plain words, a way to try again, and the identifier support
+ * can search the logs by, with a button to copy it. NotFound's sibling.
  */
 export function ErrorState({
   title = "Something went wrong",
@@ -19,7 +27,6 @@ export function ErrorState({
   retryLabel = "Try again",
   home = "/",
   homeLabel = "Go home",
-  display = false,
   landmark = true,
 }: {
   title?: string;
@@ -33,44 +40,40 @@ export function ErrorState({
   /** where the way home leads; null leaves the link out */
   home?: string | null;
   homeLabel?: string;
-  /** the title in the brand's display face, for the pages about Harbinger */
-  display?: boolean;
   /** its own <main id="content">; false inside a frame that has one, such as a workspace's */
   landmark?: boolean;
 }) {
   const Root = landmark ? "main" : "div";
   return (
-    <Root
-      id={landmark ? "content" : undefined}
-      className="flex flex-1 flex-col items-center justify-center px-4 py-16 text-center md:px-6"
-    >
-      <div className="flex w-full max-w-xl flex-col items-center gap-6">
-        <div className="flex flex-col items-center gap-3">
-          <h1
-            className={
-              display ? "type-display text-6xl/display text-balance sm:text-7xl" : "font-semibold tracking-tight text-3xl text-balance"
-            }
-          >
-            {title}
-          </h1>
-          <p className="text-muted-foreground text-pretty">{description}</p>
-        </div>
-        <div className="flex flex-wrap justify-center gap-2">
-          {onRetry && (
-            <Button onClick={onRetry}>
-              <RotateCwIcon data-icon="inline-start" />
-              {retryLabel}
-            </Button>
-          )}
-          {home !== null && (
-            <a href={home} className={buttonVariants({ variant: "outline" })}>
-              {homeLabel}
-            </a>
-          )}
-        </div>
-        {reference && <Reference {...reference} />}
-        {details && <Details {...details} />}
-      </div>
+    <Root id={landmark ? "content" : undefined} className="flex flex-1 flex-col">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <CircleAlertIcon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>
+            <h1>{title}</h1>
+          </EmptyTitle>
+          <EmptyDescription>{description}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-xl">
+          <div className="flex flex-wrap justify-center gap-2">
+            {onRetry && (
+              <Button onClick={onRetry}>
+                <RotateCwIcon data-icon="inline-start" />
+                {retryLabel}
+              </Button>
+            )}
+            {home !== null && (
+              <a href={home} className={buttonVariants({ variant: "outline" })}>
+                {homeLabel}
+              </a>
+            )}
+          </div>
+          {reference && <Reference {...reference} />}
+          {details && <Details {...details} />}
+        </EmptyContent>
+      </Empty>
     </Root>
   );
 }

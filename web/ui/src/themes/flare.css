@@ -11,7 +11,7 @@
   /* The faces lib/fonts loads, each with what stands in until it arrives. */
   --face-sans: var(--font-flare-sans), ui-sans-serif, system-ui, sans-serif;
   --face-mono: var(--font-flare-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --face-wordmark: var(--font-flare-display), "Arial Narrow", ui-sans-serif, sans-serif;
+  --face-wordmark: var(--font-flare-wordmark), "Arial Narrow", ui-sans-serif, sans-serif;
   /* shadcn's corners: a card or dialog is --radius × 1.4, a field or button × 0.8, a menu's item × 0.6. */
   --radius: 0.625rem;
 
@@ -55,10 +55,9 @@
   --sidebar-ring: oklch(0.205 0 0);
 
   /* Ours: the brand's signal, Acid, for what's current or chosen (the page in a sidebar, the tab you're on, the
-     heading in a table of contents) and the eyebrow over a title. Never a status: success, warning, the agents and
-     danger have their own. `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's
-     text on it is checked at 4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint
-     happens to put it. */
+     heading in a table of contents). Never a status: success, warning, the agents and danger have their own.
+     `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's text on it is checked at
+     4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint happens to put it. */
   --brand: oklch(0.508 0.134 128.45); /* #4e7300 */
   --brand-foreground: oklch(1 0 0);
   --brand-tint: oklch(0.943 0.056 118.36); /* #e8f2c8 */

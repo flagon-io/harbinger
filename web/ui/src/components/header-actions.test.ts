@@ -9,9 +9,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import "../testing/tsx.ts";
 
-const { HeaderActions, HeaderLogo, HeaderRow, appLinks, headerLink, headerMenuButton } =
+const { HeaderActions, HeaderLogo, HeaderRow, appLinks, headerAction, headerLink, headerMenuButton } =
   await import("./header-actions.tsx");
-const { cta } = await import("./cta.tsx");
+const { buttonVariants } = await import("./ui/button.tsx");
 
 const app = "https://app.example.test";
 const menu = createElement("button", { id: "menu" }, "Menu");
@@ -29,24 +29,28 @@ test("the app's pages are where the app serves them", () => {
   assert.deepEqual(appLinks(app), { signIn: `${app}/login`, signUp: `${app}/signup`, open: `${app}/` });
 });
 
-test("signed out, Sign in is a quiet link and Sign up the header's call to action", () => {
+test("the way in is shadcn's default button, a finger's 44 pixels on a phone", () => {
+  assert.equal(headerAction, buttonVariants({ className: "max-md:h-11" }));
+});
+
+test("signed out, Sign in is a quiet link and Sign up the header's one solid button", () => {
   const html = render({ app, menu });
   const signIn = link(html, "Sign in");
   const signUp = link(html, "Sign up");
   assert.ok(signIn && signUp, html);
   assert.match(signIn, new RegExp(`href="${app}/login"`));
   assert.match(signUp, new RegExp(`href="${app}/signup"`));
-  assert.ok(signUp.includes(`class="${escaped(cta("primary", undefined, "header"))}"`), signUp);
+  assert.ok(signUp.includes(`class="${escaped(headerAction)}"`), signUp);
   assert.doesNotMatch(html, />Open app</);
   assert.ok(html.indexOf("Sign in") < html.indexOf("Sign up"), "Sign in comes first");
 });
 
-test("hinted signed in, Open app is the call to action, and there's no Sign in or Sign up", () => {
+test("hinted signed in, Open app is the solid button, and there's no Sign in or Sign up", () => {
   const html = render({ app, signedIn: true, menu });
   const open = link(html, "Open app");
   assert.ok(open, html);
   assert.match(open, new RegExp(`href="${app}/"`));
-  assert.ok(open.includes(`class="${escaped(cta("primary", undefined, "header"))}"`), open);
+  assert.ok(open.includes(`class="${escaped(headerAction)}"`), open);
   assert.doesNotMatch(html, />Sign (in|up)</);
 });
 
@@ -66,11 +70,11 @@ test("the site's links come first, then the way in, the hairline, the theme and 
   );
 });
 
-test("with a menu, below lg only the call to action and the menu stay", () => {
+test("with a menu, below lg only the way in and the menu stay", () => {
   const html = render({ app, menu, links: createElement("a", { href: "/x" }, "X") });
   assert.match(html, /<div class="[^"]*\bmax-lg:hidden\b[^"]*"><a href="\/x">X<\/a><\/div>/, "the links fold");
   assert.match(link(html, "Sign in") ?? "", /\bmax-lg:hidden\b/, "Sign in folds");
-  assert.doesNotMatch(link(html, "Sign up") ?? "", /\bmax-lg:hidden\b/, "the call to action stays");
+  assert.doesNotMatch(link(html, "Sign up") ?? "", /\bmax-lg:hidden\b/, "the way in stays");
   assert.match(html, /<span aria-hidden="true" class="[^"]*\bmax-lg:hidden\b/, "the hairline folds");
   assert.match(html, /<button[^>]*aria-label="Theme: [^"]*"[^>]*class="[^"]*\bmax-lg:hidden\b/, "the theme folds");
 });

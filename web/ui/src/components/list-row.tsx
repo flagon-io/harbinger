@@ -3,14 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { buttonVariants } from "./ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "./ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "./ui/item";
 
 // A list is one bordered <ul> of these, wherever a page lists things (settings, the console, an app): what the thing is (its icon, its title with badges for its state, a
 // line about it, and any warning under that), and its actions at the right; on a phone, always under it, so every row
@@ -37,8 +30,8 @@ export function ListRow({
   actions?: ReactNode;
 }) {
   return (
-    <Item render={<li />} className="rounded-none border-b-border last:border-b-transparent">
-      <ItemMedia variant="icon" className="hidden text-muted-foreground sm:flex">
+    <Item render={<li />} className="border-b-border rounded-none last:border-b-transparent">
+      <ItemMedia variant="icon" className="text-muted-foreground hidden sm:flex">
         {icon}
       </ItemMedia>
       <ItemContent className="min-w-0 basis-60 max-sm:basis-full">

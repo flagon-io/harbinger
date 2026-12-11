@@ -325,7 +325,7 @@ html[data-sidebar-resizing] * {
 
 /* Ours: a tile (components/tile.tsx), a letter or an icon on a field of its own color, keeps both colors wherever it
    sits. shadcn's menu, select and combobox items color every element inside them with the accent's foreground while
-   they're highlighted (focus:**:text-accent-foreground), so a workspace's letter turned bone on Acid in the switcher,
+   they're highlighted (focus:**:text-accent-foreground), so a workspace's letter took the row's color in the switcher,
    hovered; its command items do the same to every icon. The field and its letter are set together here, outside any
    layer, which outranks those: they're the tile's, never the row's. A tone is the pair.
    shadcn override: tile-colors */
@@ -343,4 +343,3 @@ html[data-sidebar-resizing] * {
 [data-tile="tint"] * {
   color: var(--brand);
 }
-
