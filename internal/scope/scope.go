@@ -135,6 +135,9 @@ const (
 	CommentsRead  = "comments:read"
 	CommentsWrite = "comments:write"
 	TimelineRead  = "timeline:read"
+	// FilesRead and FilesWrite are the files attached to a workspace's records (services/files).
+	FilesRead  = "files:read"
+	FilesWrite = "files:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -234,6 +237,10 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: JobsWrite, Description: "Create and change a workspace's jobs: their lines, their visits and their status.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: FilesRead, Description: "Read the files attached to a workspace's records, and get links to download " +
+		"them.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: FilesWrite, Description: "Upload files, attach them to a workspace's records and detach them, rename " +
+		"them and delete them.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
 		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +

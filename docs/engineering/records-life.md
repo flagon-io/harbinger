@@ -479,8 +479,20 @@ Assigning a task on a record to someone who may not read the record is 422, as a
 ## Files and attachments
 
 Files attached to any record, with versions and previews, and photos from the field with when and where they were
-taken. A new core service, `files`, on [`internal/storage`](../../internal/storage), in the private bucket
-[Before real users](go-live.md#files-on-their-own-domain) plans, made with this service.
+taken. A core service, `files` ([`services/files`](../../services/files)), on
+[`internal/storage`](../../internal/storage), in the private bucket
+[Before real users](go-live.md#files-on-their-own-domain) plans.
+
+**What runs today.** A record's files, on any object the catalog knows (a coded object declares itself there, as
+Field service's jobs and Customers' customers do): upload and attach one by a presigned `PUT` of up to 64 MiB, then
+complete it; `files` checks its size, its first bytes against its type and its SHA-256, then scans it or, with
+`FILES_SCANNER=none`, says the scan was skipped. Attach to another record, detach (the last detach puts the file in
+the trash), rename, delete, a changes feed with tombstones, and links that last 5 minutes, signed for the S3
+endpoint. A sweep each hour deletes uploads never completed after a day, and purges the trash after 30 days. The app
+attaches files and photos (the phone's camera) on a job and a customer. Still to come: previews, multipart uploads
+past 64 MiB, a file not attached yet (`POST .../files`), versions after the first, `file-links`, links on their own
+domain, metering and the Free ceiling, the readable check (until permissions arrive, any member reads a workspace's
+files), and the security log's entry for an infected file.
 
 ### The private bucket
 
@@ -564,7 +576,7 @@ As avatars are uploaded today: the bytes never pass through the API.
    for (`POST .../versions/{versionId}/parts`). Idempotent, with the links left out of what's kept.
 2. The client puts the bytes. A phone on a bad network resumes: it asks which parts arrived
    (`GET .../versions/{versionId}/parts`) and puts the rest.
-3. `POST .../versions/{versionId}/complete`. `files` checks what arrived (its size, its first bytes against its type),
+3. `POST .../versions/{versionId}/completions`. `files` checks what arrived (its size, its first bytes against its type),
    and the version becomes `checking`, with a job, in the same transaction, to scan it and make its preview. Uploads
    never completed are deleted, row and bytes, a day later.
 
@@ -612,7 +624,8 @@ included, as one reading, the meter and the date its identifier ([billing](billi
 | `PUT`, `DELETE .../records/{recordId}/attachments/{fileId}`                | Attach an existing file; detach         |
 | `GET`, `PATCH`, `DELETE /workspaces/{workspaceId}/files/{fileId}`          | One file: rename, delete                |
 | `GET`, `POST /workspaces/{workspaceId}/files/{fileId}/versions`            | Its versions; upload a new one          |
-| `POST .../versions/{versionId}/complete`, `.../parts`                      | Finish, or continue, an upload          |
+| `POST .../versions/{versionId}/completions`, `.../parts`                   | Finish, or continue, an upload          |
+| `GET /workspaces/{workspaceId}/files/changes`                              | The changes feed, with tombstones       |
 | `GET .../files/{fileId}/link`, `POST /workspaces/{workspaceId}/file-links` | Links that expire                       |
 
 ## Tags, owners and statuses

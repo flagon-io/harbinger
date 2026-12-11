@@ -77,6 +77,8 @@ type (
 	entry         struct{}
 	territory     struct{}
 	routePlan     struct{}
+	file          struct{}
+	fileVersion   struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -150,6 +152,8 @@ func (tag) prefix() string           { return "tag" }
 func (task) prefix() string          { return "task" }
 func (comment) prefix() string       { return "comment" }
 func (entry) prefix() string         { return "entry" }
+func (file) prefix() string          { return "file" }
+func (fileVersion) prefix() string   { return "filever" }
 
 // The ID types, one for each kind.
 type (
@@ -295,6 +299,10 @@ type (
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
 	RoutePlanID = ID[routePlan]
+	// FileID is an ID starting file_.
+	FileID = ID[file]
+	// FileVersionID is an ID starting filever_.
+	FileVersionID = ID[fileVersion]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -376,4 +384,6 @@ var Types = []Type{
 	{"task", "A task: work for a member, due by a day or a time, on a record or on none."},
 	{"comment", "A comment on a record, or a reply to one: appended, an edit a new revision."},
 	{"entry", "An entry on a record's timeline: something that happened to it or around it."},
+	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
+	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
 }

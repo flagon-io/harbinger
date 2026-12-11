@@ -8,6 +8,7 @@ import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { PageHeader } from "@harbinger/ui/components/page-header";
+import { RecordFiles } from "@/app/[workspace]/(workspace)/_files/record-files";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { catalogPath, type Item } from "@/lib/catalog";
 import { addressLine, formatTotals, isOpen, type Job, jobsPath, statusLabel, statusTone, visitWhen } from "@/lib/jobs";
@@ -139,6 +140,7 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
         <SettingsSection {...linesSection}>
           <JobLines key={job.version} workspaceId={workspaceId} job={job} items={items?.ok ? items.data : []} />
         </SettingsSection>
+        <RecordFiles record={{ workspaceId, object: "fieldservice.job", recordId: job.id }} name={job.summary} />
         <SettingsSection {...placeSection}>
           <FactList
             facts={[
