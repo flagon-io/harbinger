@@ -9,6 +9,7 @@
 export const idPrefixes = {
   agreement: "agreement",
   app: "app",
+  applicationRecord: "apprecord",
   authorization: "grant",
   authorizationRequest: "authreq",
   complimentaryGrant: "compgrant",

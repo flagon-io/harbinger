@@ -443,15 +443,15 @@ export async function apiStream(path: string, body: unknown, signal: AbortSignal
 }
 
 /**
- * Calls the API for a file to download, as whoever's signed in: GET path, accepting accept (text/csv), its answer
- * handed back unread, for a route handler to pass on as it comes. null when the API couldn't be reached in time.
+ * Asks the API for a file, as whoever's signed in: a report, as the type accept names (text/csv). The answer is handed
+ * back as it came, for a route handler to pass on to download; null when the API couldn't be reached in time.
  */
-export async function apiDownload(path: string, accept: string): Promise<Response | null> {
+export async function apiFile(path: string, accept: string): Promise<Response | null> {
   await connection();
   const incoming = await incomingHeaders();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const headers: Record<string, string> = {
-    Accept: accept,
+    Accept: `${accept}, application/json;q=0.9`,
     ...forwardedClient(incoming, clientSource(process.env), internalToken(process.env)),
   };
   if (token) {

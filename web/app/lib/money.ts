@@ -56,6 +56,17 @@ export function isCurrency(s: string): boolean {
   return /^[A-Z]{3}$/.test(s);
 }
 
+/** The workspace's currency, which every form starts from: USD, until a workspace can set its own. */
+export const WORKSPACE_CURRENCY = "USD";
+
+/**
+ * A record's currency where it's worth saying: only one that differs from the workspace's (a customer billed in CAD
+ * among ones in USD), so a list isn't a column of the same three letters. Undefined for none, or the workspace's own.
+ */
+export function otherCurrency(currency: string | null | undefined, workspace = WORKSPACE_CURRENCY): string | undefined {
+  return currency && currency !== workspace ? currency : undefined;
+}
+
 /** The currencies a form offers, the commonest first; any other an item has is offered too. */
 export const CURRENCIES = [
   "USD",

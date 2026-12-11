@@ -17,11 +17,15 @@ import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { kindLabel } from "@/lib/contacts";
 import { type Customer, type CustomerRole, type Place, addressLine, currencyLabel, roleLabel } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
+import { RECORD_OBJECTS } from "@/lib/record-life";
 import { type Deal, formatDay, formatMoney } from "@/lib/sales";
+
+import { RecordLife, RecordTags } from "@/app/_record-life/record-life";
 
 import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
+import { MessagesTimeline } from "@/app/[workspace]/(workspace)/_crm/messages-timeline";
 import { RecordFiles } from "@/app/[workspace]/(workspace)/_files/record-files";
 import { deleteCustomer, removePlace, removeRole } from "../actions";
 import { dealsSection, detailsSection, placesSection, rolesSection } from "../customers-sections";
@@ -49,7 +53,8 @@ export async function generateMetadata({
 }
 
 // One of the workspace's customers: who holds it and how it's billed, the places work happens for it, the contacts
-// who act for it in roles, and what's being sold to it. Every member sees and changes all of it.
+// who act for it in roles, what's being sold to it, and the messages sent to them. Every member sees and changes all
+// of it.
 export default async function CustomerPage({ params }: PageProps<"/[workspace]/customers/[customerId]">) {
   const { workspace: slug, customerId } = await params;
   const { workspace, res } = await customerAt(slug, customerId);
@@ -94,6 +99,7 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
     );
   };
   const lastCountry = places.ok ? places.data.at(-1)?.address.country : undefined;
+  const record = { object: RECORD_OBJECTS.customer, id: customer.id, name: customer.name };
 
   return (
     <>
@@ -122,6 +128,9 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
           <Badge variant="outline">{kindLabel(customer.kind)}</Badge>
           {holder && holder.name !== customer.name && <span>Held by {holder.name}</span>}
         </p>
+        <div className="pt-1">
+          <RecordTags workspaceId={workspaceId} record={record} />
+        </div>
       </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
@@ -287,10 +296,18 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
         ) : (
           deals.status !== 404 && <LoadError title="Its deals can't be loaded just now" requestId={deals.requestId} />
         )}
+        <MessagesTimeline
+          workspaceId={workspaceId}
+          contactIds={[customer.contact_id, ...(roles.ok ? roles.data.map((r) => r.contact_id) : [])]}
+          names={new Map([...contacts].map(([id, c]) => [id, c.name]))}
+          sectionId="customer-messages"
+          empty={`Email and texts sent to ${customer.name} and the people who act for it are listed here.`}
+        />
         <RecordFiles
           record={{ workspaceId, object: "customers.customer", recordId: customer.id }}
           name={customer.name}
         />
+        <RecordLife workspaceId={workspaceId} record={record} />
         <DeleteRecord
           noun="customer"
           name={customer.name}

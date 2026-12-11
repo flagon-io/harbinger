@@ -67,6 +67,7 @@ test("an owner is offered every page that's built, the workspace's then its sett
     "settings/profile",
     "settings/ai",
     "settings/billing",
+    "settings/messaging",
     "settings/webhooks",
     "settings/integrations",
     "settings/security",
@@ -97,6 +98,7 @@ test("a page someone's role has nothing on, where they'd only be told who to ask
     "teams",
     "settings/profile",
     "settings/ai",
+    "settings/messaging",
     "settings/integrations",
     "settings/installed-apps",
     "settings/token-lifetime",
@@ -136,7 +138,7 @@ test("each page says where it sits, a settings page's group only where its name 
   assert.equal(trail("members"), "People / Members");
   assert.equal(trail(""), "Overview");
   assert.equal(trail("settings/installations"), "Settings / Authorized apps");
-  assert.equal(trail("settings/apps"), "Settings / Apps");
+  assert.equal(trail("settings/apps"), "Settings / Registered apps");
   assert.equal(all.find((p) => p.path === "settings/webhooks")?.icon, "icon:webhooks");
   assert.equal(all.find((p) => p.path === "teams")?.icon, "teams");
 });
@@ -199,10 +201,10 @@ test("a page matches when every word is in its name, trail or group, its name be
 test("matching pages are best first, keeping the sidebars' order between equals", () => {
   const all = pagesFor("owner", true);
   assert.deepEqual(matchPages(all, "apps").map(trailOf), [
-    "Settings / Apps",
     "Add apps",
     "Settings / Authorized apps",
     "Settings / Installed apps",
+    "Settings / Registered apps",
   ]);
   assert.deepEqual(
     matchPages(all, "TOKEN").map((p) => p.label),

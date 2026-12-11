@@ -245,9 +245,9 @@ func TestRecordingAVisit(t *testing.T) {
 	if rec := a.do(tenant, http.MethodPost, path, done); rec.Code != http.StatusConflict {
 		t.Errorf("complete again: %d", rec.Code)
 	}
-	events := decode[[]agreements.VisitEvent](t, a.do(tenant, http.MethodGet, path, ""))
-	if len(events) != 2 || events[0].Recorded.Point == nil || events[1].SignedBy != "Sample Customer" {
-		t.Errorf("events %+v", events)
+	visitEvents := decode[[]agreements.VisitEvent](t, a.do(tenant, http.MethodGet, path, ""))
+	if len(visitEvents) != 2 || visitEvents[0].Recorded.Point == nil || visitEvents[1].SignedBy != "Sample Customer" {
+		t.Errorf("events %+v", visitEvents)
 	}
 	got := decode[agreements.Visit](t, a.do(tenant, http.MethodGet, "/visits/"+v.ID.String(), ""))
 	if got.Status != "completed" || got.StartedAt.Format(time.RFC3339) != "2027-01-12T14:05:00Z" ||

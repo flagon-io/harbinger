@@ -269,3 +269,44 @@ func TestItemsOffline(t *testing.T) {
 		t.Errorf("the feed: %+v", all)
 	}
 }
+
+// A regulated product carries its registration number and active ingredients; regulated=true lists those alone, and
+// another workspace's never.
+func TestRegulatedProducts(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	tenant, other := databasetest.NewTenant(), databasetest.NewTenant()
+	a.create(tenant, tuneUp)
+	product := a.create(tenant, `{"kind":"product","name":"Sample Concentrate","unit_price":{"amount":"4500",`+
+		`"currency":"USD","per":"each"},"registration_number":" 12345-678 ","active_ingredient":"Ingredient A 7.9%"}`)
+	if product.RegistrationNumber != "12345-678" || product.ActiveIngredient != "Ingredient A 7.9%" {
+		t.Errorf("created %+v", product)
+	}
+	a.create(other, `{"kind":"product","name":"Theirs","unit_price":{"amount":"1","currency":"USD","per":"each"},`+
+		`"registration_number":"999-1"}`)
+
+	regulated := decode[[]catalog.Item](t, a.do(tenant, http.MethodGet, "/catalog-items?regulated=true", ""))
+	if len(regulated) != 1 || regulated[0].ID != product.ID {
+		t.Errorf("regulated=true: %+v", regulated)
+	}
+	rest := decode[[]catalog.Item](t, a.do(tenant, http.MethodGet, "/catalog-items?regulated=false", ""))
+	if len(rest) != 1 || rest[0].Name != "Furnace tune-up" {
+		t.Errorf("regulated=false: %+v", rest)
+	}
+
+	rec := a.do(tenant, http.MethodPatch, "/catalog-items/"+product.ID.String(),
+		`{"active_ingredient":"Ingredient A 8%"}`)
+	changed := decode[catalog.Item](t, rec)
+	if rec.Code != http.StatusOK || changed.ActiveIngredient != "Ingredient A 8%" ||
+		changed.RegistrationNumber != "12345-678" {
+		t.Errorf("PATCH active_ingredient: %d %+v", rec.Code, changed)
+	}
+	rec = a.do(tenant, http.MethodPatch, "/catalog-items/"+product.ID.String(), `{"registration_number":null}`)
+	if cleared := decode[catalog.Item](t, rec); rec.Code != http.StatusOK || cleared.RegistrationNumber != "" {
+		t.Errorf("PATCH registration_number null: %d %+v", rec.Code, cleared)
+	}
+	left := decode[[]catalog.Item](t, a.do(tenant, http.MethodGet, "/catalog-items?regulated=true", ""))
+	if len(left) != 0 {
+		t.Errorf("regulated=true after clearing: %+v", left)
+	}
+}

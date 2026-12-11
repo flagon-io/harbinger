@@ -29,7 +29,7 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
 - **A turn** (`turn.go`) asks the setup role's model, runs the tools it asks for (`tools.go`), each input checked
   against its schema and each answering by the person's role, and asks again, up to `MaxSteps` times. The
   instructions are `instructions.go`'s, the onboarding interview's after them in its conversations; who's asking is
-  the request's context, as data.
+  the context kept with each of the person's messages, as data.
 - **Its limits** (`limits.go`): `MessagesPerPerson` an hour and `MessagesPerWorkspace` a day; past either, 429.
 - **Its job** (`lifecycle.go`): daily, in each workspace whose owners chose a model, the model's lifecycle: its owners
   told once it's deprecated, and the workspace moved to its plan's default once it's retired.

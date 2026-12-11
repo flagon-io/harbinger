@@ -17,7 +17,7 @@ type Names struct {
 }
 
 // technicianKey is a technician's row key as the queries make it (user:<uuid> or resource:<uuid>), as a TypeID.
-func technicianKey(raw string) (id string, kind string, u uuid.UUID, ok bool) {
+func technicianKey(raw string) (id, kind string, u uuid.UUID, ok bool) {
 	kind, rest, found := strings.Cut(raw, ":")
 	if !found {
 		return "", "", uuid.Nil(), false

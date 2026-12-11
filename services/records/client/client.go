@@ -109,3 +109,48 @@ func (c Checker) MissingTeams(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID
 	_, teams, err := c.People.Absent(ctx, ws, nil, ids)
 	return teams, err
 }
+
+// NamesPath is the endpoint naming those of some of an object's records that are a workspace's, out of its trash:
+// NamesRequest in; Names out, 200.
+const NamesPath = "/record-names"
+
+// NamesRequest names the workspace, the object and the records.
+type NamesRequest struct {
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Object    string             `json:"object"`
+	IDs       []uuid.UUID        `json:"ids"`
+}
+
+// Names are those of the request's records that are there, each with its display name.
+type Names struct {
+	Records []NamedRecord `json:"records"`
+}
+
+// NamedRecord is a record that's there, and what names it.
+type NamedRecord struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// Names returns those of an object's records ids that are workspace's, out of its trash, each with its display name:
+// the readable check a record's life asks of a custom object's records.
+func (c *Client) Names(ctx context.Context, workspace uuid.UUID, object string, ids []uuid.UUID) (map[uuid.UUID]string,
+	error) {
+	out := map[uuid.UUID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var names Names
+	status, err := c.rpc.Post(ctx, NamesPath, NamesRequest{Workspace: typeid.WorkspaceID(workspace), Object: object,
+		IDs: ids}, &names)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("records: names: %d", status)
+	}
+	for _, r := range names.Records {
+		out[r.ID] = r.Name
+	}
+	return out, nil
+}

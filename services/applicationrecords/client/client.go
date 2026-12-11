@@ -44,6 +44,8 @@ type Application struct {
 	ApplicatorID  *typeid.UserID              `json:"applicator_id"`
 	CustomerID    *typeid.CustomerID          `json:"customer_id"`
 	VisitID       *typeid.VisitID             `json:"visit_id"`
+	// JobID is the job it was applied on, when it was one.
+	JobID *typeid.JobID `json:"job_id"`
 }
 
 // ApplicationRecorded is a record made: an application, or a correction of one.

@@ -31,7 +31,8 @@ func (s *Service) registerRecords(api huma.API) {
 		Summary: "Record an application",
 		Description: "Appends an application record to the workspace: a snapshot of a regulated product applied at " +
 			"a place (the product, the amount, rate and area, the target and method, the weather, when and in what " +
-			"zone, the applicator and their license, the customer, the place and the visit), with when and where " +
+			"zone, the applicator and their license, the customer, the place and where at it, and the visit or job " +
+			"it was applied at), with when and where " +
 			"the device recorded it. Nothing else is read or changed: what it names by ID is kept as a reference, " +
 			"never looked up. The record is never changed or deleted after. To correct one, record a new one with " +
 			"`corrects_id` naming it: it stays, marked corrected, and the new one is the latest of its chain. " +
@@ -46,8 +47,10 @@ func (s *Service) registerRecords(api huma.API) {
 		Security:   read, Summary: "List application records",
 		Description: "Reads the workspace's application records, newest first, a page at a time: the latest of " +
 			"each chain of corrections, or every record with `include_corrected=true` (a corrected one names its " +
-			"newest correction in `corrected_by_id`), narrowed to a jurisdiction's code or a visit if it says. " +
-			"Changes nothing.",
+			"newest correction in `corrected_by_id`), narrowed if it says to a jurisdiction's code, a visit " +
+			"(`visit_id`), a job (`job_id`), who applied them (`applicator_id`), what was applied (" +
+			"`product_item_id`, its catalog item) and when (`applied_from` and `applied_until`, instants, " +
+			"half-open). Changes nothing.",
 	}, s.listRecords)
 	huma.Register(api, huma.Operation{
 		OperationID: "application-record-changes", Method: http.MethodGet, Path: recordsPath + "/changes",
@@ -125,7 +128,9 @@ type CreateRecord struct {
 	Applicator   Applicator                  `json:"applicator"`
 	Customer     *Customer                   `json:"customer,omitempty" required:"false" doc:"Who it was applied for."`
 	Place        *Place                      `json:"place,omitempty" required:"false" doc:"Where it was applied."`
+	Location     string                      `json:"location,omitempty" required:"false" maxLength:"500" doc:"Where at the place it was applied, precisely enough to return to the spot." example:"Back perimeter, along the fence"`
 	VisitID      *typeid.VisitID             `json:"visit_id,omitempty" required:"false" doc:"The visit it was applied at, by reference." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
+	JobID        *typeid.JobID               `json:"job_id,omitempty" required:"false" doc:"The job it was applied at, by reference: beside visit_id or instead of it." example:"job_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Notes        string                      `json:"notes,omitempty" required:"false" maxLength:"5000" doc:"Anything else to keep." example:"Kept clear of the water feature."`
 	Recorded     Recorded                    `json:"recorded" doc:"When and where the device recorded it."`
 }
@@ -158,7 +163,7 @@ func recordParams(b CreateRecord) (store.InsertRecordParams, map[string]bool, er
 		Target: trimmed(b.Target), Method: trimmed(b.Method),
 		AppliedAt: b.AppliedAt.UTC(), Zone: b.Zone,
 		ApplicatorName: trimmed(b.Applicator.Name), ApplicatorLicense: trimmed(b.Applicator.LicenseNumber),
-		Notes: strings.TrimSpace(b.Notes), RecordedAt: b.Recorded.At.UTC(),
+		Notes: strings.TrimSpace(b.Notes), Location: trimmed(b.Location), RecordedAt: b.Recorded.At.UTC(),
 		RecordedAccuracyMeters: b.Recorded.Accuracy,
 	}
 	for loc, v := range map[string]string{"body.product.name": p.ProductName, "body.amount.unit": p.AmountUnit,
@@ -221,6 +226,9 @@ func recordParams(b CreateRecord) (store.InsertRecordParams, map[string]bool, er
 	if b.VisitID != nil {
 		p.VisitID = new(b.VisitID.UUID())
 	}
+	if b.JobID != nil {
+		p.JobID = new(b.JobID.UUID())
+	}
 	if b.Recorded.Point != nil {
 		p.RecordedLongitude, p.RecordedLatitude = &b.Recorded.Point.Longitude, &b.Recorded.Point.Latitude
 	}
@@ -234,7 +242,7 @@ func recordParams(b CreateRecord) (store.InsertRecordParams, map[string]bool, er
 		"applicator.user_id": p.ApplicatorID != nil, "applicator.license_number": p.ApplicatorLicense != "",
 		"customer.id": p.CustomerID != nil, "customer.name": p.CustomerName != "",
 		"place.id": p.PlaceID != nil, "place.address": p.Address != nil, "place.point": p.Longitude != nil,
-		"visit_id": p.VisitID != nil, "notes": p.Notes != "",
+		"location": p.Location != "", "visit_id": p.VisitID != nil, "job_id": p.JobID != nil, "notes": p.Notes != "",
 	}
 	return p, has, nil
 }
@@ -329,9 +337,27 @@ func (s *Service) createRecord(ctx context.Context, in *createRecordInput) (*rec
 type listRecordsInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
-	Jurisdiction     string `query:"jurisdiction" maxLength:"20" doc:"Only those kept under the jurisdiction with this code." example:"US-DE"`
-	VisitID          string `query:"visit_id" doc:"Only those applied at this visit." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
-	IncludeCorrected bool   `query:"include_corrected" doc:"Corrected records too, each naming its newest correction: the latest of each chain alone unless it says." example:"true"`
+	Jurisdiction     string    `query:"jurisdiction" maxLength:"20" doc:"Only those kept under the jurisdiction with this code." example:"US-DE"`
+	VisitID          string    `query:"visit_id" doc:"Only those applied at this visit." example:"visit_01kc54x3swfmn9p7jcbnq7z2mv"`
+	JobID            string    `query:"job_id" doc:"Only those applied at this job." example:"job_01kc54x3swfmn9p7jcbnq7z2mv"`
+	ApplicatorID     string    `query:"applicator_id" doc:"Only those this member applied." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
+	ProductItemID    string    `query:"product_item_id" doc:"Only those of this catalog item." example:"item_01kc54x3swfmn9p7jcbnq7z2mv"`
+	AppliedFrom      time.Time `query:"applied_from" doc:"Only those applied at or after this instant." example:"2027-01-01T00:00:00Z"`
+	AppliedUntil     time.Time `query:"applied_until" doc:"Only those applied before this instant." example:"2027-02-01T00:00:00Z"`
+	IncludeCorrected bool      `query:"include_corrected" doc:"Corrected records too, each naming its newest correction: the latest of each chain alone unless it says." example:"true"`
+}
+
+// filterID is a list's filter by a TypeID of T, or none when it's empty: one of another type is 422.
+func filterID[T interface{ UUID() uuid.UUID }](raw, location, what string, parse func(string) (T, error)) (
+	*uuid.UUID, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := parse(raw)
+	if err != nil {
+		return nil, invalid(location, "is "+what+"'s ID")
+	}
+	return new(id.UUID()), nil
 }
 
 type listRecordsOutput struct {
@@ -352,12 +378,25 @@ func (s *Service) listRecords(ctx context.Context, in *listRecordsInput) (*listR
 	if j := strings.ToUpper(trimmed(in.Jurisdiction)); j != "" {
 		params.Jurisdiction = &j
 	}
-	if in.VisitID != "" {
-		id, err := typeid.Parse[typeid.VisitID](in.VisitID)
-		if err != nil {
-			return nil, invalid("query.visit_id", "is a visit's ID")
-		}
-		params.VisitID = new(id.UUID())
+	if params.VisitID, err = filterID(in.VisitID, "query.visit_id", "a visit", typeid.Parse[typeid.VisitID]); err != nil {
+		return nil, err
+	}
+	if params.JobID, err = filterID(in.JobID, "query.job_id", "a job", typeid.Parse[typeid.JobID]); err != nil {
+		return nil, err
+	}
+	if params.ApplicatorID, err = filterID(in.ApplicatorID, "query.applicator_id", "a member",
+		typeid.Parse[typeid.UserID]); err != nil {
+		return nil, err
+	}
+	if params.ProductItemID, err = filterID(in.ProductItemID, "query.product_item_id", "a catalog item",
+		typeid.Parse[typeid.ItemID]); err != nil {
+		return nil, err
+	}
+	if !in.AppliedFrom.IsZero() {
+		params.AppliedFrom = new(in.AppliedFrom.UTC())
+	}
+	if !in.AppliedUntil.IsZero() {
+		params.AppliedUntil = new(in.AppliedUntil.UTC())
 	}
 	var rows []store.ListRecordsRow
 	if err := s.run(ctx, func(q *store.Queries) (err error) {

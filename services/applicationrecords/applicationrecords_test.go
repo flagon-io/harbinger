@@ -326,7 +326,7 @@ func TestReport(t *testing.T) {
 	header := "id,corrects_id,jurisdiction,applied_at,applied_local,zone,applicator_name,applicator_license_number," +
 		"customer_name,address,longitude,latitude,product_name,product_registration_number,product_active_ingredient," +
 		"amount,amount_unit,rate,rate_unit,area,area_unit,target,method,temperature,temperature_unit,wind_speed," +
-		"wind_speed_unit,wind_direction,weather_conditions,notes,visit_id,recorded_at,received_at"
+		"wind_speed_unit,wind_direction,weather_conditions,notes,visit_id,recorded_at,received_at,location,job_id"
 	if len(rows) != 3 || strings.Join(rows[0], ",") != header {
 		t.Fatalf("report rows %q", rows)
 	}
@@ -351,6 +351,73 @@ func TestReport(t *testing.T) {
 	rows, err = csv.NewReader(strings.NewReader(rec.Body.String())).ReadAll()
 	if err != nil || len(rows) != 2 || rows[1][0] == later.ID.String() {
 		t.Errorf("another workspace's report: %d %q", rec.Code, rows)
+	}
+}
+
+// A record may name the job it was applied at, beside a visit or instead of one, and where at the place it was
+// applied; a jurisdiction may require either. The list narrows by job, applicator, product and when, and another
+// workspace's records never show, nor does an ID of the wrong type pass.
+func TestJobLocationAndFilters(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	owner, other := databasetest.NewTenant(), databasetest.NewTenant()
+	a.jurisdiction(owner, "US-DE", "location", "job_id")
+	a.jurisdiction(other, "US-DE")
+	job := typeid.JobID(uuid.NewV7()).String()
+	sam, ana := typeid.UserID(uuid.NewV7()).String(), typeid.UserID(uuid.NewV7()).String()
+	item := typeid.ItemID(uuid.NewV7()).String()
+
+	rec := a.do(owner, http.MethodPost, "/application-records", record("", "US-DE", "2027-01-12T14:30:00Z", ""))
+	errs := decode[httpapi.Error](t, rec)
+	if rec.Code != http.StatusUnprocessableEntity || len(errs.Errors["location"]) != 1 || len(errs.Errors["job_id"]) != 1 {
+		t.Errorf("without the job and location it requires: %d %s", rec.Code, rec.Body)
+	}
+	// by is a record's body applied by the member user, of the catalog item if one is given.
+	by := func(at, user, product, extra string) string {
+		body := strings.Replace(record("", "US-DE", at, extra), `"license_number":"DE-48213"`,
+			`"license_number":"DE-48213","user_id":"`+user+`"`, 1)
+		if product != "" {
+			body = strings.Replace(body, `"registration_number":"12345-678"`,
+				`"registration_number":"12345-678","item_id":"`+product+`"`, 1)
+		}
+		return body
+	}
+	made := a.create(owner, by("2027-01-12T14:30:00Z", sam, item, `"job_id":"`+job+`","location":" Back perimeter "`))
+	if made.JobID == nil || made.JobID.String() != job || made.Location != "Back perimeter" || made.VisitID != nil {
+		t.Errorf("made %+v", made)
+	}
+	a.create(owner, by("2027-02-12T14:30:00Z", ana, "", `"job_id":"`+job+`","location":"Kitchen"`))
+	a.create(other, by("2027-01-12T14:30:00Z", sam, "", `"job_id":"`+job+`"`))
+
+	for query, want := range map[string]int{
+		"job_id=" + job:                                           2,
+		"applicator_id=" + sam:                                    1,
+		"applicator_id=" + ana:                                    1,
+		"product_item_id=" + item:                                 1,
+		"applied_from=2027-02-01T00:00:00Z":                       1,
+		"applied_until=2027-02-01T00:00:00Z&applicator_id=" + sam: 1,
+		"applied_from=2027-01-13T00:00:00Z&applied_until=2027-02-01T00:00:00Z": 0,
+	} {
+		list := decode[[]applicationrecords.Record](t, a.do(owner, http.MethodGet, "/application-records?"+query, ""))
+		if len(list) != want {
+			t.Errorf("%s: %d records, want %d", query, len(list), want)
+		}
+	}
+	if list := decode[[]applicationrecords.Record](t, a.do(other, http.MethodGet, "/application-records?job_id="+job,
+		"")); len(list) != 1 || list[0].Applicator.Name != "Sam Ortega" || list[0].Location != "" {
+		t.Errorf("another workspace's, by the same job ID: %+v", list)
+	}
+	for _, query := range []string{"job_id=" + sam, "applicator_id=" + job, "product_item_id=" + job, "visit_id=" + job} {
+		if rec := a.do(owner, http.MethodGet, "/application-records?"+query, ""); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", query, rec.Code)
+		}
+	}
+	report := a.do(owner, http.MethodGet, "/application-records/report.csv?jurisdiction=US-DE"+
+		"&from=2027-01-01T00:00:00Z&until=2027-02-01T00:00:00Z", "")
+	rows, err := csv.NewReader(strings.NewReader(report.Body.String())).ReadAll()
+	if err != nil || len(rows) != 2 || rows[1][slices.Index(rows[0], "location")] != "Back perimeter" ||
+		rows[1][slices.Index(rows[0], "job_id")] != job {
+		t.Errorf("report %d %q", report.Code, rows)
 	}
 }
 

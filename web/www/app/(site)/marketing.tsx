@@ -319,7 +319,7 @@ export function Switchboard({ className }: { className?: string }) {
             </li>
           ))}
         </ul>
-        <div className="mt-1 flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg bg-foreground font-mono text-background">
+        <div className="mt-1 flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-primary bg-background font-mono text-foreground">
           <span>Core</span>
           <span className="text-xs opacity-70">workspaces · permissions · API · MCP</span>
         </div>

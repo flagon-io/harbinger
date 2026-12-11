@@ -15,6 +15,7 @@ export type SettingsIcon =
   | "ai"
   | "billing"
   | "webhooks"
+  | "messaging"
   | "authentication"
   | "domains"
   | "directory"
@@ -72,6 +73,11 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
       ],
     },
     ...(billing ? [accessGroup(slug)] : []),
+    // What it says to its own contacts: the email and texts it sends them, who they're from, and their templates.
+    {
+      title: "Communication",
+      sections: [{ label: "Messaging", icon: "messaging", href: `${base}/messaging` }],
+    },
     // What the workspace tells other systems when something happens in it.
     {
       title: "Automation",
@@ -115,7 +121,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     // What it builds on the platform: the apps it registers for others to use.
     {
       title: "Developer settings",
-      sections: [{ label: "Apps", icon: "developer-apps", href: `${base}/apps`, who: "managers" }],
+      sections: [{ label: "Registered apps", icon: "developer-apps", href: `${base}/apps`, who: "managers" }],
     },
   ];
 }

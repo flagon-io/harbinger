@@ -757,10 +757,11 @@ signed-webhook fake for its events. Invoicing calls it for a payment link when i
 ### Application records, the rest
 
 [Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against
-its jurisdiction's required fields, and reports a jurisdiction's records as CSV. Still to come:
+its jurisdiction's required fields, and reports a jurisdiction's records as CSV; technicians record them from a stop on
+My day, and the office lists, corrects and reports them. Still to come:
 
-- **Correcting from the app.** A record's page with a "Correct" action that opens the form filled from the record,
-  posts a new record with `corrects_id`, and shows the chain (each record, newest first, with who made it and when).
+- **Jurisdictions in the app.** A page in the workspace's settings to add, change and delete its jurisdictions (the
+  code, the name, the required fields and the retention): today they're made through the API.
 - **Jurisdiction templates per region.** A starting set of jurisdictions a workspace adds with a click (its code,
   name, required fields and retention), kept as data in the repository and reviewed per region, never as code that
   checks records.
@@ -768,14 +769,15 @@ its jurisdiction's required fields, and reports a jurisdiction's records as CSV.
   `applied_at`), with a chain removed only once its latest is past it, and never one under a legal hold. It needs a
   way past the append-only trigger for the job alone (a role of its own, or a function owned by the migration role),
   and a security log entry for each purge.
-- **The visit link on the technician's screen.** Making a record from a visit fills `visit_id`, the customer, the
-  place and the applicator from the visit, and the visit's page lists its records
-  (`GET /application-records?visit_id=`).
+- **Checks against the label.** A product's label version (its rate range, sites and restricted-use status) on its
+  catalog item, and the form warning or refusing an off-label rate as it's entered, with the override and its reason
+  kept on the record.
 - **What [offline-ready writes](architecture.md#offline-ready-writes) have still to come** for every service: the
   batch endpoint the phone app's queue replays through, and 410 for a jurisdictions feed cursor older than the
   tombstone window, once they're in the platform.
 
-**Waits on:** the app's screens for the first and last; nothing for the purge but its design.
+**Waits on:** nothing for the jurisdictions' page; the catalog's label versions for the checks; nothing for the purge
+but its design.
 
 ## Engineering
 

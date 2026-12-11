@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { apiDownload, toSignIn, workspaceBySlug } from "@/lib/api";
+import { apiFile, toSignIn, workspaceBySlug } from "@/lib/api";
 import { isReportKey, reportQuery, reportSearch, reportsPath } from "@/lib/reports";
 
 // A report's rows as CSV, for its page's Download link: the same query the page drew (its range, grouping and
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, { params }: RouteContext<"/[workspac
     return text(!workspace.ok && workspace.status !== 404 ? 502 : 404, "This page isn't here.");
   }
   const query = reportQuery(Object.fromEntries(req.nextUrl.searchParams));
-  const res = await apiDownload(
+  const res = await apiFile(
     `${reportsPath(workspace.data.id, reportKey)}/report.csv${reportSearch(query)}`,
     "text/csv",
   );

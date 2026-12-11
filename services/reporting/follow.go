@@ -194,7 +194,7 @@ func applyPlan(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	}
 	for _, r := range pl.Routes {
 		if err := q.PutPlanRoute(ctx, store.PutPlanRouteParams{PlanID: pl.ID.UUID(), TechnicianID: r.TechnicianID.UUID(),
-			PlannedStops: int32(min(len(r.VisitIDs), 1<<20)), TravelSeconds: r.TravelSeconds, //nolint:gosec // bounded
+			PlannedStops: int32(min(len(r.VisitIDs), 1<<20)), TravelSeconds: r.TravelSeconds,
 			DistanceMeters: int64(r.DistanceMeters), ServiceSeconds: r.ServiceSeconds}); err != nil {
 			return err
 		}
@@ -229,4 +229,6 @@ func applyApplication(ctx context.Context, tx pgx.Tx, e events.Event) error {
 }
 
 // dateOf is t's calendar day where t is, as a date.
-func dateOf(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+func dateOf(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}

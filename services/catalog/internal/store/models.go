@@ -23,23 +23,25 @@ type CatalogIdempotencyKey struct {
 }
 
 type CatalogItem struct {
-	ID                uuid.UUID
-	TenantID          uuid.UUID
-	Kind              string
-	Name              string
-	Description       string
-	UnitPriceAmount   pgtype.Numeric
-	UnitPriceCurrency string
-	Unit              string
-	TaxBehavior       string
-	TaxCode           string
-	Duration          *int64
-	Active            bool
-	Version           int32
-	ChangeXid         pgtype.Uint64
-	DeletedAt         *time.Time
-	CreatedBy         *uuid.UUID
-	UpdatedBy         *uuid.UUID
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                 uuid.UUID
+	TenantID           uuid.UUID
+	Kind               string
+	Name               string
+	Description        string
+	UnitPriceAmount    pgtype.Numeric
+	UnitPriceCurrency  string
+	Unit               string
+	TaxBehavior        string
+	TaxCode            string
+	Duration           *int64
+	Active             bool
+	Version            int32
+	ChangeXid          pgtype.Uint64
+	DeletedAt          *time.Time
+	CreatedBy          *uuid.UUID
+	UpdatedBy          *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	RegistrationNumber string
+	ActiveIngredient   string
 }

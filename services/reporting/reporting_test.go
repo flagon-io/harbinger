@@ -171,6 +171,7 @@ func visit(agreement uuid.UUID, local, status string, technician *uuid.UUID, pri
 // twice and an older version after a newer, and asks each for production and completion: each sees its own alone,
 // counted once, as the newest version has it.
 func TestReportsCountEachWorkspacesEventsOnce(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	acme, globex := caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}, caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}
 	tech := uuid.NewV7()
@@ -178,7 +179,7 @@ func TestReportsCountEachWorkspacesEventsOnce(t *testing.T) {
 	done := visit(ag, "2026-12-08T09:00:00", "completed", &tech, 5900)
 	skipped := visit(ag, "2026-12-08T11:00:00", "skipped", &tech, 5900)
 	skipped.StatusReason = new("Gate locked")
-	open := visit(ag, "2026-12-09T09:00:00", "scheduled", &tech, 5900) // its day has passed: not completed
+	open := visit(ag, "2026-12-09T09:00:00", "scheduled", &tech, 5900)  // its day has passed: not completed
 	later := visit(ag, "2026-12-14T09:00:00", "scheduled", &tech, 5900) // not due yet
 	gone := visit(ag, "2026-12-08T13:00:00", "cancelled", &tech, 5900)
 	for _, v := range []agreementsclient.Visit{done, skipped, open, later, gone} {
@@ -247,6 +248,7 @@ func TestReportsCountEachWorkspacesEventsOnce(t *testing.T) {
 
 // TestAJobMadeFromAnAgreementsVisitCountsOnce: a visit that became a job is the visit, never both.
 func TestAJobMadeFromAnAgreementsVisitCountsOnce(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	acme := caller{uuid.NewV7(), uuid.NewV7(), auth.RoleMember}
 	job := typeid.JobID(uuid.NewV7())
@@ -263,9 +265,9 @@ func TestAJobMadeFromAnAgreementsVisitCountsOnce(t *testing.T) {
 	}
 }
 
-func agreement(created time.Time, starts, status string, customer string, monthly int64) agreementsclient.Agreement {
+func agreement(created time.Time, starts, customer string, monthly int64) agreementsclient.Agreement {
 	return agreementsclient.Agreement{ID: typeid.AgreementID(uuid.NewV7()), CustomerName: customer,
-		ServiceName: "Quarterly pest treatment", Status: status, PriceAmount: monthly, Currency: "USD",
+		ServiceName: "Quarterly pest treatment", Status: "active", PriceAmount: monthly, Currency: "USD",
 		PricePer: "P1M", AnnualAmount: monthly * 12, StartsOn: starts, Zone: "America/New_York", CreatedAt: created,
 		UpdatedAt: created}
 }
@@ -273,12 +275,13 @@ func agreement(created time.Time, starts, status string, customer string, monthl
 // TestTheBookIsCountedAsItStoodEachMonth: agreements active, new, cancelled and their recurring revenue by month, and
 // customers churned, from each agreement's versions.
 func TestTheBookIsCountedAsItStoodEachMonth(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	acme, globex := caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}, caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}
 	oct := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
-	a := agreement(oct, "2026-10-05", "active", "Dana", 4000)
-	b := agreement(oct, "2026-10-05", "active", "Lee", 6000)
-	c := agreement(time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC), "2026-11-03", "active", "Kim", 5000)
+	a := agreement(oct, "2026-10-05", "Dana", 4000)
+	b := agreement(oct, "2026-10-05", "Lee", 6000)
+	c := agreement(time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC), "2026-11-03", "Kim", 5000)
 	for _, ag := range []agreementsclient.Agreement{a, b, c} {
 		add(t, w.agreements, acme.workspace, agreementsclient.AgreementChanged, ag.ID.UUID(), 1, ag)
 	}
@@ -288,7 +291,7 @@ func TestTheBookIsCountedAsItStoodEachMonth(t *testing.T) {
 	cancelled.UpdatedAt = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 	add(t, w.agreements, acme.workspace, agreementsclient.AgreementChanged, b.ID.UUID(), 2, cancelled)
 	add(t, w.agreements, globex.workspace, agreementsclient.AgreementChanged, uuid.NewV7(), 1,
-		agreement(oct, "2026-10-05", "active", "Theirs", 9000))
+		agreement(oct, "2026-10-05", "Theirs", 9000))
 	w.catchUp()
 
 	months := values(w.report(acme, "agreements?from=2026-10-01&to=2026-12-31&group_by=month"))
@@ -312,6 +315,7 @@ func TestTheBookIsCountedAsItStoodEachMonth(t *testing.T) {
 // TestRouteEfficiencyAndProductsApplied: a day's applied plan against what was done, and products applied with a
 // correction replacing what it corrects.
 func TestRouteEfficiencyAndProductsApplied(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	acme, globex := caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}, caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}
 	tech := uuid.NewV7()
@@ -359,6 +363,7 @@ func TestRouteEfficiencyAndProductsApplied(t *testing.T) {
 // TestReportsSayWhatTheyCantAnswer: a report not built is 409, a grouping or filter it doesn't allow 422, and the
 // CSV carries its version on every row.
 func TestReportsSayWhatTheyCantAnswer(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	acme := caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}
 	list := decode[[]reporting.Definition](t, w.do(acme, http.MethodGet, "/reports", ""))
@@ -370,10 +375,10 @@ func TestReportsSayWhatTheyCantAnswer(t *testing.T) {
 		t.Fatalf("reports: %v", available)
 	}
 	for path, want := range map[string]int{
-		"/reports/receivables":                         http.StatusConflict,
-		"/reports/nope":                                http.StatusNotFound,
-		"/reports/production?group_by=reason":          http.StatusUnprocessableEntity,
-		"/reports/agreements?technician_id=user_bogus": http.StatusUnprocessableEntity,
+		"/reports/receivables":                              http.StatusConflict,
+		"/reports/nope":                                     http.StatusNotFound,
+		"/reports/production?group_by=reason":               http.StatusUnprocessableEntity,
+		"/reports/agreements?technician_id=user_bogus":      http.StatusUnprocessableEntity,
 		"/reports/production?from=2026-12-10&to=2026-12-01": http.StatusUnprocessableEntity,
 	} {
 		if rec := w.do(acme, http.MethodGet, path, ""); rec.Code != want {
@@ -396,6 +401,7 @@ func TestReportsSayWhatTheyCantAnswer(t *testing.T) {
 // TestDashboards: every workspace has a default its owners change; members make their own, offline-ready, which no
 // one else sees; and a dashboard's cards are answered.
 func TestDashboards(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ws := uuid.NewV7()
 	owner, member := caller{ws, uuid.NewV7(), auth.RoleOwner}, caller{ws, uuid.NewV7(), auth.RoleMember}
@@ -474,7 +480,15 @@ func TestDashboards(t *testing.T) {
 	if rec := w.do(member, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("a deleted dashboard: %d", rec.Code)
 	}
-	changes := decode[[]reporting.Dashboard](t, w.do(member, http.MethodGet, "/dashboards/changes", ""))
+	// A changes feed holds back what's newer than the oldest transaction still running, and the tests beside this
+	// one keep some open: ask until both are there, for up to five seconds.
+	var changes []reporting.Dashboard
+	for deadline := time.Now().Add(5 * time.Second); len(changes) < 2 && time.Now().Before(deadline); {
+		changes = decode[[]reporting.Dashboard](t, w.do(member, http.MethodGet, "/dashboards/changes", ""))
+		if len(changes) < 2 {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 	var tombstone bool
 	for _, d := range changes {
 		if d.ID == id && d.DeletedAt != nil {

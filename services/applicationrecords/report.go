@@ -23,7 +23,7 @@ var reportColumns = []string{
 	"product_name", "product_registration_number", "product_active_ingredient",
 	"amount", "amount_unit", "rate", "rate_unit", "area", "area_unit", "target", "method",
 	"temperature", "temperature_unit", "wind_speed", "wind_speed_unit", "wind_direction", "weather_conditions",
-	"notes", "visit_id", "recorded_at", "received_at",
+	"notes", "visit_id", "recorded_at", "received_at", "location", "job_id",
 }
 
 // maxReportRows is the most rows a report answers: a window with more is 422.
@@ -139,6 +139,7 @@ func reportRow(r store.ApplicationrecordsRecord) []string {
 		text(r.WindDirection), text(r.WeatherConditions), text(r.Notes),
 		id(r.VisitID, func(u uuid.UUID) string { return typeid.VisitID(u).String() }),
 		r.RecordedAt.UTC().Format(time.RFC3339), r.ReceivedAt.UTC().Format(time.RFC3339),
+		text(r.Location), id(r.JobID, func(u uuid.UUID) string { return typeid.JobID(u).String() }),
 	}
 }
 

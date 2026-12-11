@@ -101,6 +101,10 @@ WHERE d.change_xid < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY d.change_xid, d.id
 LIMIT @row_limit;
 
+-- name: LookupDeals :many
+-- For other services, through the client: the deals of these IDs, trashed ones too, which they say are gone.
+SELECT id, name, deleted_at FROM sales.deals WHERE id = ANY(@ids::uuid[]);
+
 -- name: DealContacts :many
 SELECT * FROM sales.deal_contacts WHERE deal_id = ANY(@deal_ids::uuid[]) ORDER BY deal_id, position;
 

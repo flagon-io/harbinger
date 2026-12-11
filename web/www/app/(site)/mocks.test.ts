@@ -43,9 +43,12 @@ for (const [name, Mock] of [
   });
 }
 
-test("the contacts mock shows an agent's note in the agents' color, acting for someone", () => {
+// The site is drawn in the palette alone, neutral and the brand's green: an agent's note is a neutral band with the
+// green's icon, never another color.
+test("the contacts mock shows an agent's note in the site's palette, acting for someone", () => {
   const html = renderToStaticMarkup(createElement(ContactsMock));
-  assert.match(html, /class="[^"]*bg-agent[^"]*text-agent-foreground[^"]*">.*?An agent added a note to Mara Ellis</);
+  assert.match(html, /class="[^"]*bg-muted[^"]*"><svg[^>]*text-primary[^>]*>.*?An agent added a note to Mara Ellis</);
+  assert.doesNotMatch(html, /\b(bg|text|border)-agent\b/);
   assert.match(html, />Acting for Priya Raman, with her permissions</);
 });
 

@@ -28,6 +28,7 @@ import {
   dayIn,
   durationLabel,
   formatClock,
+  formatClockFrom,
   formatLongDay,
   isDay,
   isZone,
@@ -36,6 +37,10 @@ import {
 } from "@/lib/agreements";
 import { api, currentUser, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
+import type { ApplicationRecord } from "@/lib/application-records";
+
+import { jurisdictionsOf, lastLicense, recordsBy, regulatedProducts } from "@/app/_records/data";
+import { ProductsApplied, type RecordsContext } from "@/app/_records/products-applied-form";
 
 import { query, visitsPath } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
 import { VisitStatusBadge } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/status-badge";
@@ -50,7 +55,8 @@ export const metadata: Metadata = { title: "My day" };
 // their route's order (its position, then the time), each with who, where (and the way there in the device's maps
 // app), what and when, and what they can record there. The day is the one in the address (?day=), today unless it
 // says, in the browser's zone (?tz=), which the page asks the browser for when the address doesn't say. Under it, that
-// day's visits nobody's been given yet, to take one. Built for a phone first: one column, big buttons.
+// day's visits nobody's been given yet, to take one. Built for a phone first: one column, big buttons. Each stop lists
+// the regulated products the member recorded there that day, and records more (app/_records).
 export default async function MyDayPage({ params, searchParams }: PageProps<"/[workspace]/my-day">) {
   const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
   const zone = typeof sp.tz === "string" && isZone(sp.tz) ? sp.tz : undefined;
@@ -78,12 +84,16 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   const today = dayIn(zone, now);
   const day = typeof sp.day === "string" && isDay(sp.day) ? sp.day : today;
   const { from, until } = dayBounds(day, zone);
-  const [mine, unassigned] = await Promise.all([
+  const [mine, unassigned, products, jurisdictions, license, applied] = await Promise.all([
     api<Visit[]>("GET", `${visitsPath(workspaceId)}${query({ from, until, technician_id: user.id, limit: 100 })}`),
     api<Visit[]>(
       "GET",
       `${visitsPath(workspaceId)}${query({ from, until, unassigned: true, status: "scheduled", limit: 100 })}`,
     ),
+    regulatedProducts(workspaceId),
+    jurisdictionsOf(workspaceId),
+    lastLicense(workspaceId, user.id),
+    recordsBy(workspaceId, user.id, from, until),
   ]);
   if (signedOut(mine)) {
     return toSignIn();
@@ -93,6 +103,20 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   const stops = mine.ok ? sortStops(mine.data.filter((v) => v.status !== "cancelled")) : [];
   const done = stops.filter((v) => !visitOpen(v.status)).length;
   const last = Math.max(0, ...stops.map((v) => v.route_position ?? 0));
+  const records: RecordsContext = {
+    workspaceId,
+    products,
+    jurisdictions,
+    applicator: { id: user.id, name: user.name ?? user.email },
+    license,
+  };
+  const appliedAt = new Map<string, ApplicationRecord[]>();
+  for (const r of applied) {
+    if (r.visit_id) {
+      appliedAt.set(r.visit_id, [...(appliedAt.get(r.visit_id) ?? []), r]);
+    }
+  }
+  const open = unassigned.ok ? unassigned.data : [];
 
   return (
     <>
@@ -129,7 +153,10 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
               </Button>
             </Form>
           </div>
-          <p className="text-xs text-muted-foreground">Times are in {zone.replaceAll("_", " ")}.</p>
+          <p className="text-xs text-muted-foreground">
+            The day is in this device&apos;s time zone, {zone.replaceAll("_", " ")}. Each visit is at its own
+            place&apos;s time, its zone named when it&apos;s another.
+          </p>
         </nav>
 
         {mine.ok ? (
@@ -149,15 +176,26 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
                   </EmptyMedia>
                   <EmptyTitle>No visits for you this day</EmptyTitle>
                   <EmptyDescription>
-                    When visits are assigned to you, they&apos;re listed here in your route&apos;s order. Take one
-                    nobody has yet from below, or look at another day.
+                    When visits are assigned to you, they&apos;re listed here in your route&apos;s order.{" "}
+                    {open.length > 0
+                      ? "Take one nobody has yet from below, or look at another day."
+                      : "Look at another day."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
               <ol aria-label="Your stops" className="flex flex-col gap-4">
                 {stops.map((v, i) => (
-                  <Stop key={v.id} visit={v} n={i + 1} workspaceId={workspaceId} slug={slug} />
+                  <Stop
+                    key={v.id}
+                    visit={v}
+                    n={i + 1}
+                    zone={zone}
+                    workspaceId={workspaceId}
+                    slug={slug}
+                    records={records}
+                    applied={appliedAt.get(v.id) ?? []}
+                  />
                 ))}
               </ol>
             )}
@@ -166,17 +204,17 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
           <LoadError title="Your day can't be loaded just now" requestId={mine.requestId} />
         )}
 
-        {unassigned.ok && unassigned.data.length > 0 && (
+        {open.length > 0 && (
           <SettingsSection {...openSection}>
             <SettingsList label="Not assigned yet">
-              {unassigned.data.map((v) => (
+              {open.map((v) => (
                 <ListRow
                   key={v.id}
                   icon={<MapPinIcon />}
                   title={
                     <>
                       <span className="min-w-0 wrap-break-word">{v.customer_name}</span>
-                      <span className="text-muted-foreground">{formatClock(v.scheduled.local)}</span>
+                      <span className="text-muted-foreground">{formatClockFrom(v.scheduled, zone)}</span>
                     </>
                   }
                   description={`${v.service_name} · ${addressLine(v.address)}`}
@@ -200,8 +238,28 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   );
 }
 
-/** One stop on the route: its number, when, who, what and where, where it stands, and what can be done there. */
-function Stop({ visit: v, n, workspaceId, slug }: { visit: Visit; n: number; workspaceId: string; slug: string }) {
+/**
+ * One stop on the route: its number, when (on its own clock, naming its zone where it isn't the day's), who, what and
+ * where, where it stands, what can be done there, and the regulated products applied there, oldest first, with the
+ * way to record more.
+ */
+function Stop({
+  visit: v,
+  n,
+  zone,
+  workspaceId,
+  slug,
+  records,
+  applied,
+}: {
+  visit: Visit;
+  n: number;
+  zone: string;
+  workspaceId: string;
+  slug: string;
+  records: RecordsContext;
+  applied: ApplicationRecord[];
+}) {
   const end = new Date(Date.parse(`${v.scheduled.local}Z`) + v.duration_seconds * 1000).toISOString().slice(0, 19);
   const headingId = `stop-${v.id}`;
   return (
@@ -216,8 +274,8 @@ function Stop({ visit: v, n, workspaceId, slug }: { visit: Visit; n: number; wor
             </h3>
           </CardTitle>
           <CardDescription>
-            {formatClock(v.scheduled.local)} to {formatClock(end)} · {durationLabel(v.duration_seconds)} ·{" "}
-            {v.service_name}
+            {formatClock(v.scheduled.local)} to {formatClockFrom({ local: end, zone: v.scheduled.zone }, zone)} ·{" "}
+            {durationLabel(v.duration_seconds)} · {v.service_name}
           </CardDescription>
           <CardAction>
             <VisitStatusBadge status={v.status} />
@@ -238,6 +296,17 @@ function Stop({ visit: v, n, workspaceId, slug }: { visit: Visit; n: number; wor
             </div>
           </div>
           <StopActions workspaceId={workspaceId} visitId={v.id} status={v.status} customer={v.customer_name} />
+          <ProductsApplied
+            context={records}
+            at={{
+              visitId: v.id,
+              customer: { name: v.customer_name },
+              place: { address: v.address, point: v.point },
+              zone: v.scheduled.zone,
+            }}
+            label={v.customer_name}
+            records={[...applied].reverse()}
+          />
         </CardContent>
       </Card>
     </li>

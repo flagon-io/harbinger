@@ -1,10 +1,17 @@
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, RepeatIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
 import { Pager } from "@harbinger/ui/components/list-row";
@@ -90,6 +97,9 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
           {res.data.length === 0 && !cursor ? (
             <Empty className="border">
               <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <RepeatIcon aria-hidden />
+                </EmptyMedia>
                 <EmptyTitle>{filtered ? "No agreement matches" : "No agreements yet"}</EmptyTitle>
                 <EmptyDescription>
                   {filtered

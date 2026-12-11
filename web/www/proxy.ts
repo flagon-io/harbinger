@@ -29,8 +29,8 @@ import { appUrl, ownUrl } from "./lib/site";
 
 // www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
 // redirects to /, for now (307). Where the install runs a single workspace, the site has nothing to market: every page
-// redirects to the app's home (307), which opens the workspace. Open, a page that isn't www's own is the app's (signing in and up, a workspace, a
-// person's settings, an invitation): it redirects permanently (308) to the same path and query there, so a link or
+// redirects to the app's home (307), which opens the workspace. Open, a page of the app's (signing in and up, a
+// person's settings, an invitation) redirects permanently (308) to the same path and query there, so a link or
 // bookmark with www's address still lands (lib/moved.ts). Every response, the redirects included, carries the headers for this
 // environment: noindex everywhere but production, and a Content-Security-Policy with a nonce of its own. The page is
 // handed the nonce and the policy on the request: Next puts the nonce on its scripts, and the root layout on ours. The

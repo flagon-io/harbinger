@@ -13,6 +13,7 @@ import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { contactFilter, kindLabel, listQuery } from "@/lib/contacts";
 import type { Customer } from "@/lib/customers";
+import { otherCurrency } from "@/lib/money";
 import { signedOut } from "@/lib/result";
 import { cursorOf } from "@/lib/when";
 
@@ -107,7 +108,7 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
                         >
                           {c.name}
                         </Link>
-                        {c.currency && <Badge variant="outline">{c.currency}</Badge>}
+                        {otherCurrency(c.currency) && <Badge variant="outline">{c.currency}</Badge>}
                       </>
                     }
                     description={

@@ -3,6 +3,7 @@ package applicationrecords
 import (
 	"context"
 	"net/http"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -36,6 +37,32 @@ func (s *Service) Internal() http.Handler {
 	return mux
 }
 
+// publishUnpublished records the event of each of the workspace's records its log has never carried (no subject
+// version): those seeded, which a seed run tells of once, and those made before application records had events.
+func (s *Service) publishUnpublished(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT r.id FROM applicationrecords.records r
+		WHERE NOT EXISTS (SELECT 1 FROM applicationrecords.event_subject_versions v WHERE v.subject_id = r.id)
+		ORDER BY r.id`)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	q := store.New(tx)
+	for _, id := range ids {
+		r, err := q.GetRecord(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := s.recordMade(ctx, tx, r.ApplicationrecordsRecord); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // recordMade records r's event in tx, the transaction that keeps it.
 func (s *Service) recordMade(ctx context.Context, tx pgx.Tx, r store.ApplicationrecordsRecord) error {
 	data := applicationrecordsclient.Application{ID: typeid.ApplicationRecordID(r.ID), Jurisdiction: r.Jurisdiction,
@@ -55,6 +82,9 @@ func (s *Service) recordMade(ctx context.Context, tx pgx.Tx, r store.Application
 	}
 	if r.VisitID != nil {
 		data.VisitID = new(typeid.VisitID(*r.VisitID))
+	}
+	if r.JobID != nil {
+		data.JobID = new(typeid.JobID(*r.JobID))
 	}
 	_, err := applicationrecordsclient.ApplicationRecorded.Record(ctx, tx, s.events, data.ID, data)
 	return err
