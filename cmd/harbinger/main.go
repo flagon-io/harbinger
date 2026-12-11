@@ -1148,6 +1148,8 @@ func logger(cfg config.Config) *slog.Logger {
 //     jobs' visits.
 //   - demo jobs: a week of jobs around the day it's seeded (seed.DemoJobs), done, under way and scheduled, three a day
 //     for each technician, and six new ones for the dispatch board.
+//   - demo photos: what the technicians photographed on the last working day's visits (seed.DemoPhotos), drawn by the
+//     seed, kept in the private bucket and attached to their jobs: none where files are off, with no bucket.
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
@@ -1211,6 +1213,17 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
+	version := getenv("VERSION")
+	if version == "" {
+		version = "dev"
+	}
+	log := logger(config.Config{Env: env, Version: version})
+	// The demo's photos go in the private bucket files keep their bytes in, where this install has one.
+	filesBucket, _, err := loadFiles(ctx, log, getenv, env)
+	if err != nil {
+		return err
+	}
+	p.files.WithBucket(filesBucket)
 	// The demo's payment provider is the test provider, where this install offers it: its webhook's secret is sealed
 	// with the install's keys (ENCRYPTION_KEY), which the API opens it with.
 	paying, err := config.LoadPayments(getenv, env)
@@ -1241,6 +1254,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.catalog.Seeder(seed.Demo, seed.DemoItems, seed.DemoRegulatedItems...),
 		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.files.Seeder(seed.Demo, func() []seed.Photo { return seed.DemoPhotos(jobs()) }),
 		p.applicationRecords.Seeder(seed.Demo, seed.DemoJurisdictions,
 			func() []seed.Application { return seed.DemoApplications(jobs()) }),
 		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates,
@@ -1261,13 +1275,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	if err := p.catchUpReports(ctx); err != nil {
 		return err
 	}
-	version := getenv("VERSION")
-	if version == "" {
-		version = "dev"
-	}
-	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(everyone), "apps", len(seed.Apps),
-			"owners", owners.Owners+len(ownerAccounts), "owners_invited", owners.Invited)
+	log.InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(everyone), "apps", len(seed.Apps),
+		"owners", owners.Owners+len(ownerAccounts), "owners_invited", owners.Invited)
 	return nil
 }
 

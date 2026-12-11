@@ -16,6 +16,7 @@ presigned `PUT` and reads them by a presigned `GET` that lasts five minutes. The
 | Tables, under forced row-level security            | [`migrations`](migrations) |
 | Keeping a file a service made, write-once          | [`keep.go`](keep.go)       |
 | The client other services list and keep files with | [`client`](client)         |
+| Seeding the demo's photos                          | [`seed.go`](seed.go)       |
 
 ## The API
 
@@ -44,6 +45,14 @@ A write-once file is never renamed, given another version, detached or put in th
 triggers refuse it whatever a query asks, its version's bytes, key and hash included. Attaching it to another record
 adds a reference, and is allowed. A deleted workspace's purge deletes it with the rest. Its link downloads it, as any
 file that isn't a raster image or a PDF.
+
+## Seeding
+
+`harbinger seed` keeps the demo's photos (`seed.DemoPhotos`): pictures the seed draws, never taken of anything real,
+each a file at a fixed ID with one version, ready as it's made and its scan skipped, its bytes put in the bucket, and
+attached to its job by the technician who took it. `--missing` makes only the ones that aren't there; `--reset` puts
+each back as written: its name, out of the trash, its seeded version current and its bytes in the bucket again. With
+files off, it keeps none and says so.
 
 ## Jobs
 
