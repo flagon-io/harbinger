@@ -372,6 +372,36 @@
       "description": "Files in Box attached to the records they belong to."
     },
     {
+      "slug": "maptiler",
+      "name": "MapTiler",
+      "category": "maps",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Every map in the workspace drawn from MapTiler's tiles, in place of the built-in OpenStreetMap one."
+    },
+    {
+      "slug": "stadia-maps",
+      "name": "Stadia Maps",
+      "category": "maps",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Every map in the workspace drawn from Stadia Maps's tiles, in place of the built-in OpenStreetMap one."
+    },
+    {
+      "slug": "mapbox",
+      "name": "Mapbox",
+      "category": "maps",
+      "owners": [
+        "workspace"
+      ],
+      "planned": true,
+      "description": "Every map in the workspace drawn from Mapbox's tiles, in place of the built-in OpenStreetMap one."
+    },
+    {
       "slug": "github",
       "name": "GitHub",
       "category": "developer",
