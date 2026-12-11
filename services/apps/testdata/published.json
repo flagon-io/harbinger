@@ -1,0 +1,146 @@
+{
+  "agreements": {
+    "version": "1",
+    "sha256": "7b7fdbad42798016dfc1c896737ccbcdc89d750109a52872315fcc7397525798"
+  },
+  "appointments-bundle": {
+    "version": "1",
+    "sha256": "cb98e5a052afad3fd0f98ddd2550eb3cffa2bcc3aed32b752b06eb84f95fb74f"
+  },
+  "billing": {
+    "version": "1",
+    "sha256": "3ddd60ef804e63b52df2467cbaa421cf688486196cef5b16ede95ecd7a95b335"
+  },
+  "campaigns": {
+    "version": "1",
+    "sha256": "c59fd1f8e9794ea900440bdaf21de6d3c7d444619dd66fbb38600a62ddc19352"
+  },
+  "catalog": {
+    "version": "1",
+    "sha256": "e07efe6da0201d05c483d5bd977ae77272bb0b6e72108030ab6f3bddea5ad0fc"
+  },
+  "contacts": {
+    "version": "1",
+    "sha256": "d30a6600ef9a4239809f19245e76ca11ec62288c33c7b1b5e65885a6c3278bac"
+  },
+  "crm-bundle": {
+    "version": "2",
+    "sha256": "1cd1fb2ae166cdb9979a5a37b81d94de0bf5e7fa7098b006385a61653db135a8"
+  },
+  "customers": {
+    "version": "1",
+    "sha256": "781c4ed7b226e59cf9b82e3c45a8fd4d861b17c477601e6dd1812645c56c8f99"
+  },
+  "email": {
+    "version": "1",
+    "sha256": "557f98978c2868e8e64499e18c0fb50360038726b0282acc6be58998ead5073c"
+  },
+  "employees": {
+    "version": "1",
+    "sha256": "191b5372b24e37e91ada4d63be3da0c447d64ad093474d7c1432f1a43633a509"
+  },
+  "expenses": {
+    "version": "1",
+    "sha256": "b8f84fcc8ec9a09a4b07c1620f5263c33d2ae14ad4e8d96240da790ca695b77f"
+  },
+  "field-service": {
+    "version": "1",
+    "sha256": "52ad6990b2115122131934e097ecd898790509f22627e28655438dce08aacec4"
+  },
+  "field-service-bundle": {
+    "version": "2",
+    "sha256": "c93b9c2d4526d1383231953f07d4661771d6f3315bd9af7b56368a6cc57129a5"
+  },
+  "financial-reporting": {
+    "version": "1",
+    "sha256": "319b28ce7ae172dd05d3168e079a3d289c23a5ae61fcaeb28f98a4dd62ec556f"
+  },
+  "forecasting": {
+    "version": "1",
+    "sha256": "8f64bbc1cd2aa9fabb2a1af90a7cebc41f2394283995a6b9e84e41163c04dd0b"
+  },
+  "inbox": {
+    "version": "1",
+    "sha256": "42ca554796cb5d6e2d987bb74cf0f67328c0c3a5fbe33c0783348df6e4a40c58"
+  },
+  "inventory": {
+    "version": "1",
+    "sha256": "78932fedfa7ec0ddbb464af9093575733b01008ff79e41309992ddee8f8e997c"
+  },
+  "invoicing": {
+    "version": "1",
+    "sha256": "ce6c1dbdc103abd8484034f89f4e8b2000e7c25d32273cc44d24a50d6bcf6f16"
+  },
+  "knowledge-base": {
+    "version": "1",
+    "sha256": "4065c5761e14d02f717c84f456a6b2b0659ed8e0b6fa22c01eb0e1f51a75e621"
+  },
+  "marketing-and-sales-bundle": {
+    "version": "1",
+    "sha256": "55c7b35c3a6ad5c44b3b37e30a7b6b76c39754aa512c5350ae96a940c5966f4a"
+  },
+  "onboarding": {
+    "version": "1",
+    "sha256": "6d2f12404bffe86014a76f916ef830d323c1f07a75c97bd04fb9b7f46558b56a"
+  },
+  "operations-bundle": {
+    "version": "1",
+    "sha256": "2cc9acf4c46b6612bb1f4ff41c6ce338f5e6659639743b778ff25b7bfeff1af7"
+  },
+  "orders": {
+    "version": "1",
+    "sha256": "de3490d39626c78bcad80f7bbda35faae2d8c6995715c9c27f4ed3cc8a84b940"
+  },
+  "pipeline": {
+    "version": "1",
+    "sha256": "551ba55374b9e16cba65301c47761ae462f7c30b3958fbd12acb9adad2226d02"
+  },
+  "projects": {
+    "version": "1",
+    "sha256": "b6fffaae5fe5464d2b0d4a294df28b57c487f6bd290562af629c537cae8b16db"
+  },
+  "purchasing": {
+    "version": "1",
+    "sha256": "c844f01373e19cfaa6bde695bcd369e6e2194c6e5f3c30e2af904cf894bf764c"
+  },
+  "quotes": {
+    "version": "2",
+    "sha256": "43874b5607d3e53804b48a7fbb3f3e87c245b26560aaab71874cf54cfa7a137f"
+  },
+  "recognition": {
+    "version": "1",
+    "sha256": "35d600b7fd1f975f02ffb91afdf0f4a47d2e77711ec00005d34491d5b37fbc28"
+  },
+  "scheduling": {
+    "version": "1",
+    "sha256": "43248312bafda1932aabd153bae42de858254cdf00658daf04df0bb4e421da8f"
+  },
+  "service-desk-bundle": {
+    "version": "1",
+    "sha256": "bb31870508dd89f6cbb69b653db0b3b29c170e32ae6cffe7c8a0f09071ccac37"
+  },
+  "services-and-projects-bundle": {
+    "version": "1",
+    "sha256": "054563ac792c21f706106771bfb7a1462802623c83f7618fb82c2c1593ffdb7f"
+  },
+  "shop-bundle": {
+    "version": "1",
+    "sha256": "d4cdb41ab9702ac1888d595e783fdb16bb69b73bd3258d9589f16a73937a7ac4"
+  },
+  "support-desk": {
+    "version": "1",
+    "sha256": "04f67181bd31f2fa4f89bce716dc0a3cc264e95311294217fd8ee53c98d90ccb"
+  },
+  "team-bundle": {
+    "version": "1",
+    "sha256": "13fdf14d527724ff63d656a9a46b7574f6f1233fb13ef98a5570aab0fd7a3ee6"
+  },
+  "time": {
+    "version": "1",
+    "sha256": "86a38d18efb8fd71b173b1006d7013e7d8b8f3e2f477816602daad06474dfd96"
+  },
+  "time-off": {
+    "version": "1",
+    "sha256": "8e6ee5e4f32dff37387cf4bdecbfa4f2b2a5f86057a07f28a2fbc3431816cb81"
+  }
+}
