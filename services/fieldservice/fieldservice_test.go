@@ -598,14 +598,24 @@ func TestSeed(t *testing.T) {
 		}
 		path = strings.TrimPrefix(link[1:strings.Index(link, ">")], "/workspaces/"+seed.Demo.ID.String())
 	}
-	statuses := map[string]int{}
+	// The Demo workspace is shared with the other packages' tests, whose seeds (a quote's sold job among them) add
+	// jobs beside these: only this seed's are counted, by their fixed IDs.
+	mine := map[typeid.JobID]bool{}
+	for _, j := range jobs() {
+		mine[j.ID] = true
+	}
+	statuses, seen := map[string]int{}, 0
 	for _, j := range all {
+		if !mine[j.ID] {
+			continue
+		}
+		seen++
 		statuses[j.Status]++
 		if len(j.Lines) == 0 || len(j.Totals) != 1 || j.Totals[0].Amount == 0 {
 			t.Errorf("a seeded job without its lines priced: %+v", j)
 		}
 	}
-	if len(all) != len(jobs()) || statuses["new"] != 6 || statuses["done"] == 0 || statuses["scheduled"] == 0 {
+	if seen != len(jobs()) || statuses["new"] != 6 || statuses["done"] == 0 || statuses["scheduled"] == 0 {
 		t.Errorf("seeded %d jobs, by status %v", len(all), statuses)
 	}
 }
