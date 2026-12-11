@@ -172,7 +172,7 @@ func (q *Queries) AgreementChanges(ctx context.Context, arg AgreementChangesPara
 }
 
 const agreementOccurrences = `-- name: AgreementOccurrences :many
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits
 WHERE agreement_id = $1 AND deleted_at IS NULL
   AND ($2::timestamptz IS NULL
     OR (scheduled_at, id) > ($2::timestamptz, $3::uuid))
@@ -231,6 +231,7 @@ func (q *Queries) AgreementOccurrences(ctx context.Context, arg AgreementOccurre
 			&i.ChangedXact,
 			&i.FieldVisitID,
 			&i.VisitStatus,
+			&i.ResourceID,
 			&i.StatusReason,
 			&i.OutcomeVersion,
 			&i.JobSyncedVersion,
@@ -245,21 +246,83 @@ func (q *Queries) AgreementOccurrences(ctx context.Context, arg AgreementOccurre
 	return items, nil
 }
 
+const agreementsWrittenHere = `-- name: AgreementsWrittenHere :many
+SELECT id, tenant_id, customer_id, customer_name, place_id, address, longitude, latitude, service_id, service_name, visit_duration_seconds, recurrence, zone, initial_local, initial_amount, price_amount, currency, price_per, starts_on, ends_on, horizon_days, status, status_reason, paused_until, notes, created_by, version, created_at, updated_at, deleted_at, changed_xact, job_horizon_days, arrival_window_seconds FROM agreements.agreements
+WHERE changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY id
+`
+
+// The agreements this transaction wrote, for the events it records about them: none when it has written nothing.
+func (q *Queries) AgreementsWrittenHere(ctx context.Context) ([]AgreementsAgreement, error) {
+	rows, err := q.db.Query(ctx, agreementsWrittenHere)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgreementsAgreement
+	for rows.Next() {
+		var i AgreementsAgreement
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.Address,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ServiceID,
+			&i.ServiceName,
+			&i.VisitDurationSeconds,
+			&i.Recurrence,
+			&i.Zone,
+			&i.InitialLocal,
+			&i.InitialAmount,
+			&i.PriceAmount,
+			&i.Currency,
+			&i.PricePer,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.HorizonDays,
+			&i.Status,
+			&i.StatusReason,
+			&i.PausedUntil,
+			&i.Notes,
+			&i.CreatedBy,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ChangedXact,
+			&i.JobHorizonDays,
+			&i.ArrivalWindowSeconds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const applyOutcome = `-- name: ApplyOutcome :one
 UPDATE agreements.visits SET
   status = $1, field_visit_id = $2, visit_status = $3,
-  status_reason = $4, outcome_version = $5,
-  completed_at = coalesce($6, completed_at),
+  resource_id = $4, status_reason = $5, outcome_version = $6,
+  completed_at = coalesce($7, completed_at),
   job_synced_version = CASE WHEN job_synced_version = version THEN version + 1 ELSE job_synced_version END,
   version = version + 1
-WHERE id = $7
-RETURNING id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version
+WHERE id = $8
+RETURNING id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version
 `
 
 type ApplyOutcomeParams struct {
 	Status         string
 	FieldVisitID   *uuid.UUID
 	VisitStatus    *string
+	ResourceID     *uuid.UUID
 	StatusReason   *string
 	OutcomeVersion int64
 	CompletedAt    *time.Time
@@ -272,6 +335,7 @@ func (q *Queries) ApplyOutcome(ctx context.Context, arg ApplyOutcomeParams) (Agr
 		arg.Status,
 		arg.FieldVisitID,
 		arg.VisitStatus,
+		arg.ResourceID,
 		arg.StatusReason,
 		arg.OutcomeVersion,
 		arg.CompletedAt,
@@ -308,6 +372,7 @@ func (q *Queries) ApplyOutcome(ctx context.Context, arg ApplyOutcomeParams) (Agr
 		&i.ChangedXact,
 		&i.FieldVisitID,
 		&i.VisitStatus,
+		&i.ResourceID,
 		&i.StatusReason,
 		&i.OutcomeVersion,
 		&i.JobSyncedVersion,
@@ -559,7 +624,7 @@ func (q *Queries) GetAgreement(ctx context.Context, id uuid.UUID) (AgreementsAgr
 }
 
 const getOccurrence = `-- name: GetOccurrence :one
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits WHERE id = $1
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits WHERE id = $1
 `
 
 func (q *Queries) GetOccurrence(ctx context.Context, id uuid.UUID) (AgreementsVisit, error) {
@@ -595,6 +660,7 @@ func (q *Queries) GetOccurrence(ctx context.Context, id uuid.UUID) (AgreementsVi
 		&i.ChangedXact,
 		&i.FieldVisitID,
 		&i.VisitStatus,
+		&i.ResourceID,
 		&i.StatusReason,
 		&i.OutcomeVersion,
 		&i.JobSyncedVersion,
@@ -779,7 +845,7 @@ func (q *Queries) InsertOccurrence(ctx context.Context, arg InsertOccurrencePara
 }
 
 const jobsToSync = `-- name: JobsToSync :many
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits
 WHERE agreement_id = $1 AND (
   (job_id IS NULL AND deleted_at IS NULL AND status = 'upcoming'
     AND scheduled_at >= $2 AND scheduled_at < $3)
@@ -841,6 +907,7 @@ func (q *Queries) JobsToSync(ctx context.Context, arg JobsToSyncParams) ([]Agree
 			&i.ChangedXact,
 			&i.FieldVisitID,
 			&i.VisitStatus,
+			&i.ResourceID,
 			&i.StatusReason,
 			&i.OutcomeVersion,
 			&i.JobSyncedVersion,
@@ -937,7 +1004,7 @@ func (q *Queries) ListAgreements(ctx context.Context, arg ListAgreementsParams) 
 }
 
 const listOccurrences = `-- name: ListOccurrences :many
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits
 WHERE deleted_at IS NULL
   AND scheduled_at >= $1 AND scheduled_at < $2
   AND (cardinality($3::text[]) = 0 OR status = ANY($3::text[]))
@@ -1003,6 +1070,7 @@ func (q *Queries) ListOccurrences(ctx context.Context, arg ListOccurrencesParams
 			&i.ChangedXact,
 			&i.FieldVisitID,
 			&i.VisitStatus,
+			&i.ResourceID,
 			&i.StatusReason,
 			&i.OutcomeVersion,
 			&i.JobSyncedVersion,
@@ -1063,7 +1131,7 @@ func (q *Queries) LockAgreement(ctx context.Context, id uuid.UUID) (AgreementsAg
 }
 
 const lockOccurrence = `-- name: LockOccurrence :one
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits WHERE id = $1 FOR UPDATE
 `
 
 // An occurrence, a tombstone's too, locked for the write that follows.
@@ -1100,6 +1168,7 @@ func (q *Queries) LockOccurrence(ctx context.Context, id uuid.UUID) (AgreementsV
 		&i.ChangedXact,
 		&i.FieldVisitID,
 		&i.VisitStatus,
+		&i.ResourceID,
 		&i.StatusReason,
 		&i.OutcomeVersion,
 		&i.JobSyncedVersion,
@@ -1130,7 +1199,7 @@ func (q *Queries) MarkMissed(ctx context.Context, arg MarkMissedParams) (int64, 
 }
 
 const occurrenceChanges = `-- name: OccurrenceChanges :many
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits
 WHERE (changed_xact, id) > ($1::text::xid8, $2::uuid)
   AND changed_xact < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY changed_xact, id
@@ -1182,6 +1251,7 @@ func (q *Queries) OccurrenceChanges(ctx context.Context, arg OccurrenceChangesPa
 			&i.ChangedXact,
 			&i.FieldVisitID,
 			&i.VisitStatus,
+			&i.ResourceID,
 			&i.StatusReason,
 			&i.OutcomeVersion,
 			&i.JobSyncedVersion,
@@ -1196,8 +1266,146 @@ func (q *Queries) OccurrenceChanges(ctx context.Context, arg OccurrenceChangesPa
 	return items, nil
 }
 
+const occurrencesByID = `-- name: OccurrencesByID :many
+SELECT v.id, v.tenant_id, v.agreement_id, v.occurrence, v.kind, v.scheduled_local, v.zone, v.scheduled_at, v.duration_seconds, v.service_name, v.customer_name, v.address, v.longitude, v.latitude, v.price_amount, v.currency, v.status, v.technician_id, v.route_position, v.job_id, v.started_at, v.completed_at, v.version, v.created_at, v.updated_at, v.deleted_at, v.changed_xact, v.field_visit_id, v.visit_status, v.resource_id, v.status_reason, v.outcome_version, v.job_synced_version, a.customer_id AS agreement_customer_id
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.id = ANY($1::uuid[])
+ORDER BY v.id
+`
+
+type OccurrencesByIDRow struct {
+	AgreementsVisit     AgreementsVisit
+	AgreementCustomerID *uuid.UUID
+}
+
+// These occurrences, with their agreement's customer: for the events the follower records about what it wrote.
+func (q *Queries) OccurrencesByID(ctx context.Context, ids []uuid.UUID) ([]OccurrencesByIDRow, error) {
+	rows, err := q.db.Query(ctx, occurrencesByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OccurrencesByIDRow
+	for rows.Next() {
+		var i OccurrencesByIDRow
+		if err := rows.Scan(
+			&i.AgreementsVisit.ID,
+			&i.AgreementsVisit.TenantID,
+			&i.AgreementsVisit.AgreementID,
+			&i.AgreementsVisit.Occurrence,
+			&i.AgreementsVisit.Kind,
+			&i.AgreementsVisit.ScheduledLocal,
+			&i.AgreementsVisit.Zone,
+			&i.AgreementsVisit.ScheduledAt,
+			&i.AgreementsVisit.DurationSeconds,
+			&i.AgreementsVisit.ServiceName,
+			&i.AgreementsVisit.CustomerName,
+			&i.AgreementsVisit.Address,
+			&i.AgreementsVisit.Longitude,
+			&i.AgreementsVisit.Latitude,
+			&i.AgreementsVisit.PriceAmount,
+			&i.AgreementsVisit.Currency,
+			&i.AgreementsVisit.Status,
+			&i.AgreementsVisit.TechnicianID,
+			&i.AgreementsVisit.RoutePosition,
+			&i.AgreementsVisit.JobID,
+			&i.AgreementsVisit.StartedAt,
+			&i.AgreementsVisit.CompletedAt,
+			&i.AgreementsVisit.Version,
+			&i.AgreementsVisit.CreatedAt,
+			&i.AgreementsVisit.UpdatedAt,
+			&i.AgreementsVisit.DeletedAt,
+			&i.AgreementsVisit.ChangedXact,
+			&i.AgreementsVisit.FieldVisitID,
+			&i.AgreementsVisit.VisitStatus,
+			&i.AgreementsVisit.ResourceID,
+			&i.AgreementsVisit.StatusReason,
+			&i.AgreementsVisit.OutcomeVersion,
+			&i.AgreementsVisit.JobSyncedVersion,
+			&i.AgreementCustomerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const occurrencesWrittenHere = `-- name: OccurrencesWrittenHere :many
+SELECT v.id, v.tenant_id, v.agreement_id, v.occurrence, v.kind, v.scheduled_local, v.zone, v.scheduled_at, v.duration_seconds, v.service_name, v.customer_name, v.address, v.longitude, v.latitude, v.price_amount, v.currency, v.status, v.technician_id, v.route_position, v.job_id, v.started_at, v.completed_at, v.version, v.created_at, v.updated_at, v.deleted_at, v.changed_xact, v.field_visit_id, v.visit_status, v.resource_id, v.status_reason, v.outcome_version, v.job_synced_version, a.customer_id AS agreement_customer_id
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY v.id
+`
+
+type OccurrencesWrittenHereRow struct {
+	AgreementsVisit     AgreementsVisit
+	AgreementCustomerID *uuid.UUID
+}
+
+// The occurrences this transaction wrote, with their agreement's customer: for the events it records about them.
+func (q *Queries) OccurrencesWrittenHere(ctx context.Context) ([]OccurrencesWrittenHereRow, error) {
+	rows, err := q.db.Query(ctx, occurrencesWrittenHere)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OccurrencesWrittenHereRow
+	for rows.Next() {
+		var i OccurrencesWrittenHereRow
+		if err := rows.Scan(
+			&i.AgreementsVisit.ID,
+			&i.AgreementsVisit.TenantID,
+			&i.AgreementsVisit.AgreementID,
+			&i.AgreementsVisit.Occurrence,
+			&i.AgreementsVisit.Kind,
+			&i.AgreementsVisit.ScheduledLocal,
+			&i.AgreementsVisit.Zone,
+			&i.AgreementsVisit.ScheduledAt,
+			&i.AgreementsVisit.DurationSeconds,
+			&i.AgreementsVisit.ServiceName,
+			&i.AgreementsVisit.CustomerName,
+			&i.AgreementsVisit.Address,
+			&i.AgreementsVisit.Longitude,
+			&i.AgreementsVisit.Latitude,
+			&i.AgreementsVisit.PriceAmount,
+			&i.AgreementsVisit.Currency,
+			&i.AgreementsVisit.Status,
+			&i.AgreementsVisit.TechnicianID,
+			&i.AgreementsVisit.RoutePosition,
+			&i.AgreementsVisit.JobID,
+			&i.AgreementsVisit.StartedAt,
+			&i.AgreementsVisit.CompletedAt,
+			&i.AgreementsVisit.Version,
+			&i.AgreementsVisit.CreatedAt,
+			&i.AgreementsVisit.UpdatedAt,
+			&i.AgreementsVisit.DeletedAt,
+			&i.AgreementsVisit.ChangedXact,
+			&i.AgreementsVisit.FieldVisitID,
+			&i.AgreementsVisit.VisitStatus,
+			&i.AgreementsVisit.ResourceID,
+			&i.AgreementsVisit.StatusReason,
+			&i.AgreementsVisit.OutcomeVersion,
+			&i.AgreementsVisit.JobSyncedVersion,
+			&i.AgreementCustomerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pastDue = `-- name: PastDue :many
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version FROM agreements.visits
+SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits
 WHERE agreement_id = $1 AND job_id IS NOT NULL AND deleted_at IS NULL
   AND status IN ('open', 'booked') AND scheduled_at < $2
 ORDER BY scheduled_at, id
@@ -1251,6 +1459,7 @@ func (q *Queries) PastDue(ctx context.Context, arg PastDueParams) ([]AgreementsV
 			&i.ChangedXact,
 			&i.FieldVisitID,
 			&i.VisitStatus,
+			&i.ResourceID,
 			&i.StatusReason,
 			&i.OutcomeVersion,
 			&i.JobSyncedVersion,
@@ -1309,14 +1518,15 @@ UPDATE agreements.visits SET
   job_id = coalesce($1, job_id), status = $2,
   field_visit_id = coalesce($3, field_visit_id),
   visit_status = coalesce($4, visit_status),
-  status_reason = $5,
-  completed_at = coalesce(completed_at, $6),
-  version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM ($2::text, $5::text)
+  resource_id = coalesce($5, resource_id),
+  status_reason = $6,
+  completed_at = coalesce(completed_at, $7),
+  version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM ($2::text, $6::text)
     THEN version ELSE version + 1 END,
   job_synced_version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM
-    ($2::text, $5::text) THEN version ELSE version + 1 END
-WHERE id = $7 AND version = $8
-RETURNING id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version
+    ($2::text, $6::text) THEN version ELSE version + 1 END
+WHERE id = $8 AND version = $9
+RETURNING id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version
 `
 
 type SyncedParams struct {
@@ -1324,6 +1534,7 @@ type SyncedParams struct {
 	Status       string
 	FieldVisitID *uuid.UUID
 	VisitStatus  *string
+	ResourceID   *uuid.UUID
 	StatusReason *string
 	CompletedAt  *time.Time
 	ID           uuid.UUID
@@ -1337,6 +1548,7 @@ func (q *Queries) Synced(ctx context.Context, arg SyncedParams) (AgreementsVisit
 		arg.Status,
 		arg.FieldVisitID,
 		arg.VisitStatus,
+		arg.ResourceID,
 		arg.StatusReason,
 		arg.CompletedAt,
 		arg.ID,
@@ -1373,6 +1585,7 @@ func (q *Queries) Synced(ctx context.Context, arg SyncedParams) (AgreementsVisit
 		&i.ChangedXact,
 		&i.FieldVisitID,
 		&i.VisitStatus,
+		&i.ResourceID,
 		&i.StatusReason,
 		&i.OutcomeVersion,
 		&i.JobSyncedVersion,

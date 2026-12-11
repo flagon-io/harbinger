@@ -114,14 +114,24 @@ through the public API, with scopes the foundation app registers.
 
 ### How far along an app is
 
-Each of Harbinger's own apps is in one of three stages, written once in the catalog (`services/apps/catalog.go`) and
-shown wherever the app is: on the public site, in the Marketplace and on its install screen.
+Each of Harbinger's own apps is in one of three stages, written once in the catalog (`services/apps/catalog.go`, its
+stages' words in `roadmap.go`) and shown wherever the app is: on the public site, in the Marketplace and on its
+install screen.
 
-| Stage              | What it means                                                            | Installing it                                                                           | Its badge      |
-| ------------------ | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | -------------- |
-| **Planned**        | Designed, not built: it does nothing yet.                                | Refused, until it's in development. A planned foundation app isn't on in any workspace. | Planned        |
-| **In development** | Its services and pages are real and work once installed; more is coming. | Allowed.                                                                                | In development |
-| **Available**      | Finished: it does everything its listing says.                           | Allowed.                                                                                | None           |
+| Stage              | What it means                                                                                         | Installing it                                                                           | Its badge                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------ |
+| **Planned**        | On the roadmap, not committed: designed, not built or scheduled, and it may change before it's built. | Refused, until it's in development. A planned foundation app isn't on in any workspace. | On the roadmap · not committed |
+| **In development** | Its services and pages are real and work once installed; more is coming.                              | Allowed.                                                                                | In development                 |
+| **Available**      | Finished: it does everything its listing says.                                                        | Allowed.                                                                                | None                           |
+
+Every app in the catalog has a paragraph saying what it does (`roadmap.go`), and one that isn't finished names the
+integrations a workspace can use meanwhile: connectors' slugs in the connectors' registry (`services/connectors`), whose
+copy (`web/config/connectors.json`) the catalog's test checks each against, so a name that's gone fails the build. A
+planned app's say "Until then, use", an app's in development "Works with". The public site lists them by name; the
+Marketplace's cards in a line; the install screen links each to its row in the workspace's integrations (a calendar, a
+member's own, in their connected accounts). A connector that isn't built yet either is marked coming, and a planned app
+with nothing to use meanwhile names none rather than a stretch. The web apps read all of it from `web/config/roadmap.json`,
+apart from the catalog's copy, which client code on every workspace page carries.
 
 A bundle installs its apps that aren't planned and names the planned ones as coming, left out until they're built; a
 bundle whose apps are all planned is itself planned. An app installed before it went back to planned stays installed,

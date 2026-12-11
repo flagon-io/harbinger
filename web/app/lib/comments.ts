@@ -31,12 +31,17 @@ export type TimelineEntry = {
   data: { task_id?: string; title?: string; assignee_id?: string | null };
 };
 
+/** A workflow that did what an entry records, as itself: its owner is beside it, not who did it. */
+export type TimelineWorkflow = { id: string; run_id: string; owner_id: string };
+
 /** One line of a record's timeline: a comment, or an entry for something that happened. */
 export type TimelineItem = {
   id: string;
   kind: "comment" | "entry";
   occurred_at: string;
   actor_id: string | null;
+  /** the workflow that did it, when one did: actor_id is null then */
+  workflow?: TimelineWorkflow | null;
   comment: Comment | null;
   entry: TimelineEntry | null;
 };
@@ -159,7 +164,14 @@ export function threadsOf(comments: readonly Comment[]): Thread[] {
 /** A line of the timeline as it's drawn: a thread, or an entry. */
 export type TimelineRow =
   | { kind: "thread"; id: string; at: string; thread: Thread }
-  | { kind: "entry"; id: string; at: string; actorId: string | null; entry: TimelineEntry };
+  | {
+      kind: "entry";
+      id: string;
+      at: string;
+      actorId: string | null;
+      workflow: TimelineWorkflow | null;
+      entry: TimelineEntry;
+    };
 
 /**
  * A record's timeline as it's drawn, newest first: each comment with its replies under it (a thread where it was
@@ -174,19 +186,30 @@ export function timelineRows(items: readonly TimelineItem[]): TimelineRow[] {
       const thread = threads.get(i.comment.id);
       if (thread) rows.push({ kind: "thread", id: i.id, at: i.occurred_at, thread });
     } else if (i.kind === "entry" && i.entry) {
-      rows.push({ kind: "entry", id: i.id, at: i.occurred_at, actorId: i.actor_id, entry: i.entry });
+      rows.push({
+        kind: "entry",
+        id: i.id,
+        at: i.occurred_at,
+        actorId: i.actor_id,
+        workflow: i.workflow ?? null,
+        entry: i.entry,
+      });
     }
   }
   return rows.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** An entry as a line says it: "Avery completed “Call back about the gate”". */
+/**
+ * An entry as a line says it: "Avery completed “Call back about the gate”", or, for a workflow's, "A workflow of
+ * Avery's added the task “Check back”".
+ */
 export function entrySentence(
   entry: TimelineEntry,
   actorId: string | null,
   people: ReadonlyMap<string, Person>,
+  workflow?: TimelineWorkflow | null,
 ): string {
-  const who = personName(people, actorId);
+  const who = workflow ? `A workflow of ${personName(people, workflow.owner_id)}'s` : personName(people, actorId);
   const title = entry.data.title ? `“${entry.data.title}”` : "a task";
   switch (entry.type) {
     case "task.created":

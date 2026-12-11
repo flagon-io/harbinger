@@ -131,9 +131,11 @@ type envelope struct {
 }
 
 type wireActor struct {
-	Kind ActorKind `json:"kind"`
-	ID   string    `json:"id,omitzero"`
-	User string    `json:"user_id,omitzero"`
+	Kind  ActorKind `json:"kind"`
+	ID    string    `json:"id,omitzero"`
+	User  string    `json:"user_id,omitzero"`
+	Run   string    `json:"run_id,omitzero"`
+	Chain []string  `json:"chain,omitempty"`
 }
 
 // MarshalJSON is the event as its envelope.
@@ -151,6 +153,12 @@ func (e Event) MarshalJSON() ([]byte, error) {
 	}
 	if e.Actor.User != uuid.Nil() {
 		out.Actor.User = typeid.Encode("user", e.Actor.User)
+	}
+	if e.Actor.Run != uuid.Nil() {
+		out.Actor.Run = typeid.WorkflowRunID(e.Actor.Run).String()
+	}
+	for _, w := range e.Actor.Chain {
+		out.Actor.Chain = append(out.Actor.Chain, typeid.WorkflowID(w).String())
 	}
 	for name, id := range e.Subjects {
 		out.Subjects[name] = typeid.Encode(strings.TrimSuffix(name, "_id"), id)
@@ -191,6 +199,20 @@ func (e *Event) UnmarshalJSON(b []byte) error {
 		if e.Actor.User, err = typeid.Decode("user", in.Actor.User); err != nil {
 			return fmt.Errorf("events: actor's user: %w", err)
 		}
+	}
+	if in.Actor.Run != "" {
+		run, err := typeid.Parse[typeid.WorkflowRunID](in.Actor.Run)
+		if err != nil {
+			return fmt.Errorf("events: actor's run: %w", err)
+		}
+		e.Actor.Run = run.UUID()
+	}
+	for _, w := range in.Actor.Chain {
+		id, err := typeid.Parse[typeid.WorkflowID](w)
+		if err != nil {
+			return fmt.Errorf("events: actor's chain: %w", err)
+		}
+		e.Actor.Chain = append(e.Actor.Chain, id.UUID())
 	}
 	for name, id := range in.Subjects {
 		u, err := typeid.Decode(strings.TrimSuffix(name, "_id"), id)

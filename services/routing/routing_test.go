@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -32,7 +33,8 @@ type api struct {
 // newAPI serves Routing alone.
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: routing.Name, FS: routing.New(nil).Migrations()})
+	pool := databasetest.Open(t, events.Migrations(routing.Name),
+		migrate.Source{Schema: routing.Name, FS: routing.New(nil).Migrations()})
 	svc := routing.New(pool)
 	mux := http.NewServeMux()
 	h := httpapi.New(mux, "", config.Sites{})
@@ -61,11 +63,11 @@ func (a *api) do(tenant uuid.UUID, method, path, body string, headers ...string)
 	return rec
 }
 
-// await asks get until its page holds at least want items, for up to five seconds: a changes feed holds back what's
+// await asks get until its page holds at least want items, for up to thirty seconds: a changes feed holds back what's
 // newer than the oldest transaction still running, and the tests running beside this one keep some open.
 func (a *api) await(want int, get func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 	a.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		rec := get()
 		var page []jsontext.Value

@@ -19,13 +19,13 @@ every person in an audience, are workflows on the same engine, drawn on a canvas
 
 ## The decisions
 
-1. **One service, `automation`,** owns workflows' drafts, runs, schedules and [approvals](approvals.md). It's a
+1. **One service, `workflows`,** owns workflows' drafts, runs, schedules and [approvals](approvals.md). It's a
    service like any other: its own schema, its tables tenant-owned under forced row-level security, other services
    reached only through their clients.
 2. **Definitions are configuration data**: a draft people edit, and versions published from it as definitions of kind
    `workflow` in `objects`' configuration revisions, immutable, which runs pin. Nothing in a definition is code
    ([versions](#versions-and-definitions)).
-3. **Triggers come from the event spine and from time.** `automation` follows every producer's log as any follower
+3. **Triggers come from the event spine and from time.** `workflows` follows every producer's log as any follower
    does, and starts runs in the transaction that advances its cursor; schedules and dates are jobs
    ([triggers](#triggers)).
 4. **Conditions are the shared filter language**, evaluated in Go against the event and the record's state after the
@@ -47,18 +47,18 @@ every person in an audience, are workflows on the same engine, drawn on a canvas
 11. **Every message to anyone outside goes through `messaging`**, past compliance's contact gate. A workflow has no
     other way to send one ([messages](#messages-and-the-contact-gate)).
 
-What they cost: every trigger is evaluated in `automation`'s subscription, so a workspace with many workflows on a busy
+What they cost: every trigger is evaluated in `workflows`'s subscription, so a workspace with many workflows on a busy
 object spends that time there; a step is a job and a few rows, where an in-memory engine would spend none; and a
 workflow's actions go through the edge, where a direct call would skip it. Each is the price of the guarantee: a run
 survives any machine stopping, and does nothing a person in its place couldn't.
 
 ## A run's path
 
-![An event from any producer reaches automation by its subscription, a long poll after its cursor. The subscription matches the event against the workspace's triggers and conditions, and against runs waiting for it, and in one transaction writes the run, pinned to its version, an outbox row recording its usage, and a job for its first step, with the cursor. The step runner takes the job when the workspace has a slot free under its entitlements, and runs the step: an operation through the edge as the workflow, an app's action by a signed POST, a URL through the guarded fetcher, an AI step on the ai service, or a message through messaging, past the contact gate. Each step's input, output and outcome go to the run's history.](diagrams/workflows.svg)
+![An event from any producer reaches workflows by its subscription, a long poll after its cursor. The subscription matches the event against the workspace's triggers and conditions, and against runs waiting for it, and in one transaction writes the run, pinned to its version, an outbox row recording its usage, and a job for its first step, with the cursor. The step runner takes the job when the workspace has a slot free under its entitlements, and runs the step: an operation through the edge as the workflow, an app's action by a signed POST, a URL through the guarded fetcher, an AI step on the ai service, or a message through messaging, past the contact gate. Each step's input, output and outcome go to the run's history.](diagrams/workflows.svg)
 
 ## Versions and definitions
 
-A workflow's definition is JSON, against a schema `automation` versions (`schema_version`):
+A workflow's definition is JSON, against a schema `workflows` versions (`schema_version`):
 
 ```json
 {
@@ -88,7 +88,7 @@ A workflow's definition is JSON, against a schema `automation` versions (`schema
         "then": [
           {
             "key": "nudge",
-            "notify": { "members": [{ "expr": "trigger.record.owner_id" }], "type": "automation.reminder" }
+            "notify": { "members": [{ "expr": "trigger.record.owner_id" }], "type": "workflows.reminder" }
           }
         ]
       }
@@ -98,11 +98,11 @@ A workflow's definition is JSON, against a schema `automation` versions (`schema
 }
 ```
 
-- **A draft, then versions.** Each workflow has one draft, `automation`'s, edited freely and saved as people work.
+- **A draft, then versions.** Each workflow has one draft, `workflows`'s, edited freely and saved as people work.
   Publishing checks the draft and writes it as a definition of kind `workflow` in a
   [configuration revision](objects-and-fields.md#configuration-is-versioned-data), the workspace's one store of
   versioned configuration: its version is numbered and never changed there, with the revision that made it and who.
-  `automation` keeps a copy of each version it runs, filled from `configuration.revision.published` and never updated,
+  `workflows` keeps a copy of each version it runs, filled from `configuration.revision.published` and never updated,
   so a version is what it was when a run started.
 - **Checked when published.** Every object, field, event type, action, member, team, role, template and expression it
   names must exist and be reachable by the workflow's role; every step's input must match its action's schema; keys are
@@ -137,15 +137,15 @@ names what's gone, never silently skipping it.
 
 ### From events
 
-`automation` follows every producer whose public types any workflow may use, one subscription per producer, partitioned
+`workflows` follows every producer whose public types any workflow may use, one subscription per producer, partitioned
 by workspace as its volume needs ([subscriptions](events.md#subscriptions)). For each event, in its workspace, in the
 subscription's transaction:
 
-1. **Triggers.** It reads the workspace's triggers for the event's type from `automation.triggers`, an index rebuilt on
+1. **Triggers.** It reads the workspace's triggers for the event's type from `workflows.triggers`, an index rebuilt on
    every publish, enable and disable (`tenant_id, event_type`), and evaluates each one's condition against the event.
 2. **A run for each that matches**, unique by workflow and event ID, so an event read twice starts one run; with its
    usage in the outbox and its first step's job.
-3. **Waiting runs.** It reads the runs waiting for that type and key (`automation.waits`) and resumes each.
+3. **Waiting runs.** It reads the runs waiting for that type and key (`workflows.waits`) and resumes each.
 4. **Date timers.** For an object with a date trigger, it moves the record's timers to the date's new value.
 
 The handler calls nothing out, as every handler must ([subscriptions](events.md#subscriptions)): a condition is
@@ -154,28 +154,32 @@ evaluated against the event alone. So a trigger can read only what the event car
 changed ones before it. A condition that needs more (a related record's field) is a step: the run reads it, and stops
 there as **skipped**, unmetered, when it doesn't hold.
 
-**Loops** are stopped three ways:
+Every event a run's action caused carries its **causation chain**: the workflows whose runs led to it, oldest first,
+the last the one that acted. **Loops** are stopped four ways:
 
-- **Not its own changes.** An event whose actor is a run of the same workflow doesn't trigger it, unless the trigger
-  says it may.
-- **A depth.** A run started by an event a run caused is one deeper. Past depth 8 a run isn't started: it's recorded as
-  **stopped for depth**, and the workflow's owner is told.
+- **Other workflows' changes only when asked.** A trigger follows what people and apps do; an event a workflow caused
+  starts it only when the trigger says `from_workflows`. Off by default, so chains are opted into.
+- **Never its own changes.** A workflow already in an event's chain isn't started again: the run is recorded as
+  **stopped**, saying it was a loop.
+- **A depth.** A chain of 10 workflows is the most: an event at that depth starts nothing more, its run recorded as
+  **stopped** for depth.
 - **A rate per record.** One workflow starting more than 10 runs for one record in 10 minutes stops starting them for
-  that record for an hour, and says so in the run history and to the owner.
+  that record, and says so in the run history: the backstop for whatever the chain misses.
 
-The actor carries the run, and the run its depth, from the request the step made: the edge's dispatcher sets them, as
-it sets an MCP call's principal, and nothing from outside can.
+The actor carries the run and the chain from the request the step made: the edge's dispatcher sets them, as it sets an
+MCP call's principal, and nothing from outside can. A run keeps the chain that started it (`runs.causation`, at most
+10, checked by the table), and passes it on, with its own workflow added, to every action it takes.
 
 ### From time
 
-- **A schedule** is a periodic job (`automation.schedule`), one per trigger, its next run computed from the rule in its
+- **A schedule** is a periodic job (`workflows.schedule`), one per trigger, its next run computed from the rule in its
   zone, so 9:00 stays 9:00 across a change of clocks. An occurrence missed while nothing ran runs once when the job
   next can, never once per occurrence missed. "For each record a filter matches" pages through the object's list
   operation with the filter, starting a run per record, each metered; past 10,000 records in one occurrence it stops,
   and the owner is told to narrow the filter.
-- **A date on a record** is a timer, `automation.date_timers` (`tenant_id, workflow_version_id, subject, fires_at`),
+- **A date on a record** is a timer, `workflows.date_timers` (`tenant_id, workflow_version_id, subject, fires_at`),
   made when the trigger is published (by paging through the object's records that have the date), moved when a change
-  event moves the date, deleted with the record. A job (`automation.timer`) fires each when it's due. The zone is the
+  event moves the date, deleted with the record. A job (`workflows.timer`) fires each when it's due. The zone is the
   record's, the member's, then the workspace's, in that order.
 
 ### Apps' triggers
@@ -233,7 +237,7 @@ custom one, without the core knowing its domain.
 A step's call is **dispatched in process through the API's router, edge included**, as a tool call is
 ([each tool call is an API request](apps.md#each-tool-call-is-an-api-request)), with the workflow's principal, the step's
 idempotency key, and the run in the dispatcher's context. Scopes, the role's permissions, the record level and
-tenancy apply as they would to a person; a 4xx is the step's error, with the operation's message. With `automation`
+tenancy apply as they would to a person; a 4xx is the step's error, with the operation's message. With `workflows`
 split out, it reaches the router through the API's internal dispatch endpoint, its service token naming the workflow
 principal, over the private network ([service tokens](architecture.md#service-tokens)).
 
@@ -279,7 +283,7 @@ An `ai` step asks `ai` for one of four things, each with a JSON Schema for its a
 
 - **For a duration, or until a time**: the run is **waiting**, with a timer job due then. A duration is calendar time,
   or business hours on the workspace's calendar.
-- **Until an event**: a row in `automation.waits` (`tenant_id, event_type, match_key`), the key an expression over the
+- **Until an event**: a row in `workflows.waits` (`tenant_id, event_type, match_key`), the key an expression over the
   run (usually the subject), with a timeout. The subscription that starts runs resumes it ([from events](#from-events));
   the timeout's job resumes it on its timeout branch.
 - **For an approval, or an app's action**: a wait on its decision or result, the same way.
@@ -305,20 +309,23 @@ of its own, so whatever it sends passes the same gate. A workflow can't reach a 
 
 ## Who a workflow is
 
-- **Its own principal**, kind `workflow`: the workspace, the workflow, the run, and a **role**, the permissions it acts
-  with. The edge takes it only from the dispatcher, never from a header.
-- **Given by its publisher**, from the roles of the workspace, at most what the publisher holds when they publish: a
-  workflow can't do more than the person who made it could. Publishing again checks again.
-- **The workspace's, not the person's.** A publisher who leaves doesn't stop their workflows: their owner becomes the
-  workspace's owners, who are told, and the role stands until someone with the right publishes again.
-- **Recorded as itself.** What a step changes carries `{"kind": "workflow", "id": …, "run_id": …, "depth": …}` as its
-  event's actor, the record's history shows the workflow and the run, and the run links back.
+- **Its own principal**, a bot with no person: the workspace, the workflow, the run, its chain, and a **role**, the
+  permissions it acts with. The edge takes it only from the dispatcher, never from a header.
+- **Owned by a member.** Its **owner** is the member who last saved what it does (made it, changed its trigger,
+  conditions or actions, or turned it back on), recorded apart from the workflow. Its role is at most the owner's,
+  asked of their membership on every action, and each action holds the one scope it needs: a workflow never does what
+  its owner can't, and a demotion holds from its next action.
+- **Stopped by its owner leaving.** With its owner no longer a member, its actions are refused (403) and its runs fail,
+  saying so, until an owner or admin saves it, which makes them its owner.
+- **Recorded as itself.** What a step changes carries `{"kind": "workflow", "id": …, "user_id": <its owner>, "run_id":
+…, "chain": […]}` as its event's actor. The security log names the workflow, its run and its owner, and no person as
+  who acted; a record's timeline shows the workflow, its owner beside it; and the run links back.
 - **Publishing grants power,** so publishing, enabling, disabling and changing a workflow's role are in the workspace's
   security log (`workspace.workflow.published`, `.enabled`, `.disabled`, `.role_changed`).
 
-Who may build: members with `automation.workflows:write` edit drafts and test them; `automation.workflows:publish`
+Who may build: members with `workflows:write` edit drafts and test them; `workflows:publish`
 publishes and turns workflows on. Owners and admins hold both; custom roles grant them as [the permissions design](permissions.md#roles) allows.
-API and MCP tokens use `automation:read` and `automation:write`.
+API and MCP tokens use `workflows:read` and `workflows:write`.
 
 ## Runs
 
@@ -338,7 +345,7 @@ API and MCP tokens use `automation:read` and `automation:write`.
 | Table               | Holds                                                                                                           |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `workflows`         | Name, owner, state, source (workspace or app), the current version (in `objects`), the draft.                   |
-| `workflow_versions` | A copy of each published version `automation` runs, from `objects`' revisions: never updated.                   |
+| `workflow_versions` | A copy of each published version `workflows` runs, from `objects`' revisions: never updated.                    |
 | `triggers`          | The index of enabled versions' triggers by event type, rebuilt on publish.                                      |
 | `runs`              | Live runs: queued, running, waiting, held. Small: a run leaves it when it ends.                                 |
 | `run_steps`         | Each live run's steps: path (key and iteration), state, attempts, input, output, error, `request_id`.           |
@@ -351,7 +358,7 @@ Live and finished runs are kept apart because they're used apart: the engine rea
 workspace has thousands of, and history, which it has millions of, is read by people and dropped a day's partition at
 a time, a ring of 32 as [the event log's](events.md#the-log), never deleted row by row.
 
-**Each step is a job** (`automation.step`), keyed by the run, so one run never has two steps executing at once except
+**Each step is a job** (`workflows.step`), keyed by the run, so one run never has two steps executing at once except
 in a `parallel`, whose branches key by run and branch. The job reads the run, runs the step, and in one transaction
 records its outcome, decides what's next, and enqueues it. A machine that stops mid-step loses its lease; the job runs
 again, and the step's idempotency key makes its call change nothing the second time.
@@ -369,7 +376,7 @@ again, and the step's idempotency key makes its call change nothing the second t
 - **Not retried on what isn't**: any other 4xx (the operation's checks said no: a field invalid, a permission missing),
   a refused message, an AI answer that doesn't match its schema twice. The step fails at once, with the message.
 - **Then `on_error`.** Fail the run, carry on, or take the error branch. A run that fails notifies the workflow's owner
-  (`automation.run_failed`), at most once an hour per workflow, gathered.
+  (`workflows.run_failed`), at most once an hour per workflow, gathered.
 
 ## Concurrency and fairness
 
@@ -380,7 +387,7 @@ again, and the step's idempotency key makes its call change nothing the second t
   transaction that records its outcome. A slot whose job lost its lease is returned by the job that takes it over, and a
   sweep every minute recounts each workspace's slots from its running steps, so a count never drifts.
 - **Each workspace waits in its own line.** A step that finds no slot isn't a job yet: it's marked ready, and one
-  dispatch job per workspace with a backlog (`automation.dispatch`, keyed by the workspace) turns ready steps into jobs,
+  dispatch job per workspace with a backlog (`workflows.dispatch`, keyed by the workspace) turns ready steps into jobs,
   oldest first, as slots free. So the shared queue holds at most a workspace's limit of its steps, and a workspace with a
   million queued runs is one dispatch job beside everyone else's, never a million jobs ahead of them.
 - **The limit is read from the entitlements**, through billing's client, cached for a minute, so a workspace that moves
@@ -395,7 +402,7 @@ again, and the step's idempotency key makes its call change nothing the second t
   retries cost nothing more as runs; its AI is metered as AI, its notification email as notification email.
 - **Skipped, stopped and test runs aren't counted**: a condition that doesn't hold, a loop stopped, a dry run in the
   builder.
-- **At the Free ceiling, runs are held.** `automation` keeps each workspace's state from billing's events (the ceiling
+- **At the Free ceiling, runs are held.** `workflows` keeps each workspace's state from billing's events (the ceiling
   reached, a new month, billing set up), so a trigger needs no call. A run that would start is **held**: recorded with
   its trigger, not counted, and started in order when the month turns or billing is set up. Runs already started finish.
   Held runs are kept 7 days; older ones expire, shown in the run history as expired, and the owners are told once when
@@ -414,7 +421,7 @@ People see, for each workflow, its runs, and for each run its path through the d
   evaluated and shown, reads are made, and each step that would change something shows the request it would send,
   without sending it. An AI step in a test asks the model only when the person says to, metered.
 - **Kept 30 days.** Step inputs and outputs hold the records' data, so they're personal data: kept no longer, and
-  erased with a person's data when a privacy request reaches `automation`.
+  erased with a person's data when a privacy request reaches `workflows`.
 
 A workspace's admins also see, beside the runs, each workflow's counts (started, succeeded, failed, held) and the time
 from trigger to start, from [observability per workspace](../product/universal-capabilities.md#observability-per-workspace).
@@ -457,40 +464,40 @@ history.
 | `GET .../workflow-runs`, `GET .../workflow-runs/{runId}`      | Lists runs (by workflow, state, subject); reads one with steps. |
 | `POST .../workflow-runs/{runId}/cancellations`, `.../retries` | Cancels a run; retries a failed one from its failed step.       |
 | `POST .../workflow-runs/{runId}/steps/{stepId}/results`       | An app's tool finishing a step it answered 202 for.             |
-| `GET .../automation-actions`, `GET .../automation-triggers`   | What the workspace can use: each with its schema.               |
+| `GET .../workflow-actions`, `GET .../workflow-triggers`       | What the workspace can use: each with its schema.               |
 
 IDs are TypeIDs: `workflow`, `workflowver`, `workflowrun` and `runstep`. Every operation is documented, with examples,
 and opts in as an MCP tool where a token may call it, so an agent can build and run workflows under the same
 permissions as a person.
 
-`automation` records `workflow.published`, `workflow.enabled`, `workflow.disabled`, `workflow.run.succeeded` and
+`workflows` records `workflow.published`, `workflow.enabled`, `workflow.disabled`, `workflow.run.succeeded` and
 `workflow.run.failed`, public, so webhooks and other workflows can follow them.
 
 ## What we need from the other designs
 
-| From                                  | What                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The event spine ([events](events.md)) | A follower of every producer's public types. An actor kind `workflow`, carrying the run and its depth, set by the dispatcher. Change events carrying a record's filterable fields after the change and the changed ones before, restricted ones redacted.                                                                      |
-| Objects and fields                    | Each object's operations named in its registry entry. Date and status fields; `record.stage_changed`. Definitions of kind `workflow` in configuration revisions ([configuration](objects-and-fields.md#configuration-is-versioned-data)), and `configuration.revision.published`, from which `automation` copies each version. |
-| Permissions                           | Roles a workflow can hold, checked against its publisher's; `automation.workflows:write` and `:publish`; the record level applying to the workflow principal as to a person.                                                                                                                                                   |
-| The filter language                   | An evaluator in Go over a JSON document, beside the compiler to SQL, with the same operators and relative dates; the expression language for values; `internal/template` for text.                                                                                                                                             |
-| [A record's life](records-life.md)    | Tasks (`POST /workspaces/{workspaceId}/tasks`, as [its design](records-life.md#tasks) has it), comments and the timeline as operations opted in as tools; a run's changes in the record's history as the workflow.                                                                                                             |
-| The AI service                        | An internal operation for the four tasks, answering against a schema, metered on the workspace's model; the AI policy saying whether workflows may use AI.                                                                                                                                                                     |
-| Compliance's rules engine             | `messaging`'s gate answering sent, held or refused with its rule versions, and `message.sent` when a held one goes; the decision log for AI steps; privacy requests reaching `automation`.                                                                                                                                     |
-| Billing                               | `Record` for runs; events for a workspace's ceiling reached, its new month and billing set up; `automations_at_once` through its client.                                                                                                                                                                                       |
-| Apps                                  | `manifest_version` 2: `triggers`, tools' `output_schema` and `timeout`, and workflows in a configured app's definitions; `POST .../app-events`.                                                                                                                                                                                |
-| Approvals and notifications           | The `approval` step, as [approvals](approvals.md#the-approval-as-a-workflow-step) designs it, and the `notify` step, on [notifications](notifications.md#sending-one).                                                                                                                                                         |
+| From                                  | What                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The event spine ([events](events.md)) | A follower of every producer's public types. An actor kind `workflow`, carrying its owner, the run and its causation chain, set by the dispatcher. Change events carrying a record's filterable fields after the change and the changed ones before, restricted ones redacted.                                                |
+| Objects and fields                    | Each object's operations named in its registry entry. Date and status fields; `record.stage_changed`. Definitions of kind `workflow` in configuration revisions ([configuration](objects-and-fields.md#configuration-is-versioned-data)), and `configuration.revision.published`, from which `workflows` copies each version. |
+| Permissions                           | Roles a workflow can hold, checked against its publisher's; `workflows:write` and `:publish`; the record level applying to the workflow principal as to a person.                                                                                                                                                             |
+| The filter language                   | An evaluator in Go over a JSON document, beside the compiler to SQL, with the same operators and relative dates; the expression language for values; `internal/template` for text.                                                                                                                                            |
+| [A record's life](records-life.md)    | Tasks (`POST /workspaces/{workspaceId}/tasks`, as [its design](records-life.md#tasks) has it), comments and the timeline as operations opted in as tools; a run's changes in the record's history as the workflow.                                                                                                            |
+| The AI service                        | An internal operation for the four tasks, answering against a schema, metered on the workspace's model; the AI policy saying whether workflows may use AI.                                                                                                                                                                    |
+| Compliance's rules engine             | `messaging`'s gate answering sent, held or refused with its rule versions, and `message.sent` when a held one goes; the decision log for AI steps; privacy requests reaching `workflows`.                                                                                                                                     |
+| Billing                               | `Record` for runs; events for a workspace's ceiling reached, its new month and billing set up; `automations_at_once` through its client.                                                                                                                                                                                      |
+| Apps                                  | `manifest_version` 2: `triggers`, tools' `output_schema` and `timeout`, and workflows in a configured app's definitions; `POST .../app-events`.                                                                                                                                                                               |
+| Approvals and notifications           | The `approval` step, as [approvals](approvals.md#the-approval-as-a-workflow-step) designs it, and the `notify` step, on [notifications](notifications.md#sending-one).                                                                                                                                                        |
 
 ## Observability
 
-| Measure                      | What                                                                       | Alert                              |
-| ---------------------------- | -------------------------------------------------------------------------- | ---------------------------------- |
-| `automation.trigger.lag`     | From an event's time to its run starting, p99                              | Over a minute for 10 minutes       |
-| `automation.queue.wait`      | From a step ready to executing, by workspace                               | None alone: a full workspace waits |
-| `automation.slots.saturated` | Workspaces at their limit                                                  | None: for capacity                 |
-| `automation.timer.lag`       | From a timer's due time to its step running                                | Over 2 minutes for 10 minutes      |
-| `automation.runs`            | Started, succeeded, failed, held, skipped, stopped for depth, by workspace | Failures over a workflow's normal  |
-| `automation.steps`           | By kind and outcome, with attempts                                         | A kind's failures over its normal  |
+| Measure                     | What                                                                       | Alert                              |
+| --------------------------- | -------------------------------------------------------------------------- | ---------------------------------- |
+| `workflows.trigger.lag`     | From an event's time to its run starting, p99                              | Over a minute for 10 minutes       |
+| `workflows.queue.wait`      | From a step ready to executing, by workspace                               | None alone: a full workspace waits |
+| `workflows.slots.saturated` | Workspaces at their limit                                                  | None: for capacity                 |
+| `workflows.timer.lag`       | From a timer's due time to its step running                                | Over 2 minutes for 10 minutes      |
+| `workflows.runs`            | Started, succeeded, failed, held, skipped, stopped for depth, by workspace | Failures over a workflow's normal  |
+| `workflows.steps`           | By kind and outcome, with attempts                                         | A kind's failures over its normal  |
 
 The subscription's own lag is the event spine's ([observability](events.md#observability)). Each log line carries the
 run, the step and the `request_id`, never an input or output.
@@ -499,11 +506,11 @@ run, the step and the `request_id`, never an input or output.
 
 Journeys set the scale: at 100,000 workspaces, a fifth active, a few hundred runs each a day, about 10 million runs a
 day, perhaps 40 million steps: some 500 steps a second at peak, each a claim, a call and a transaction. Within one
-Postgres for `automation`, beside its share of the event log; the first to give is the subscription, which then takes
+Postgres for `workflows`, beside its share of the event log; the first to give is the subscription, which then takes
 partitions. Waiting runs cost rows, not work.
 
 **We revisit** when any holds for a day: steps over 2,000 a second at peak; trigger lag over a minute at p99 with the
-database not busy; `run_history` writes over a quarter of `automation`'s WAL. Then `automation` moves to a database of
+database not busy; `run_history` writes over a quarter of `workflows`'s WAL. Then `workflows` moves to a database of
 its own first, and its history to a store for append-only data second.
 
 ## Proof
@@ -515,7 +522,7 @@ Against real Postgres through the pooler, with two workspaces in every test:
 | Once per event  | An event read twice, or applied in a replay, starts one run.                                                                        |
 | A step killed   | A machine stopped mid-step: the step runs again, the operation changes once, by its key.                                            |
 | Pinned versions | A run waiting while two versions are published finishes on its own.                                                                 |
-| Loops           | A workflow changing its trigger's record doesn't trigger itself; a chain stops at depth 8; the rate per record holds.               |
+| Loops           | A workflow changing its trigger's record doesn't trigger itself; a chain stops at depth 10; the rate per record holds.              |
 | Fairness        | One workspace with 100,000 queued runs and another with one: the second's run starts within its poll.                               |
 | Slots           | Never more steps executing than the limit, across machines, with leases lost.                                                       |
 | The ceiling     | At the Free ceiling runs are held, unmetered, and start when the month turns.                                                       |
@@ -526,57 +533,60 @@ Against real Postgres through the pooler, with two workspaces in every test:
 
 ## What's built
 
-`services/automation` ([its README](../../services/automation/README.md)) serves the first cut, smaller than this
+`services/workflows` ([its README](../../services/workflows/README.md)) serves the first cut, smaller than this
 design in these ways:
 
 - **A workflow is a trigger, conditions and a list of actions**, stored in the service's own `workflows` table, every
-  change to what it does numbered in `workflow_versions`, which runs pin. There's no draft and no `objects`
-  configuration revision yet.
+  change to what it does numbered in `workflow_versions`, which runs pin. There's no draft, and no `objects`
+  configuration revision: those hold objects and fields alone so far.
 - **Triggers** are public event types (tenants', tasks' and messaging's today), and dates: N days before or after a
   date field the trigger's events carry, at a time of day in a zone, kept as one timer per record and fired as a job.
   Schedules aren't built.
 - **Conditions** are field comparisons on the event (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `in`,
-  `exists`, `not_exists`), all of which must hold: a small grammar until the shared filter language lands.
-- **Actions** are `create_task`, `add_tag`, `remove_tag`, `send_message` and `call_webhook`. The first four call their
-  service's internal endpoint through its client, as the workspace itself, not through the edge as a workflow
-  principal; the webhook goes through the guarded fetcher, unsigned.
+  `exists`, `not_exists`), all of which must hold: a small grammar of the service's own, as the shared filter language
+  ([filters](filters.md)) isn't built.
+- **Actions** are `create_task`, `add_tag`, `remove_tag`, `send_message` and `call_webhook`. The first four are the API's
+  operations (`POST /tasks`, `PUT` and `DELETE .../tags/{tagId}`, `POST /messages`), called through the edge as the
+  workflow, [as above](#who-a-workflow-is), by the API's handler in its process: where the API isn't in the workflows
+  service's process, only `call_webhook` is offered. The webhook goes through the guarded fetcher, unsigned.
 - **Runs** are idempotent per event (and per record and date), retried on the schedule [above](#retries-and-idempotency)
-  under a key per step, failed for good on what can't pass, and retried by hand from the failed step. Loops are
-  stopped by the per-record rate alone: events don't yet say a workflow acted.
-- **Not yet:** branches, waits, AI steps, metering, slots and held runs, test runs, apps' triggers and actions.
+  under a key per step, failed for good on what can't pass, and retried by hand from the failed step. Loops are stopped
+  by the chain, its depth and the per-record rate, [as above](#from-events); a stopped run is kept, with why.
+- **Not yet:** branches, waits, AI steps, metering, slots and held runs, test runs, apps' triggers and actions, and
+  telling the owner when a run is stopped.
 
 ## Delivery plan
 
 Each is one pull request, with its tests.
 
 1. `docs(engineering): design workflows and automation`: this page.
-2. `feat(automation)`: the service, workflows and versions, the draft and publishing with its checks, the API to make
+2. `feat(workflows)`: the service, workflows and versions, the draft and publishing with its checks, the API to make
    and read them; the TypeIDs; the security log's events.
-3. `feat(automation)`: runs on `internal/jobs`: the run's states, `action` steps dispatched as the workflow principal,
+3. `feat(workflows)`: runs on `internal/jobs`: the run's states, `action` steps dispatched as the workflow principal,
    `set`, `branch`, `stop`, retries and keys, slots and dispatch, starting by hand, metering, run history and retries
    from a step.
-4. `feat(automation)`: triggers from events: the subscriptions, the triggers index, conditions, loops, and waits for a
+4. `feat(workflows)`: triggers from events: the subscriptions, the triggers index, conditions, loops, and waits for a
    time and for an event; `parallel` and `for_each`.
-5. `feat(automation)`: schedules and date triggers.
+5. `feat(workflows)`: schedules and date triggers.
 6. `feat(app)`: the builder, test runs and the run history.
-7. `feat(automation)`: `request` steps with the vault; installed apps' tools as actions and their triggers.
-8. `feat(automation)`: `ai`, `message` and `notify` steps, each with its service.
-9. `feat(automation)`: workflows in configured apps.
-10. `test(automation)`: the load benchmark in CI.
+7. `feat(workflows)`: `request` steps with the vault; installed apps' tools as actions and their triggers.
+8. `feat(workflows)`: `ai`, `message` and `notify` steps, each with its service.
+9. `feat(workflows)`: workflows in configured apps.
+10. `test(workflows)`: the load benchmark in CI.
 
 ## Decided, and when to revisit
 
-| Question                  | Decision                                                                               | Revisit when                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| One engine for journeys?  | Yes: journeys are workflows on a canvas.                                               | Journeys' volume outgrows a run per person: then a batch mode on the same definitions. |
-| What acts?                | Tools: operations through the edge, and apps' tools. Never a direct call to a service. | An action can't be an operation: then it's an operation first.                         |
-| Whose permissions?        | The workflow's own role, at most its publisher's.                                      | Workspaces need a workflow to act as whoever pressed its button: a second mode.        |
-| What's metered?           | A run, once, when it starts; skipped, stopped and test runs not.                       | Runs with thousands of steps make a run's price wrong.                                 |
-| What's a slot?            | A step executing; waits hold none.                                                     | Long waits turn out to cost what steps do.                                             |
-| Held runs at the ceiling? | Kept 7 days, then expired, shown.                                                      | Workspaces lose runs they needed: then longer, as an entitlement.                      |
-| How long is history kept? | 30 days, on every plan.                                                                | Workspaces ask for longer: then an entitlement.                                        |
-| Loops?                    | Not its own changes, depth 8, 10 runs a record in 10 minutes.                          | Legitimate workflows hit them.                                                         |
-| Code in a step?           | Not yet: values are expressions, and actions are tools.                                | A business's own code, in a sandbox, is designed.                                      |
+| Question                  | Decision                                                                                | Revisit when                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| One engine for journeys?  | Yes: journeys are workflows on a canvas.                                                | Journeys' volume outgrows a run per person: then a batch mode on the same definitions. |
+| What acts?                | Tools: operations through the edge, and apps' tools. Never a direct call to a service.  | An action can't be an operation: then it's an operation first.                         |
+| Whose permissions?        | The workflow's own role, at most its owner's, asked on every action.                    | Workspaces need a workflow to act as whoever pressed its button: a second mode.        |
+| What's metered?           | A run, once, when it starts; skipped, stopped and test runs not.                        | Runs with thousands of steps make a run's price wrong.                                 |
+| What's a slot?            | A step executing; waits hold none.                                                      | Long waits turn out to cost what steps do.                                             |
+| Held runs at the ceiling? | Kept 7 days, then expired, shown.                                                       | Workspaces lose runs they needed: then longer, as an entitlement.                      |
+| How long is history kept? | 30 days, on every plan.                                                                 | Workspaces ask for longer: then an entitlement.                                        |
+| Loops?                    | Not its own changes, others' only when asked, depth 10, 10 runs a record in 10 minutes. | Legitimate workflows hit them.                                                         |
+| Code in a step?           | Not yet: values are expressions, and actions are tools.                                 | A business's own code, in a sandbox, is designed.                                      |
 
 ## What we follow
 

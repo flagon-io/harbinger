@@ -83,7 +83,7 @@
         "name": "Quotes",
         "area": "sales",
         "summary": "Priced, sent and signed, without a spreadsheet.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "app"
       },
       {
@@ -219,7 +219,7 @@
         "name": "Tasks",
         "area": "work",
         "summary": "Who's doing what, and by when.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {
@@ -307,7 +307,7 @@
         "name": "Dashboards",
         "area": "insight",
         "summary": "The numbers you check every morning, on one screen.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {
@@ -315,7 +315,7 @@
         "name": "Reports",
         "area": "insight",
         "summary": "Ask a question of your data, save the answer.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {

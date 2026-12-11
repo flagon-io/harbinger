@@ -19,7 +19,6 @@ import {
   memberName,
   oauthScopes,
   type Progress,
-  progressLabel,
   reasonField,
   scopeField,
   visibilityLabel,
@@ -260,14 +259,10 @@ test("a planned app is coming, never brought or included, unless it's installed 
   assert.equal(isPlanned({ by_harbinger: false, progress: "" }), false);
 });
 
-test("names read as a sentence, and progress as a badge", () => {
+test("names read as a sentence", () => {
   assert.equal(listed([]), "");
   assert.equal(listed(["Pipeline"]), "Pipeline");
   assert.equal(listed(["Pipeline", "Quotes", "CRM"]), "Pipeline, Quotes and CRM");
-  assert.equal(progressLabel("planned"), "Planned");
-  assert.equal(progressLabel("in-development"), "In development");
-  assert.equal(progressLabel("available"), null, "a finished app needs no badge");
-  assert.equal(progressLabel(""), null);
 });
 
 test("the overview and the palette show the apps installed, never one the workspace could only add", () => {

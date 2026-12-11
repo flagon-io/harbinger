@@ -74,6 +74,8 @@ var Resources = Registry{
 	{Root, "connection-notifications", "connectors", ""},
 	{Root, "field-types", "objects", ""},
 	{Root, "payment-events", "payments", ""},
+	// A quote as its customer reaches it, by the link it was sent: no session, the link's token alone.
+	{Root, "quote-links", "quotes", "quotes"},
 	// Planned: docs/engineering/marketplace.md.
 	{Root, "categories", "apps", ""},
 	{Root, "listing-categories", "apps", ""},
@@ -204,7 +206,8 @@ var Resources = Registry{
 	// Planned: docs/engineering/search.md, and saved views, docs/engineering/filters.md.
 	{Workspace, "search", "search", ""},
 	{Workspace, "views", "search", ""},
-	// Planned: docs/engineering/reporting.md.
+	// Reporting: reports over the apps' events, and dashboards of their cards; goals and metrics are planned
+	// (docs/engineering/reporting.md).
 	{Workspace, "dashboards", "reporting", ""},
 	{Workspace, "goals", "reporting", ""},
 	{Workspace, "metrics", "reporting", ""},
@@ -213,16 +216,16 @@ var Resources = Registry{
 	{Workspace, "notification-stream", "notifications", ""},
 	{Workspace, "notification-threads", "notifications", ""},
 	{Workspace, "notifications", "notifications", ""},
-	// Automation (docs/engineering/workflows.md): workflows, their runs, and the triggers and actions they can use,
+	// Workflows (docs/engineering/workflows.md): workflows, their runs, and the triggers and actions they can use,
 	// served; apps' events and approvals, planned (docs/engineering/approvals.md).
-	{Workspace, "app-events", "automation", ""},
-	{Workspace, "approval-delegations", "automation", ""},
-	{Workspace, "approval-policies", "automation", ""},
-	{Workspace, "approval-requests", "automation", ""},
-	{Workspace, "automation-actions", "automation", ""},
-	{Workspace, "automation-triggers", "automation", ""},
-	{Workspace, "workflow-runs", "automation", ""},
-	{Workspace, "workflows", "automation", ""},
+	{Workspace, "app-events", "workflows", ""},
+	{Workspace, "approval-delegations", "workflows", ""},
+	{Workspace, "approval-policies", "workflows", ""},
+	{Workspace, "approval-requests", "workflows", ""},
+	{Workspace, "workflow-actions", "workflows", ""},
+	{Workspace, "workflow-runs", "workflows", ""},
+	{Workspace, "workflow-triggers", "workflows", ""},
+	{Workspace, "workflows", "workflows", ""},
 	// Planned: docs/engineering/permissions.md.
 	{Workspace, "permissions", "tenants", ""},
 	{Workspace, "roles", "tenants", ""},
@@ -253,6 +256,8 @@ var Resources = Registry{
 	{Workspace, "invoicing-settings", "invoicing", "invoicing"},
 	{Workspace, "receivables", "invoicing", "invoicing"},
 	{Workspace, "tax-rates", "invoicing", "invoicing"},
+	// Quotes: priced offers to customers, sent, then accepted and signed, or declined.
+	{Workspace, "quotes", "quotes", "quotes"},
 }
 
 // spaces are the spaces other than the root, each tried before it.

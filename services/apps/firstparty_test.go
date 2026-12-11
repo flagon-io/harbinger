@@ -205,7 +205,8 @@ func TestInstallingFirstParty(t *testing.T) {
 		}
 	}
 	slices.Sort(coming)
-	if !slices.Equal(brings, []string{"pipeline"}) || !slices.Equal(coming, []string{"forecasting", "inbox", "quotes"}) ||
+	if !slices.Equal(brings, []string{"pipeline", "quotes"}) ||
+		!slices.Equal(coming, []string{"forecasting", "inbox", "invoicing"}) ||
 		!slices.Contains(included, "contacts") || !slices.Contains(included, "catalog") {
 		t.Errorf("what it brings: %v, what's coming: %v, and what's included: %v", brings, coming, included)
 	}
@@ -230,11 +231,12 @@ func TestInstallingFirstParty(t *testing.T) {
 	for _, i := range installs {
 		vias[i.App.Slug] = i.Via
 	}
-	if len(vias) != 2 || vias["pipeline"] != "requirement" || vias["crm-bundle"] != "marketplace" {
-		t.Errorf("acme's installations: %v, want the bundle and Pipeline, and nothing planned", vias)
+	if len(vias) != 3 || vias["pipeline"] != "requirement" || vias["quotes"] != "requirement" ||
+		vias["crm-bundle"] != "marketplace" {
+		t.Errorf("acme's installations: %v, want the bundle, Pipeline and Quotes, and nothing planned", vias)
 	}
-	if n := d.logged(d.acme, securitylog.InstallationCreated); n != 2 {
-		t.Errorf("acme's log: %d installed, want 2, and no foundation or planned app", n)
+	if n := d.logged(d.acme, securitylog.InstallationCreated); n != 3 {
+		t.Errorf("acme's log: %d installed, want 3, and no foundation or planned app", n)
 	}
 	var theirs []Installation
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installations", nil, &theirs)
@@ -305,7 +307,7 @@ func TestPlannedAppsAreNotInstalled(t *testing.T) {
 	for _, c := range []struct{ owner, workspace uuid.UUID }{{d.alice, d.acme}, {d.bob, d.globex}} {
 		var list []InstallableApp
 		d.do(session(c.owner, time.Minute), http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
-		for _, slug := range []string{"quotes", "team-bundle"} {
+		for _, slug := range []string{"forecasting", "team-bundle"} {
 			a := availableApp(t, list, slug)
 			if a.Progress != "planned" {
 				t.Errorf("%s's progress: %q, want planned", slug, a.Progress)
@@ -323,20 +325,20 @@ func TestPlannedAppsAreNotInstalled(t *testing.T) {
 	}
 	var list []InstallableApp
 	d.do(session(d.carol, time.Minute), http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list)
-	quotes := availableApp(t, list, "quotes")
+	forecasting := availableApp(t, list, "forecasting")
 	if rec := d.do(session(d.carol, time.Minute), http.MethodPost, ws(d.acme)+"/installation-requests",
-		map[string]string{"app_id": quotes.ID.String()}, nil); rec.Code != http.StatusConflict ||
+		map[string]string{"app_id": forecasting.ID.String()}, nil); rec.Code != http.StatusConflict ||
 		!strings.Contains(rec.Body.String(), "planned") {
 		t.Errorf("a member asking for a planned app: %d %s, want 409", rec.Code, rec.Body)
 	}
 
 	// Anyone's app may require a planned app, and waits for it: installing it is 409, naming what it needs.
 	app := d.register(session(d.alice, time.Minute), d.acme, map[string]any{"visibility": "public",
-		"requires": []map[string]string{{"app": "quotes", "version": ">=1"}}})
+		"requires": []map[string]string{{"app": "forecasting", "version": ">=1"}}})
 	v := d.publish(session(d.alice, time.Minute), app)
 	if rec := d.do(session(d.bob, time.Minute), http.MethodPost, ws(d.globex)+"/installations",
 		map[string]string{"app_id": app.ID.String(), "app_version_id": v.ID.String()}, nil); rec.Code !=
-		http.StatusConflict || !strings.Contains(rec.Body.String(), "needs Quotes, which is planned") {
+		http.StatusConflict || !strings.Contains(rec.Body.String(), "needs Forecasting, which is planned") {
 		t.Errorf("installing an app that requires a planned one: %d %s", rec.Code, rec.Body)
 	}
 
@@ -353,16 +355,16 @@ func TestPlannedAppsAreNotInstalled(t *testing.T) {
 	if err := database.InTenant(t.Context(), d.pool, d.acme, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `INSERT INTO apps.installations (app_id, app_version_id, scopes, events,
 			installed_by, via) SELECT a.id, a.current_version_id, '{}', '{}', $1, 'marketplace'
-			FROM apps.apps a WHERE a.slug = 'quotes' AND a.source = 'first_party'`, d.alice)
+			FROM apps.apps a WHERE a.slug = 'forecasting' AND a.source = 'first_party'`, d.alice)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if on, err := New(d.pool).InstalledApps(t.Context(), d.acme); err != nil || !slices.Contains(on, "quotes") {
-		t.Errorf("acme's apps on, with Quotes installed before: %v, %v", on, err)
+	if on, err := New(d.pool).InstalledApps(t.Context(), d.acme); err != nil || !slices.Contains(on, "forecasting") {
+		t.Errorf("acme's apps on, with Forecasting installed before: %v, %v", on, err)
 	}
-	if on, _ := New(d.pool).InstalledApps(t.Context(), d.globex); slices.Contains(on, "quotes") {
-		t.Errorf("globex's apps on: %v, want no Quotes", on)
+	if on, _ := New(d.pool).InstalledApps(t.Context(), d.globex); slices.Contains(on, "forecasting") {
+		t.Errorf("globex's apps on: %v, want no Forecasting", on)
 	}
 }
 

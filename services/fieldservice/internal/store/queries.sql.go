@@ -749,6 +749,160 @@ func (q *Queries) JobVisits(ctx context.Context, jobIds []uuid.UUID) ([]Fieldser
 	return items, nil
 }
 
+const jobsByID = `-- name: JobsByID :many
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id, longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked, pinned_resource_id, route_position FROM fieldservice.work_jobs WHERE id = ANY($1::uuid[]) ORDER BY id
+`
+
+// The jobs with these IDs, in the workspace.
+func (q *Queries) JobsByID(ctx context.Context, ids []uuid.UUID) ([]FieldserviceJob, error) {
+	rows, err := q.db.Query(ctx, jobsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceJob
+	for rows.Next() {
+		var i FieldserviceJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Summary,
+			&i.Notes,
+			&i.Status,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.PlaceLabel,
+			&i.Address,
+			&i.ResourceID,
+			&i.BookingID,
+			&i.Version,
+			&i.ChangeXid,
+			&i.DeletedAt,
+			&i.CreateDigest,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Source,
+			&i.AgreementID,
+			&i.OccurrenceID,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ArrivalWindows,
+			&i.WindowFrom,
+			&i.WindowUntil,
+			&i.RequiredSkills,
+			&i.Priority,
+			&i.Locked,
+			&i.PinnedResourceID,
+			&i.RoutePosition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const jobsWrittenHere = `-- name: JobsWrittenHere :many
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id, longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked, pinned_resource_id, route_position FROM fieldservice.work_jobs
+WHERE change_xid = pg_current_xact_id_if_assigned()
+ORDER BY id
+`
+
+// The jobs this transaction wrote, for the events it records about them: none when it has written nothing.
+func (q *Queries) JobsWrittenHere(ctx context.Context) ([]FieldserviceJob, error) {
+	rows, err := q.db.Query(ctx, jobsWrittenHere)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FieldserviceJob
+	for rows.Next() {
+		var i FieldserviceJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Summary,
+			&i.Notes,
+			&i.Status,
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.PlaceID,
+			&i.PlaceLabel,
+			&i.Address,
+			&i.ResourceID,
+			&i.BookingID,
+			&i.Version,
+			&i.ChangeXid,
+			&i.DeletedAt,
+			&i.CreateDigest,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Source,
+			&i.AgreementID,
+			&i.OccurrenceID,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ArrivalWindows,
+			&i.WindowFrom,
+			&i.WindowUntil,
+			&i.RequiredSkills,
+			&i.Priority,
+			&i.Locked,
+			&i.PinnedResourceID,
+			&i.RoutePosition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lastDone = `-- name: LastDone :many
+SELECT DISTINCT ON (job_id) job_id, COALESCE(recorded_at, changed_at)::timestamptz AS done_at
+FROM fieldservice.job_status_changes
+WHERE job_id = ANY($1::uuid[]) AND to_status = 'done'
+ORDER BY job_id, changed_at DESC, id DESC
+`
+
+type LastDoneRow struct {
+	JobID  uuid.UUID
+	DoneAt time.Time
+}
+
+// When each of these jobs was last marked done, by the device's clock when it said, else the server's: none for a
+// job never done.
+func (q *Queries) LastDone(ctx context.Context, jobIds []uuid.UUID) ([]LastDoneRow, error) {
+	rows, err := q.db.Query(ctx, lastDone, jobIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastDoneRow
+	for rows.Next() {
+		var i LastDoneRow
+		if err := rows.Scan(&i.JobID, &i.DoneAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobs = `-- name: ListJobs :many
 SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, source, agreement_id, occurrence_id, longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked, pinned_resource_id, route_position FROM fieldservice.work_jobs
 WHERE deleted_at IS NULL

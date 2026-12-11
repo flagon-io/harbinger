@@ -1,5 +1,6 @@
-// Package client is the agreements service's client, for other services: its internal endpoints, over HTTP
-// (internal/rpc), in process or remote. It holds the endpoints' wire format, which the service answers in.
+// Package client is the agreements service's client, for other services: its event log, the agreements Quotes
+// makes, and what Invoicing bills, over HTTP (internal/rpc), in process or remote. It holds the endpoints' wire format,
+// which the service answers in.
 package client
 
 import (

@@ -19,7 +19,10 @@ web/ui/src/lib/highlighter.tsx
 CODE_OF_CONDUCT.md
 # The web apps' copy of the pricing catalog, written by make generate (internal/entitlements).
 web/config/pricing.json
-# The web apps' copy of the official app catalog, written by make generate (services/apps).
+# The web apps' copies of the official app catalog and its roadmap, written by make generate (services/apps).
 web/config/catalog.json
+web/config/roadmap.json
+# The web apps' copy of the connectors' registry, written by make generate (services/connectors).
+web/config/connectors.json
 # The providers' published specs, pinned as fetched, and the sample answers shaped as their docs show them.
 services/connectors/testdata/

@@ -251,22 +251,39 @@ func TestVisits(t *testing.T) {
 	if err := log.Settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b, err := log.Read(t.Context(), 0, events.Filter{}, events.ReadLimit, 0)
-	if err != nil {
-		t.Fatal(err)
+	// Every page: the log is the whole database's, other tests' events and earlier runs' included.
+	var all []events.Event
+	for from := events.Position(0); ; {
+		b, err := log.Read(t.Context(), from, events.Filter{}, events.ReadLimit, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, b.Events...)
+		if b.Through >= b.Head || b.Through == from {
+			break
+		}
+		from = b.Through
 	}
 	seen := map[string]int{}
-	for _, e := range b.Events {
+	for _, e := range all {
 		if e.Workspace != w.tenant {
+			continue
+		}
+		seen[e.Type]++
+		if e.Type == fieldserviceclient.JobChanged.Name {
+			// An occurrence's job says which occurrence it does, so a report counts the occurrence and not it again.
+			j, err := events.Decode(fieldserviceclient.JobChanged, e)
+			if err != nil || j.OccurrenceID == nil || j.AgreementID == nil {
+				t.Errorf("%s: %+v %v", e.Type, j, err)
+			}
 			continue
 		}
 		var p fieldserviceclient.Visit
 		if err := json.Unmarshal(e.Data, &p); err != nil || p.Occurrence == nil || p.Job == (typeid.JobID{}) {
 			t.Errorf("%s: %+v %v", e.Type, p, err)
 		}
-		seen[e.Type]++
 	}
-	if seen["visit.assigned"] != 3 || seen["visit.completed"] != 1 || seen["visit.not_completed"] != 1 {
+	if seen["job.changed"] == 0 || seen["visit.assigned"] != 3 || seen["visit.completed"] != 1 || seen["visit.not_completed"] != 1 {
 		t.Errorf("the log: %v", seen)
 	}
 }

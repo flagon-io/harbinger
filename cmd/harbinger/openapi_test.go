@@ -192,6 +192,10 @@ var postsWithoutKeys = map[string]bool{
 	"create-payment-account-test":   true,
 	// A payment provider's event carries its own ID, and handling it twice leaves things as once.
 	"create-payment-event": true,
+	// A customer's answer to a quote, by its link, with no session: a key is kept in a workspace, which only the link
+	// names, and answering again as before answers with the quote as it is, changing nothing.
+	"accept-quote":  true,
+	"decline-quote": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the
@@ -224,6 +228,11 @@ var publicOperations = map[string]bool{
 	// Signing in to the operators' console: a passkey proves who it is, and the console's gate stands in front.
 	"create-operator-sign-in-challenge": true,
 	"create-operator-session":           true,
+	// A quote as its customer opens it, and their answer: the link's unguessable token proves they were sent it, and a
+	// customer has no account.
+	"get-quote-link": true,
+	"accept-quote":   true,
+	"decline-quote":  true,
 }
 
 // checkSecurity: every operation declares who may call it, or is public by name; each scheme it names is the

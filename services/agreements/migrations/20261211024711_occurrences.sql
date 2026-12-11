@@ -2,9 +2,9 @@
 -- migration renames it) become the promise, apart from the trip. Each keeps its own state: upcoming (made, no work
 -- order yet), open (Field service has its job, nobody is booked), booked (a visit assigned), then completed, skipped
 -- or missed; cancelled when the agreement took it back. The trip, its time and who does it, is Field service's visit:
--- an occurrence keeps only what it last heard of it (the visit, its status and reason, and the event's subject
--- version, so an older event never overwrites a newer one), and job_synced_version, the occurrence's version Field
--- service last had, so the generator sends only what changed.
+-- an occurrence keeps only what it last heard of it (the visit, its status and reason, the resource it's booked with,
+-- and the event's subject version, so an older event never overwrites a newer one), and job_synced_version, the
+-- occurrence's version Field service last had, so the generator sends only what changed.
 --
 -- Agreements make occurrences far ahead (a year by default) and work orders only inside job_horizon_days.
 -- arrival_window_seconds, when set, is the window promised around each occurrence's time.
@@ -20,6 +20,7 @@ ALTER TABLE agreements.visits ALTER COLUMN status SET DEFAULT 'upcoming';
 
 ALTER TABLE agreements.visits ADD COLUMN field_visit_id uuid;
 ALTER TABLE agreements.visits ADD COLUMN visit_status text;
+ALTER TABLE agreements.visits ADD COLUMN resource_id uuid;
 ALTER TABLE agreements.visits ADD COLUMN status_reason text;
 ALTER TABLE agreements.visits ADD COLUMN outcome_version bigint NOT NULL DEFAULT 0;
 ALTER TABLE agreements.visits ADD COLUMN job_synced_version bigint NOT NULL DEFAULT 0;

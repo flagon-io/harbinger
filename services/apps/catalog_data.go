@@ -2,7 +2,7 @@ package apps
 
 // Official is the official catalog: Harbinger's own apps and bundles. Change them here; make generate copies them
 // to the web apps (CatalogPath).
-var Official = Catalog{
+var Official = described(Catalog{
 	Areas: []Area{
 		{Slug: "sales", Name: "Sales", Summary: "From the first conversation to the signed deal."},
 		{Slug: "service", Name: "Service", Summary: "Help customers, and let them help themselves."},
@@ -19,7 +19,7 @@ var Official = Catalog{
 		{Slug: "contacts", Tier: Foundation, Area: "sales", Name: "Contacts", Summary: "Everyone you talk to, people and organizations, before or without a sale.", Status: InDevelopment, Services: []string{"contacts"}},
 		{Slug: "customers", Tier: Foundation, Area: "sales", Name: "Customers", Summary: "The accounts you bill, a person's or an organization's, and who acts for each.", Status: InDevelopment, Services: []string{"customers"}},
 		{Slug: "pipeline", Tier: Installable, Area: "sales", Name: "Pipeline", Summary: "Deals by stage, and what moves them along.", Status: InDevelopment, Services: []string{"sales"}},
-		{Slug: "quotes", Tier: Installable, Area: "sales", Name: "Quotes", Summary: "Priced, sent and signed, without a spreadsheet.", Status: Planned},
+		{Slug: "quotes", Tier: Installable, Area: "sales", Name: "Quotes", Summary: "Priced, sent and signed, without a spreadsheet.", Status: InDevelopment, Services: []string{"quotes"}, Paths: []string{"web/app/app/quote/", "web/app/app/_quote/", "web/app/lib/quotes.ts", "web/app/lib/quotes.test.ts"}},
 		{Slug: "forecasting", Tier: Installable, Area: "sales", Name: "Forecasting", Summary: "What's likely to close, and when.", Status: Planned},
 		{Slug: "inbox", Tier: Foundation, Area: "service", Name: "Inbox", Summary: "Conversations from every channel, shared or your own, assigned and answered.", Status: Planned},
 		{Slug: "support-desk", Tier: Installable, Area: "service", Name: "Support desk", Summary: "Tickets and replies, tied to the customer.", Status: Planned},
@@ -36,7 +36,7 @@ var Official = Catalog{
 		{Slug: "purchasing", Tier: Installable, Area: "commerce", Name: "Purchasing", Summary: "Suppliers, purchase orders and what's arriving.", Status: Planned},
 		{Slug: "invoicing", Tier: Foundation, Area: "commerce", Name: "Invoicing", Summary: "Bill customers and take their payments.", Status: InDevelopment, Services: []string{"invoicing"}},
 		{Slug: "projects", Tier: Installable, Area: "work", Name: "Projects", Summary: "Plans with owners, milestones and a finish line.", Status: Planned},
-		{Slug: "tasks", Tier: Core, Area: "work", Name: "Tasks", Summary: "Who's doing what, and by when.", Status: Planned},
+		{Slug: "tasks", Tier: Core, Area: "work", Name: "Tasks", Summary: "Who's doing what, and by when.", Status: InDevelopment},
 		{Slug: "scheduling", Tier: Foundation, Area: "work", Name: "Scheduling", Summary: "Calendars, appointments and jobs, assigned.", Status: InDevelopment, Services: []string{"scheduling"}},
 		{Slug: "field-service", Tier: Installable, Area: "work", Name: "Field service", Summary: "Jobs at your customers' places, priced, booked and dispatched.", Status: InDevelopment, Services: []string{"fieldservice", "routing"}},
 		{Slug: "time", Tier: Foundation, Area: "work", Name: "Time", Summary: "Hours against the work they went into, and timesheets approved.", Status: Planned},
@@ -47,8 +47,8 @@ var Official = Catalog{
 		{Slug: "expenses", Tier: Installable, Area: "finance", Name: "Expenses", Summary: "Receipts in, approved, reimbursed.", Status: Planned},
 		{Slug: "billing", Tier: Installable, Area: "finance", Name: "Billing", Summary: "Subscriptions and recurring charges, on schedule.", Status: Planned},
 		{Slug: "financial-reporting", Tier: Installable, Area: "finance", Name: "Financial reporting", Summary: "Revenue, costs and margins, as they happen.", Status: Planned},
-		{Slug: "dashboards", Tier: Core, Area: "insight", Name: "Dashboards", Summary: "The numbers you check every morning, on one screen.", Status: Planned},
-		{Slug: "reports", Tier: Core, Area: "insight", Name: "Reports", Summary: "Ask a question of your data, save the answer.", Status: Planned},
+		{Slug: "dashboards", Tier: Core, Area: "insight", Name: "Dashboards", Summary: "The numbers you check every morning, on one screen.", Status: InDevelopment},
+		{Slug: "reports", Tier: Core, Area: "insight", Name: "Reports", Summary: "Ask a question of your data, save the answer.", Status: InDevelopment},
 		{Slug: "analytics", Tier: Core, Area: "insight", Name: "Analytics", Summary: "Trends across every app, over time.", Status: Planned},
 		{Slug: "connectors", Tier: Core, Area: "integrations", Name: "Connectors", Summary: "Link the CRM, accounting or support desk you already use.", Status: InDevelopment},
 		{Slug: "sync", Tier: Core, Area: "integrations", Name: "Sync", Summary: "Records kept in step both ways, so nothing is typed twice.", Status: InDevelopment},
@@ -72,4 +72,4 @@ var Official = Catalog{
 		{"quotes", "By quote, then invoice"},
 		{"subscriptions", "By subscription or recurring agreement"},
 	},
-}
+})

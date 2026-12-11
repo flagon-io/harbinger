@@ -51,7 +51,7 @@ export default async function WorkflowsPage({ params, searchParams }: PageProps<
   const [list, runs, catalog] = await Promise.all([
     api<Workflow[]>("GET", `/workspaces/${id}/workflows?limit=100`),
     api<Run[]>("GET", listPath(`/workspaces/${id}/workflow-runs`, cursor)),
-    api<ActionType[]>("GET", `/workspaces/${id}/automation-actions?limit=100`),
+    api<ActionType[]>("GET", `/workspaces/${id}/workflow-actions?limit=100`),
   ]);
   if (signedOut(list) || signedOut(runs)) {
     return toSignIn();

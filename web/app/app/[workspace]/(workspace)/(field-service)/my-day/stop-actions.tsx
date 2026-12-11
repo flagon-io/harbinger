@@ -33,8 +33,8 @@ import {
   visitEventBody,
 } from "@/lib/visits";
 
+import { SignaturePad } from "@/app/_signature/signature-pad";
 import { recordVisitEvent } from "./actions";
-import { SignaturePad } from "./signature-pad";
 
 /** Where the device is, when it's allowed to say and says within a few seconds; nothing otherwise. */
 function locate(): Promise<GeolocationPosition | null> {
