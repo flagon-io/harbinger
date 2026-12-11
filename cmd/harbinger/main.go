@@ -142,7 +142,7 @@ type platform struct {
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
-	// agreements is the Agreements foundation app: service agreements and the visits they make.
+	// agreements is the Agreements foundation app: service agreements and the occurrences they promise.
 	agreements *agreements.Service
 	objects    *objects.Service
 	records    *records.Service
@@ -181,7 +181,7 @@ type platform struct {
 	// object's definitions, and the records service, to check references, the same way.
 	objectsClient *objectsclient.Client
 	recordsClient *recordsclient.Client
-	// fieldserviceClient is Routing's way to Field service's visits, the same way.
+	// fieldserviceClient is Routing's and Agreements' way to Field service's jobs and visits, the same way.
 	fieldserviceClient *fieldserviceclient.Client
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
@@ -300,6 +300,7 @@ func (p platform) wire() {
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
 	p.routing.Using(p.fieldserviceClient, p.schedulingClient)
+	p.agreements.Using(p.customersClient, p.catalogClient, p.fieldserviceClient)
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
@@ -324,6 +325,7 @@ var calls = map[string][]string{
 	"connectors":   {"tenants"},
 	"records":      {"objects", "tenants"},
 	"routing":      {"fieldservice", "scheduling"},
+	"agreements":   {"customers", "catalog", "fieldservice"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
 }
 
@@ -491,7 +493,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
 		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
-		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
+		"connectors": p.connectors.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {

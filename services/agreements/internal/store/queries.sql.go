@@ -315,69 +315,6 @@ func (q *Queries) ApplyOutcome(ctx context.Context, arg ApplyOutcomeParams) (Agr
 	return i, err
 }
 
-const assignVisit = `-- name: AssignVisit :one
-UPDATE agreements.visits SET
-  technician_id = $1, route_position = $2,
-  scheduled_local = $3, scheduled_at = $4, version = version + 1
-WHERE id = $5
-RETURNING id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version
-`
-
-type AssignVisitParams struct {
-	TechnicianID   *uuid.UUID
-	RoutePosition  *int32
-	ScheduledLocal time.Time
-	ScheduledAt    time.Time
-	ID             uuid.UUID
-}
-
-// Routing's assignment of an occurrence not yet booked, until it plans Field service's visits instead.
-func (q *Queries) AssignVisit(ctx context.Context, arg AssignVisitParams) (AgreementsVisit, error) {
-	row := q.db.QueryRow(ctx, assignVisit,
-		arg.TechnicianID,
-		arg.RoutePosition,
-		arg.ScheduledLocal,
-		arg.ScheduledAt,
-		arg.ID,
-	)
-	var i AgreementsVisit
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.AgreementID,
-		&i.Occurrence,
-		&i.Kind,
-		&i.ScheduledLocal,
-		&i.Zone,
-		&i.ScheduledAt,
-		&i.DurationSeconds,
-		&i.ServiceName,
-		&i.CustomerName,
-		&i.Address,
-		&i.Longitude,
-		&i.Latitude,
-		&i.PriceAmount,
-		&i.Currency,
-		&i.Status,
-		&i.TechnicianID,
-		&i.RoutePosition,
-		&i.JobID,
-		&i.StartedAt,
-		&i.CompletedAt,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ChangedXact,
-		&i.FieldVisitID,
-		&i.VisitStatus,
-		&i.StatusReason,
-		&i.OutcomeVersion,
-		&i.JobSyncedVersion,
-	)
-	return i, err
-}
-
 const cancelFutureOccurrences = `-- name: CancelFutureOccurrences :execrows
 UPDATE agreements.visits SET status = 'cancelled', version = version + 1
 WHERE agreement_id = $1 AND status IN ('upcoming', 'open', 'booked')
@@ -1242,10 +1179,12 @@ UPDATE agreements.visits SET
   job_id = coalesce($1, job_id), status = $2,
   field_visit_id = coalesce($3, field_visit_id),
   visit_status = coalesce($4, visit_status),
-  status_reason = CASE WHEN $2::text = status THEN status_reason ELSE $5 END,
+  status_reason = $5,
   completed_at = coalesce(completed_at, $6),
-  version = CASE WHEN $2::text = status THEN version ELSE version + 1 END,
-  job_synced_version = CASE WHEN $2::text = status THEN version ELSE version + 1 END
+  version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM ($2::text, $5::text)
+    THEN version ELSE version + 1 END,
+  job_synced_version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM
+    ($2::text, $5::text) THEN version ELSE version + 1 END
 WHERE id = $7 AND version = $8
 RETURNING id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, status_reason, outcome_version, job_synced_version
 `

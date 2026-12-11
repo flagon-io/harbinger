@@ -149,14 +149,6 @@ WHERE deleted_at IS NULL
 ORDER BY scheduled_at, id
 LIMIT sqlc.arg(row_limit);
 
--- name: AssignVisit :one
--- Routing's assignment of an occurrence not yet booked, until it plans Field service's visits instead.
-UPDATE agreements.visits SET
-  technician_id = sqlc.narg(technician_id), route_position = sqlc.narg(route_position),
-  scheduled_local = sqlc.arg(scheduled_local), scheduled_at = sqlc.arg(scheduled_at), version = version + 1
-WHERE id = sqlc.arg(id)
-RETURNING *;
-
 -- name: OccurrenceChanges :many
 SELECT * FROM agreements.visits
 WHERE (changed_xact, id) > (sqlc.arg(xact)::text::xid8, sqlc.arg(id)::uuid)
@@ -195,10 +187,12 @@ UPDATE agreements.visits SET
   job_id = coalesce(sqlc.narg(job_id), job_id), status = sqlc.arg(status),
   field_visit_id = coalesce(sqlc.narg(field_visit_id), field_visit_id),
   visit_status = coalesce(sqlc.narg(visit_status), visit_status),
-  status_reason = CASE WHEN sqlc.arg(status)::text = status THEN status_reason ELSE sqlc.narg(status_reason) END,
+  status_reason = sqlc.narg(status_reason),
   completed_at = coalesce(completed_at, sqlc.narg(completed_at)),
-  version = CASE WHEN sqlc.arg(status)::text = status THEN version ELSE version + 1 END,
-  job_synced_version = CASE WHEN sqlc.arg(status)::text = status THEN version ELSE version + 1 END
+  version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM (sqlc.arg(status)::text, sqlc.narg(status_reason)::text)
+    THEN version ELSE version + 1 END,
+  job_synced_version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM
+    (sqlc.arg(status)::text, sqlc.narg(status_reason)::text) THEN version ELSE version + 1 END
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;
 
