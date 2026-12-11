@@ -1,19 +1,25 @@
-// Package automation is the core's workflows and automation (docs/engineering/workflows.md, README.md): when this
+// Package workflows is the core's workflows (docs/engineering/workflows.md, README.md): when this
 // happens, do that, without code. A workflow is a trigger, conditions and actions, in order:
 //
 //   - The trigger is an event (any public type a producer declares, from the event spine), or a date on a record:
 //     some days before or after a date an event about the record carries, kept as a timer the record's later events
 //     move (follow.go).
 //   - Conditions compare the event's fields with values (definition.go): every one must hold for a run to start.
-//   - Actions call other services only through their clients, never as Go and never their tables, or a URL through
-//     the guarded fetcher (actions.go). Their inputs are templates over the event's fields.
+//   - Actions are the API's own operations, called through its edge as the workflow itself: a principal of its own,
+//     owned by a member, acting with a role no more than theirs, recorded as the workflow wherever it changes
+//     something; or a URL, through the guarded fetcher (actions.go). Their inputs are templates over the event's
+//     fields.
 //
 // A run is one firing, pinned to the definition it started on, unique by its workflow and what started it, so an
 // event read twice starts one run. Its actions run in order as a job on the service's queue (run.go), each attempt
 // recorded with its input, outcome and error, each call carrying the step's own idempotency key, kept across retries;
 // an action that fails on what may pass is retried with backoff, and one that fails on what won't fails the run. A
 // workflow can be paused, which starts no more runs. Runs are kept 30 days.
-package automation
+//
+// The events a workflow's changes cause carry it as their actor, with the chain of workflows that led to them: a
+// workflow doesn't start on another's changes unless its trigger says it may, never on a chain it's already in, and
+// no chain goes past MaxDepth (follow.go). The rate per record is the backstop.
+package workflows
 
 import (
 	"context"
@@ -40,7 +46,7 @@ import (
 )
 
 // Name is the service's name and its schema's.
-const Name = "automation"
+const Name = "workflows"
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -50,7 +56,7 @@ type Sender interface {
 	Post(ctx context.Context, url string, header http.Header, body []byte) (*fetch.Response, error)
 }
 
-// Service is the automation service.
+// Service is the workflows service.
 type Service struct {
 	pool *pgxpool.Pool
 	keys *idempotency.Keys
@@ -62,9 +68,9 @@ type Service struct {
 	producers    []Producer
 	follower     *events.Follower
 	followerOnce sync.Once
-	// clients are the services actions call, each through its client: nil until wired, and an action needing one
-	// isn't offered without it.
-	clients Clients
+	// dispatch calls the API's operations as a workflow (WithDispatcher): nil in a process without the API, where only
+	// a URL's action is offered.
+	dispatch Dispatcher
 }
 
 // New returns the service, querying through pool as the app role, and calling URLs through the guarded fetcher.
@@ -90,12 +96,6 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 // database side by side. Deployed, it claims every workspace's.
 func (s *Service) WithWorkspaces(ids ...uuid.UUID) *Service {
 	s.only = ids
-	return s
-}
-
-// WithClients returns the service calling the services its actions use through these clients.
-func (s *Service) WithClients(c Clients) *Service {
-	s.clients = c
 	return s
 }
 
@@ -128,7 +128,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerCatalog(api)
 }
 
-// The limits and times automation keeps to.
+// The limits and times workflows keep to.
 const (
 	// MaxWorkflows is how many workflows a workspace may have.
 	MaxWorkflows = 200
@@ -138,8 +138,11 @@ const (
 	MaxResponseBody = 64 << 10
 	// RunRetention is how long a finished run is kept.
 	RunRetention = 30 * 24 * time.Hour
-	// LoopRuns and LoopWindow are the rate a loop is stopped at: a workflow starting more than LoopRuns runs for one
-	// record within LoopWindow starts no more for it until the window has passed.
+	// MaxDepth is how many workflows' runs may lead to a run: an event whose chain already holds MaxDepth starts none,
+	// and records a run stopped for depth instead.
+	MaxDepth = 10
+	// LoopRuns and LoopWindow are the backstop a loop is stopped at, whatever the chain: a workflow starting more than
+	// LoopRuns runs for one record within LoopWindow starts no more for it until the window has passed.
 	LoopRuns   = 10
 	LoopWindow = 10 * time.Minute
 )
@@ -148,9 +151,9 @@ var queue = jobs.NewQueue(Name)
 
 // The jobs the service runs.
 const (
-	runKind       = "automation.run"
-	timerKind     = "automation.timer"
-	retentionKind = "automation.retention"
+	runKind       = "workflows.run"
+	timerKind     = "workflows.timer"
+	retentionKind = "workflows.retention"
 )
 
 // Background implements service.Background: its job runner, paced to its database.
@@ -226,8 +229,9 @@ func manager(ctx context.Context) (auth.Membership, *uuid.UUID, error) {
 	if m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
 		return m, nil, huma.Error403Forbidden("Only the workspace's owners and admins manage its workflows.")
 	}
-	if u, ok := auth.UserFrom(ctx); ok {
-		return m, &u, nil
+	u, ok := auth.UserFrom(ctx)
+	if !ok { // the operations take a person alone (auth.User): a workflow is owned by one
+		return m, nil, huma.Error403Forbidden("Only a person manages workflows: each is owned by one.")
 	}
-	return m, nil, nil
+	return m, &u, nil
 }

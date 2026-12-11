@@ -55,8 +55,13 @@ func (s *Service) taskEntry(ctx context.Context, tx pgx.Tx, e events.Event) erro
 	if err != nil {
 		return events.Permanent(err)
 	}
-	return store.New(tx).AddEntry(ctx, store.AddEntryParams{ID: uuid.NewV7(), EventID: e.ID, Type: e.Type,
-		ActorID: actor(e.Actor), ObjectKey: ref.Object, RecordID: ref.ID, Data: raw, OccurredAt: e.OccurredAt})
+	params := store.AddEntryParams{ID: uuid.NewV7(), EventID: e.ID, Type: e.Type, ActorID: actor(e.Actor),
+		ObjectKey: ref.Object, RecordID: ref.ID, Data: raw, OccurredAt: e.OccurredAt}
+	if e.Actor.Kind == events.ActorWorkflow {
+		params.ActorWorkflowID, params.ActorWorkflowRunID, params.ActorWorkflowOwnerID = &e.Actor.ID, &e.Actor.Run,
+			&e.Actor.User
+	}
+	return store.New(tx).AddEntry(ctx, params)
 }
 
 // parse is the record object and id name, and whether the directory knows it.
@@ -65,9 +70,12 @@ func (s *Service) parse(object, id string) (recordref.Ref, bool) {
 	return ref, err == nil
 }
 
-// actor is the person who did what an event records: its user, or the person an app acted for; nil for anyone else.
+// actor is the person who did what an event records: its user, or the person an app acted for; nil for anyone else,
+// a workflow included, which acted itself: its owner is beside it, not the actor.
 func actor(a events.Actor) *uuid.UUID {
 	switch {
+	case a.Kind == events.ActorWorkflow:
+		return nil
 	case a.Kind == events.ActorUser && a.ID != uuid.Nil():
 		return &a.ID
 	case a.User != uuid.Nil():

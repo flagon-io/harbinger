@@ -1,4 +1,4 @@
-package automation
+package workflows
 
 import (
 	"context"

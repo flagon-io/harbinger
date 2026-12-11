@@ -1,22 +1,24 @@
-package automation
+package workflows
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
+	"net/http"
 	"strings"
 
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 )
 
-// sendMessage sends a message from one of the workspace's templates, through messaging's client, as the workspace:
+// sendMessage sends a message from one of the workspace's templates, by messaging's send-message, as the workflow:
 // every check messaging makes (consent, quiet hours, suppression) still applies. Its key is the step's, so a message
 // is made once however often the action is tried.
 var sendMessage = ActionKind{
 	Name:  "send_message",
 	Title: "Send a message",
 	Description: "Sends an email or a text from one of the workspace's templates, to a contact or an address, as the " +
-		"workspace. Messaging's own checks still apply: consent, quiet hours, an address that bounced. It's sent " +
+		"workflow. Messaging's own checks still apply: consent, quiet hours, an address that bounced. It's sent " +
 		"once however often it's tried.",
 	Inputs: append([]Input{
 		{Key: "channel", Label: "Channel", Required: true, Example: "email",
@@ -51,36 +53,45 @@ var sendMessage = ActionKind{
 		}
 		return out
 	},
-	ready: func(s *Service) bool { return s.clients.Messages != nil },
+	ready: operations,
 	do: func(ctx context.Context, s *Service, c call) (any, error) {
-		send := messagingclient.Send{Channel: strings.TrimSpace(c.Input["channel"]),
-			Template: strings.TrimSpace(c.Input["template"]), To: strings.TrimSpace(c.Input["to"]), Key: c.Key}
+		type sendBody struct {
+			Channel   string            `json:"channel"`
+			Template  string            `json:"template"`
+			Contact   *typeid.ContactID `json:"contact_id,omitempty"`
+			To        string            `json:"to,omitempty"`
+			Variables map[string]string `json:"variables,omitempty"`
+			Record    *recordRef        `json:"record,omitempty"`
+			Key       string            `json:"key"`
+		}
+		b := sendBody{Channel: strings.TrimSpace(c.Input["channel"]), Template: strings.TrimSpace(c.Input["template"]),
+			To: strings.TrimSpace(c.Input["to"]), Record: recordOf(c.Input), Key: c.Key}
 		if v := strings.TrimSpace(c.Input["contact_id"]); v != "" {
 			id, err := typeid.Parse[typeid.ContactID](v)
 			if err != nil {
 				return nil, failed("the contact rendered as %q, which isn't a contact's ID", v)
 			}
-			send.Contact = &id
+			b.Contact = &id
 		}
 		vars, err := variables(c.Input["variables"])
 		if err != nil {
 			return nil, failed("the variables rendered unreadably: %s", err.Error())
 		}
 		if len(vars) > 0 {
-			send.Variables = vars
+			b.Variables = vars
 		}
-		if o, id := strings.TrimSpace(c.Input["record_object"]), strings.TrimSpace(c.Input["record_id"]); o != "" || id != "" {
-			send.Record = &messagingclient.Record{Object: o, ID: id}
+		body, err := s.operate(ctx, c, scope.MessagesWrite, http.MethodPost, "/messages", b)
+		if err != nil {
+			return nil, err
 		}
-		sent, _, err := s.clients.Messages.SendAs(ctx, c.Workspace, send)
-		var refused *messagingclient.RefusedError
-		switch {
-		case errors.As(err, &refused):
-			return nil, failed("%s", err.Error())
-		case err != nil:
-			return nil, passing("the messaging service couldn't be reached")
+		var sent struct {
+			ID    typeid.OutboundMessageID `json:"id"`
+			State string                   `json:"state"`
 		}
-		return map[string]any{"message_id": sent.Message, "state": sent.State}, nil
+		if err := json.Unmarshal(body, &sent); err != nil {
+			return nil, passing("the message's answer couldn't be read")
+		}
+		return map[string]any{"message_id": sent.ID, "state": sent.State}, nil
 	},
 }
 

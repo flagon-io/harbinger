@@ -129,7 +129,7 @@ const (
 	WebhookUpdated       = "workspace.webhook.updated"
 	WebhookDeleted       = "workspace.webhook.deleted"
 	WebhookSecretRotated = "workspace.webhook.secret_rotated"
-	// The workflow actions are a workspace's workflows (services/automation) made, changed, paused, resumed or
+	// The workflow actions are a workspace's workflows (services/workflows) made, changed, paused, resumed or
 	// deleted: what acts on the workspace's records, and sends its data out, without anyone pressing a button.
 	WorkflowCreated = "workspace.workflow.created"
 	WorkflowUpdated = "workspace.workflow.updated"
@@ -233,6 +233,9 @@ type Event struct {
 	// Operator is who acted when an operator of the install did, by their operator session: their account, apart from
 	// User, since they act as the install, never as a member. Zero for none.
 	Operator uuid.UUID
+	// Workflow, WorkflowRun and WorkflowOwner are who acted when a workflow did: the workflow, its run, and the member
+	// who owns it, who didn't act themselves, so isn't User. Zero for none.
+	Workflow, WorkflowRun, WorkflowOwner uuid.UUID
 	// Via is what the person acted through: auth.ViaAssistant for the assistant, empty for anything else. By sets it
 	// from the principal, so whatever an operation records of an action the assistant took says so.
 	Via auth.Via
@@ -244,13 +247,15 @@ type Event struct {
 	Details map[string]any
 }
 
-// By returns e with who acted from p: the person, for a principal with no user the workspace access token it is, and
-// for an operator session the operator.
+// By returns e with who acted from p: the person, for a workflow acting the workflow, its run and its owner, for any
+// other principal with no user the workspace access token it is, and for an operator session the operator.
 func (e Event) By(p auth.Principal) Event {
 	e.Via = p.Via
 	switch {
 	case p.Kind == credential.OperatorSession:
 		e.Operator = p.User
+	case p.AsWorkflow():
+		e.Workflow, e.WorkflowRun, e.WorkflowOwner = p.Workflow.ID, p.Workflow.Run, p.Workflow.Owner
 	case p.AsWorkspace():
 		e.User = p.User
 		e.WorkspaceAccessToken = p.CredentialID
@@ -322,14 +327,22 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 	network := clientNetwork(ctx)
 	// Whatever an action the assistant took records says so, however its operation names who acted: the request's
 	// principal carries it (auth.ViaAssistant).
-	if p, ok := auth.PrincipalFrom(ctx); ok && e.Via == "" {
+	p, ok := auth.PrincipalFrom(ctx)
+	if ok && e.Via == "" {
 		e.Via = p.Via
 	}
+	// And whatever a workflow did records the workflow, whoever its operation says acted: never its owner as if they
+	// had, nor the workspace's token.
+	if ok && p.AsWorkflow() && e.Workflow == uuid.Nil() {
+		e.User, e.WorkspaceAccessToken = uuid.Nil(), uuid.Nil()
+		e.Workflow, e.WorkflowRun, e.WorkflowOwner = p.Workflow.ID, p.Workflow.Run, p.Workflow.Owner
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
-		actor_workspace_access_token_id, actor_operator_id, via, operation, subjects, details, request_id,
-		client_network)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		actor_workspace_access_token_id, actor_operator_id, actor_workflow_id, actor_workflow_run_id,
+		actor_workflow_owner_id, via, operation, subjects, details, request_id, client_network)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator),
+		nilIfZero(e.Workflow), nilIfZero(e.WorkflowRun), nilIfZero(e.WorkflowOwner),
 		string(e.Via), e.Operation, raw, rawDetails, server.RequestID(ctx), network)
 	return err
 }

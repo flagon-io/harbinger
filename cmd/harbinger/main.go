@@ -98,7 +98,6 @@ import (
 	applicationrecordsclient "github.com/flagon-io/harbinger/services/applicationrecords/client"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
-	"github.com/flagon-io/harbinger/services/automation"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/catalog"
@@ -134,6 +133,7 @@ import (
 	"github.com/flagon-io/harbinger/services/tenants"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/webhooks"
+	workflowsservice "github.com/flagon-io/harbinger/services/workflows"
 )
 
 // platform is the services the API runs, every one but services/example (the reference no environment runs), each on
@@ -177,8 +177,8 @@ type platform struct {
 	activity *activity.Service
 	// files keeps the files attached to any record, in the private bucket.
 	files *filesservice.Service
-	// automation is Workflows: when something happens, or a date comes, what's done, without code.
-	automation *automation.Service
+	// workflows is when something happens, or a date comes, what's done, without code.
+	workflows *workflowsservice.Service
 	// reporting is the core's dashboards and reports, built from the other services' events.
 	reporting *reporting.Service
 	limits    *ratelimit.Limiter
@@ -282,7 +282,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
 		places: places.New(ps.of("places")),
 		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
-		files: filesservice.New(ps.of("files")), automation: automation.New(ps.of(automation.Name)),
+		files: filesservice.New(ps.of("files")), workflows: workflowsservice.New(ps.of(workflowsservice.Name)),
 		reporting: reporting.New(ps.of(reporting.Name)),
 		limits:    ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
@@ -368,11 +368,10 @@ func (p platform) wire() {
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
 		webhooks.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
 		webhooks.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()})
-	p.automation.WithProducers(
-		automation.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
-		automation.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
-		automation.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()}).
-		WithClients(automation.Clients{Tasks: p.tasksClient, Tags: p.recordsClient, Messages: p.messagingClient})
+	p.workflows.WithProducers(
+		workflowsservice.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
+		workflowsservice.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
+		workflowsservice.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
 
@@ -401,14 +400,14 @@ var calls = map[string][]string{
 	"tasks":        {"tenants", "customers", "contacts", "sales", "fieldservice", "records"},
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
-	"automation":   {"tenants", "tasks", "records", "messaging"},
+	"workflows":    {"tenants", "tasks", "messaging"},
 	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.automation,
+		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.workflows,
 		p.reporting}
 }
 
@@ -653,6 +652,8 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 		h := server.New(log, cfg, p.edge(), p.hosts()...).ReportTo(tracker) //nolint:contextcheck // not a request's
 		// The assistant acts through the API's own operations, as the person asking: this handler's, edge and all.
 		p.ai.WithActions(h)
+		// Workflows act through them too, as themselves: the same edge, each held to its owner's role.
+		p.workflows.WithDispatcher(h)
 		listeners = append(listeners, listener{cfg.Addr(), h})
 	}
 	if in.Port != "" {

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 552" width="640" height="552" aria-labelledby="workflows-title workflows-desc">
   <title id="workflows-title">A run's path</title>
-  <desc id="workflows-desc">An event from any producer reaches the automation service by its subscription, a long poll after its cursor. The subscription matches it against the workspace's triggers, conditions and waiting runs, and one transaction writes the run, pinned to its version, an outbox row for its usage, and a job for its first step. The step runner takes the job when the workspace has a slot under its entitlements, and runs the step: an operation through the edge as the workflow, an app's action by a signed POST, a URL through the guarded fetcher, an AI step on the ai service, or a message through messaging, past the contact gate. Each step's input, output and outcome go to the run history, kept 30 days.</desc>
+  <desc id="workflows-desc">An event from any producer reaches the workflows service by its subscription, a long poll after its cursor. The subscription matches it against the workspace's triggers, conditions and waiting runs, and one transaction writes the run, pinned to its version, an outbox row for its usage, and a job for its first step. The step runner takes the job when the workspace has a slot under its entitlements, and runs the step: an operation through the edge as the workflow, an app's action by a signed POST, a URL through the guarded fetcher, an AI step on the ai service, or a message through messaging, past the contact gate. Each step's input, output and outcome go to the run history, kept 30 days.</desc>
   <style>
     /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
        style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
@@ -196,7 +196,7 @@
 
   <rect class="canvas" x="0.5" y="0.5" width="639" height="551" rx="12" />
 
-  <!-- The automation service. -->
+  <!-- The workflows service. -->
   <rect class="group" x="16" y="112" width="392" height="352" rx="14" />
 
   <!-- The run's path, under the boxes it joins. -->
@@ -235,7 +235,7 @@
 
   <!-- The service's name. -->
   <rect class="tag" x="232" y="101" width="160" height="22" rx="11" />
-  <text x="246" y="116.5"><tspan class="title">automation</tspan><tspan class="note" dx="8">a service</tspan></text>
+  <text x="246" y="116.5"><tspan class="title">workflows</tspan><tspan class="note" dx="8">a service</tspan></text>
 
   <rect class="box" x="32" y="136" width="176" height="56" rx="10" />
   <text class="label" x="46" y="158">Subscription</text>
