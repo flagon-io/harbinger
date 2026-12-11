@@ -15,6 +15,8 @@ kill_timeout = 15
   # has one, and listens straight to Postgres (DATABASE_DIRECT_URL). scripts/database-secrets.sh sets all three.
   release_command = "migrate"
   strategy = "rolling"
+  # A release that migrates a lot outlasts flyctl's 5 minutes; cut off, it fails the deploy while still applying.
+  release_command_timeout = "20m"
 
 [env]
   APP_ENV = "production"
