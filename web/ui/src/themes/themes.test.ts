@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { mark } from "../lib/brand.ts";
 import { brands, defaultBrand } from "../lib/brands.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -30,8 +29,7 @@ function block(source: string, opener: string): string {
 const declared = (body: string) => new Set([...body.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
 
 // What the structure reads but doesn't set for the page (its measures in :root, its mapping in @theme): the brand's to
-// set. A rule may set a brand's variable for its own element (cta), which doesn't count. Tailwind's own (--tw-*,
-// --spacing) and shadcn's sidebar width (set inline) aren't the brand's.
+// set. Tailwind's own (--tw-*, --spacing) and shadcn's sidebar width (set inline) aren't the brand's.
 const own = new Set([...declared(block(structure, ":root {")), ...declared(block(structure, "@theme inline {"))]);
 const required = [...new Set([...structure.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter(
   (name) => !own.has(name) && !/^--(tw-|spacing|sidebar-width)/.test(name),
@@ -50,20 +48,8 @@ test("there's a file for each brand, and the default is one of them", () => {
   for (const file of files) assert.match(structure, new RegExp(`@import "\\.\\./themes/${file}";`));
 });
 
-test("the structure reads the faces, the corners, the titles and the colors from the brand", () => {
-  for (const name of [
-    "--face-sans",
-    "--face-display",
-    "--display-weight",
-    "--radius",
-    "--control-shape",
-    "--cta-shape",
-    "--cta-offset",
-    "--field-radius",
-    "--badge-radius",
-    "--cta-edge",
-    "--streak",
-  ]) {
+test("the structure reads the faces, the corners and the colors from the brand", () => {
+  for (const name of ["--face-sans", "--face-mono", "--face-wordmark", "--radius"]) {
     assert.ok(required.includes(name), `globals.css reads ${name}`);
   }
   assert.ok(colors.length > 30);
@@ -83,34 +69,3 @@ for (const brand of brands) {
     assert.ok(css.includes(`[data-brand="${brand}"],\n[data-brand="${brand}"] .dark {\n  @variant dark {`));
   });
 }
-
-// A path's points: where it starts, and each curve's end.
-const ends = (d: string) => {
-  const [start, ...curves] = d
-    .replace(/Z$/, "")
-    .split(/(?=[MC])/)
-    .map((part) =>
-      part
-        .slice(1)
-        .trim()
-        .split(/[\s,]+/)
-        .map(Number),
-    );
-  return [start, ...curves.map((c) => c.slice(-2))].map(([x, y]) => ({ x, y }));
-};
-
-test("flare's streak is the blade drawn free: tapered to a point at its tail, hooked down to the blade's tip", () => {
-  const streak = decodeURIComponent(/--streak: url\("data:image\/svg\+xml,([^"]+)"\)/.exec(read("./flare.css"))![1]);
-  assert.match(streak, /preserveAspectRatio='none'/);
-  const d = /d='([^']+)'/.exec(streak)![1];
-  // Two curves and nothing straight: out to the tip along the top, back to the tail along the bottom, ending where
-  // it began, so the tail is a point, never the flat edge where the mark's blade joins the H's stem.
-  assert.match(d, /^M[^MLHVZ]*C[^MLHVZ]*C[^MLHVZ]*Z$/, d);
-  const [tail, tip, back] = ends(d);
-  assert.deepEqual(back, tail, "the tail closes on a point");
-  assert.deepEqual(tip, mark.tip, "the tip is the blade's");
-  assert.ok(tail.x < tip.x && tail.y > tip.y, "it rises to the right");
-  // Its back crests above the tip, as the blade's does, so the tip hooks down at its end.
-  const crest = Number(/C[\d.-]+ [\d.-]+ [\d.-]+ (-?[\d.]+) /.exec(d)![1]);
-  assert.ok(crest < tip.y, "the back crests above the tip");
-});

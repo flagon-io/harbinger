@@ -779,11 +779,3 @@ and location only as long as the audit history (90 days included, longer when a 
 [Pricing](../product/pricing.md)).
 
 **Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
-
-## Design
-
-### The marketing site in the new brand
-
-Once the brand foundation (tokens, faces and the mark in Acid) is on `main`, build the marketing site out to it, as
-the brand canvas shows: one streak and one acid band per page, illustrated cards, and the footer. The app stays
-restrained.

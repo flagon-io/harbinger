@@ -258,8 +258,10 @@ var (
 	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), its one AI policy
 	// (/workspaces/{workspaceId}/ai-policy), its one setup plan (/workspaces/{workspaceId}/setup-plan), a job's one
 	// visit (/workspaces/{workspaceId}/jobs/{jobId}/visit), and the operators' console's own operations
-	// (/operator/people), which are its namespace, not a collection.
-	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator"}
+	// (/operator/people), which are its namespace, not a collection; and a file's link to its bytes
+	// (/workspaces/{workspaceId}/files/{fileId}/link).
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "visit", "operator",
+		"link"}
 	// irregularPlurals are plural nouns that don't end in s.
 	irregularPlurals = []string{"people"}
 	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,

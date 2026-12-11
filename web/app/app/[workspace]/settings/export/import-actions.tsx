@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { Button } from "@harbinger/ui/components/ui/button";
+import { CardFooter } from "@harbinger/ui/components/ui/card";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -38,7 +39,7 @@ export function ImportActions({
     return null;
   }
   return (
-    <div className="flex flex-col gap-3 border-t pt-4">
+    <CardFooter className="flex-col items-stretch gap-3 border-t">
       {state === "checked" && !applySummary && (
         <p className="text-sm text-muted-foreground">
           This archive would change nothing in {workspaceName}: everything in it is here already, or can&apos;t be
@@ -90,7 +91,7 @@ export function ImportActions({
           />
         )}
       </div>
-    </div>
+    </CardFooter>
   );
 }
 

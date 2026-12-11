@@ -1,12 +1,8 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import {
-  ListSkeleton,
-  SettingsHeader,
-  SettingsLoading,
-  TitleSkeleton,
-} from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ListSkeleton, SettingsLoading, TitleSkeleton } from "@/app/(account)/settings/_settings/settings-header";
 
 import { detailsSection, membersSection } from "./team-sections";
 
@@ -16,9 +12,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title={<TitleSkeleton />}>
+        <PageHeader title={<TitleSkeleton />}>
           <SkeletonText className="w-2/3" />
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...membersSection}>

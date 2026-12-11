@@ -9,6 +9,7 @@ import {
   ClipboardListIcon,
   FlaskConicalIcon,
   LayoutDashboardIcon,
+  ListTodoIcon,
   type LucideIcon,
   MailPlusIcon,
   RouteIcon,
@@ -32,9 +33,14 @@ import { SALES_APP } from "@/lib/sales-app";
 // Every entry is the workspace's own, under its address: never a person's own settings, which aren't one workspace's
 // (lib/nav's NavDestination has no way to say one), nor the docs, which the sidebar's resources link to.
 export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
+  // The workspace's own page, then the signed-in member's own work in it: the tasks given to them on any record, and
+  // the comments that mention them (as My day is their visits: theirs, in this workspace, never an account setting).
   {
     id: "workspace",
-    entries: [{ id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } }],
+    entries: [
+      { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
+      { id: "tasks", label: "My tasks", icon: ListTodoIcon, to: { path: "tasks" } },
+    ],
   },
   // Service done again and again: the agreements that promise it, the signed-in member's own day of visits, and the
   // regulated products applied on them, kept as regulators require.

@@ -5,9 +5,10 @@ import { cache } from "react";
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { catalogPath, formatDuration, type Item, kindLabel } from "@/lib/catalog";
 import { formatRate } from "@/lib/money";
@@ -57,7 +58,7 @@ export default async function CatalogItemPage({ params }: PageProps<"/[workspace
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Catalog item" />
+        <PageHeader title="Catalog item" />
         <LoadError title="This item can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -66,17 +67,17 @@ export default async function CatalogItemPage({ params }: PageProps<"/[workspace
   const workspaceId = workspace.data.id;
   return (
     <>
-      <SettingsHeader title={item.name}>
+      <PageHeader title={item.name}>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge variant="secondary">{kindLabel(item.kind)}</Badge>
-          {!item.active && <Badge variant="outline">Inactive</Badge>}
+          {!item.active && <StatusBadge tone="settled">Inactive</StatusBadge>}
           <span>
             {formatRate(item.unit_price)}
             {item.kind === "service" && item.duration !== null && <> · {formatDuration(item.duration)}</>}
           </span>
         </p>
         {item.description && <p className="mt-2 wrap-break-word whitespace-pre-line">{item.description}</p>}
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
           <ItemForm key={item.version} workspaceId={workspaceId} item={item} />

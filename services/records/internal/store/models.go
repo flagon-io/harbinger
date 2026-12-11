@@ -7,6 +7,7 @@ package store
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -45,4 +46,29 @@ type RecordsRecord struct {
 	UpdatedBy        *uuid.UUID
 	DeletedAt        *time.Time
 	ClientRecordedAt *time.Time
+}
+
+type RecordsRecordTag struct {
+	TenantID  uuid.UUID
+	ObjectKey string
+	RecordID  uuid.UUID
+	TagID     uuid.UUID
+	AppliedBy *uuid.UUID
+	AppliedAt time.Time
+}
+
+type RecordsTag struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	Name        string
+	Color       string
+	Description string
+	Archived    bool
+	Version     int32
+	ChangeXid   pgtype.Uint64
+	CreatedBy   *uuid.UUID
+	UpdatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }

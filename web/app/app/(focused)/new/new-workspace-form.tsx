@@ -4,12 +4,23 @@ import { useActionState, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
-import { FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@harbinger/ui/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { createWorkspace, type FormState } from "@/app/actions";
 import type { PlanChoice } from "@/lib/api";
@@ -17,8 +28,6 @@ import { formMessage } from "@/lib/forms";
 import { planCard, type PlanId } from "@/lib/plans";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import { slugFrom } from "@/lib/session";
-
-import { tapHeight } from "@/app/(auth)/_auth/auth-frame";
 
 const slugHint = (
   <>
@@ -96,7 +105,7 @@ export function NewWorkspaceForm({
         <FormField id="slug" label="Address" description={slugHint} error={state.errors?.slug}>
           {(control) => (
             <InputGroup className={tapHeight}>
-              <InputGroupAddon className="self-stretch rounded-s-md border-e bg-muted pe-3">
+              <InputGroupAddon>
                 <InputGroupText>{host}/</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
@@ -169,26 +178,22 @@ function PlanChoices({
           const card = planCard(choice.id);
           const id = `plan-${choice.id}`;
           return (
-            <FieldLabel
-              key={choice.id}
-              htmlFor={id}
-              className="w-full cursor-pointer items-start gap-3 rounded-lg border p-4 font-normal has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-60 has-data-checked:border-brand has-data-checked:bg-transparent has-data-checked:ring-2 has-data-checked:ring-brand/30 dark:has-data-checked:bg-transparent"
-            >
-              <RadioGroupItem id={id} value={choice.id} disabled={!choice.available} className="mt-0.5" />
-              <span className="flex min-w-0 flex-col gap-1.5">
-                <span className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-sm font-medium">{card.name}</span>
-                  <span className="text-sm text-muted-foreground">
+            <FieldLabel key={choice.id} htmlFor={id}>
+              <Field orientation="horizontal" data-disabled={!choice.available || undefined}>
+                <FieldContent>
+                  <FieldTitle>{card.name}</FieldTitle>
+                  <FieldDescription>
                     <span className="font-medium text-foreground tabular-nums">{card.price}</span> {card.priceNote}
-                  </span>
-                </span>
-                <span className="text-sm text-muted-foreground">{choice.available ? card.summary : choice.reason}</span>
-                <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                  {card.facts.map((fact) => (
-                    <li key={fact}>{fact}</li>
-                  ))}
-                </ul>
-              </span>
+                  </FieldDescription>
+                  <FieldDescription>{choice.available ? card.summary : choice.reason}</FieldDescription>
+                  <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                    {card.facts.map((fact) => (
+                      <li key={fact}>{fact}</li>
+                    ))}
+                  </ul>
+                </FieldContent>
+                <RadioGroupItem id={id} value={choice.id} disabled={!choice.available} />
+              </Field>
             </FieldLabel>
           );
         })}

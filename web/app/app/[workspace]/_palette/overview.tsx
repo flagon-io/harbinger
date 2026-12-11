@@ -4,6 +4,12 @@ import { HistoryIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import type { KeyboardEvent } from "react";
 
+import { Button } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import { Item, ItemContent, ItemMedia, ItemTitle } from "@harbinger/ui/components/ui/item";
+import { tapHeight } from "@harbinger/ui/lib/tap";
+import { cn } from "@harbinger/ui/lib/utils";
+
 import { type AskState, trailOf, typedCharacter } from "@/lib/palette";
 import { MAX_RECENTS } from "@/lib/recents";
 
@@ -31,18 +37,19 @@ export function OverviewSearch({ ask }: { ask: AskState }) {
     }
   };
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="lg"
       aria-haspopup="dialog"
       aria-keyshortcuts={shortcutKeys(apple)}
       onClick={() => openPalette()}
       onKeyDown={onKeyDown}
-      className="flex h-14 w-full items-center gap-3 rounded-xl border border-input bg-background px-4 text-start text-base text-muted-foreground shadow-xs transition-[color,box-shadow,background-color] outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+      className={cn("w-full justify-start text-muted-foreground", tapHeight)}
     >
-      <SearchIcon aria-hidden className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{placeholder(ask)}</span>
+      <SearchIcon aria-hidden data-icon="inline-start" />
+      <span className="min-w-0 flex-1 truncate text-start">{placeholder(ask)}</span>
       <ShortcutHint apple={apple} className="hidden sm:flex" />
-    </button>
+    </Button>
   );
 }
 
@@ -67,19 +74,30 @@ export function RecentPages({
   const byPath = new Map(pages.map((p) => [p.path, p]));
   const recent = paths.flatMap((path) => byPath.get(path) ?? []).slice(0, MAX_RECENTS);
   if (recent.length === 0) {
-    return <p className="text-sm text-muted-foreground">The pages you open in this workspace are listed here.</p>;
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HistoryIcon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>Nothing opened yet</EmptyTitle>
+          <EmptyDescription>The pages you open in this workspace are listed here.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
   return (
     <ul className="flex flex-col">
       {recent.map((page) => (
         <li key={page.path}>
-          <Link
-            href={`/${slug}/${page.path}`}
-            className="-mx-2 flex min-h-11 items-center gap-3 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <HistoryIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{trailOf(page)}</span>
-          </Link>
+          <Item size="xs" className={tapHeight} render={<Link href={`/${slug}/${page.path}`} />}>
+            <ItemMedia variant="icon">
+              <HistoryIcon aria-hidden />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{trailOf(page)}</ItemTitle>
+            </ItemContent>
+          </Item>
         </li>
       ))}
     </ul>

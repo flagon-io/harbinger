@@ -1,14 +1,14 @@
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 
 // The Agents and MCP page's words, known before the API answers: written once, for the page and its loading.tsx alike.
 export function AgentsHeader() {
   return (
-    <SettingsHeader title="Agents and MCP">
+    <PageHeader title="Agents and MCP">
       <p>
         AI agents and assistants work in the workspace through Harbinger&apos;s MCP server, as the member who connects
         them: never with more than that member&apos;s role allows, and only in the workspaces they choose.
       </p>
-    </SettingsHeader>
+    </PageHeader>
   );
 }
 

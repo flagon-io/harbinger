@@ -88,6 +88,9 @@ const apiEnv = {
   ORIGIN_LOCK: "off",
   // Billing on, so the plan choice and the Billing page are scanned: placeholder keys, and the provider's API on the
   // closed port, so nothing reaches it. Nothing here adds a card.
+  // Workspace messaging through the log transport: each message is recorded and marked delivered, sending nothing.
+  MESSAGING_EMAIL_PROVIDER: "log",
+  MESSAGING_SMS_PROVIDER: "log",
   BILLING_PROVIDER: "stripe",
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
@@ -103,6 +106,14 @@ const apiEnv = {
   CONNECTORS_TEST_PROVIDERS: "on",
   // Routes are planned on straight lines: no routing engine to reach.
   ROUTING_TRAVEL_URL: "none",
+  // Files on, at a store that isn't there: an upload is signed without reaching it, so a record's files list a file
+  // started (auth.setup.ts), waiting for its bytes. Nothing is scanned.
+  FILES_AWS_ENDPOINT_URL_S3: closedPort,
+  FILES_BUCKET_NAME: "harbinger-files",
+  FILES_AWS_REGION: "auto",
+  FILES_AWS_ACCESS_KEY_ID: "a11y-never-reaches-storage",
+  FILES_AWS_SECRET_ACCESS_KEY: "a11y-never-reaches-storage",
+  FILES_SCANNER: "none",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its

@@ -1,9 +1,10 @@
-import { BadgeCheckIcon, ShieldQuestionIcon } from "lucide-react";
+import { BadgeCheckIcon, KeyRoundIcon, ShieldQuestionIcon, WrenchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { AuthFrame } from "@/app/(auth)/_auth/auth-frame";
@@ -63,15 +64,15 @@ export default async function InstallPage({ params }: PageProps<"/apps/[appSlug]
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {app.verified ? (
-            <Badge variant="secondary">
+            <StatusBadge tone="settled">
               <BadgeCheckIcon aria-hidden data-icon="inline-start" />
               Verified
-            </Badge>
+            </StatusBadge>
           ) : (
-            <Badge variant="outline">
+            <StatusBadge tone="pending">
               <ShieldQuestionIcon aria-hidden data-icon="inline-start" />
               Unverified
-            </Badge>
+            </StatusBadge>
           )}
           {app.workspace_name && <span className="text-muted-foreground">By {app.workspace_name}</span>}
           <span className="text-muted-foreground">Version {app.version.version}</span>
@@ -88,18 +89,21 @@ export default async function InstallPage({ params }: PageProps<"/apps/[appSlug]
             What it may do in the workspace
           </h2>
           {app.scopes.length > 0 ? (
-            <ul className="flex flex-col divide-y rounded-lg border text-sm">
+            <SettingsList label="What it may do in the workspace">
               {app.scopes.map((s) => (
-                <li key={s.name} className="flex flex-col gap-1 px-3 py-2">
-                  <code className="font-mono font-medium">{s.name}</code>
-                  <span className="text-muted-foreground">{s.description}</span>
-                  <span>
-                    <span className="text-muted-foreground">Why: </span>
-                    {s.reason}
-                  </span>
-                </li>
+                <ListRow
+                  key={s.name}
+                  icon={<KeyRoundIcon />}
+                  title={<code className="font-mono">{s.name}</code>}
+                  description={
+                    <>
+                      {s.description}
+                      <span className="block">Why: {s.reason}</span>
+                    </>
+                  }
+                />
               ))}
-            </ul>
+            </SettingsList>
           ) : (
             <p className="text-sm text-muted-foreground">
               It asks nothing of a workspace, so it can&apos;t be installed.
@@ -115,17 +119,23 @@ export default async function InstallPage({ params }: PageProps<"/apps/[appSlug]
               Members&apos; agents may call these in the workspace, as their tokens allow. Each call sends what
               it&apos;s given to the app&apos;s servers, and is written to the security log.
             </p>
-            <ul className="flex flex-col divide-y rounded-lg border text-sm">
+            <SettingsList label="Tools it adds for agents">
               {app.tools.map((t) => (
-                <li key={t.name} className="flex flex-col gap-1 px-3 py-2">
-                  <code className="font-mono font-medium">{t.name}</code>
-                  <span>{t.description}</span>
-                  <span className="text-muted-foreground">
-                    Sent to <span className="font-mono break-all">{hostOf(t.url)}</span>
-                  </span>
-                </li>
+                <ListRow
+                  key={t.name}
+                  icon={<WrenchIcon />}
+                  title={<code className="font-mono">{t.name}</code>}
+                  description={
+                    <>
+                      {t.description}
+                      <span className="block">
+                        Sent to <span className="font-mono break-all">{hostOf(t.url)}</span>
+                      </span>
+                    </>
+                  }
+                />
               ))}
-            </ul>
+            </SettingsList>
           </section>
         )}
         {(app.webhook_url || app.events.length > 0) && (

@@ -1,5 +1,6 @@
 import { FormSkeleton } from "@/app/[workspace]/(workspace)/_crm/form-skeleton";
-import { SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { newContactIntro } from "../contacts-sections";
 
@@ -8,9 +9,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="New contact">
+        <PageHeader title="New contact">
           <p>{newContactIntro}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <FormSkeleton labels={["Who is it?", "Name", "Job title", "Organization", "Emails", "Phone numbers", "Owner"]} />

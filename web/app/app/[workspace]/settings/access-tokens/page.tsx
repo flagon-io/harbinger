@@ -13,7 +13,7 @@ import {
   EmptyTitle,
 } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { ExpiryWarning } from "@/app/(account)/settings/tokens/token-status";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";

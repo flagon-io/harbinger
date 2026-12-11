@@ -6,6 +6,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
@@ -86,9 +87,12 @@ export function VisitForm({
 
   if (technicians.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        No technician can be booked yet: add the members who do the work as resources on the schedule.
-      </p>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>No technician to book</EmptyTitle>
+          <EmptyDescription>Add the members who do the work as resources on the schedule.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   return (

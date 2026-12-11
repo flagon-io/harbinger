@@ -776,12 +776,36 @@ func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	found := contactsclient.Found{Contacts: []contactsclient.Contact{}}
 	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
-		rows, err := store.New(tx).LookupContacts(ctx, typeid.UUIDs(in.IDs))
-		for _, row := range rows {
-			found.Contacts = append(found.Contacts, contactsclient.Contact{ID: typeid.ContactID(row.ID), Kind: row.Kind,
-				Name: row.Name, Deleted: row.DeletedAt.Valid})
+		q := store.New(tx)
+		ids := typeid.UUIDs(in.IDs)
+		rows, err := q.LookupContacts(ctx, ids)
+		if err != nil {
+			return err
 		}
-		return err
+		emails, err := q.ListEmails(ctx, ids)
+		if err != nil {
+			return err
+		}
+		phones, err := q.ListPhones(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			ct := contactsclient.Contact{ID: typeid.ContactID(row.ID), Kind: row.Kind, Name: row.Name,
+				Deleted: row.DeletedAt.Valid, Emails: []string{}, Phones: []string{}}
+			for _, e := range emails {
+				if e.ContactID == row.ID {
+					ct.Emails = append(ct.Emails, e.Address)
+				}
+			}
+			for _, p := range phones {
+				if p.ContactID == row.ID {
+					ct.Phones = append(ct.Phones, p.Number)
+				}
+			}
+			found.Contacts = append(found.Contacts, ct)
+		}
+		return nil
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "looking up contacts", "error", err.Error())

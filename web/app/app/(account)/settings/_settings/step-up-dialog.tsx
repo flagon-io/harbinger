@@ -3,6 +3,7 @@
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 
 import { FormField } from "@harbinger/ui/components/form-field";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
   Dialog,
@@ -14,8 +15,9 @@ import {
 } from "@harbinger/ui/components/ui/dialog";
 import { FieldDescription, FieldError, FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@harbinger/ui/components/ui/item";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { type Account, AccountAvatar, AccountName } from "@/app/_shell/account-menu";
 
@@ -84,20 +86,24 @@ export function StepUpDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !pending && onDone(false)}>
-      <DialogContent className="sm:max-w-md" showCloseButton={!pending} finalFocus={finalFocus}>
+      <DialogContent showCloseButton={!pending} finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>Confirm access</DialogTitle>
           <DialogDescription>
             This needs a recent sign-in, so a browser left signed in can&apos;t be used to do it.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
-          <AccountAvatar account={account} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-xs text-muted-foreground">Signed in as</span>
-            <AccountName account={account} />
-          </span>
-        </div>
+        <Item variant="outline" size="sm">
+          <ItemMedia>
+            <AccountAvatar account={account} />
+          </ItemMedia>
+          <ItemContent className="min-w-0">
+            <ItemDescription>Signed in as</ItemDescription>
+            <ItemTitle>
+              <AccountName account={account} />
+            </ItemTitle>
+          </ItemContent>
+        </Item>
         <form ref={form} onSubmit={submit}>
           {/* For password managers: which account this password is for. */}
           <input type="email" name="username" autoComplete="username" value={account.email} readOnly hidden />
@@ -172,20 +178,26 @@ export function StepUpDialog({
                 Request ID: <code className="font-mono">{failed.requestId}</code>
               </FieldError>
             )}
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <div className="flex flex-wrap gap-2">
               {way === "password" ? (
-                <button type="button" className={switchClass} disabled={pending} onClick={emailCode}>
+                <Button type="button" variant="link" className={tapHeight} disabled={pending} onClick={emailCode}>
                   Email me a code instead
-                </button>
+                </Button>
               ) : (
                 <>
-                  <button type="button" className={switchClass} disabled={pending} onClick={() => setWay("password")}>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className={tapHeight}
+                    disabled={pending}
+                    onClick={() => setWay("password")}
+                  >
                     Use your password instead
-                  </button>
+                  </Button>
                   {sent && (
-                    <button type="button" className={switchClass} disabled={pending} onClick={emailCode}>
+                    <Button type="button" variant="link" className={tapHeight} disabled={pending} onClick={emailCode}>
                       Send a new code
-                    </button>
+                    </Button>
                   )}
                 </>
               )}
@@ -208,6 +220,3 @@ export function StepUpDialog({
     </Dialog>
   );
 }
-
-const switchClass =
-  "font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:underline disabled:opacity-50";
