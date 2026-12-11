@@ -40,7 +40,8 @@ delete workflows, and retry runs (`workflows:write`). A workflow's owner is the 
   it's paused, `paused_reason` `owner_left`, until an owner or admin turns it back on and owns it; a run already started
   finds its actions refused. What it changes is the workflow's: events, the security log and record timelines name the
   workflow, its run and its owner. Where the API isn't in this process, only `call_webhook` is offered.
-- **Triggers.** The service follows tenants', tasks' and messaging's logs through their clients (`WithProducers`), one
+- **Triggers.** The service follows every producer's log through its client (`WithProducers`; the API hands it all of
+  them, `producing` in `cmd/harbinger`, so a service's new public event is a trigger the day it ships), one
   subscription each, and starts a run in the transaction that moves its cursor, keyed by the event: a redelivered
   event starts nothing more. A date trigger keeps one timer per record, moved by each event carrying the date and fired
   as a job; its run is keyed by the record and the moment.

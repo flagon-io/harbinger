@@ -40,8 +40,8 @@ a private address or a local name: checked when it's saved, and again by the gua
 
 An event type has a name, a description and the scope a subscriber needs. `ping` is the platform's own: every endpoint
 receives it, and it isn't chosen. The rest are the producers' public types ([the registry](../../docs/engineering/events.md#the-registry)),
-handed to the service with each producer's client (`WithProducers`): tenants' `workspace.updated` and
-`workspace.member.*` today. An internal type is never listed, or subscribed to.
+handed to the service with each producer's client (`WithProducers`): every service that records public events
+(`producing` in `cmd/harbinger`), the same ones workflows follow. An internal type is never listed, or subscribed to.
 
 The service follows each producer's log ([consuming events](../../docs/engineering/events.md#consuming-events)), one
 subscription a producer, `webhooks.deliveries.<producer>`. For each event in a workspace, every active endpoint there
