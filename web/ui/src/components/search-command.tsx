@@ -12,23 +12,23 @@ import { cn } from "@harbinger/ui/lib/utils";
 // headings, each row an icon's tile, a title and a line saying what it is, with Enter's hint on the selected one. Kept
 // apart from the frame, so a page can ship the dialog and load this, and cmdk with it, only once it's wanted.
 
-/** shadcn's Command, filling the panel above the footer, its own frame and padding taken off. */
-export function SearchCommand({ className, ...props }: ComponentProps<typeof Command>) {
-  return <Command className={cn("min-h-0 flex-1 rounded-none! bg-transparent p-0", className)} {...props} />;
+/** shadcn's Command, as it sits in its CommandDialog. */
+export function SearchCommand(props: ComponentProps<typeof Command>) {
+  return <Command {...props} />;
 }
 
 /**
- * The search box: shadcn's CommandInput, in a SearchRow, drawn flush by globals.css. At a phone's type size there, so
- * it never zooms, and the body's elsewhere.
+ * The search box: shadcn's CommandInput, in a SearchRow. At a phone's type size there, so it never zooms, and the
+ * body's elsewhere.
  */
 export function SearchInput({ className, ...props }: ComponentProps<typeof CommandInput>) {
   return <CommandInput className={cn("text-base sm:text-sm", className)} {...props} />;
 }
 
 /**
- * The results: shadcn's CommandList, as tall as what's in it, in a panel that scrolls with the design system's
- * scrollbar. The row the arrow keys move to is scrolled into view, clear of the panel's edge. dimmed fades what's
- * shown while what replaces it is on its way.
+ * The results: shadcn's CommandList, as tall as what's in it up to its height (max-h-72), in a panel that scrolls with
+ * the design system's scrollbar. The row the arrow keys move to is scrolled into view, clear of the panel's edge.
+ * dimmed fades what's shown while what replaces it is on its way.
  */
 export function SearchList({
   className,
@@ -36,9 +36,9 @@ export function SearchList({
   ...props
 }: ComponentProps<typeof CommandList> & { dimmed?: boolean }) {
   return (
-    <ScrollPanel className="min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:scroll-py-2">
+    <ScrollPanel className="max-h-72 *:data-[slot=scroll-area-viewport]:scroll-py-1">
       <CommandList
-        className={cn("max-h-none overflow-visible p-2 transition-opacity", dimmed && "opacity-60", className)}
+        className={cn("max-h-none overflow-visible transition-opacity", dimmed && "opacity-60", className)}
         {...props}
       />
     </ScrollPanel>

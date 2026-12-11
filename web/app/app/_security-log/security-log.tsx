@@ -2,7 +2,7 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { AccountAvatar } from "@/app/_shell/account-menu";
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, requestTime, toSignIn } from "@/lib/api";
 import { signedOut } from "@/lib/result";

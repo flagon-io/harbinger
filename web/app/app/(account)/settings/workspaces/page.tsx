@@ -31,7 +31,7 @@ import { cursorOf, listPath } from "@/lib/when";
 import { singleWorkspace } from "@/lib/workspace-mode";
 import { roleLabel } from "@/lib/workspaces";
 
-import { ListRow, Pager, SettingsList } from "../_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { JoinButton } from "./join-button";
 import { WorkspaceMore } from "./workspace-more";

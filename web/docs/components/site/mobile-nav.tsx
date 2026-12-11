@@ -71,9 +71,7 @@ export function MobileNav({
           <nav aria-label="Sections" className="px-2 py-4">
             {groups.map((group) => (
               <div key={group.label} className="mt-6 first:mt-0">
-                <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  {group.label}
-                </p>
+                <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.label}</p>
                 <ul className="flex flex-col gap-0.5 text-base">
                   {group.sections.map((s) => {
                     const here = s.url === current?.url;

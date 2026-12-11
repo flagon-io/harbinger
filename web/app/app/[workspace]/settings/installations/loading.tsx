@@ -1,7 +1,8 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { ListSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { withAccessSection } from "./apps-sections";
 
@@ -12,9 +13,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Authorized apps">
+        <PageHeader title="Authorized apps">
           <SkeletonText className="w-80 max-w-full" />
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...withAccessSection}>

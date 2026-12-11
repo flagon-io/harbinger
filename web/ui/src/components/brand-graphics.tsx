@@ -4,8 +4,8 @@ import { cn } from "@harbinger/ui/lib/utils";
 // The brand's graphics built from the module, a square as wide as the mark's stem (lib/brand's brandModule): one module,
 // four framing a hero, and the signal, which may raise the scythe. Marketing and print only; the signed-in app stays
 // plain. Each is decoration, hidden from assistive technology, in the mark's color (--mark: a graphic's 3:1 on every
-// surface, so Acid on void and its deep shade on bone, where Acid itself is about 1.2:1), never a color of its own. The
-// docs' Brand section says how they're used.
+// surface, so Acid on the dark ground and its deep shade on the light, where Acid itself is about 1.2:1), never a color
+// of its own. The docs' Brand section says how they're used.
 
 /** One module: a square in the mark's color, 18 pixels by default (`className` sizes it). */
 export function Module({ className }: { className?: string }) {
@@ -57,9 +57,9 @@ const reach = signalRings.at(-1)!.half + 1;
 const round = (n: number) => Math.round(n * 10) / 10;
 
 /**
- * The scythe's measures, in the signal's units (the module is 18, the y axis down), laid on the streak's arc: the snath
- * rises from the module up and to the right, as the streak's tail did, and the blade comes off its top end at an elbow,
- * as a real scythe's is hafted, then curves out along its own crescent to crest and hook down where the streak did.
+ * The scythe's measures, in the signal's units (the module is 18, the y axis down): the snath rises from the module up
+ * and to the right, and the blade comes off its top end at an elbow, as a real scythe's is hafted, then curves out
+ * along its own crescent to crest and hook down.
  *
  * - snath: the handle, one module thick, a curve from its foot, `foot` out from the module's middle at `rise` degrees
  *   above level, to its top end at `top`, arriving at `arrive` degrees, so it bends toward the blade as it rises.
@@ -207,7 +207,7 @@ function ScytheDrawing() {
             <path key={d} d={d} />
           ))}
           <path d={scythe.blade} />
-          <path d={scythe.blade} className="glint fill-band motion-safe:animate-glint dark:fill-foreground" />
+          <path d={scythe.blade} className="glint fill-background motion-safe:animate-glint dark:fill-foreground" />
         </g>
       </g>
       <rect x={-m / 2} y={-m / 2} width={m} height={m} className="fill-mark" />
@@ -216,7 +216,7 @@ function ScytheDrawing() {
 }
 
 /**
- * The scythe alone, with its module and no rings: the streak's gesture with a handle, for where the signal has no room
+ * The scythe alone, with its module and no rings, for where the signal has no room
  * (a hero on a narrower screen). Its box is the scythe's at rest, sized by `className`, the drawing kept to its left
  * and its foot, so a wide box leaves its room to the right. Its swing reaches outside the box, which doesn't clip it.
  */
@@ -237,8 +237,8 @@ export function Scythe({ className }: { className?: string }) {
 
 /**
  * The signal: one module with four square rings spreading out from it, a flare going up. A hero's background graphic,
- * square, sized by `className`. With `scythe`, the scythe rises from the module (ScytheDrawing), along the streak's
- * arc, up and to the right, past the signal's square, which doesn't clip it.
+ * square, sized by `className`. With `scythe`, the scythe rises from the module (ScytheDrawing), up and to the right,
+ * past the signal's square, which doesn't clip it.
  */
 export function Signal({ className, scythe: raised = false }: { className?: string; scythe?: boolean }) {
   return (

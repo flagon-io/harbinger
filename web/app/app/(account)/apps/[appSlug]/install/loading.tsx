@@ -11,8 +11,8 @@ export default function Loading() {
       <AuthFrame
         inShell
         width="wide"
-        title={<SkeletonText className="mx-auto w-56" />}
-        subtitle={<SkeletonText className="mx-auto w-64" />}
+        title={<SkeletonText className="w-56" />}
+        subtitle={<SkeletonText className="w-64" />}
       >
         <div className="flex flex-col gap-6">
           <Skeleton className="h-5 w-40" />

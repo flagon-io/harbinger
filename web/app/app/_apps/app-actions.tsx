@@ -83,7 +83,7 @@ export function DeleteApp({ appId, name, slug, back }: { appId: string; name: st
         Delete
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={opener}>
+        <DialogContent finalFocus={opener}>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Delete {name}?</DialogTitle>

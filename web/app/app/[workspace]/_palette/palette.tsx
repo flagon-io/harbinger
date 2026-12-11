@@ -9,6 +9,7 @@ import { SearchDialogContent, SearchFooter, SearchStandIn } from "@harbinger/ui/
 import { Dialog, DialogDescription, DialogTitle } from "@harbinger/ui/components/ui/dialog";
 import { Kbd, KbdGroup } from "@harbinger/ui/components/ui/kbd";
 import { cn } from "@harbinger/ui/lib/utils";
+import { tapSize } from "@harbinger/ui/lib/tap";
 
 import { type AskState, isApple, MAX_QUERY } from "@/lib/palette";
 
@@ -137,7 +138,7 @@ export function CommandPalette({
         variant="outline"
         aria-haspopup="dialog"
         aria-keyshortcuts={shortcutKeys(apple)}
-        className="me-1 size-11 text-muted-foreground md:me-2 md:h-8 md:w-52 md:justify-between lg:w-64"
+        className={cn("me-1 text-muted-foreground md:me-2 md:w-52 md:justify-between lg:w-64", tapSize)}
         onClick={() => commands.openPalette()}
         onPointerEnter={preload}
         onFocus={preload}

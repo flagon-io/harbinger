@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "@harbinger/ui/components/ui/card";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Label } from "@harbinger/ui/components/ui/label";
@@ -8,7 +9,7 @@ import { scopeAreas, type Scope } from "@/lib/tokens";
 
 import { descriptionClass, rowClass, SCOPES_DESCRIPTION } from "./new-token-form-skeleton";
 
-// The scopes a token is granted, as a bordered table grouped by area (the part of a name before its first colon):
+// The scopes a token is granted, as a card grouped by area (the part of a name before its first colon):
 // each scope a checkbox with what it allows beside it. An area of more than one scope gets a row of its own choosing
 // or clearing all of them, partly checked while only some are; it grants nothing of its own, since no scope implies
 // another.
@@ -32,13 +33,13 @@ export function ScopeFields({
     <FieldSet data-invalid={error ? true : undefined}>
       <FieldLegend variant="label">Scopes</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
-      <div className="flex flex-col divide-y rounded-lg border">
+      <Card size="sm">
         {scopeAreas(scopes).map(({ area, scopes: inArea }) => {
           const names = inArea.map((s) => s.name);
           const picked = names.filter((name) => chosen.includes(name)).length;
           const several = inArea.length > 1;
           return (
-            <div key={area} role="group" aria-label={`${area} scopes`} className="py-1.5">
+            <div key={area} role="group" aria-label={`${area} scopes`}>
               {several && (
                 <ScopeRow
                   id={`scope-${area}`}
@@ -49,7 +50,6 @@ export function ScopeFields({
                   indeterminate={picked > 0 && picked < names.length}
                   onChange={(on) => toggle(names, on)}
                   invalid={Boolean(error)}
-                  strong
                 />
               )}
               {inArea.map((scope) => (
@@ -62,13 +62,12 @@ export function ScopeFields({
                   onChange={(on) => toggle([scope.name], on)}
                   invalid={Boolean(error)}
                   nested={several}
-                  strong={!several}
                 />
               ))}
             </div>
           );
         })}
-      </div>
+      </Card>
       <FieldError>{error}</FieldError>
     </FieldSet>
   );
@@ -84,7 +83,6 @@ function ScopeRow({
   onChange,
   invalid,
   nested = false,
-  strong = false,
 }: {
   id: string;
   label: string;
@@ -96,7 +94,6 @@ function ScopeRow({
   onChange: (on: boolean) => void;
   invalid: boolean;
   nested?: boolean;
-  strong?: boolean;
 }) {
   return (
     <div className={rowClass}>
@@ -109,7 +106,7 @@ function ScopeRow({
           aria-describedby={`${id}-description`}
           onCheckedChange={(on) => onChange(on)}
         />
-        <Label htmlFor={id} className={strong ? "font-mono text-sm font-semibold" : "font-mono text-sm font-normal"}>
+        <Label htmlFor={id} className="font-mono">
           {srLabel ? (
             <>
               <span className="sr-only">{srLabel}</span>

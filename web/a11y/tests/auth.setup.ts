@@ -154,6 +154,45 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newJob.getByLabel("Summary").fill("Accessibility review");
   await newJob.getByRole("button", { name: "Add job" }).click();
   await page.waitForURL((url) => /^\/[^/]+\/jobs\/job_[0-9a-z]{26}$/.test(url.pathname));
+  // Its files list one: a photo started through the API, as the page's Take a photo would, waiting for its bytes,
+  // which the run's store never takes (playwright.config.ts). The customer's files stay empty.
+  const jobId = new URL(page.url()).pathname.split("/").pop();
+  await asMember("POST", `/workspaces/${workspaceId}/objects/fieldservice.job/records/${jobId}/attachments`, {
+    name: "Before the work.jpg",
+    content_type: "image/jpeg",
+    size: 2048,
+  });
+
+  // An application record's pages need a record, and a record a jurisdiction and a regulated product, which a
+  // technician records at a stop: made through the API, as the form on My day would send them.
+  const jurisdictions = await asMember<{ code: string }[]>("GET", `/workspaces/${workspaceId}/jurisdictions`);
+  if (!jurisdictions.some((j) => j.code === "US-DE")) {
+    await asMember("POST", `/workspaces/${workspaceId}/jurisdictions`, {
+      code: "US-DE",
+      name: "Delaware",
+      required_fields: ["product.registration_number", "applicator.license_number"],
+      retention_years: 3,
+    });
+  }
+  const product = await asMember<{ id: string }>("POST", `/workspaces/${workspaceId}/catalog-items`, {
+    kind: "product",
+    name: "Sample concentrate",
+    unit_price: { amount: "4500", currency: "USD", per: "each" },
+    registration_number: "12345-678",
+    active_ingredient: "Ingredient A 7.9%",
+  });
+  const now = new Date().toISOString();
+  await asMember("POST", `/workspaces/${workspaceId}/application-records`, {
+    jurisdiction: "US-DE",
+    product: { item_id: product.id, name: "Sample concentrate", registration_number: "12345-678" },
+    amount: { value: "1.5", unit: "fl oz" },
+    location: "Back perimeter",
+    applied_at: now,
+    zone: "America/New_York",
+    applicator: { name: "Accessibility reviewer", license_number: "DE-00000" },
+    customer: { name: "Accessibility Partners" },
+    recorded: { at: now },
+  });
 
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useState, useSyncExternalS
 
 import { useNonce } from "@harbinger/ui/components/csp-provider";
 import { Button } from "@harbinger/ui/components/ui/button";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@harbinger/ui/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -115,8 +116,8 @@ export function useConsent() {
 /**
  * The banner: asks about the purposes the page's gated slots wait on, until the visitor chooses. Accepting and
  * rejecting are equally prominent and nothing is chosen for them. It renders nothing while no gated slot waits on an
- * unchosen purpose, so a page with no tag that needs consent never shows one. Put it in the page's flow, near the
- * top, so it never covers what has focus.
+ * unchosen purpose, so a page with no tag that needs consent never shows one. shadcn's Card, in the page's flow, near
+ * the top, so it never covers what has focus.
  */
 export function ConsentBanner({ title = "Your privacy choices" }: { title?: string }) {
   const { state, store, openPreferences } = useConsent();
@@ -124,29 +125,29 @@ export function ConsentBanner({ title = "Your privacy choices" }: { title?: stri
   if (!bannerVisible(state)) return null;
   const asked = state.registered.filter((p) => !state.locked[p]);
   return (
-    <section
-      aria-labelledby={headingId}
-      data-slot="consent-banner"
-      className="bg-card text-card-foreground flex flex-col gap-3 rounded-lg border p-4 text-sm"
-    >
-      <h2 id={headingId} className="font-medium">
-        {title}
-      </h2>
-      <p className="text-muted-foreground">
-        This page would like to use {list(asked.map((p) => purposeText[p].label.toLowerCase()))}. Nothing beyond what it
-        needs to work runs unless you accept it, and you can change your mind at any time.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => store.acceptAll("banner")}>
-          Accept all
-        </Button>
-        <Button variant="outline" onClick={() => store.rejectAll("banner")}>
-          Reject all
-        </Button>
-        <Button variant="link" onClick={openPreferences}>
-          Choose
-        </Button>
-      </div>
+    <section aria-labelledby={headingId}>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>
+            <h2 id={headingId}>{title}</h2>
+          </CardTitle>
+          <CardDescription>
+            This page would like to use {list(asked.map((p) => purposeText[p].label.toLowerCase()))}. Nothing beyond
+            what it needs to work runs unless you accept it, and you can change your mind at any time.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter className="flex-wrap gap-2">
+          <Button variant="outline" onClick={() => store.acceptAll("banner")}>
+            Accept all
+          </Button>
+          <Button variant="outline" onClick={() => store.rejectAll("banner")}>
+            Reject all
+          </Button>
+          <Button variant="link" onClick={openPreferences}>
+            Choose
+          </Button>
+        </CardFooter>
+      </Card>
     </section>
   );
 }

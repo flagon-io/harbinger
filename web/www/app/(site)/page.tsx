@@ -5,11 +5,10 @@ import { Suspense } from "react";
 
 import { comingSoon } from "@harbinger/config";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
-import { cta } from "@harbinger/ui/components/cta";
 
 import { AppLink } from "./app-link";
-import { Band, Checks, FeatureCard } from "./flare";
-import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Section } from "./marketing";
+import { Checks, FeatureCard } from "./flare";
+import { buttonLink, Closer, MarketingPage, PageHero, PageHeroSkeleton, Section } from "./marketing";
 import { AgentDrawing, ContactsMock, IsolationDrawing, LogDrawing, AppsMock, PeopleDrawing } from "./mocks";
 import { AreaGrid, ToolKinds } from "./apps";
 import { publicPage } from "@harbinger/ui/lib/metadata";
@@ -25,7 +24,7 @@ export default function Home() {
     <Suspense
       fallback={
         <MarketingPage>
-          <PageHeroSkeleton framed />
+          <PageHeroSkeleton />
         </MarketingPage>
       }
     >
@@ -73,12 +72,11 @@ function Landing() {
         lede="Sales, service, marketing, operations, work, people and finance, as apps you switch on, on one modern core. Use all of it, or just the parts you need: it works with what you already have."
         note="Free every month, then pay for what you use."
         aside={<ContactsMock />}
-        corners
       >
-        <AppLink path="/signup" className={cta()}>
+        <AppLink path="/signup" className={buttonLink()}>
           Get started free
         </AppLink>
-        <Link href="/platform" className={cta("secondary")}>
+        <Link href="/platform" className={buttonLink("outline")}>
           See the apps
         </Link>
       </PageHero>
@@ -90,23 +88,27 @@ function Landing() {
       >
         <AreaGrid />
       </Section>
-      <Band id="ways" title="Use it, then make it yours." aside={<AppsMock />}>
-        <Checks
-          onBand
-          items={[
-            "Switch on the apps you need in a workspace, and get on with the work. No assembly required.",
-            "Custom objects, workflows, your own apps, and the API and MCP for everything else. When it doesn't do something yet, you can make it.",
-          ]}
-        />
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Link href="/platform" className={cta("band")}>
-            See the apps
-          </Link>
-          <Link href="/platform#platform" className={cta("band-secondary")}>
-            About extending it
-          </Link>
+      <Section id="ways" title="Use it, then make it yours.">
+        <div className="grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-12">
+          <div className="flex flex-col gap-6 text-lg">
+            <Checks
+              items={[
+                "Switch on the apps you need in a workspace, and get on with the work. No assembly required.",
+                "Custom objects, workflows, your own apps, and the API and MCP for everything else. When it doesn't do something yet, you can make it.",
+              ]}
+            />
+            <div className="flex flex-wrap gap-3">
+              <Link href="/platform" className={buttonLink()}>
+                See the apps
+              </Link>
+              <Link href="/platform#platform" className={buttonLink("outline")}>
+                About extending it
+              </Link>
+            </div>
+          </div>
+          <AppsMock />
         </div>
-      </Band>
+      </Section>
       <Section
         id="bring"
         eyebrow="Bring what you already use"
@@ -136,10 +138,10 @@ function Landing() {
         title="What's coming, first."
         body="Harbinger is early, and building fast. Start a workspace on Cloud: there's a free allowance every month, and beyond it you pay only for what you use."
       >
-        <AppLink path="/signup" className={cta()}>
+        <AppLink path="/signup" className={buttonLink()}>
           Get started free
         </AppLink>
-        <Link href="/pricing" className={cta("secondary")}>
+        <Link href="/pricing" className={buttonLink("outline")}>
           See pricing
         </Link>
       </Closer>

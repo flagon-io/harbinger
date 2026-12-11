@@ -28,12 +28,14 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
+	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
 )
@@ -90,6 +92,11 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempo
 func (s *Service) Using(customers Customers, catalog Catalog, scheduling Scheduling) *Service {
 	s.customers, s.catalog, s.scheduling = customers, catalog, scheduling
 	return s
+}
+
+// Objects implements service.Objects: the job, so files and a record's life attach to jobs by reference.
+func (s *Service) Objects() (string, []fields.Object) {
+	return fieldserviceclient.App, fieldserviceclient.Objects()
 }
 
 // Name implements service.Service.

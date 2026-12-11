@@ -1,6 +1,7 @@
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
+import { Eyebrow } from "@/components/site/eyebrow";
 import { ReferenceShell } from "@/components/reference/shell";
 
 // The reference's front page while the API's document is read (the first time a server reads it): the page's own
@@ -11,8 +12,8 @@ export default function Loading() {
   return (
     <ReferenceShell>
       <LoadingRegion className="mx-auto max-w-measure">
-        <p className="text-sm font-semibold tracking-wide text-brand uppercase">API</p>
-        <h1 className="mt-2 type-heading text-4xl">API reference</h1>
+        <Eyebrow>API</Eyebrow>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">API reference</h1>
         <SkeletonText className="mt-3 w-full max-w-md text-lg" />
         <div className="mt-10 grid items-start gap-8">
           <div className="flex flex-col gap-6 text-sm">
@@ -29,7 +30,7 @@ export default function Loading() {
           {[0, 1].map((group) => (
             <div key={group} className="flex flex-col rounded-xl border">
               <div className="border-b p-5">
-                <SkeletonText className="w-32 type-heading text-xl" />
+                <SkeletonText className="w-32 text-xl font-semibold tracking-tight" />
               </div>
               <div className="flex flex-col p-2">
                 {[0, 1, 2].map((row) => (

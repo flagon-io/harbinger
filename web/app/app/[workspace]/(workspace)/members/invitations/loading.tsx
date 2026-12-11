@@ -1,12 +1,8 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import {
-  ButtonSkeleton,
-  ListSkeleton,
-  SettingsHeader,
-  SettingsLoading,
-} from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ButtonSkeleton, ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 // The invitations while they load, as an owner or admin sees them: the page's title, its line (which names the
 // workspace) in its type, and the section in its words with the invite button and two rows, each to resend and revoke.
@@ -14,10 +10,10 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Invitations">
+        <PageHeader title="Invitations">
           <SkeletonText className="w-full" />
           <SkeletonText className="w-1/2 sm:hidden" />
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <SettingsSection

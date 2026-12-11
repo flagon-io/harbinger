@@ -277,7 +277,7 @@ export function ModuleFromMark() {
 export function ScytheFromMark() {
   return (
     <Themed
-      caption="The mark at 164 pixels, and the scythe the home page raises from its module: the mark's own blade, hafted to the snath at an elbow."
+      caption="The mark at 164 pixels, and the scythe raised from its module: the mark's own blade, hafted to the snath at an elbow."
       className="flex items-end gap-10"
     >
       <LogoMark size={164} title="" className="shrink-0 text-mark" />
@@ -292,7 +292,7 @@ export function FramedHero() {
     <Themed className="flex h-96 items-center p-14">
       <ModuleCorners />
       <Signal className="absolute top-1/2 right-0 -z-10 w-96 translate-x-1/4 -translate-y-1/2" />
-      <p className="max-w-64 type-display text-5xl/display">The line that matters.</p>
+      <p className="max-w-64 text-4xl font-semibold tracking-tight">The line that matters.</p>
     </Themed>
   );
 }

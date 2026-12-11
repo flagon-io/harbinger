@@ -40,6 +40,15 @@ export type Place = {
   customer_id: string;
   label: string;
   address: Address;
+  /** where to go on the map: a person's entrance pin, or its address's point; null when that isn't known */
+  point: { latitude: number; longitude: number } | null;
+  /** the address it's at in Places, once it's resolved there */
+  address_id: string | null;
+  /** how good the point is, and where it came from: person_pin for a person's pin */
+  point_precision: string | null;
+  point_source: string | null;
+  /** the IANA time zone at the point */
+  zone: string | null;
   notes: string | null;
   version: number;
   created_at: string;

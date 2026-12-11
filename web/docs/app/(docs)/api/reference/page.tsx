@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Code } from "@harbinger/ui/components/code";
 
+import { Eyebrow } from "@/components/site/eyebrow";
 import { Inline } from "@/components/reference/inline";
 import { MethodBadge } from "@/components/reference/method-badge";
 import { ReferenceShell } from "@/components/reference/shell";
@@ -22,8 +23,8 @@ export default async function ReferenceOverview() {
   return (
     <ReferenceShell>
       <div className="mx-auto max-w-measure">
-        <p className="text-sm font-semibold tracking-wide text-brand uppercase">API</p>
-        <h1 className="mt-2 type-heading text-4xl">API reference</h1>
+        <Eyebrow>API</Eyebrow>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">API reference</h1>
         <p className="mt-3 max-w-measure text-lg text-muted-foreground">
           {reference?.doc.info.description ? (
             <Inline text={reference.doc.info.description} />
@@ -86,7 +87,7 @@ export default async function ReferenceOverview() {
               {reference.groups.map((group) => (
                 <section key={group.slug} className="flex flex-col rounded-xl border">
                   <div className="border-b p-5">
-                    <h2 className="type-heading text-xl">
+                    <h2 className="text-xl font-semibold tracking-tight">
                       <Link href={`/api/reference/${group.slug}`} className="hover:underline hover:underline-offset-4">
                         {group.name}
                       </Link>

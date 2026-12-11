@@ -265,9 +265,11 @@ one of `places`' addresses ([one address, many uses](#one-address-many-uses)). `
 entrance pin and zone from the owner's change events, and keeps them in a projection with a spatial index, so "every
 place in this area" is one query, whichever app owns the places. It never reads another service's tables.
 
-`places` uses PostGIS (`geography` points and polygons, a GiST index, `ST_DWithin` and `ST_Covers`). The managed
-Postgres in each environment must offer it, checked before the first area is stored; it's the one extension this page
-asks for.
+`places` indexes each address's stored point by `(tenant_id, latitude, longitude)`, a plain B-tree: a search narrows
+to the area's bounding box there and tests each point exactly in Go (`internal/geo`), radius or GeoJSON polygon
+([places](places.md#finding-addresses-in-an-area)). PostGIS (`geography` points and polygons, a GiST index,
+`ST_DWithin` and `ST_Covers`) takes that index's place once areas and their membership need it; the managed Postgres
+in each environment must offer it then, checked before the first area is stored.
 
 ### Addresses
 
@@ -433,8 +435,10 @@ point, and travel times between points are **provider contracts** in the core, e
 ```go
 // Geocoder turns addresses into points. Harbinger's own is one implementation; each outside provider is another.
 type Geocoder interface {
+	Key() string         // the provider's key, each point's source
+	Attribution() string // what its data's license asks shown beside its answers
 	Geocode(ctx context.Context, a Address) (Geocode, error)
-	Reverse(ctx context.Context, p Point) ([]Address, error)
+	Reverse(ctx context.Context, p Point) (Reverse, error) // the nearest address and the jurisdictions containing p
 	Suggest(ctx context.Context, q SuggestQuery) ([]Suggestion, error)
 }
 

@@ -67,9 +67,16 @@ type Place struct {
 	Label    string            `json:"label"`
 	Address  Address           `json:"address"`
 	// Point is where it is on the map, or nil when that isn't known.
-	Point   *Point `json:"point"`
-	Notes   string `json:"notes"`
-	Deleted bool   `json:"deleted"`
+	Point *Point `json:"point"`
+	// Precision and Source say how good Point is and where it came from (internal/geo): "" when that isn't known.
+	Precision string `json:"precision"`
+	Source    string `json:"source"`
+	// AddressID is the address it's at in Places, or nil until it's resolved there; Zone the IANA zone at the
+	// point, or "".
+	AddressID *typeid.AddressID `json:"address_id"`
+	Zone      string            `json:"zone"`
+	Notes     string            `json:"notes"`
+	Deleted   bool              `json:"deleted"`
 }
 
 // Point is a place on the map, in WGS 84 degrees.

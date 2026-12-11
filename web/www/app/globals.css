@@ -2,27 +2,3 @@
 @import "@harbinger/ui/globals.css";
 
 @source "../";
-
-/* The streak's one sweep in from the screen's edge as a page opens. None for someone who asks for less motion: web/ui
-   ends every animation at once for them, at its last frame. */
-@theme {
-  --animate-sweep: sweep 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-
-  @keyframes sweep {
-    from {
-      clip-path: inset(0 0 0 100%);
-    }
-    to {
-      clip-path: inset(0);
-    }
-  }
-}
-
-/* Reaches from where it stands to the screen's right edge, past the page's container (max-w-page) and its gutter (px-4,
-   md:px-6): the streak, swept in from off the page. The section around it clips what's past the edge. */
-@utility bleed-end {
-  margin-inline-end: calc(-1 * (max(0px, (100vw - var(--container)) / 2) + var(--spacing) * 4));
-  @media (width >= 48rem) {
-    margin-inline-end: calc(-1 * (max(0px, (100vw - var(--container)) / 2) + var(--spacing) * 6));
-  }
-}

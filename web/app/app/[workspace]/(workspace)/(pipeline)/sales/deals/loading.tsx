@@ -4,7 +4,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { ButtonSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { allDealsSection, dealsIntro } from "../sales-sections";
 
 // The deals while they load: the page's title, line and Board button, then the section in its words with the New
@@ -13,9 +13,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <RecordHeader title="Deals" actions={<ButtonSkeleton className="w-20" />}>
+        <PageHeader title="Deals" actions={<ButtonSkeleton className="w-20" />}>
           <p>{dealsIntro}</p>
-        </RecordHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...allDealsSection} action={<ButtonSkeleton className="w-28" />}>

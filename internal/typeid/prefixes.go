@@ -71,8 +71,19 @@ type (
 	compGrant     struct{}
 	appRecord     struct{}
 	jurisdiction  struct{}
+	tag           struct{}
+	task          struct{}
+	comment       struct{}
+	entry         struct{}
 	territory     struct{}
 	routePlan     struct{}
+	address       struct{}
+	file          struct{}
+	fileVersion   struct{}
+	sender        struct{}
+	msgTemplate   struct{}
+	outMessage    struct{}
+	consent       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -118,6 +129,11 @@ func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
 func (territory) prefix() string     { return "territory" }
 func (routePlan) prefix() string     { return "routeplan" }
+func (address) prefix() string       { return "addr" }
+func (sender) prefix() string        { return "sender" }
+func (msgTemplate) prefix() string   { return "msgtemplate" }
+func (outMessage) prefix() string    { return "outmsg" }
+func (consent) prefix() string       { return "consent" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
@@ -142,6 +158,12 @@ func (visitEvent) prefix() string    { return "visitevent" }
 func (compGrant) prefix() string     { return "compgrant" }
 func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
+func (tag) prefix() string           { return "tag" }
+func (task) prefix() string          { return "task" }
+func (comment) prefix() string       { return "comment" }
+func (entry) prefix() string         { return "entry" }
+func (file) prefix() string          { return "file" }
+func (fileVersion) prefix() string   { return "filever" }
 
 // The ID types, one for each kind.
 type (
@@ -275,10 +297,32 @@ type (
 	ApplicationRecordID = ID[appRecord]
 	// JurisdictionID is an ID starting jurisdiction_.
 	JurisdictionID = ID[jurisdiction]
+	// TagID is an ID starting tag_.
+	TagID = ID[tag]
+	// TaskID is an ID starting task_.
+	TaskID = ID[task]
+	// CommentID is an ID starting comment_.
+	CommentID = ID[comment]
+	// EntryID is an ID starting entry_.
+	EntryID = ID[entry]
 	// TerritoryID is an ID starting territory_.
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
 	RoutePlanID = ID[routePlan]
+	// AddressID is an ID starting addr_.
+	AddressID = ID[address]
+	// FileID is an ID starting file_.
+	FileID = ID[file]
+	// FileVersionID is an ID starting filever_.
+	FileVersionID = ID[fileVersion]
+	// SenderID is an ID starting sender_.
+	SenderID = ID[sender]
+	// MessageTemplateID is an ID starting msgtemplate_.
+	MessageTemplateID = ID[msgTemplate]
+	// OutboundMessageID is an ID starting outmsg_.
+	OutboundMessageID = ID[outMessage]
+	// ConsentID is an ID starting consent_.
+	ConsentID = ID[consent]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -332,6 +376,7 @@ var Types = []Type{
 	{"deal", "A deal in a sales pipeline."},
 	{"territory", "A territory: an area technicians work on given weekdays."},
 	{"routeplan", "A route plan: a day of visits ordered into each technician route."},
+	{"addr", "An address: one place in a workspace, by its match key, with its stored point, precision and source."},
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},
@@ -356,4 +401,14 @@ var Types = []Type{
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
+	{"tag", "One of a workspace's tags: a name and a color, applied to any of its records."},
+	{"task", "A task: work for a member, due by a day or a time, on a record or on none."},
+	{"comment", "A comment on a record, or a reply to one: appended, an edit a new revision."},
+	{"entry", "An entry on a record's timeline: something that happened to it or around it."},
+	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
+	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
+	{"sender", "Who a workspace's messages are from: an email address or a phone number it sends from."},
+	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
+	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
+	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
 }

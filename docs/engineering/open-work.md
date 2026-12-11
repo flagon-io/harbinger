@@ -74,10 +74,11 @@ as the foundation lands, each additive:
 - **Search** through the core's search rather than each list's `q`; **tags** through the core's tags, left out until
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
-  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
-  `places`' addresses, with their point (only entered or seeded now) and zone from there, and their unit, entrance
-  pin, handoff, instructions and encrypted gate code, captured in four steps, as
-  [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
+  and an authority; parties (payer, served at); nesting; billing details and tax IDs. A place's unit, kind,
+  building, handoff, instructions and encrypted gate code, and the address book as capture's first step, as
+  [the time, place and money design](time-place-money.md#one-address-many-uses) has it. A place already names its
+  `places` address and takes its point, precision, source and zone from there ([places](places.md)); what's left of
+  that move is in [Places, the rest](#places-the-rest).
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
   `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
@@ -315,6 +316,32 @@ skipping a job changed since the plan read it. Still to come:
   [`internal/export`](../../internal/export/export.go), as Agreements' part.
 
 **Waits on:** the map needs a tile provider; the rest can start now.
+
+### Places, the rest
+
+[Places](places.md) keeps each address once, with its stored point, and Customers' places name it. Still to come:
+
+- **Customers' contract step.** A place keeps its own copy of the address and point beside `address_id`. Once every
+  place has one (a job resolving those made before, or saved while Places wasn't wired, and seeded ones), readers
+  take the address and point from Places through its client or changes feed, and a later migration drops the copied
+  columns. A place's point is copied when it's saved: one whose address Places places later (the seed geocode timed
+  out) keeps none until it's saved again, or until it follows Places' changes feed.
+- **The map.** The capture's confirm step takes the entrance pin as two coordinates; a map to drop it on, centred on
+  the seed point, with the radius drawn, takes their place (`PinFields` in the web app's `_places/address-capture.tsx`)
+  and needs a map tile provider behind a connector, as routing's map does.
+- **Validation and deliverability.** `deliverability` is a column nothing fills: a `Validator` provider contract and
+  its feedback, as [the design](time-place-money.md#geocoding-behind-a-provider) has it, with `needs_review`'s changed
+  parts shown to the person.
+- **Another provider.** Nominatim is the one adapter. A commercial geocoder plugs in behind `geo.Geocoder` with its
+  retention (`Keep`), through a connector, and metering of its calls, once there's one.
+- **A Nominatim app in each environment.** `GEOCODER_URL` is `none` in staging and production: a Fly app on Flycast,
+  as routing's, with the region's import in its image or on a volume.
+- **Events.** Places' changes reach other services through its changes feed and client today; an
+  `address.placed` event joins the event spine with each service's own events.
+- **PostGIS for areas.** The B-tree box index answers radius and polygon searches today; areas, their membership and
+  previews over many polygons move to PostGIS when they're built.
+
+**Waits on:** the map needs a tile provider; validation needs a provider; the contract step can start now.
 
 ## Platform
 
@@ -736,10 +763,11 @@ signed-webhook fake for its events. Invoicing calls it for a payment link when i
 ### Application records, the rest
 
 [Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against
-its jurisdiction's required fields, and reports a jurisdiction's records as CSV. Still to come:
+its jurisdiction's required fields, and reports a jurisdiction's records as CSV; technicians record them from a stop on
+My day, and the office lists, corrects and reports them. Still to come:
 
-- **Correcting from the app.** A record's page with a "Correct" action that opens the form filled from the record,
-  posts a new record with `corrects_id`, and shows the chain (each record, newest first, with who made it and when).
+- **Jurisdictions in the app.** A page in the workspace's settings to add, change and delete its jurisdictions (the
+  code, the name, the required fields and the retention): today they're made through the API.
 - **Jurisdiction templates per region.** A starting set of jurisdictions a workspace adds with a click (its code,
   name, required fields and retention), kept as data in the repository and reviewed per region, never as code that
   checks records.
@@ -747,14 +775,15 @@ its jurisdiction's required fields, and reports a jurisdiction's records as CSV.
   `applied_at`), with a chain removed only once its latest is past it, and never one under a legal hold. It needs a
   way past the append-only trigger for the job alone (a role of its own, or a function owned by the migration role),
   and a security log entry for each purge.
-- **The visit link on the technician's screen.** Making a record from a visit fills `visit_id`, the customer, the
-  place and the applicator from the visit, and the visit's page lists its records
-  (`GET /application-records?visit_id=`).
+- **Checks against the label.** A product's label version (its rate range, sites and restricted-use status) on its
+  catalog item, and the form warning or refusing an off-label rate as it's entered, with the override and its reason
+  kept on the record.
 - **What [offline-ready writes](architecture.md#offline-ready-writes) have still to come** for every service: the
   batch endpoint the phone app's queue replays through, and 410 for a jurisdictions feed cursor older than the
   tombstone window, once they're in the platform.
 
-**Waits on:** the app's screens for the first and last; nothing for the purge but its design.
+**Waits on:** nothing for the jurisdictions' page; the catalog's label versions for the checks; nothing for the purge
+but its design.
 
 ## Engineering
 
@@ -787,11 +816,3 @@ and location only as long as the audit history (90 days included, longer when a 
 [Pricing](../product/pricing.md)).
 
 **Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
-
-## Design
-
-### The marketing site in the new brand
-
-Once the brand foundation (tokens, faces and the mark in Acid) is on `main`, build the marketing site out to it, as
-the brand canvas shows: one streak and one acid band per page, illustrated cards, and the footer. The app stays
-restrained.

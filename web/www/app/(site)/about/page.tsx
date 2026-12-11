@@ -1,9 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { cta } from "@harbinger/ui/components/cta";
-
-import { Closer, MarketingPage, PageHero, Section, textLink } from "../marketing";
+import { buttonLink, Closer, MarketingPage, PageHero, Section, textLink } from "../marketing";
 import { flagonUrl, repoUrl } from "@/lib/marketing";
 import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
@@ -66,10 +64,10 @@ export default function About() {
         title="Say hello."
         body="Questions, ideas, or a business you'd like to run on Harbinger: we'd like to hear it."
       >
-        <Link href="/contact" className={cta()}>
+        <Link href="/contact" className={buttonLink()}>
           Contact
         </Link>
-        <Link href="/platform" className={cta("secondary")}>
+        <Link href="/platform" className={buttonLink("outline")}>
           See the apps
         </Link>
       </Closer>

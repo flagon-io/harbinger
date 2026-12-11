@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useSyncExternalStore } from "react";
 
+import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -22,7 +23,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
-import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
   SidebarHeader,
@@ -31,6 +31,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
+import { tapHeight, tapSize } from "@harbinger/ui/lib/tap";
 
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { CollapseButton } from "@/app/_shell/collapse-button";
@@ -54,7 +55,7 @@ const ROOT = "/settings";
 const fromElsewhere = (path: string) => path !== ROOT && !path.startsWith(`${ROOT}/`);
 
 // Thumb-sized rows on a phone's sheet.
-const row = "max-md:h-11";
+const row = tapHeight;
 // A menu's button while its menu is open, held down: as a workspace's sidebar draws its own.
 const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground";
 
@@ -92,7 +93,7 @@ export function SettingsSidebar({
         <SidebarEnter side="end" came={fromElsewhere} className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{back}</div>
           {isMobile && (
-            <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
+            <Button variant="ghost" size="icon" className={tapSize} aria-label="Close menu" onClick={close}>
               <XIcon />
             </Button>
           )}

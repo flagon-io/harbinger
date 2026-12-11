@@ -75,7 +75,7 @@ type scimActivity struct {
 	Test         bool    `json:"test"`
 }
 
-func activity(t *testing.T, a *platformAPI, token string, w seed.Workspace) []scimActivity {
+func scimActivityOf(t *testing.T, a *platformAPI, token string, w seed.Workspace) []scimActivity {
 	t.Helper()
 	rec := a.from(newClient(), token, http.MethodGet, "/workspaces/"+w.ID.String()+"/scim-requests?limit=100", "")
 	if rec.Code != http.StatusOK {
@@ -143,14 +143,14 @@ func TestDirectorySyncTestAndActivity(t *testing.T) {
 	}
 
 	// The tests' requests are in the activity, as the test's; Globex has none. Its credential is gone after.
-	list := activity(t, a, alice.Token, acme)
+	list := scimActivityOf(t, a, alice.Token, acme)
 	if len(list) != 6 || list[0].Operation != "list" || list[0].ResourceType != "User" || !list[0].Test ||
 		list[0].TokenID != nil || list[2].Operation != "get" || list[2].ResourceType != "ServiceProviderConfig" ||
 		list[1].ResourceType != "Schema" || list[0].Outcome != "succeeded" || !strings.HasPrefix(list[0].ID,
 		"scimreq_") {
 		t.Fatalf("Acme's activity: %+v", list)
 	}
-	if got := activity(t, a, bob.Token, globex); len(got) != 0 {
+	if got := scimActivityOf(t, a, bob.Token, globex); len(got) != 0 {
 		t.Errorf("Globex's activity: %+v", got)
 	}
 	var left int
@@ -181,7 +181,7 @@ func TestDirectorySyncTestAndActivity(t *testing.T) {
 	scimDo(a, tok.Token, acme, http.MethodPost, "/Users", scimUser("x", "x@elsewhere.example"))
 	scimDo(a, tok.Token, acme, http.MethodDelete, "/Users/"+made.ID, "")
 	scimDo(a, "hbd_not-a-token", acme, http.MethodGet, "/Users", "")
-	list = activity(t, a, ada.Token, acme)
+	list = scimActivityOf(t, a, ada.Token, acme)
 	var got []string
 	for _, r := range list[:7] {
 		if r.TokenID == nil || *r.TokenID != tok.ID || r.Test {
@@ -227,13 +227,13 @@ func TestDirectorySyncTestAndActivity(t *testing.T) {
 	for range 50 {
 		scimDo(a, tok.Token, acme, http.MethodGet, "/Users?count=1", "")
 	}
-	if list := activity(t, a, alice.Token, acme); len(list) != 50 {
+	if list := scimActivityOf(t, a, alice.Token, acme); len(list) != 50 {
 		t.Errorf("the activity: %d requests, want 50", len(list))
 	}
 	if kept := count("true"); kept != 50 {
 		t.Errorf("kept: %d, want 50", kept)
 	}
-	if got := activity(t, a, bob.Token, globex); len(got) != 0 {
+	if got := scimActivityOf(t, a, bob.Token, globex); len(got) != 0 {
 		t.Errorf("Globex's activity: %+v", got)
 	}
 }
@@ -285,7 +285,7 @@ func TestDirectorySyncTestFailing(t *testing.T) {
 		wrote != http.StatusForbidden {
 		t.Errorf("writing with a test's credential: %d, want 403", wrote)
 	}
-	if list := activity(t, a, ps["Alice"].Token, acme); len(list) != 4 || list[3].Operation != "create" ||
+	if list := scimActivityOf(t, a, ps["Alice"].Token, acme); len(list) != 4 || list[3].Operation != "create" ||
 		list[3].Outcome != "refused" || !list[3].Test {
 		t.Errorf("the activity: %+v", list)
 	}

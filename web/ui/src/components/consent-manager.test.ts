@@ -49,7 +49,9 @@ test("the banner asks about the purposes waiting, accepting and rejecting lookin
   const store = loaded();
   store.register("analytics");
   const html = render(store, createElement(ConsentBanner));
-  assert.match(html, /<section aria-labelledby="[^"]+"[^>]*><h2 id=/);
+  const labelled = /<section aria-labelledby="([^"]+)"[^>]*><div data-slot="card"/.exec(html);
+  assert.ok(labelled, html);
+  assert.ok(html.includes(`<h2 id="${labelled[1]}">`), "the banner is named by its heading");
   assert.match(html, /would like to use analytics\./);
   const buttons = [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>(Accept all|Reject all)<\/button>/g)];
   assert.equal(buttons.length, 2, html);

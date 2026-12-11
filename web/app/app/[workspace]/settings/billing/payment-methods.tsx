@@ -9,7 +9,7 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import type { PaymentMethod } from "@/lib/api";
 import { cardLabel } from "@/lib/plans";
 

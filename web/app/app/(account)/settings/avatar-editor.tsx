@@ -135,7 +135,7 @@ export function AvatarEditor({ account }: { account: Account }) {
         />
       </div>
       <Dialog open={source !== null} onOpenChange={(open) => !open && !pending && close()}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Your new picture</DialogTitle>
             <DialogDescription>It&apos;s cropped to a square from the middle. Zoom in to frame it.</DialogDescription>

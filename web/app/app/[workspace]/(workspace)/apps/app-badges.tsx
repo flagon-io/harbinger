@@ -1,11 +1,13 @@
 import { BadgeCheckIcon } from "lucide-react";
 
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { type InstallableApp, progressLabel } from "@/lib/apps";
 
 // What an app's name is shown with, on the marketplace's cards and on its install screen: who it's by, whether this
-// workspace has installed it, and, for one of Harbinger's own, how far along it is.
+// workspace has installed it, and, for one of Harbinger's own, how far along it is. Who it's by is the workspace's
+// status badge where it's Harbinger (settled); another workspace's app is named in a plain outline badge.
 export function AppBadges({
   app,
 }: {
@@ -15,15 +17,15 @@ export function AppBadges({
   return (
     <>
       {app.by_harbinger ? (
-        <Badge variant="secondary">
+        <StatusBadge tone="settled">
           <BadgeCheckIcon aria-hidden data-icon="inline-start" />
           By Harbinger
-        </Badge>
+        </StatusBadge>
       ) : (
         app.workspace_name && <Badge variant="outline">By {app.workspace_name}</Badge>
       )}
-      {app.installation_id !== null && <Badge>Installed</Badge>}
-      {progress && <Badge variant="outline">{progress}</Badge>}
+      {app.installation_id !== null && <StatusBadge tone="live">Installed</StatusBadge>}
+      {progress && <StatusBadge tone="pending">{progress}</StatusBadge>}
     </>
   );
 }

@@ -7,7 +7,7 @@ import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type WorkspaceAuthorizedApp, workspaceAppsPath } from "@/lib/authorized-apps";

@@ -1,0 +1,30 @@
+[
+  {
+    "place_id": 344781994,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "way",
+    "osm_id": 628632720,
+    "lat": "39.7594283",
+    "lon": "-75.5640847",
+    "category": "highway",
+    "type": "tertiary",
+    "place_rank": 26,
+    "importance": 0.053398694590676705,
+    "addresstype": "tertiary",
+    "name": "Delaware Avenue",
+    "display_name": "Delaware Avenue, Trolley Square, Kentmere, Wilmington, New Castle County, Delaware, 19806, United States",
+    "address": {
+      "road": "Delaware Avenue",
+      "neighbourhood": "Trolley Square",
+      "hamlet": "Kentmere",
+      "city": "Wilmington",
+      "county": "New Castle County",
+      "state": "Delaware",
+      "ISO3166-2-lvl4": "US-DE",
+      "postcode": "19806",
+      "country": "United States",
+      "country_code": "us"
+    },
+    "boundingbox": ["39.7583160", "39.7605392", "-75.5653056", "-75.5628650"]
+  }
+]

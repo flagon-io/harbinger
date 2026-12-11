@@ -7,9 +7,9 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { contactFilter, kindLabel, listQuery } from "@/lib/contacts";
 import type { Customer } from "@/lib/customers";
@@ -51,9 +51,9 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
   const base = `/${slug}/customers`;
   return (
     <>
-      <SettingsHeader title="Customers">
+      <PageHeader title="Customers">
         <p>{customersIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...allCustomersSection}
