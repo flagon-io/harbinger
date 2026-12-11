@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -18,9 +19,13 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/recurrence"
+	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/agreements"
+	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 )
 
 // now is the tests' today: a Monday morning in Delaware.
@@ -366,5 +371,57 @@ func TestAnotherWorkspacesAreNotFound(t *testing.T) {
 	if rec := a.do(owner, http.MethodGet, "/agreements/"+ag.ID.String(), ""); rec.Code != http.StatusOK ||
 		decode[agreements.Agreement](t, rec).Version != ag.Version {
 		t.Errorf("the first workspace's, after another made one with its ID: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Another service makes an agreement through the client, in the workspace it names: as the public create makes one,
+// its ID sent again the same agreement, and in that workspace alone.
+func TestCreationsThroughTheClient(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	client := agreementsclient.New(rpc.InProcess("agreements", a.svc.Internal(), servicetoken.Ephemeral()))
+	tenant, other := databasetest.NewTenant(), databasetest.NewTenant()
+	id := typeid.AgreementID(uuid.NewV7())
+	in := agreementsclient.Creation{Workspace: typeid.WorkspaceID(tenant), Agreement: agreementsclient.NewAgreement{
+		ID: id, Customer: agreementsclient.Customer{Name: "Sample Customer"},
+		Address: agreementsclient.Address{Country: "US", Lines: []string{"1 Example Way"}, Locality: "Newark",
+			Region: "DE", PostalCode: "19711"},
+		Service: agreementsclient.Service{Name: "Seasonal visit", DurationSeconds: 3600},
+		Recurrence: recurrence.Rule{Rule: "FREQ=MONTHLY;INTERVAL=3", Starts: "2027-02-01T09:00:00",
+			Zone: "America/New_York", Exclusions: []string{}, Additions: []string{}},
+		Initial: &agreementsclient.Initial{
+			At:    agreementsclient.LocalTime{Local: "2027-01-12T09:00:00", Zone: "America/New_York"},
+			Price: agreementsclient.Amount{Amount: 8900, Currency: "USD"}},
+		Price: agreementsclient.Price{Amount: 12900, Currency: "USD", Per: "visit"},
+		Notes: "From quote Q-0001."}}
+	ctx := context.Background()
+	made, err := client.Create(ctx, in)
+	if err != nil || made.ID != id {
+		t.Fatalf("made %v: %v", made.ID, err)
+	}
+	if again, err := client.Create(ctx, in); err != nil || again.ID != id {
+		t.Errorf("made again: %v %v", again.ID, err)
+	}
+	rec := a.do(tenant, http.MethodGet, "/agreements/"+id.String(), "")
+	ag := decode[agreements.Agreement](t, rec)
+	if rec.Code != http.StatusOK || ag.Notes != "From quote Q-0001." {
+		t.Errorf("read back: %d %s", rec.Code, rec.Body)
+	}
+	if got := len(a.visits(tenant, ag)); got < 2 {
+		t.Errorf("%d visits made, want the initial and the recurring", got)
+	}
+	if rec := a.do(other, http.MethodGet, "/agreements/"+id.String(), ""); rec.Code != http.StatusNotFound {
+		t.Errorf("from another workspace: %d", rec.Code)
+	}
+	changed := in
+	changed.Agreement.Price.Amount = 1
+	if _, err := client.Create(ctx, changed); !errors.Is(err, agreementsclient.ErrTaken) {
+		t.Errorf("its ID for another agreement: %v", err)
+	}
+	invalid := in
+	invalid.Agreement.ID = typeid.AgreementID(uuid.NewV7())
+	invalid.Agreement.Recurrence.Zone = "Nowhere/Else"
+	if _, err := client.Create(ctx, invalid); !errors.Is(err, agreementsclient.ErrInvalid) {
+		t.Errorf("an agreement that can't be: %v", err)
 	}
 }

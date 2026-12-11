@@ -7,22 +7,54 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/recurrence"
+	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/agreements/internal/store"
 )
 
 // Internal is the service's internal endpoints, for other services through its client (services/agreements/client),
-// in process or over the private network: never on the public API. Routing plans the visits and assigns them here.
+// in process or over the private network: never on the public API. Routing plans the visits and assigns them here;
+// Quotes makes the agreement a customer accepted.
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+agreementsclient.PlanningVisitsPath, s.planningVisitsEndpoint)
 	mux.HandleFunc("POST "+agreementsclient.AssignmentsPath, s.assignmentsEndpoint)
+	mux.HandleFunc("POST "+agreementsclient.CreationsPath, s.creationsEndpoint)
 	return mux
+}
+
+// creationsEndpoint makes an agreement in the workspace the call names, as the public create does: the same checks,
+// the same history and visits, and the same answer to its ID sent again.
+func (s *Service) creationsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Workspace typeid.WorkspaceID  `json:"workspace_id"`
+		Agreement createAgreementBody `json:"agreement"`
+	}
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil || in.Workspace.IsZero() ||
+		in.Agreement.ID == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := tenancy.WithTenant(r.Context(), in.Workspace.UUID())
+	out, err := s.createAgreement(ctx, &createAgreementInput{Body: in.Agreement})
+	var refused huma.StatusError
+	switch {
+	case errors.As(err, &refused):
+		w.WriteHeader(refused.GetStatus())
+	case err != nil:
+		slog.ErrorContext(ctx, "making an agreement", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(out.Status)
+		_ = json.MarshalWrite(w, agreementsclient.Made{ID: out.Body.ID})
+	}
 }
 
 func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request) {

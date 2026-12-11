@@ -83,7 +83,7 @@
         "name": "Quotes",
         "area": "sales",
         "summary": "Priced, sent and signed, without a spreadsheet.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "app"
       },
       {

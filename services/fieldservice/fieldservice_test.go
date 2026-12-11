@@ -3,6 +3,7 @@ package fieldservice_test
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -586,5 +587,50 @@ func TestSeed(t *testing.T) {
 	}
 	if len(all) != len(jobs()) || statuses["new"] != 6 || statuses["done"] == 0 || statuses["scheduled"] == 0 {
 		t.Errorf("seeded %d jobs, by status %v", len(all), statuses)
+	}
+}
+
+// Another service makes a job through the client, for work it sold, in the workspace it names: each line at the price
+// it was sold at, not the catalog's now; the same ID again is the same job, and the workspace's alone.
+func TestJobCreationsThroughTheClient(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w, other := a.world(), a.world()
+	id := typeid.JobID(uuid.NewV7())
+	in := fieldserviceclient.JobCreation{Workspace: typeid.WorkspaceID(w.tenant), ID: id,
+		Summary: "New unit installation", Notes: "From quote Q-0001.", CustomerID: w.customer.ID,
+		PlaceID: w.place.ID, Lines: []fieldserviceclient.SoldLine{{ID: typeid.JobLineID(uuid.NewV7()),
+			ItemID: w.tuneUp.ID, Name: "Seasonal tune-up", Kind: "service",
+			Quantity:  money.Quantity{Value: "2", Unit: "each"},
+			UnitPrice: money.Rate{Amount: "9900", Currency: "USD", Per: "each"}, TaxBehavior: "exclusive",
+			TaxCode: "general"}}}
+	ctx := context.Background()
+	job, err := a.client.Create(ctx, in)
+	if err != nil || job.ID != id || len(job.Lines) != 1 || job.Lines[0].Amount.Amount != 19800 ||
+		job.CustomerID != w.customer.ID || job.Status != "new" {
+		t.Fatalf("made %+v: %v", job, err)
+	}
+	if again, err := a.client.Create(ctx, in); err != nil || again.ID != id || again.Version != job.Version {
+		t.Errorf("made again: %+v %v", again, err)
+	}
+	rec := a.do(w.tenant, http.MethodGet, "/jobs/"+id.String(), "")
+	if got := decode[fieldservice.Job](t, rec); rec.Code != http.StatusOK || got.Customer.Name != "Avery Example" ||
+		got.Totals[0].Amount != 19800 {
+		t.Errorf("read back: %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(other.tenant, http.MethodGet, "/jobs/"+id.String(), ""); rec.Code != http.StatusNotFound {
+		t.Errorf("from another workspace: %d", rec.Code)
+	}
+	changed := in
+	changed.Summary = "Something else"
+	if _, err := a.client.Create(ctx, changed); !errors.Is(err, fieldserviceclient.ErrTaken) {
+		t.Errorf("its ID for another job: %v", err)
+	}
+	// Another workspace's place is no place here.
+	elsewhere := in
+	elsewhere.ID, elsewhere.CustomerID, elsewhere.PlaceID = typeid.JobID(uuid.NewV7()), other.customer.ID,
+		other.place.ID
+	if _, err := a.client.Create(ctx, elsewhere); !errors.Is(err, fieldserviceclient.ErrInvalid) {
+		t.Errorf("another workspace's place: %v", err)
 	}
 }

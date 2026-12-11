@@ -139,7 +139,7 @@ var needs = map[string]need{
 		audience: "Businesses that price work before it's agreed: one-time work, or a recurring plan the customer " +
 			"signs for.",
 		objects: []string{"Quote", "Quote line"}, pages: []string{"Quotes"},
-		sells:   []string{"quotes", "subscriptions"}},
+		sells: []string{"quotes", "subscriptions"}},
 	"forecasting": {requires: []string{"pipeline"}, scopes: []manifest.ScopeRequest{
 		because(scope.MembersRead, "Forecasts by the member who owns each deal."),
 		because(scope.TeamsRead, "Forecasts by team.")},

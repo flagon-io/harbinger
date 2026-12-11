@@ -292,9 +292,21 @@ func (s *Service) createJob(ctx context.Context, in *createJobInput) (*jobOutput
 	if err != nil {
 		return nil, err
 	}
+	v, status, err := s.insertJob(ctx, params, lines)
+	if err != nil {
+		return nil, err
+	}
+	return s.answer(ctx, status, v)
+}
+
+// insertJob makes the job params says, with its lines, in the context's workspace: 201, or 200 for the same create
+// sent again with its ID, which answers the job as it is.
+func (s *Service) insertJob(ctx context.Context, params store.CreateJobParams, lines []store.AddLineParams) (view,
+	int, error) {
+	digest := params.CreateDigest
 	status := http.StatusCreated
 	var v view
-	err = s.inTenant(ctx, func(tx pgx.Tx) error {
+	err := s.inTenant(ctx, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
@@ -343,10 +355,7 @@ func (s *Service) createJob(ctx context.Context, in *createJobInput) (*jobOutput
 		}
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return s.answer(ctx, status, v)
+	return v, status, err
 }
 
 // answer is the job, as an operation answers it.
