@@ -40,6 +40,7 @@ import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
 import { footGroup, settingsNav, workspaceGroups, workspaceNav } from "./nav";
 import { WorkspaceSettingsCrumbs, WorkspaceSettingsNav } from "./settings/_settings/workspace-settings-sidebar";
+import { navCurrent, navRow } from "@/app/_shell/nav-row";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
 // the layout never waits on the address itself, so its frame is drawn the moment you navigate, before the server has
@@ -232,9 +233,9 @@ function InstalledOnly({ apps, app, children }: { apps: Promise<string[]>; app: 
 // start, back out of them.
 const fromYourSettings = (path: string) => path === "/settings" || path.startsWith("/settings/");
 
-// Thumb-sized rows on a phone's sheet; the page you're on in the brand's tint.
-const row = "max-md:h-11";
-const current = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
+// Thumb-sized rows on a phone's sheet; the page you're on in the brand's tint (_shell/nav-row.ts).
+const row = navRow;
+const current = navCurrent;
 
 // An entry that's built: a link to its page. Collapsed, its tooltip names it.
 function EntryLink({
