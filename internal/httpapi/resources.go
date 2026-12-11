@@ -205,7 +205,8 @@ var Resources = Registry{
 	// Planned: docs/engineering/search.md, and saved views, docs/engineering/filters.md.
 	{Workspace, "search", "search", ""},
 	{Workspace, "views", "search", ""},
-	// Planned: docs/engineering/reporting.md.
+	// Reporting: reports over the apps' events, and dashboards of their cards; goals and metrics are planned
+	// (docs/engineering/reporting.md).
 	{Workspace, "dashboards", "reporting", ""},
 	{Workspace, "goals", "reporting", ""},
 	{Workspace, "metrics", "reporting", ""},

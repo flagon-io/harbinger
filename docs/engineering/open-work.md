@@ -317,6 +317,37 @@ skipping a job changed since the plan read it. Still to come:
 
 **Waits on:** the map needs a tile provider; the rest can start now.
 
+### Reporting, the rest
+
+[Reporting](../../services/reporting/README.md) answers the operators' daily reports and dashboards from the apps'
+events. Still to come:
+
+- **Backfill from state.** A subscription starts at its log's horizon (`events.FromStart`), and a log keeps a week, so
+  anything written before then, or before its producer had events, isn't counted. Field service's seed tells of its
+  older jobs once, which covers the Demo workspace. The general fix is `events.Backfill` for each subscription: each
+  producer pages its state, across workspaces, through an internal endpoint of its client. Add a rebuild with it
+  (`Follower.Reset`) to empty the read models and backfill again when a definition changes what it keeps.
+- **Receivables aging and payments.** Both are defined (`receivables/1`, `payments/1`) and answer 409 until Invoicing
+  and Payments publish invoices, payments and the ledger they post. Aging counts from the ledger, by days past due.
+- **Actual drive time.** Route efficiency compares planned stops with completed ones, and reports planned driving only.
+  Actual driving needs technicians' clock events (en route, arrived) from the field app.
+- **The workspace's time zone and fiscal year.** An agreement's visit falls on its local day, but a job carries no
+  zone, so a job's day is its UTC date. Weeks start on Monday, and months are calendar months. These follow the
+  workspace's settings once [Time, place and money](time-place-money.md) gives them.
+- **Revenue for visits priced by the period.** A visit of an agreement billed monthly or yearly adds no revenue to
+  production: that agreement's revenue is in recurring revenue. Spreading the period's price across its visits is a
+  new definition version (`production/2`).
+- **Money per currency.** Each answer assumes one currency, the first it meets. The design sums each currency apart
+  ([money](reporting.md#money)).
+- **Freshness.** `as_of` is when an answer was computed. It should be the oldest cursor the answer read, with the lag
+  shown on a card past five minutes ([freshness](reporting.md#freshness)).
+- **The design's general reports.** Aggregates on every list, metrics as definitions, sharing, goals and scheduled
+  reports, and answering as the viewer under the record policy ([Reporting](reporting.md)). These reports count
+  every record in the workspace, as no app here has a record policy yet.
+
+**Waits on:** receivables and payments wait on Invoicing and Payments, actual drive time on the field app's clock
+events, and time zones on the workspace's settings. Backfill can start now.
+
 ### Places, the rest
 
 [Places](places.md) keeps each address once, with its stored point, and Customers' places name it. Still to come:

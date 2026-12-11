@@ -150,6 +150,24 @@ WHERE sqlc.arg(reset)::boolean;
 -- name: ClearLines :exec
 DELETE FROM fieldservice.job_lines WHERE job_id = @job_id;
 
+-- name: JobsByID :many
+-- The jobs with these IDs, in the workspace.
+SELECT * FROM fieldservice.work_jobs WHERE id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY id;
+
+-- name: JobsWrittenHere :many
+-- The jobs this transaction wrote, for the events it records about them: none when it has written nothing.
+SELECT * FROM fieldservice.work_jobs
+WHERE change_xid = pg_current_xact_id_if_assigned()
+ORDER BY id;
+
+-- name: LastDone :many
+-- When each of these jobs was last marked done, by the device's clock when it said, else the server's: none for a
+-- job never done.
+SELECT DISTINCT ON (job_id) job_id, COALESCE(recorded_at, changed_at)::timestamptz AS done_at
+FROM fieldservice.job_status_changes
+WHERE job_id = ANY(@job_ids::uuid[]) AND to_status = 'done'
+ORDER BY job_id, changed_at DESC, id DESC;
+
 -- name: UnbookedJobs :many
 -- Open jobs with no visit booked whose arrival windows meet [from, until): a day's visits to plan that aren't booked.
 SELECT * FROM fieldservice.work_jobs

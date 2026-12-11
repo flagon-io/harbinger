@@ -20,6 +20,7 @@ export const idPrefixes = {
   customer: "customer",
   customerPlace: "place",
   customerRole: "custrole",
+  dashboard: "dash",
   deal: "deal",
   delivery: "delivery",
   export: "export",

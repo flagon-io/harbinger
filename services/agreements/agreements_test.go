@@ -16,6 +16,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -39,7 +40,7 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, jobs.Migrations(agreements.Name),
+	pool := databasetest.Open(t, jobs.Migrations(agreements.Name), events.Migrations(agreements.Name),
 		migrate.Source{Schema: agreements.Name, FS: agreements.New(nil).Migrations()})
 	svc := agreements.New(pool).WithClock(func() time.Time { return now })
 	mux := http.NewServeMux()
@@ -249,9 +250,9 @@ func TestRecordingAVisit(t *testing.T) {
 	if rec := a.do(tenant, http.MethodPost, path, done); rec.Code != http.StatusConflict {
 		t.Errorf("complete again: %d", rec.Code)
 	}
-	events := decode[[]agreements.VisitEvent](t, a.do(tenant, http.MethodGet, path, ""))
-	if len(events) != 2 || events[0].Recorded.Point == nil || events[1].SignedBy != "Sample Customer" {
-		t.Errorf("events %+v", events)
+	visitEvents := decode[[]agreements.VisitEvent](t, a.do(tenant, http.MethodGet, path, ""))
+	if len(visitEvents) != 2 || visitEvents[0].Recorded.Point == nil || visitEvents[1].SignedBy != "Sample Customer" {
+		t.Errorf("events %+v", visitEvents)
 	}
 	got := decode[agreements.Visit](t, a.do(tenant, http.MethodGet, "/visits/"+v.ID.String(), ""))
 	if got.Status != "completed" || got.StartedAt.Format(time.RFC3339) != "2027-01-12T14:05:00Z" ||
