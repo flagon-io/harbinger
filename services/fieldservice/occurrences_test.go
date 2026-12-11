@@ -251,12 +251,21 @@ func TestVisits(t *testing.T) {
 	if err := log.Settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b, err := log.Read(t.Context(), 0, events.Filter{}, events.ReadLimit, 0)
-	if err != nil {
-		t.Fatal(err)
+	// Every page: the log is the whole database's, other tests' events and earlier runs' included.
+	var all []events.Event
+	for from := events.Position(0); ; {
+		b, err := log.Read(t.Context(), from, events.Filter{}, events.ReadLimit, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, b.Events...)
+		if b.Through >= b.Head || b.Through == from {
+			break
+		}
+		from = b.Through
 	}
 	seen := map[string]int{}
-	for _, e := range b.Events {
+	for _, e := range all {
 		if e.Workspace != w.tenant {
 			continue
 		}
