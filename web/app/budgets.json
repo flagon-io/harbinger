@@ -49,7 +49,7 @@
     "/[workspace]/settings/billing": 305,
     "/[workspace]/settings/domains": 310,
     "/[workspace]/schedule": 315,
-    "/[workspace]/schedule/resources": 310,
+    "/[workspace]/schedule/resources": 315,
     "/[workspace]/schedule/resources/[resource]": 315,
     "/[workspace]/settings/ai": 310,
     "/[workspace]/settings/integrations": 310,

@@ -618,7 +618,7 @@ func TestChangesFeed(t *testing.T) {
 	if rec := a.do(w.tenant, http.MethodGet, "/agreements/"+two.ID.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("a deleted agreement: %d", rec.Code)
 	}
-	occ := a.await(1, func() *httptest.ResponseRecorder { return a.do(w.tenant, http.MethodGet, "/occurrences/changes", "") })
+	occ := a.await(8, func() *httptest.ResponseRecorder { return a.do(w.tenant, http.MethodGet, "/occurrences/changes", "") })
 	if feed := decode[[]agreements.Occurrence](t, occ); len(feed) < 8 {
 		t.Errorf("the occurrences' feed: %d", len(feed))
 	}
