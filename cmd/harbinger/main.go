@@ -291,7 +291,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
 		files: filesservice.New(ps.of("files")), automation: automation.New(ps.of(automation.Name)),
 		quotes: quotes.New(ps.of(quotes.Name)), reporting: reporting.New(ps.of(reporting.Name)),
-		limits:    ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
