@@ -28,7 +28,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
     ["Third-party access", ["Authorized apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
     ["Archive", ["Security log", "Import and export"]],
-    ["Developer settings", ["Apps"]],
+    ["Developer settings", ["Registered apps"]],
   ]);
 });
 
@@ -104,8 +104,8 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   assert.equal(current("/acme/settings/directory-sync"), "Directory sync");
   assert.equal(current("/acme/settings/agents"), "Agents and MCP");
   // A registered app and registering one are Developer settings' Apps.
-  assert.equal(current("/acme/settings/apps/new"), "Apps");
-  assert.equal(current("/acme/settings/apps/019b0a4e"), "Apps");
+  assert.equal(current("/acme/settings/apps/new"), "Registered apps");
+  assert.equal(current("/acme/settings/apps/019b0a4e"), "Registered apps");
   // A list's new and its items, and an item's own pages, are the list's.
   assert.equal(current("/acme/settings/webhooks/new"), "Webhooks");
   assert.equal(current("/acme/settings/webhooks/019b0a4e"), "Webhooks");

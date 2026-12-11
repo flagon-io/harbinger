@@ -28,6 +28,7 @@ import {
   dayIn,
   durationLabel,
   formatClock,
+  formatClockFrom,
   formatLongDay,
   isDay,
   isZone,
@@ -115,6 +116,7 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
       appliedAt.set(r.visit_id, [...(appliedAt.get(r.visit_id) ?? []), r]);
     }
   }
+  const open = unassigned.ok ? unassigned.data : [];
 
   return (
     <>
@@ -151,7 +153,10 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
               </Button>
             </Form>
           </div>
-          <p className="text-xs text-muted-foreground">Times are in {zone.replaceAll("_", " ")}.</p>
+          <p className="text-xs text-muted-foreground">
+            The day is in this device&apos;s time zone, {zone.replaceAll("_", " ")}. Each visit is at its own
+            place&apos;s time, its zone named when it&apos;s another.
+          </p>
         </nav>
 
         {mine.ok ? (
@@ -171,8 +176,10 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
                   </EmptyMedia>
                   <EmptyTitle>No visits for you this day</EmptyTitle>
                   <EmptyDescription>
-                    When visits are assigned to you, they&apos;re listed here in your route&apos;s order. Take one
-                    nobody has yet from below, or look at another day.
+                    When visits are assigned to you, they&apos;re listed here in your route&apos;s order.{" "}
+                    {open.length > 0
+                      ? "Take one nobody has yet from below, or look at another day."
+                      : "Look at another day."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -183,6 +190,7 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
                     key={v.id}
                     visit={v}
                     n={i + 1}
+                    zone={zone}
                     workspaceId={workspaceId}
                     slug={slug}
                     records={records}
@@ -196,17 +204,17 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
           <LoadError title="Your day can't be loaded just now" requestId={mine.requestId} />
         )}
 
-        {unassigned.ok && unassigned.data.length > 0 && (
+        {open.length > 0 && (
           <SettingsSection {...openSection}>
             <SettingsList label="Not assigned yet">
-              {unassigned.data.map((v) => (
+              {open.map((v) => (
                 <ListRow
                   key={v.id}
                   icon={<MapPinIcon />}
                   title={
                     <>
                       <span className="min-w-0 wrap-break-word">{v.customer_name}</span>
-                      <span className="text-muted-foreground">{formatClock(v.scheduled.local)}</span>
+                      <span className="text-muted-foreground">{formatClockFrom(v.scheduled, zone)}</span>
                     </>
                   }
                   description={`${v.service_name} · ${addressLine(v.address)}`}
@@ -231,12 +239,14 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
 }
 
 /**
- * One stop on the route: its number, when, who, what and where, where it stands, what can be done there, and the
- * regulated products applied there, oldest first, with the way to record more.
+ * One stop on the route: its number, when (on its own clock, naming its zone where it isn't the day's), who, what and
+ * where, where it stands, what can be done there, and the regulated products applied there, oldest first, with the
+ * way to record more.
  */
 function Stop({
   visit: v,
   n,
+  zone,
   workspaceId,
   slug,
   records,
@@ -244,6 +254,7 @@ function Stop({
 }: {
   visit: Visit;
   n: number;
+  zone: string;
   workspaceId: string;
   slug: string;
   records: RecordsContext;
@@ -263,8 +274,8 @@ function Stop({
             </h3>
           </CardTitle>
           <CardDescription>
-            {formatClock(v.scheduled.local)} to {formatClock(end)} · {durationLabel(v.duration_seconds)} ·{" "}
-            {v.service_name}
+            {formatClock(v.scheduled.local)} to {formatClockFrom({ local: end, zone: v.scheduled.zone }, zone)} ·{" "}
+            {durationLabel(v.duration_seconds)} · {v.service_name}
           </CardDescription>
           <CardAction>
             <VisitStatusBadge status={v.status} />

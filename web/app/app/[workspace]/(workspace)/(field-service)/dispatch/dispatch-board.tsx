@@ -28,7 +28,7 @@ import {
   openBandsIn,
   type Resource,
 } from "@/lib/schedule";
-import { convertLocal, formatDate, isZone } from "@/lib/zoned";
+import { boardZoneLabel, convertLocal, formatDate, isZone } from "@/lib/zoned";
 
 import { scheduleVisit } from "../jobs/actions";
 import { toastFailure } from "../jobs/toast-failure";
@@ -148,7 +148,7 @@ export function DispatchBoard({
       <SettingsSection
         id="dispatch-day"
         title={formatDate(date, locale)}
-        description={`Times in ${zone.replaceAll("_", " ")}`}
+        description={boardZoneLabel(zone, resources[0]?.calendar.zone === zone ? resources[0].name : undefined)}
         action={<DayNav base={base} previous={previous} next={next} isToday={isToday} slug={slug} />}
       >
         <div className="flex flex-col gap-6 xl:flex-row">

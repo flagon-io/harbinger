@@ -71,7 +71,7 @@ export function Month({ month }: { month: BillingMonth }) {
                 <TableCell className="text-right tabular-nums">{amount(meter.meter, meter.used)}</TableCell>
                 <TableCell className="text-right tabular-nums">{amount(meter.meter, meter.allowance)}</TableCell>
                 <TableCell className="text-right tabular-nums">{amount(meter.meter, meter.projected)}</TableCell>
-                <TableCell className="whitespace-normal">{freeState(meter, month.free.meters[i])}</TableCell>
+                <TableCell>{freeState(meter, month.free.meters[i])}</TableCell>
               </TableRow>
             ))}
           </TableBody>

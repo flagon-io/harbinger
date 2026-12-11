@@ -225,3 +225,16 @@ export function formatDate(date: string, locale?: string): string {
     timeZone: "UTC",
   }).format(wallMs(localParts(date)));
 }
+
+/** A zone as people read it: "America/New York". */
+export function zoneName(zone: string): string {
+  return zone.replaceAll("_", " ");
+}
+
+/**
+ * Which zone a day board's times are in, and why: a board runs on its first resource's calendar, so it says whose
+ * that is ("Times in America/New York, Ana Ruiz's time zone"), and nobody looking from another zone is misled.
+ */
+export function boardZoneLabel(zone: string, whose?: string): string {
+  return whose ? `Times in ${zoneName(zone)}, ${whose}'s time zone` : `Times in ${zoneName(zone)}`;
+}

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { LogoMark } from "@harbinger/ui/components/logo-mark";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 import { cn } from "@harbinger/ui/lib/utils";
@@ -26,22 +25,16 @@ export function headerLink(className?: string): string {
 export const headerMenuButton = "size-11 lg:hidden";
 
 /**
- * A header's logo, inside its link home: the full lockup from sm (640 pixels) up, where there's room and the name is
- * still to be learned; below it, on a phone, the mark alone, which names the link "Harbinger home". Only one of the two
- * is ever displayed, so the link is never named twice. The mark is in the brand's mark color (--mark), the name in the
- * text's. Sized by the link's text size (headerHome).
+ * A header's logo, inside its link home: the full lockup, the mark and the name, at every width, as the brand always
+ * is (never the mark alone in the name's place), which names the link "Harbinger". The mark is in the brand's mark
+ * color (--mark), the name in the text's. Sized by the link's text size (headerHome), a step smaller on a phone.
  */
 export function HeaderLogo() {
-  return (
-    <>
-      <Wordmark markColor="var(--mark)" className="max-sm:hidden" />
-      <LogoMark size={28} title="Harbinger home" className="text-mark sm:hidden" />
-    </>
-  );
+  return <Wordmark markColor="var(--mark)" />;
 }
 
-/** The link home around HeaderLogo: its size, and on a phone, a finger's 44 pixels square around the mark. */
-export const headerHome = "flex shrink-0 items-center text-3xl max-sm:-ms-2 max-sm:size-11 max-sm:justify-center";
+/** The link home around HeaderLogo: its size, a step smaller on a phone, and a finger's 44 pixels tall there. */
+export const headerHome = "flex shrink-0 items-center text-2xl sm:text-3xl max-sm:min-h-11";
 
 /**
  * A header's row: the full width of the page's container, 4rem tall (--header-row), the logo at its start. Every

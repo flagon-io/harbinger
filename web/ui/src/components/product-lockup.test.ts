@@ -1,5 +1,5 @@
-// ProductLockup, rendered on the server as a page is: the slash is only drawn, never read or copied, and the element
-// it's rendered as (a link home, a dialog's title) is called "Harbinger Docs" whole.
+// ProductLockup, rendered on the server as a page is: Harbinger's name is always written out, the slash is only drawn,
+// never read or copied, and the element it's rendered as (a link home, a dialog's title) is called "Harbinger Docs".
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -21,14 +21,14 @@ test("the slash is hidden from assistive technology and can't be selected", () =
   assert.match(slash[0], /class="[^"]*\bselect-none\b/);
 });
 
-test("the text left to copy or read is the product's name alone", () => {
+test("the text left to copy or read is Harbinger's name, written in full, and the product's", () => {
   const html = renderToStaticMarkup(createElement(ProductLockup, { product: "Docs" }));
   // Everything but the slash and the mark's drawing: what a selection would copy.
   const text = html
     .replace(slashOf(html)![0], "")
     .replace(/<svg[\s\S]*?<\/svg>/g, "")
     .replace(/<[^>]+>/g, "");
-  assert.equal(text, "Docs");
+  assert.equal(text, "Harbinger Docs");
 });
 
 test("rendered as a link, the link is called Harbinger and the product, and the mark isn't read twice", () => {
@@ -44,9 +44,11 @@ test("rendered as a link, the link is called Harbinger and the product, and the 
   assert.equal(productLabel("Status"), "Harbinger Status");
 });
 
-test("as a plain span, with nothing to label, the mark says Harbinger itself", () => {
+test("as a plain span, with nothing to label, the name says Harbinger and the mark is hidden", () => {
   const html = renderToStaticMarkup(createElement(ProductLockup, { product: "Status" }));
   assert.match(html, /^<span\b(?![^>]*aria-label)[^>]*>/);
-  assert.match(html, /<svg[^>]*role="img"[^>]*aria-label="Harbinger"/);
+  assert.match(html, /<svg[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(html, /role="img"/);
+  assert.match(html, /<\/svg>Harbinger<span/);
   assert.match(html, />Status<\/span>$/);
 });
