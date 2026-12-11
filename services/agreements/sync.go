@@ -176,6 +176,9 @@ func (s *Service) send(ctx context.Context, a store.AgreementsAgreement, rows []
 			}
 			if v := st.Visit; v != nil {
 				p.FieldVisitID, p.VisitStatus, p.CompletedAt = new(v.ID.UUID()), &v.Status, v.CompletedAt
+				if v.ResourceID != nil {
+					p.ResourceID = new(v.ResourceID.UUID())
+				}
 			}
 			if _, err := q.Synced(ctx, p); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err // no rows: changed since it was sent, so it's sent again
@@ -265,7 +268,9 @@ func (s *Service) EventFollower() *events.Follower {
 		var subs []events.Subscription
 		if s.fieldservice != nil {
 			subs = append(subs, events.Subscription{Name: Name + ".visits", Source: s.fieldservice.Events(),
-				Types: fieldserviceclient.EventTypes(), Handle: s.visitEvent})
+				Types: []events.Declaration{fieldserviceclient.VisitAssigned.Declared(),
+					fieldserviceclient.VisitCompleted.Declared(), fieldserviceclient.VisitNotCompleted.Declared(),
+					fieldserviceclient.VisitCancelled.Declared()}, Handle: s.visitEvent})
 		}
 		s.follower = events.NewFollower(s.pool, Name, subs...)
 	})
@@ -302,7 +307,14 @@ func (s *Service) visitEvent(ctx context.Context, tx pgx.Tx, e events.Event) err
 		Status: p.Status, StatusReason: p.StatusReason, ResourceID: p.Resource, ArrivedAt: p.ArrivedAt,
 		CompletedAt: p.CompletedAt}}
 	status, reason := settled(r, state)
-	_, err = q.ApplyOutcome(ctx, store.ApplyOutcomeParams{ID: r.ID, Status: status, FieldVisitID: new(p.Visit.UUID()),
-		VisitStatus: &p.Status, StatusReason: reason, OutcomeVersion: e.SubjectVersion, CompletedAt: p.CompletedAt})
-	return err
+	out := store.ApplyOutcomeParams{ID: r.ID, Status: status, FieldVisitID: new(p.Visit.UUID()),
+		VisitStatus: &p.Status, StatusReason: reason, OutcomeVersion: e.SubjectVersion, CompletedAt: p.CompletedAt}
+	if p.Resource != nil {
+		out.ResourceID = new(p.Resource.UUID())
+	}
+	if _, err := q.ApplyOutcome(ctx, out); err != nil {
+		return err
+	}
+	// The follower's transaction holds many events, so it records the event of this occurrence alone.
+	return s.publishOccurrences(ctx, tx, r.ID)
 }

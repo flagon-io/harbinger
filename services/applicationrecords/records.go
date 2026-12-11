@@ -321,7 +321,10 @@ func (s *Service) createRecord(ctx context.Context, in *createRecordInput) (*rec
 			return httpapi.IDTaken()
 		}
 		row, err = q.GetRecord(ctx, params.ID)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.recordMade(ctx, tx, row.ApplicationrecordsRecord)
 	})
 	if err != nil {
 		return nil, err

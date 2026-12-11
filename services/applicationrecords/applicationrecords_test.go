@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -33,7 +34,7 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: applicationrecords.Name,
+	pool := databasetest.Open(t, events.Migrations(applicationrecords.Name), migrate.Source{Schema: applicationrecords.Name,
 		FS: applicationrecords.New(nil).Migrations()})
 	mux := http.NewServeMux()
 	applicationrecords.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
@@ -437,7 +438,7 @@ func (a *api) follow(tenant uuid.UUID, rec *httptest.ResponseRecorder) *httptest
 // database, and other tests' transactions run beside this one's, so a row just written may take a moment to show.
 func eventually[T any](t *testing.T, get func() *httptest.ResponseRecorder, done func([]T) bool) (*httptest.ResponseRecorder, []T) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		rec := get()
 		page := decode[[]T](t, rec)

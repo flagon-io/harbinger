@@ -2,11 +2,14 @@ import {
   BoxesIcon,
   Building2Icon,
   ContactRoundIcon,
+  GaugeIcon,
   HandshakeIcon,
   KanbanIcon,
   CalendarClockIcon,
   CalendarRangeIcon,
+  ChartColumnIcon,
   ClipboardListIcon,
+  FileSignatureIcon,
   FlaskConicalIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
@@ -45,6 +48,16 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "tasks", label: "My tasks", icon: ListTodoIcon, to: { path: "tasks" } },
     ],
   },
+  // How the business is doing: dashboards, a screen of the numbers checked every morning (the workspace's own, and
+  // each member's), and the reports they come from, each with its filters, its chart and its rows to download.
+  {
+    id: "insight",
+    label: "Insight",
+    entries: [
+      { id: "dashboards", label: "Dashboards", icon: GaugeIcon, to: { path: "dashboards" } },
+      { id: "reports", label: "Reports", icon: ChartColumnIcon, to: { path: "reports" } },
+    ],
+  },
   // Service done again and again: the agreements that promise it, and the regulated products applied on
   // their visits, kept as regulators require.
   {
@@ -78,6 +91,13 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "pipeline", label: "Pipeline", icon: KanbanIcon, to: { path: "sales" } },
       { id: "deals", label: "Deals", icon: HandshakeIcon, to: { path: "sales/deals" } },
     ],
+  },
+  // The Quotes app's: prices offered a customer, sent as a link they sign at. An app of its own, so its own group.
+  {
+    id: "quotes",
+    label: "Quotes",
+    app: "quotes",
+    entries: [{ id: "quotes", label: "Quotes", icon: FileSignatureIcon, to: { path: "quotes" } }],
   },
   // What the business does and sells: its catalog of services and products, each with its price, and its schedule:
   // who and what it books, and when.

@@ -187,6 +187,7 @@ UPDATE agreements.visits SET
   job_id = coalesce(sqlc.narg(job_id), job_id), status = sqlc.arg(status),
   field_visit_id = coalesce(sqlc.narg(field_visit_id), field_visit_id),
   visit_status = coalesce(sqlc.narg(visit_status), visit_status),
+  resource_id = coalesce(sqlc.narg(resource_id), resource_id),
   status_reason = sqlc.narg(status_reason),
   completed_at = coalesce(completed_at, sqlc.narg(completed_at)),
   version = CASE WHEN (status, status_reason) IS NOT DISTINCT FROM (sqlc.arg(status)::text, sqlc.narg(status_reason)::text)
@@ -200,9 +201,31 @@ RETURNING *;
 -- How the occurrence's visit went, from Field service's events: newer than what it holds, or nothing.
 UPDATE agreements.visits SET
   status = sqlc.arg(status), field_visit_id = sqlc.arg(field_visit_id), visit_status = sqlc.arg(visit_status),
-  status_reason = sqlc.narg(status_reason), outcome_version = sqlc.arg(outcome_version),
+  resource_id = sqlc.narg(resource_id), status_reason = sqlc.narg(status_reason), outcome_version = sqlc.arg(outcome_version),
   completed_at = coalesce(sqlc.narg(completed_at), completed_at),
   job_synced_version = CASE WHEN job_synced_version = version THEN version + 1 ELSE job_synced_version END,
   version = version + 1
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: AgreementsWrittenHere :many
+-- The agreements this transaction wrote, for the events it records about them: none when it has written nothing.
+SELECT * FROM agreements.agreements
+WHERE changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY id;
+
+-- name: OccurrencesWrittenHere :many
+-- The occurrences this transaction wrote, with their agreement's customer: for the events it records about them.
+SELECT sqlc.embed(v), a.customer_id AS agreement_customer_id
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY v.id;
+
+-- name: OccurrencesByID :many
+-- These occurrences, with their agreement's customer: for the events the follower records about what it wrote.
+SELECT sqlc.embed(v), a.customer_id AS agreement_customer_id
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY v.id;

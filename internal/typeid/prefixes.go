@@ -81,6 +81,8 @@ type (
 	address       struct{}
 	file          struct{}
 	fileVersion   struct{}
+	quote         struct{}
+	quoteLine     struct{}
 	workflow      struct{}
 	workflowRun   struct{}
 	runStep       struct{}
@@ -88,6 +90,7 @@ type (
 	msgTemplate   struct{}
 	outMessage    struct{}
 	consent       struct{}
+	dashboard     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -169,9 +172,12 @@ func (comment) prefix() string       { return "comment" }
 func (entry) prefix() string         { return "entry" }
 func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
+func (quote) prefix() string         { return "quote" }
+func (quoteLine) prefix() string     { return "quoteline" }
 func (workflow) prefix() string      { return "workflow" }
 func (workflowRun) prefix() string   { return "workflowrun" }
 func (runStep) prefix() string       { return "runstep" }
+func (dashboard) prefix() string     { return "dash" }
 
 // The ID types, one for each kind.
 type (
@@ -325,6 +331,10 @@ type (
 	FileID = ID[file]
 	// FileVersionID is an ID starting filever_.
 	FileVersionID = ID[fileVersion]
+	// QuoteID is an ID starting quote_.
+	QuoteID = ID[quote]
+	// QuoteLineID is an ID starting quoteline_.
+	QuoteLineID = ID[quoteLine]
 	// WorkflowID is an ID starting workflow_.
 	WorkflowID = ID[workflow]
 	// WorkflowRunID is an ID starting workflowrun_.
@@ -339,6 +349,8 @@ type (
 	OutboundMessageID = ID[outMessage]
 	// ConsentID is an ID starting consent_.
 	ConsentID = ID[consent]
+	// DashboardID is an ID starting dash_.
+	DashboardID = ID[dashboard]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -424,6 +436,8 @@ var Types = []Type{
 	{"entry", "An entry on a record's timeline: something that happened to it or around it."},
 	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
 	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
+	{"quote", "A quote: a priced offer to a customer, sent for them to accept and sign, one revision of its number."},
+	{"quoteline", "One line of a quote: a catalog item, billed once or on a recurrence, at the price quoted."},
 	{"workflow", "A workspace's workflow: when something happens, or a date comes, what's done, without code."},
 	{"workflowrun", "One run of a workflow: the event or date that started it, and how its actions went."},
 	{"runstep", "One action of a workflow's run: its input, its attempts, its outcome and its error."},
@@ -431,4 +445,5 @@ var Types = []Type{
 	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
 	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
 	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
+	{"dash", "A dashboard: the workspace's default, or a member's own set of report cards."},
 }

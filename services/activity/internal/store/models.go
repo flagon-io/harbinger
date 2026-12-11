@@ -37,15 +37,18 @@ type ActivityCommentRevision struct {
 }
 
 type ActivityEntry struct {
-	TenantID   uuid.UUID
-	ID         uuid.UUID
-	EventID    uuid.UUID
-	Type       string
-	ActorID    *uuid.UUID
-	ObjectKey  string
-	RecordID   uuid.UUID
-	Data       []byte
-	OccurredAt time.Time
+	TenantID             uuid.UUID
+	ID                   uuid.UUID
+	EventID              uuid.UUID
+	Type                 string
+	ActorID              *uuid.UUID
+	ObjectKey            string
+	RecordID             uuid.UUID
+	Data                 []byte
+	OccurredAt           time.Time
+	ActorWorkflowID      *uuid.UUID
+	ActorWorkflowRunID   *uuid.UUID
+	ActorWorkflowOwnerID *uuid.UUID
 }
 
 type ActivityIdempotencyKey struct {

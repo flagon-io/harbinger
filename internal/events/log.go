@@ -401,13 +401,7 @@ func (l *Log) read(ctx context.Context, from Position, f Filter, limit int) (Bat
 			if err := json.Unmarshal(actor, &a); err != nil {
 				return err
 			}
-			e.Actor = Actor{Kind: a.Kind}
-			if a.ID != nil {
-				e.Actor.ID = *a.ID
-			}
-			if a.User != nil {
-				e.Actor.User = *a.User
-			}
+			e.Actor = a.actor()
 			size += len(data) + 512
 			b.Events = append(b.Events, e)
 			cut = size > readBytes

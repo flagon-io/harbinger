@@ -154,6 +154,14 @@ test("an entry reads as a sentence", () => {
     "Avery Stone unassigned a task",
   );
   assert.equal(entrySentence({ type: "record.merged", data: {} }, avery.id, people), "Avery Stone changed something");
+  assert.equal(
+    entrySentence({ type: "task.created", data: { title: "Check back" } }, null, people, {
+      id: "workflow_1",
+      run_id: "workflowrun_1",
+      owner_id: avery.id,
+    }),
+    "A workflow of Avery Stone's added the task “Check back”",
+  );
 });
 
 test("the comments' paths", () => {

@@ -29,9 +29,11 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	applicationrecordsclient "github.com/flagon-io/harbinger/services/applicationrecords/client"
 	"github.com/flagon-io/harbinger/services/applicationrecords/internal/store"
 )
 
@@ -43,13 +45,15 @@ var migrations embed.FS
 
 // Service is the application records service.
 type Service struct {
-	pool *pgxpool.Pool
-	keys *idempotency.Keys
+	pool   *pgxpool.Pool
+	keys   *idempotency.Keys
+	events *events.Log
 }
 
 // New returns the service, querying through pool as the app role.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, keys: idempotency.New(pool, Name)}
+	return &Service{pool: pool, keys: idempotency.New(pool, Name),
+		events: events.NewLog(pool, Name, applicationrecordsclient.EventTypes()...)}
 }
 
 // Name implements service.Service.

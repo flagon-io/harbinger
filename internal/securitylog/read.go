@@ -111,7 +111,10 @@ type Actor struct {
 	AppID                  *typeid.AppID                  `json:"app_id" nullable:"true" doc:"The app that acted, for the person or alone, or null: no app."`
 	WorkspaceAccessTokenID *typeid.WorkspaceAccessTokenID `json:"workspace_access_token_id" nullable:"true" doc:"The workspace access token that acted, as the workspace itself with no person, or null: none."`
 	OperatorID             *typeid.UserID                 `json:"operator_id" nullable:"true" doc:"The operator of the install who acted, as the install, never as a member, or null: none. Their name is in name; why they did it is in the install's own operator log, never here."`
-	Name                   *string                        `json:"name" nullable:"true" doc:"The person's or the operator's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no one or no token to name, or their account is gone." example:"Ada Lovelace"`
+	WorkflowID             *typeid.WorkflowID             `json:"workflow_id" nullable:"true" doc:"The workflow that acted, as itself, with no person pressing anything, or null: none."`
+	WorkflowRunID          *typeid.WorkflowRunID          `json:"workflow_run_id" nullable:"true" doc:"The workflow's run that acted, or null: none."`
+	WorkflowOwnerID        *typeid.UserID                 `json:"workflow_owner_id" nullable:"true" doc:"The member who owns the workflow that acted, whose role bounded what it could do: they didn't act themselves. Null: no workflow."`
+	Name                   *string                        `json:"name" nullable:"true" doc:"The person's or the operator's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log; for a workflow, its owner's. Null when there's no one or no token to name, or their account is gone." example:"Ada Lovelace"`
 	AvatarURL              *string                        `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
 	Via                    *string                        `json:"via" nullable:"true" enum:"assistant" doc:"What the person acted through: assistant, for an action the assistant took for them on their confirmation; null for anything else." example:"assistant"`
 }
@@ -192,12 +195,14 @@ type row struct {
 	User, App *uuid.UUID
 	Token     *uuid.UUID
 	Operator  *uuid.UUID
-	Via       string
-	Operation string
-	Subjects  map[string]string
-	Details   map[string]any
-	RequestID string
-	CreatedAt time.Time
+	// Workflow, WorkflowRun and WorkflowOwner are a workflow's that acted.
+	Workflow, WorkflowRun, WorkflowOwner *uuid.UUID
+	Via                                  string
+	Operation                            string
+	Subjects                             map[string]string
+	Details                              map[string]any
+	RequestID                            string
+	CreatedAt                            time.Time
 }
 
 // list reads a page of table, newest first, in the transaction in gives it (as the person, or in the workspace's
@@ -258,7 +263,8 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 		until = &f.Until
 	}
 	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id,
-		actor_operator_id, via, operation, subjects, details, request_id, created_at
+		actor_operator_id, actor_workflow_id, actor_workflow_run_id, actor_workflow_owner_id, via, operation, subjects,
+		details, request_id, created_at
 		FROM `+table+`
 		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
 		  AND ($2::timestamptz IS NULL OR created_at >= $2)
@@ -272,8 +278,8 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var e row
 		var subjects, details []byte
-		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &e.Via, &e.Operation, &subjects,
-			&details, &e.RequestID, &e.CreatedAt); err != nil {
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &e.Workflow, &e.WorkflowRun,
+			&e.WorkflowOwner, &e.Via, &e.Operation, &subjects, &details, &e.RequestID, &e.CreatedAt); err != nil {
 			return e, err
 		}
 		if err := json.Unmarshal(details, &e.Details); err != nil {
@@ -295,6 +301,9 @@ func (r *Reader) named(ctx context.Context, rows []row) (map[uuid.UUID]Person, e
 		}
 		if e.Operator != nil {
 			ids = append(ids, *e.Operator)
+		}
+		if e.WorkflowOwner != nil {
+			ids = append(ids, *e.WorkflowOwner)
 		}
 		for _, name := range personSubjects {
 			if id, err := uuid.Parse(e.Subjects[name]); err == nil {
@@ -360,6 +369,14 @@ func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) Eve
 		b.Actor.OperatorID = (*typeid.UserID)(e.Operator)
 		if p, ok := people[*e.Operator]; ok {
 			b.Actor.Name, b.Actor.AvatarURL = displayName(p), p.AvatarURL
+		}
+	}
+	b.Actor.WorkflowID = (*typeid.WorkflowID)(e.Workflow)
+	b.Actor.WorkflowRunID = (*typeid.WorkflowRunID)(e.WorkflowRun)
+	b.Actor.WorkflowOwnerID = (*typeid.UserID)(e.WorkflowOwner)
+	if e.Workflow != nil && e.WorkflowOwner != nil {
+		if p, ok := people[*e.WorkflowOwner]; ok {
+			b.Actor.Name = displayName(p) // its owner's: the log can't read workflows' names
 		}
 	}
 	b.Subjects = subjectsOf(e.Subjects, people)

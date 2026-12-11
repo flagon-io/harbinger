@@ -92,6 +92,11 @@ test("who acted is named, or said to be an app, a gone account or the installati
   assert.equal(actorName({ ...nobody, workspace_access_token_id: dan }), "A workspace token");
   assert.equal(actorName({ ...nobody, operator_id: dan, name: "Ada" }), "An operator of this install: Ada");
   assert.equal(actorName({ ...nobody, operator_id: dan }), "An operator of this install");
+  assert.equal(
+    actorName({ ...nobody, workflow_id: dan, workflow_owner_id: alice, name: "Ada" }),
+    "A workflow of Ada's",
+  );
+  assert.equal(actorName({ ...nobody, workflow_id: dan }), "A workflow");
 });
 
 test("a filter is read from the page's address, and refused where the API would refuse it", () => {
@@ -153,11 +158,11 @@ test("an export as CSV has a row an event, in words, and no cell a spreadsheet w
   const [header, row, end] = csv.split("\r\n");
   assert.equal(
     header,
-    "id,created_at,action,description,actor_name,actor_user_id,actor_app_id,actor_workspace_access_token_id,actor_operator_id,actor_via,operation,subjects,request_id",
+    "id,created_at,action,description,actor_name,actor_user_id,actor_app_id,actor_workspace_access_token_id,actor_operator_id,actor_workflow_id,actor_workflow_run_id,actor_workflow_owner_id,actor_via,operation,subjects,request_id",
   );
   assert.equal(
     row,
-    `secevent_01kc5506hbfgyrwkttddy8v7gf,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,,,,member:${dan},req-1`,
+    `secevent_01kc5506hbfgyrwkttddy8v7gf,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,,,,,,,member:${dan},req-1`,
   );
   assert.equal(end, "");
   assert.equal(exportName("acme", "csv", Date.parse("2026-12-09T12:00:00Z")), "acme-security-log-2026-12-09.csv");

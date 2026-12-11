@@ -11,3 +11,22 @@
   padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
   padding-inline-start: env(safe-area-inset-left);
 }
+
+/* A page made to print (a quote's, [data-print-root]): on paper, only it, from the page's top-left corner, in ink on
+   white whatever the theme; the sidebar, the header and the page's own buttons (print:hidden) are left off. */
+@media print {
+  body:has([data-print-root]) * {
+    visibility: hidden;
+  }
+  [data-print-root],
+  [data-print-root] * {
+    visibility: visible;
+  }
+  [data-print-root] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+  }
+}

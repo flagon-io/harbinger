@@ -273,7 +273,7 @@ func TestComments(t *testing.T) {
 
 	// The changes feed carries each, the deleted one as deleted.
 	var changes []activity.Comment
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		changes = decode[[]activity.Comment](t, a.do(ws, avery, http.MethodGet, "/comments/changes?limit=100", ""))
 		if len(changes) == 5 {

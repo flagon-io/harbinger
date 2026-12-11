@@ -203,6 +203,16 @@ export const productRoutes: Record<string, Say> = {
   ],
   // An app's install screen.
   "/[workspace]/apps/[appSlug]": visit(`/${workspace}/apps/quotes`, "member"),
+  // The workspace's dashboards, its default made as it's first read, with the New dashboard dialog open over them; its
+  // reports, and the first of them the list links to, its chart, table and filters.
+  "/[workspace]/dashboards": [
+    { path: `/${workspace}/dashboards`, as: "member" },
+    { path: `/${workspace}/dashboards`, as: "member", state: "making a dashboard", open: "New dashboard" },
+  ],
+  "/[workspace]/reports": visit(`/${workspace}/reports`, "member"),
+  "/[workspace]/reports/[reportKey]": visit(`/${workspace}/reports/[reportKey]`, "member", {
+    from: `/${workspace}/reports`,
+  }),
   // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day, Field
   // service's, which the member installs as they sign in, in a zone of its own (?tz=), as the browser would give it,
   // so the page isn't sent on to ask for one while it's scanned.
@@ -346,6 +356,20 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/route-plans/[routePlanId]": visit(`/${workspace}/route-plans/[routePlanId]`, "member", {
     from: `/${workspace}/route-plans?tz=UTC`,
   }),
+  // The quotes, with the draft the member makes as they sign in (auth.setup.ts), once they've installed Quotes; its
+  // form; and the draft's page, its form and its printable copy.
+  "/[workspace]/quotes": visit(`/${workspace}/quotes`, "member"),
+  "/[workspace]/quotes/new": visit(`/${workspace}/quotes/new`, "member"),
+  "/[workspace]/quotes/[quoteId]": visit(`/${workspace}/quotes/[quoteId]`, "member", { from: `/${workspace}/quotes` }),
+  "/[workspace]/quotes/[quoteId]/edit": visit(`/${workspace}/quotes/[quoteId]/edit`, "member", {
+    from: `/${workspace}/quotes`,
+  }),
+  "/[workspace]/quotes/[quoteId]/print": visit(`/${workspace}/quotes/[quoteId]/print`, "member", {
+    from: `/${workspace}/quotes`,
+  }),
+  "/quote/[token]": {
+    skip: "needs a quote's link, which the API shows once, as it's sent, and nothing seeds in the member's workspace",
+  },
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.

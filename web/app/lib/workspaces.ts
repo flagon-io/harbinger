@@ -55,6 +55,7 @@ export const appTopLevel: ReadonlySet<string> = new Set([
   "new",
   "oauth",
   "opengraph-image",
+  "quote",
   "readyz",
   "settings",
   "signup",

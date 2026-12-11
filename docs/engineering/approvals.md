@@ -10,7 +10,7 @@ reviewed: 2026-12-10
 ---
 
 This is a design: nothing here is built yet. It's [approvals](../product/universal-capabilities.md#approvals) from the
-foundation's wave, owned by `automation` beside [workflows](workflows.md). Every plan includes it
+foundation's wave, owned by `workflows` beside [workflows](workflows.md). Every plan includes it
 ([Pricing](../product/pricing.md)). Every rule in [AGENTS.md](../../AGENTS.md) applies; this page says how a request
 for approval is made, decided and remembered, and why.
 
@@ -61,7 +61,7 @@ it needs. The owner's write of that transition, when the policy's condition hold
 
 1. leaves the record in its stage, and sets its **pending transition** (the stage asked for, and the request's ID), in
    the same transaction;
-2. records `record.approval_requested`, and enqueues the request to `automation` as a side effect, keyed by the
+2. records `record.approval_requested`, and enqueues the request to `workflows` as a side effect, keyed by the
    record and the transition, so a retry asks once;
 3. answers 202, with the pending transition in the record.
 
@@ -75,7 +75,7 @@ Rejected clears the pending transition.
 An operation that can need approval says so in its registration (`approval: "<policy key>"`). A call whose policy's
 condition holds isn't carried out: it answers **202** with the request, and the request keeps the call itself (method,
 path, the body, the requester's principal) and its digest, the way `Harbinger-Confirmation` binds an operator's action
-to its parameters. Approved, `automation` dispatches the call through the edge again, as the requester, with the
+to its parameters. Approved, `workflows` dispatches the call through the edge again, as the requester, with the
 approval in the dispatcher's context: the operation checks it covers this call's digest and wasn't used, and runs.
 Permissions are the requester's at that moment: approval adds no permission, it only lets a permitted call through.
 
@@ -117,7 +117,7 @@ request like any other, its requester the agent acting for its person.
   ([passkeys and step-up](open-work.md#passkeys-and-step-up)).
 - **Versioned** as workflows are: a draft here, each published version a definition of kind `approval_policy` in a configuration revision, requests pinned to theirs.
 
-Who manages policies: `automation.approval_policies:write`, owners and admins by default. Publishing one is in the
+Who manages policies: `workflows.approval_policies:write`, owners and admins by default. Publishing one is in the
 security log, since it decides what may go through.
 
 ## Requests and decisions
@@ -157,7 +157,7 @@ security log, since it decides what may go through.
 - **At the deadline, the policy says** (`on_expiry`): `remind` (keep waiting, remind daily: the default), `reject`,
   `fallback` (add the fallback approvers), or `escalate` (wave 5: the approver's manager, through the organization). A
   policy can't approve on expiry: silence never says yes.
-- **Timers are jobs** (`automation.approval_deadline`), one per pending step, moved when a step starts and dropped when
+- **Timers are jobs** (`workflows.approval_deadline`), one per pending step, moved when a step starts and dropped when
   it ends.
 
 ## The approval as a workflow step
@@ -175,7 +175,7 @@ itself (the same shape as a policy's steps), then waits ([waits](workflows.md#wa
       "rejected": [
         {
           "key": "tell",
-          "notify": { "members": [{ "expr": "trigger.record.owner_id" }], "type": "automation.approval_rejected" }
+          "notify": { "members": [{ "expr": "trigger.record.owner_id" }], "type": "workflows.approval_rejected" }
         }
       ],
       "expired": []
@@ -192,12 +192,12 @@ part of a run, the approval costs nothing more than the run.
 
 Through [notifications](notifications.md), with their own types, each in the approvals category:
 
-| Type                            | To                                                  | Default              |
-| ------------------------------- | --------------------------------------------------- | -------------------- |
-| `automation.approval_requested` | Each approver of a step as it starts, and delegates | In the app and email |
-| `automation.approval_reminder`  | Approvers who haven't decided                       | In the app and email |
-| `automation.approval_decided`   | The requester, and earlier steps' approvers         | In the app           |
-| `automation.approval_stale`     | Approvers who'd already decided                     | In the app           |
+| Type                           | To                                                  | Default              |
+| ------------------------------ | --------------------------------------------------- | -------------------- |
+| `workflows.approval_requested` | Each approver of a step as it starts, and delegates | In the app and email |
+| `workflows.approval_reminder`  | Approvers who haven't decided                       | In the app and email |
+| `workflows.approval_decided`   | The requester, and earlier steps' approvers         | In the app           |
+| `workflows.approval_stale`     | Approvers who'd already decided                     | In the app           |
 
 The email links to the request in the product, which shows the snapshot, what changed since if anything, the policy
 and its steps, who's decided, and Approve and Reject; on a phone, the same page, and later a push notification whose
@@ -278,10 +278,10 @@ Against real Postgres through the pooler, two workspaces in each:
 Each is one pull request, with its tests.
 
 1. `docs(engineering): design approvals`: this page.
-2. `feat(automation)`: policies and their versions, requests by hand, steps and approvers by member, role and team,
+2. `feat(workflows)`: policies and their versions, requests by hand, steps and approvers by member, role and team,
    decisions, the trail and its events, the API.
-3. `feat(automation)`: the `approval` step in workflows.
-4. `feat(automation)`: deadlines, reminders, delegation and reassignment, with notifications.
+3. `feat(workflows)`: the `approval` step in workflows.
+4. `feat(workflows)`: deadlines, reminders, delegation and reassignment, with notifications.
 5. `feat(objects)`: stages that need approval, with the owners' side, alongside the first status field.
 6. `feat(server)`: actions that need approval: the 202, the stored call, dispatch with the approval, and the AI
    policy's tools.

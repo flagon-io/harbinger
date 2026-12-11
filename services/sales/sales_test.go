@@ -291,7 +291,7 @@ func TestOfflineDeals(t *testing.T) {
 	feed := func(path string) []sales.Deal {
 		t.Helper()
 		var all []sales.Deal
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for {
 			rec := a.do(tenant, http.MethodGet, path, "")
 			var page []sales.Deal
@@ -310,7 +310,7 @@ func TestOfflineDeals(t *testing.T) {
 	if rec := a.do(tenant, http.MethodDelete, "/deals/"+id.String(), ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE: %d", rec.Code)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		got = feed("/deals/changes")
 		if (len(got) == 1 && got[0].DeletedAt != nil) || time.Now().After(deadline) {

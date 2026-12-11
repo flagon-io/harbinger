@@ -7,6 +7,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
 import {
   Field,
   FieldContent,
@@ -62,6 +63,7 @@ export function NewWorkflowForm({
     direction: "before",
     timeOfDay: "09:00",
     zone: "",
+    fromWorkflows: false,
     conditions: [],
     actions: actions[0] ? [{ type: actions[0].name, input: {} }] : [],
   });
@@ -233,6 +235,20 @@ export function NewWorkflowForm({
             </FormField>
           </div>
         )}
+        <Field orientation="horizontal">
+          <Checkbox
+            id="trigger-from-workflows"
+            checked={draft.fromWorkflows}
+            onCheckedChange={(on) => set({ fromWorkflows: on })}
+            aria-describedby="trigger-from-workflows-description"
+          />
+          <FieldContent>
+            <FieldLabel htmlFor="trigger-from-workflows">Also when another workflow made the change</FieldLabel>
+            <FieldDescription id="trigger-from-workflows-description">
+              Off, it starts only on what people and apps do. Its own changes never start it again.
+            </FieldDescription>
+          </FieldContent>
+        </Field>
       </FieldSet>
 
       <FieldSet>
