@@ -396,6 +396,16 @@ func (q *Queries) LimitRetryAfter(ctx context.Context, arg LimitRetryAfterParams
 	return column_1, err
 }
 
+const markUsageBilled = `-- name: MarkUsageBilled :exec
+UPDATE ai.usage SET billed_at = now() WHERE id = $1 AND billed_at IS NULL
+`
+
+// Billing's ledger recorded the call: once.
+func (q *Queries) MarkUsageBilled(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markUsageBilled, id)
+	return err
+}
+
 const messages = `-- name: Messages :many
 SELECT tenant_id, id, conversation_id, role, blocks, raw, created_at FROM (
   SELECT m.tenant_id, m.id, m.conversation_id, m.role, m.blocks, m.raw, m.created_at FROM ai.messages m
@@ -800,4 +810,30 @@ func (q *Queries) UsageByModel(ctx context.Context, arg UsageByModelParams) ([]U
 		return nil, err
 	}
 	return items, nil
+}
+
+const usageToBill = `-- name: UsageToBill :one
+
+SELECT id, cost_micros, created_at, billed_at FROM ai.usage WHERE id = $1
+`
+
+type UsageToBillRow struct {
+	ID         uuid.UUID
+	CostMicros int64
+	CreatedAt  time.Time
+	BilledAt   *time.Time
+}
+
+// Billing a call (billing.go): read and marked in the workspace, by the call's ID.
+// A call queued for billing, as it is now: gone once its workspace's purge removed it.
+func (q *Queries) UsageToBill(ctx context.Context, id uuid.UUID) (UsageToBillRow, error) {
+	row := q.db.QueryRow(ctx, usageToBill, id)
+	var i UsageToBillRow
+	err := row.Scan(
+		&i.ID,
+		&i.CostMicros,
+		&i.CreatedAt,
+		&i.BilledAt,
+	)
+	return i, err
 }

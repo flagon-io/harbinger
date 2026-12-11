@@ -218,6 +218,10 @@ once it's past its minimum as a tax record and no legal hold keeps it.
   the same call. A meter the catalog doesn't have, or a quantity that isn't a plain non-negative decimal, is 422.
 - **Something used now and then** (an email, a run, an envelope) is recorded as it happens, its identifier one it
   already has: the message's ID, the run's.
+- **AI** is recorded a model call at a time, by the `ai` service: each call of the workspace's own work, at its
+  model cost in US dollars, its identifier the call's ID. The call and a job to record it commit together, and the job
+  retries until billing answers, so a call is never lost nor counted twice while billing is out of reach
+  ([the assistant](assistant.md#what-it-costs)).
 - **Requests** are too many to record one at a time. The edge counts each request acting in a workspace by a token or
   an app, the REST API's or an MCP tool call's, in memory (`internal/metering`'s tally), and every 10 seconds records
   each workspace's count as one event with an identifier made for the batch. A batch that fails is kept, its
@@ -240,7 +244,7 @@ What's counted today, and what reads zero:
 | Automation runs            | Not yet: automations aren't built.                                         |
 | Audit history past 90 days | Not yet: keeping history past the included 90 days isn't offered.          |
 | Envelopes for signature    | Not yet: signing isn't built.                                              |
-| AI                         | Not yet: AI isn't built.                                                   |
+| AI                         | Yes, by the `ai` service: the model cost of the workspace's own AI work.   |
 
 A meter not counted yet reads zero, and says why: never a number made up. Each one's recorder comes with what it
 measures, and adds it to `billing.Counting`.

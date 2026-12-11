@@ -469,8 +469,8 @@ Past either, the panel says when to try again (429, with `Retry-After`).
 **The assistant's other work is AI usage**, metered as [pricing](../product/pricing.md#pass-through-rates) says: model
 cost at the providers' published prices, plus 40%, past the free allowance, on the model the workspace's owners chose
 or its plan's default. Every call's usage is recorded with the provider and model that answered and whether it's
-metered, so the first work that is (workflows' AI steps, an agent acting on records) reports to billing from the same
-table.
+metered, and each metered call reaches billing from that table ([what it costs](#what-it-costs)): the assistant's
+actions in the workspace now, and any later AI work (workflows' AI steps, an agent acting on records) the same way.
 
 **Cost comes from the registry's prices**, kept as data: each kind of token at its price, the long-context tier where
 the prompt is past it, rounded up to a millionth of a dollar. A model without a price (one an installation serves
@@ -497,7 +497,14 @@ pass-through rate.
   deleted workspace's purge empties it as it empties the usage. It's the aggregate the service publishes for a report
   across workspaces ([operators](operators.md#the-api)); nothing reads across workspaces' own rows.
 
-The usage isn't reported to billing's ledger yet: the AI meter there reads zero until metered work reports to it.
+**Metered work is billed** through [billing's ledger](billing.md#the-usage-ledger), under the catalog's `ai` meter:
+each call that's metered, priced and cost something, its quantity the call's model cost in US dollars, exact, its
+identifier the call's ID, so the workspace's month on its Billing page includes it. A trigger on `ai.usage` queues a
+job for the call (`ai.usage_billing`, in the service's own queue) in the statement that records it, so no path
+records a billable call without it. The job sends the call through billing's client and marks it billed
+(`ai.usage.billed_at`) once billing answers; while billing is out of reach, or refuses it, the job waits and tries
+again, longer the older the call, up to an hour, and never gives up. A retry is the same event, which the ledger
+counts once. The turn never waits on billing. Setup and help, and a call with no price, are never sent.
 
 ## The panel
 

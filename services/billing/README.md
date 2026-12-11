@@ -17,7 +17,8 @@ about them, and every workspace's usage. The provider's side is off unless the i
   the body.
 - **The usage ledger** (`usage.go`), `billing.usage_events`, in either mode: every meter's usage, one row an event,
   its recorder's identifier unique in its workspace and meter, so a retry counts once. Recorded through the client's
-  `Record` (`POST /usage-events`); the edge records API and MCP requests in batches (`internal/metering`).
+  `Record` (`POST /usage-events`); the edge records API and MCP requests in batches (`internal/metering`), and the ai
+  service each metered model call's cost under the `ai` meter (`services/ai/billing.go`).
 - **A workspace's month** (`month.go`): `GET /workspaces/{workspaceId}/billing-periods/current`, for its owners in
   either mode, the month so far rated on Free and on Pay as you go by `entitlements.Bill`, projected to its end, with
   each limit checked as enforcement checks it, from tenants' standing (`Standing`, through its client). What the
