@@ -1,6 +1,8 @@
 "use client";
 
-import { type FormEvent, type RefObject, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { type FormEvent, type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { FactList } from "@harbinger/ui/components/settings-section";
@@ -24,6 +26,7 @@ import { useReaderLocale } from "@/app/_schedule/day-board";
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import { errorFor, formMessage } from "@/lib/forms";
+import { JOB_SUBJECT } from "@/lib/jobs";
 import {
   type Booking,
   bookingTimes,
@@ -96,6 +99,7 @@ function BookingDetails({
   onClose: () => void;
 }) {
   const locale = useReaderLocale();
+  const { workspace: slug } = useParams<{ workspace: string }>();
   const [result, setResult] = useState<ActionResult>();
   const form = useRef<HTMLFormElement>(null);
   const failed = result && !result.ok ? result : undefined;
@@ -144,7 +148,7 @@ function BookingDetails({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
         <DialogTitle className="wrap-break-word">{title}</DialogTitle>
         <DialogDescription>
@@ -155,7 +159,16 @@ function BookingDetails({
         facts={[
           ["When", `${bookingTimes(booking, locale)} (${booking.start_at.zone.replaceAll("_", " ")})`],
           ["Length", formatDuration(booking.duration)],
-          ...(booking.subject ? [["For", `${booking.subject.object} ${booking.subject.id}`] as [string, string]] : []),
+          ...(booking.subject?.object === JOB_SUBJECT
+            ? [
+                [
+                  "For",
+                  <Link key="job" href={`/${slug}/jobs/${booking.subject.id}`} className="underline underline-offset-4">
+                    Open the job
+                  </Link>,
+                ] as [string, ReactNode],
+              ]
+            : []),
         ]}
       />
       <Separator />
