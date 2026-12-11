@@ -1,6 +1,6 @@
 ---
 title: ProductLockup
-description: A product of Harbinger's own, set as the mark, a slash and the product's name.
+description: A product of Harbinger's own, set as Harbinger's lockup, a slash and the product's name.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -8,9 +8,9 @@ reviewed: 2026-12-09
 
 <ComponentPreview name="product-lockup/demo" />
 
-Ours. ProductLockup names a product of Harbinger's own: the mark, a muted slash, then the product's name, such as
-"Docs", on one baseline. It's for a sub-product's header, where the product is what you need to know and Harbinger is
-already understood: the docs' header and its phone menu today, a status page or anything like it later.
+Ours. ProductLockup names a product of Harbinger's own: Harbinger's lockup, the mark and the name written in full, a
+muted slash, then the product's name, such as "Docs", on one baseline. It's for a sub-product's header: the docs'
+header and its phone menu today, a status page or anything like it later.
 
 **Not for:** Harbinger itself, which is [Wordmark](/design-system/components/wordmark) where the name is still to be
 learned, or [LogoMark](/design-system/components/logo-mark) alone in the product and in small spaces. When to use
@@ -27,16 +27,15 @@ import { ProductLockup } from "@harbinger/ui/components/product-lockup";
 <ComponentPreview name="product-lockup/link" />
 
 Pass the element it should be as `render`, a link home (`render={<Link href="/" />}`) or a dialog's title
-(`render={<SheetTitle />}`), and that element is labelled "Harbinger Status": the mark inside it is hidden, so the name
-isn't read twice. As a plain span, with nothing to label, the mark says "Harbinger" itself.
+(`render={<SheetTitle />}`), and that element is labelled "Harbinger Status". The mark is always hidden: the name beside
+it says "Harbinger".
 
 ## How it's set
 
-- **The mark and the name, as in the lockup.** The mark is 1.06 cap heights tall and the name is set in the wordmark's
-  capitals, so the name shares the mark's baseline and, as tall in capitals, its middle.
-- **The slash is evenly spaced, by eye.** It's raised so it overshoots the mark's top and its feet by the same, and
-  nudged toward the mark, whose blade's hook reaches past the right stem only at the top, so the room either side comes out
-  even. The numbers are `productLockup` in `lib/brand.ts`.
+- **Harbinger's lockup, then the product's name.** The mark is 1.06 cap heights tall and both names are set in the
+  wordmark's capitals, so they share the mark's baseline and, as tall in capitals, its middle.
+- **The slash is evenly spaced, by eye.** It's raised so it overshoots the mark's top and its feet by the same, with the
+  same room either side. The numbers are `productLockup` in `lib/brand.ts`.
 - **The slash is muted**: the text's color at half strength, so it's quieter on any ground.
 - **The mark may be green.** `markColor` colors it apart from the name: `var(--mark)`, the brand's green, in a header.
 
@@ -73,7 +72,7 @@ Any other attribute of a `span` (`className`, `style`) passes through.
 
 - Rendered as a link or a title, the element's name is "Harbinger" and the product, whole: "Harbinger Docs".
 - The slash is `aria-hidden` and `select-none`: a screen reader never says "slash", and copying the header gives
-  "Docs", never "/ Docs".
+  "Harbinger Docs", never "Harbinger / Docs".
 
 ## House rules
 

@@ -145,6 +145,9 @@ async function open(tab: Tab, page: Page) {
 async function openDialog(tab: Tab, page: Page) {
   if (!page.open) return;
   await tab.getByRole("button", { name: page.open, exact: true }).click();
+  // The pointer moved off what opened it: left there, it hovers whatever the dialog draws under it (its submit, for a
+  // button in the page's middle), and contrast is judged on a hover nobody's making.
+  await tab.mouse.move(0, 0);
   const dialog = tab.locator(":is([data-slot=dialog-content], [data-slot=sheet-content])[data-open]");
   await expect(dialog).toBeVisible();
   await tab.waitForLoadState("networkidle");

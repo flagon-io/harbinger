@@ -25,6 +25,7 @@ export function DeleteItem({ slug, workspaceId, item }: { slug: string; workspac
           actions={
             <ConfirmButton
               label="Delete"
+              variant="destructive"
               title={`Delete ${item.name}?`}
               description={consequence}
               confirm="Delete item"

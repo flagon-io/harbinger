@@ -127,7 +127,7 @@ test.describe("signed out", () => {
       await visit(page, `${origins.www}/pricing`);
       const header = page.locator("header");
       for (const control of [
-        header.getByRole("link", { name: "Harbinger home" }),
+        header.getByRole("link", { name: "Harbinger", exact: true }),
         header.getByRole("link", { name: "Sign up" }),
         header.getByRole("button", { name: "Menu" }),
       ]) {
@@ -640,8 +640,8 @@ test.describe("signed in", () => {
     ]) {
       await expect(settings.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    // Apps once: those it builds, under Developer settings; those reaching it are Authorized apps.
-    await expect(settings.getByRole("link", { name: "Apps", exact: true })).toHaveCount(1);
+    // Each kind of app once: those it builds, Registered apps; those reaching it, Authorized apps.
+    await expect(settings.getByRole("link", { name: "Registered apps", exact: true })).toHaveCount(1);
     await expect(settings.locator("[data-soon]")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Collapse sidebar" }).click();

@@ -825,6 +825,10 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `booking`      | Time booked on a resource, from a local start to a local end in a zone.              |
 | `apprecord`    | An application record: a regulated product applied at a place, unchanged.            |
 | `jurisdiction` | Where application records are kept by its rules: fields and retention.               |
+| `tag`          | One of a workspace's tags: a name and a color, applied to any record.                |
+| `task`         | A task: work for a member, due by a day or a time, on a record or on none.           |
+| `comment`      | A comment on a record, or a reply: appended, an edit a new revision.                 |
+| `entry`        | An entry on a record's timeline: something that happened to it or around it.         |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

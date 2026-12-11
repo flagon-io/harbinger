@@ -35,6 +35,7 @@ export function DeleteResource({
           actions={
             <ConfirmButton
               label="Delete"
+              variant="destructive"
               title={`Delete ${resource.name}?`}
               description={consequence}
               confirm="Delete resource"

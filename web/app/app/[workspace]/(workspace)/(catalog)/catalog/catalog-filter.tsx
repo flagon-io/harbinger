@@ -26,7 +26,7 @@ export function CatalogFilter({ slug, value }: { slug: string; value: Filter }) 
         maxLength={200}
         placeholder="Filter by name"
         autoComplete="off"
-        className="min-w-0 flex-1 sm:max-w-xs"
+        className="min-w-48 flex-1 sm:max-w-xs"
       />
       <label htmlFor="catalog-kind" className="sr-only">
         Kind

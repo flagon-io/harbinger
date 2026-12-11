@@ -19,6 +19,7 @@ import {
   describeRule,
   durationLabel,
   formatClock,
+  formatClockFrom,
   formatMoney,
   formatPrice,
   howOften,
@@ -167,6 +168,9 @@ test("a day in a zone starts and ends at its own midnights, however long the day
 test("times and lengths read as people say them", () => {
   assert.equal(formatClock("2027-01-12T09:00:00"), "9:00 AM");
   assert.equal(formatClock("2027-01-12T15:45:00"), "3:45 PM");
+  const nine = { local: "2027-01-12T09:00:00", zone: "America/New_York" };
+  assert.equal(formatClockFrom(nine, "America/New_York"), "9:00 AM");
+  assert.equal(formatClockFrom(nine, "America/Denver"), "9:00 AM America/New York");
   assert.equal(durationLabel(2700), "45 min");
   assert.equal(durationLabel(3600), "1 h");
   assert.equal(durationLabel(5400), "1 h 30 min");

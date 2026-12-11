@@ -21,7 +21,7 @@ export function TeamFilter({ slug, value }: { slug: string; value?: string }) {
         maxLength={100}
         placeholder="Filter by name"
         autoComplete="off"
-        className="min-w-0 flex-1 sm:max-w-xs"
+        className="min-w-48 flex-1 sm:max-w-xs"
       />
       <Button type="submit" variant="outline">
         <SearchIcon aria-hidden data-icon="inline-start" />

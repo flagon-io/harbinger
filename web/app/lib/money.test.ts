@@ -8,6 +8,7 @@ import {
   isCurrency,
   majorToMinor,
   minorToMajor,
+  otherCurrency,
   UNITS,
   unitLabel,
   unitName,
@@ -105,4 +106,12 @@ test("every unit the API knows has a label and a name, and one it doesn't is as 
   assert.equal(unitLabel("each"), "each");
   assert.equal(unitName("gallon"), "Gallon (gal)");
   assert.equal(unitLabel("furlong"), "furlong");
+});
+
+test("a currency is worth saying only where it isn't the workspace's", () => {
+  assert.equal(otherCurrency("CAD"), "CAD");
+  assert.equal(otherCurrency("USD"), undefined);
+  assert.equal(otherCurrency(null), undefined);
+  assert.equal(otherCurrency(""), undefined);
+  assert.equal(otherCurrency("USD", "EUR"), "USD");
 });
