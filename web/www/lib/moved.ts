@@ -35,6 +35,7 @@ export const appPaths: readonly string[] = [
   "/login",
   "/new",
   "/oauth/",
+  "/quote/",
   "/settings",
   "/signup",
   "/sso",

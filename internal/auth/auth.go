@@ -340,7 +340,8 @@ func WithClientIP(ctx context.Context, addr netip.Addr) context.Context {
 }
 
 // ClientIPFrom returns the client's address, and false when the edge couldn't tell. It's personal data: count by it
-// (ClientNetwork), never log or keep it.
+// (ClientNetwork), never log it, and keep it only as a record's evidence (an acceptance, a consent, an audit event), for
+// as long as that record is kept.
 func ClientIPFrom(ctx context.Context) (netip.Addr, bool) {
 	addr, _ := ctx.Value(clientIPKey{}).(netip.Addr)
 	return addr, addr.IsValid()

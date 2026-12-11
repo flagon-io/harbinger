@@ -842,14 +842,28 @@ last part).
 
 **Waits on:** someone at a machine with an MCP client. It's a manual check first; automate it if it finds anything.
 
-### The audit log's address and location
+### The client's location, for evidence
 
-When the audit log is built, every audit event records the client's IP address and an approximate location, as the
-privacy policy says it will. Take the address from the request's context (`auth.WithClientIP`, set at the edge),
-never from a header read again. Look the location up on our own servers, from a GeoIP database file shipped with the
-API, read behind one small interface so the provider changes by configuration: DB-IP Lite first, MaxMind GeoIP2 later
-if accuracy needs it. DB-IP Lite is under CC BY 4.0, so credit it on the privacy page when it ships. Keep the address
-and location only as long as the audit history (90 days included, longer when a workspace pays for it,
-[Pricing](../product/pricing.md)).
+Every record that keeps a client's IP address as evidence keeps an approximate location beside it: audit events (as
+the privacy policy says), quote acceptances, and the consent ledger. Take the address from the request's context
+(`auth.WithClientIP`, set at the edge), never from a header read again. Look the location up on our own servers, from
+a GeoIP database file shipped with the API, read behind one small interface so the provider changes by configuration:
+DB-IP Lite, free, by default, and MaxMind GeoIP2 as the upgrade for a workspace or an install that needs it to be more
+accurate. DB-IP Lite is under CC BY 4.0, so credit it on the privacy page when it ships. Keep the address and location
+only as long as the record they're evidence for (the audit history: 90 days included, longer when a workspace pays for
+it, [Pricing](../product/pricing.md)).
 
-**Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
+**Waits on:** nothing for quotes and consent; the audit log itself for audit events. The security log keeps only a hash
+of the client's network, and stays that way.
+
+### Signatures: ours, or a provider's
+
+A quote is signed in our own ceremony by default, and a workspace can connect an e-signature provider instead, through
+a connector, per document type: the provider runs the signing, and completion is confirmed from its API or a verified
+webhook, never the browser's redirect, then the sealed document and its certificate are copied into Files straight
+away ([electronic signatures](https://www.syntaqx.com/docs/compliance/electronic-signatures#buy-the-ceremony)). Either
+way the evidence is the same list, and two pieces of it aren't built yet: the rendered document the signer saw, kept in
+Files write-once with its hash before and after signing, and consent to electronic records as its own versioned record
+per customer, captured before anything relies on it.
+
+**Waits on:** the connectors' registry for the provider; nothing for the rendered document and the consent record.

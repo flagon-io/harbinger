@@ -134,10 +134,12 @@ var needs = map[string]need{
 		audience: "Businesses that sell through conversations: leads that become deals that close.",
 		objects:  []string{"Lead", "Deal", "Stage"}, pages: []string{"Pipeline", "Leads"},
 		sells: []string{"in-person", "quotes"}},
-	"quotes": {requires: []string{"pipeline", "catalog"}, scopes: []manifest.ScopeRequest{
+	"quotes": {requires: []string{"customers", "catalog", "agreements"}, scopes: []manifest.ScopeRequest{
 		because(scope.MembersRead, "Names the member who sends each quote.")},
-		audience: "Businesses that price work before it's agreed.",
-		objects:  []string{"Quote", "Quote line"}, pages: []string{"Quotes"}, sells: []string{"quotes"}},
+		audience: "Businesses that price work before it's agreed: one-time work, or a recurring plan the customer " +
+			"signs for.",
+		objects: []string{"Quote", "Quote line"}, pages: []string{"Quotes"},
+		sells: []string{"quotes", "subscriptions"}},
 	"forecasting": {requires: []string{"pipeline"}, scopes: []manifest.ScopeRequest{
 		because(scope.MembersRead, "Forecasts by the member who owns each deal."),
 		because(scope.TeamsRead, "Forecasts by team.")},

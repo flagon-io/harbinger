@@ -73,6 +73,8 @@ var Resources = Registry{
 	{Root, "workspaces", "tenants", ""}, // /workspaces and /workspaces/{workspaceId}, and the workspace's space
 	{Root, "connection-notifications", "connectors", ""},
 	{Root, "field-types", "objects", ""},
+	// A quote as its customer reaches it, by the link it was sent: no session, the link's token alone.
+	{Root, "quote-links", "quotes", "quotes"},
 	// Planned: docs/engineering/marketplace.md.
 	{Root, "categories", "apps", ""},
 	{Root, "listing-categories", "apps", ""},
@@ -241,6 +243,8 @@ var Resources = Registry{
 	{Workspace, "tool-calls", "apps", ""},
 	{Workspace, "jobs", "fieldservice", "field-service"},
 	{Workspace, "visits", "fieldservice", "field-service"},
+	// Quotes: priced offers to customers, sent, then accepted and signed, or declined.
+	{Workspace, "quotes", "quotes", "quotes"},
 }
 
 // spaces are the spaces other than the root, each tried before it.

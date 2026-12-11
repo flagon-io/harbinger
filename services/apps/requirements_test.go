@@ -225,19 +225,19 @@ func TestUnmetRequirements(t *testing.T) {
 	}
 	// A planned app is 409 for an app that needs it, and left out of a bundle.
 	_, err := requirements(t.Context(), q, "field-planner", "Field Planner", &manifest.Manifest{
-		Requires: []manifest.Requirement{{App: "quotes", Version: ">=1"}}}, "body.app_id")
+		Requires: []manifest.Requirement{{App: "forecasting", Version: ">=1"}}}, "body.app_id")
 	if se := huma.StatusError(nil); !errors.As(err, &se) || se.GetStatus() != http.StatusConflict {
 		t.Errorf("requiring a planned app: %v, want 409", err)
 	}
 	crm, _ := firstPartyApp("crm" + BundleSuffix)
 	brought, err := requirements(t.Context(), q, crm.Slug, crm.Manifest.Name, &crm.Manifest, "body.app_id")
-	if err != nil || len(brought) != 1 || brought[0].Slug != "pipeline" {
-		t.Errorf("the CRM bundle brings %v, %v: want Pipeline alone, its planned apps left out", brought, err)
+	if err != nil || len(brought) != 2 || brought[0].Slug != "pipeline" || brought[1].Slug != "quotes" {
+		t.Errorf("the CRM bundle brings %v, %v: want Pipeline and Quotes, its planned apps left out", brought, err)
 	}
 	got, err := requirements(t.Context(), q, "quotes", "Quotes", &FirstParty[slices.IndexFunc(FirstParty,
 		func(a FirstPartyApp) bool { return a.Slug == "quotes" })].Manifest, "body.app_id")
-	if err != nil || len(got) != 1 || got[0].Slug != "pipeline" {
-		t.Errorf("quotes brings %v, %v: want pipeline alone, catalog being included", got, err)
+	if err != nil || len(got) != 0 {
+		t.Errorf("quotes brings %v, %v: want nothing, customers, catalog and agreements being included", got, err)
 	}
 }
 
