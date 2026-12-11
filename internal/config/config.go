@@ -199,6 +199,8 @@ var takes = map[string]string{
 	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
 	"ROUTING_TRAVEL_URL": "the routing engine's travel times, Valhalla's origin on your private network, such as " +
 		"http://routing.internal:8002, or none, for straight-line ordering with no engine",
+	"GEOCODER_URL": "the geocoder addresses are placed with, Nominatim's origin on your private network, such as " +
+		"http://geocoder.internal:8080, or none, for addresses placed by people's pins alone",
 	"WEBAUTHN_RP_ID": "the domain passkeys are made for, which the app's host and the console's are at or under, " +
 		"such as example.com, or none, for an install whose app is at an IP address",
 	"SUDO_GATE": "who may reach the operators' console and its operations: none, networks (SUDO_ALLOWED_NETWORKS) " +

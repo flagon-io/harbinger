@@ -63,6 +63,9 @@ kill_timeout = 15
   # The routing engine (docs/engineering/routing.md): none until launch, so routes are ordered on straight lines.
   # At launch, its two apps' Flycast addresses, as staging's.
   ROUTING_TRAVEL_URL = "none"
+  # The geocoder (docs/engineering/places.md): none until a Nominatim app runs on Flycast, so addresses are placed by
+  # people's pins alone.
+  GEOCODER_URL = "none"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there, as the contact address, so a reply
   # reaches someone (web/www/lib/marketing.ts).
   MAIL_FROM = "Harbinger <hey@useharbinger.com>"

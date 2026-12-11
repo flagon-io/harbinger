@@ -103,6 +103,8 @@ const apiEnv = {
   CONNECTORS_TEST_PROVIDERS: "on",
   // Routes are planned on straight lines: no routing engine to reach.
   ROUTING_TRAVEL_URL: "none",
+  // Addresses are suggested and placed by the fake geocoder: no geocoder to reach.
+  GEOCODER_URL: "fake",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its

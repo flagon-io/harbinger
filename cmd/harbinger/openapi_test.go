@@ -131,6 +131,8 @@ var postsWithoutKeys = map[string]bool{
 	"create-session": true,
 	// It makes nothing: it answers whether an address's domain has single sign-on, the same every time.
 	"create-sso-discovery": true,
+	// It makes nothing: it answers which addresses are in an area, posted for the area's size.
+	"search-addresses": true,
 	// It makes nothing: it answers what the official catalog recommends for the answers given, the same every time.
 	"create-setup-recommendation": true,
 	// Verifying a verified address answers as verifying it did, so a retry is safe without a key.

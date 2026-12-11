@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPinPlusIcon, PlusIcon, XIcon } from "lucide-react";
+import { MapPinPlusIcon } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
@@ -13,26 +13,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
-import { FieldError, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { COUNTRIES, MAX_ADDRESS_LINES, type Place } from "@/lib/customers";
+import { AddressCapture } from "@/app/[workspace]/(workspace)/_places/address-capture";
+import type { Place } from "@/lib/customers";
 import { errorFor, formMessage } from "@/lib/forms";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { savePlace } from "../actions";
 
-const FIELDS = ["label", "address", "notes"];
+const FIELDS = ["label", "address", "point", "notes"];
 
-// A customer's place, added or changed in its own dialog: what it's called, its address in its country's shape (the
-// country, then lines, then the town, region and postal code, the last two optional, as they are in much of the
-// world), and notes for whoever goes there. Added with an Idempotency-Key, so a retry never adds two.
+// A customer's place, added or changed in its own dialog: what it's called, its address, found as it's typed or typed
+// in, in its country's shape, where it is on the map with a pin where to go in, and notes for whoever goes there.
+// Added with an Idempotency-Key, so a retry never adds two.
 export function PlaceDialog({
   workspaceId,
   customerId,
@@ -52,7 +51,6 @@ export function PlaceDialog({
   const [stamp, renew] = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const [lines, setLines] = useState<{ key: number; value: string }[]>([]);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<ActionResult>();
   const form = useRef<HTMLFormElement>(null);
@@ -60,10 +58,10 @@ export function PlaceDialog({
   useFocusFirstInvalid(form, failed);
   const errors = failed?.errors;
   const id = place ? `place-${place.id}` : "place-new";
+  // A person's pin is the place's own; a point from its address isn't, and stays the address's to move.
+  const pin = place?.point_source === "person_pin" && place.point ? place.point : undefined;
 
   function start() {
-    const initial = place?.address.lines.length ? place.address.lines : [""];
-    setLines(initial.map((value, key) => ({ key, value })));
     setResult(undefined);
     setOpen(true);
   }
@@ -135,115 +133,15 @@ export function PlaceDialog({
                 />
               )}
             </FormField>
-            <FormField id={`${id}-country`} label="Country" error={errorFor(errors, "address.country")}>
-              {(control) => (
-                <NativeSelect
-                  {...control}
-                  name="country"
-                  required
-                  autoComplete="country"
-                  defaultValue={place?.address.country ?? defaultCountry ?? "US"}
-                >
-                  {COUNTRIES.map((c) => (
-                    <NativeSelectOption key={c.code} value={c.code}>
-                      {c.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              )}
-            </FormField>
-            <FieldSet className="gap-3">
-              <FieldLegend variant="label">Address lines</FieldLegend>
-              <ul className="flex flex-col gap-2">
-                {lines.map((line, i) => (
-                  <li key={line.key} className="flex items-center gap-2">
-                    <label htmlFor={`${id}-line-${line.key}`} className="sr-only">
-                      Address line {i + 1}
-                    </label>
-                    <Input
-                      id={`${id}-line-${line.key}`}
-                      name="line"
-                      required={i === 0}
-                      maxLength={200}
-                      autoComplete={i < 3 ? `address-line${i + 1}` : "off"}
-                      value={line.value}
-                      onChange={(e) =>
-                        setLines((all) => all.map((l) => (l.key === line.key ? { ...l, value: e.target.value } : l)))
-                      }
-                      aria-invalid={i === 0 && errorFor(errors, "address.lines") ? true : undefined}
-                      aria-describedby={i === 0 && errorFor(errors, "address.lines") ? `${id}-lines-error` : undefined}
-                      className="min-w-0 flex-1"
-                    />
-                    {i > 0 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove address line ${i + 1}`}
-                        onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}
-                      >
-                        <XIcon aria-hidden />
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <FieldError id={`${id}-lines-error`}>{errorFor(errors, "address.lines")}</FieldError>
-              {lines.length < MAX_ADDRESS_LINES && (
-                <div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setLines((all) => [...all, { key: Math.max(-1, ...all.map((l) => l.key)) + 1, value: "" }])
-                    }
-                  >
-                    <PlusIcon aria-hidden data-icon="inline-start" />
-                    Add a line
-                  </Button>
-                </div>
-              )}
-            </FieldSet>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField id={`${id}-locality`} label="Town or city" error={errorFor(errors, "address.locality")}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    name="locality"
-                    maxLength={200}
-                    autoComplete="address-level2"
-                    defaultValue={place?.address.locality ?? ""}
-                  />
-                )}
-              </FormField>
-              <FormField
-                id={`${id}-region`}
-                label="State, province or region"
-                error={errorFor(errors, "address.region")}
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    name="region"
-                    maxLength={200}
-                    autoComplete="address-level1"
-                    defaultValue={place?.address.region ?? ""}
-                  />
-                )}
-              </FormField>
-              <FormField id={`${id}-postal-code`} label="Postal code" error={errorFor(errors, "address.postal_code")}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    name="postal_code"
-                    maxLength={40}
-                    autoComplete="postal-code"
-                    defaultValue={place?.address.postal_code ?? ""}
-                  />
-                )}
-              </FormField>
-            </div>
+            <AddressCapture
+              id={id}
+              workspaceId={workspaceId}
+              initial={place?.address}
+              defaultCountry={defaultCountry}
+              initialPin={pin}
+              errors={errors}
+            />
+            <input type="hidden" name="had_pin" value={pin ? "1" : "0"} />
             <FormField
               id={`${id}-notes`}
               label="Notes"

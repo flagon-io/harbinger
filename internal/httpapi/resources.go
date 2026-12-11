@@ -167,6 +167,10 @@ var Resources = Registry{
 	{Workspace, "objects/{objectId}/records", "records", ""},
 	{Workspace, "record-batches", "records", ""},
 	{Workspace, "records", "records", ""},
+	// Places: the workspace's addresses, each one place with its stored point, and suggestions while typing one.
+	{Workspace, "address-searches", "places", ""},
+	{Workspace, "address-suggestions", "places", ""},
+	{Workspace, "addresses", "places", ""},
 	// Routing: territories and a day's routes.
 	{Workspace, "route-plans", "routing", "routing"},
 	{Workspace, "territories", "routing", "routing"},
