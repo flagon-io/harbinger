@@ -11,7 +11,7 @@ const www = join(web, "www", "public", "brand", "email");
 
 test("the app's email wordmarks are www's, byte for byte, and the two the emails name", () => {
   const files = readdirSync(app).sort();
-  assert.deepEqual(files, ["wordmark-bone-on-void@2x.png", "wordmark-void-on-bone@2x.png"]);
+  assert.deepEqual(files, ["wordmark-dark@2x.png", "wordmark-light@2x.png"]);
   for (const file of files) {
     assert.ok(readFileSync(join(app, file)).equals(readFileSync(join(www, file))), `${file} differs from www's`);
   }

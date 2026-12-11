@@ -52,7 +52,7 @@ test("an HTML email's document shows the wordmark from this site, and its style 
 test("every email in the gallery has its HTML, on the brand's template, its wordmark from production's www", () => {
   for (const email of gallery.emails) {
     assert.match(email.html, /^<!DOCTYPE html>/, `${email.service}/${email.id} has no HTML`);
-    assert.ok(email.html.includes(`${emailAssets}wordmark-void-on-bone@2x.png`), `${email.id}'s wordmark`);
+    assert.ok(email.html.includes(`${emailAssets}wordmark-light@2x.png`), `${email.id}'s wordmark`);
     assert.ok(email.html.includes("@media (prefers-color-scheme: dark)"), `${email.id}'s dark scheme`);
     const html = readFileSync(join(root, "generated/emails", email.service, `${email.id}.html`), "utf8");
     assert.equal(html.replace(/\r\n/g, "\n"), email.html, `${email.id}.html isn't the index's: run make generate`);

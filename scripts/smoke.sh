@@ -164,7 +164,7 @@ expect "$sudo/" 403 "isn't open to you here"
 # The app reaching the API over the private network, open even while it's coming soon.
 expect "$app/readyz" 200 ok
 # The wordmark every email shows, served from www's public/ (open while coming soon: emails go out regardless).
-expect "$www/brand/email/wordmark-void-on-bone@2x.png" 200
+expect "$www/brand/email/wordmark-light@2x.png" 200
 expect_redirect "https://www.$domain/somewhere?x=1" 308 "$www/somewhere?x=1"
 expect_header "$api/livez" X-Robots-Tag present
 if [ "$environment" = production ]; then
