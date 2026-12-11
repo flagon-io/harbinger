@@ -3,6 +3,7 @@ package routing
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -46,8 +47,9 @@ func haversine(a, b Location) float64 {
 	return 2 * earth * math.Asin(math.Min(1, math.Sqrt(h)))
 }
 
-// NearestNeighbour plans greedily: again and again, the vehicle and stop whose job can start soonest, among those
-// that keep every rule (its skills and pin, a window, the shift, back to the end in time, capacity and most stops).
+// NearestNeighbour plans greedily: again and again, among the stops of the highest priority left, the vehicle and stop
+// whose job can start soonest, among those that keep every rule (its skills and pin, a window, the shift, a break
+// taken before a job that would run past the break's latest start, back to the end in time, capacity and most stops).
 // Quick and plain, and far from optimal: the fallback, not the engine.
 type NearestNeighbour struct {
 	Router Router
@@ -60,7 +62,47 @@ type day struct {
 	at    int // location index
 	clock time.Time
 	load  int
+	taken []bool // by break
 	route Route
+}
+
+// leg is a stop's place in a vehicle's day, as the fallback would put it: the breaks taken first, then the drive.
+type leg struct {
+	breaks  []int // the vehicle's breaks taken before the drive, by index
+	leave   time.Time
+	arrival time.Time
+	start   time.Time
+}
+
+// next is when vehicle v, its day as d, could do stop s, driving travel seconds to it, and whether it can at all.
+func next(v Vehicle, d *day, s Stop, travel int) (leg, bool) {
+	l := leg{leave: d.clock}
+	for {
+		l.arrival = l.leave.Add(seconds(travel))
+		start, ok := startIn(s.Windows, l.arrival)
+		if !ok {
+			return l, false
+		}
+		l.start = start
+		// A break not yet taken whose latest start the job would run past is taken first, then the drive.
+		due := -1
+		for bi, b := range v.Breaks {
+			if !d.taken[bi] && !slices.Contains(l.breaks, bi) && start.Add(s.Service).After(b.Window.End) &&
+				(due < 0 || b.Window.End.Before(v.Breaks[due].Window.End)) {
+				due = bi
+			}
+		}
+		if due < 0 {
+			return l, true
+		}
+		b := v.Breaks[due]
+		from := maxTime(l.leave, b.Window.Start)
+		if from.After(b.Window.End) {
+			return l, false // too late for the break
+		}
+		l.breaks = append(l.breaks, due)
+		l.leave = from.Add(b.Length)
+	}
 }
 
 // Solve plans p.
@@ -75,12 +117,13 @@ func (n NearestNeighbour) Solve(ctx context.Context, p Problem) (Plan, error) {
 	}
 	days := make([]day, len(p.Vehicles))
 	for i, v := range p.Vehicles {
-		days[i] = day{at: idx.start[i], clock: v.Shift.Start, route: Route{Vehicle: v.ID, Departure: v.Shift.Start}}
+		days[i] = day{at: idx.start[i], clock: v.Shift.Start, taken: make([]bool, len(v.Breaks)),
+			route: Route{Vehicle: v.ID, Departure: v.Shift.Start}}
 	}
 	placed := make([]bool, len(p.Stops))
 	for {
 		bestV, bestS := -1, -1
-		var bestStart, bestArrival time.Time
+		var best leg
 		var bestGap time.Duration
 		for vi, v := range p.Vehicles {
 			d := &days[vi]
@@ -95,39 +138,47 @@ func (n NearestNeighbour) Solve(ctx context.Context, p Problem) (Plan, error) {
 				if travel >= Unreachable {
 					continue
 				}
-				arrival := d.clock.Add(seconds(travel))
-				start, ok := startIn(s.Windows, arrival)
+				l, ok := next(v, d, s, travel)
 				if !ok {
 					continue
 				}
-				leave := start.Add(s.Service)
-				back := leave
+				back := l.start.Add(s.Service)
 				if e := idx.end[vi]; e >= 0 {
 					if m.Durations[idx.stop[si]][e] >= Unreachable {
 						continue
 					}
-					back = leave.Add(seconds(m.Durations[idx.stop[si]][e]))
+					back = back.Add(seconds(m.Durations[idx.stop[si]][e]))
 				}
 				if back.After(v.Shift.End) {
 					continue
 				}
-				if gap := start.Sub(d.clock); bestV < 0 || gap < bestGap {
-					bestV, bestS, bestStart, bestArrival, bestGap = vi, si, start, arrival, gap
+				gap := l.start.Sub(d.clock)
+				if bestV < 0 || s.Priority > p.Stops[bestS].Priority ||
+					s.Priority == p.Stops[bestS].Priority && gap < bestGap {
+					bestV, bestS, best, bestGap = vi, si, l, gap
 				}
 			}
 		}
 		if bestV < 0 {
 			break
 		}
-		d, s := &days[bestV], p.Stops[bestS]
+		d, v, s := &days[bestV], p.Vehicles[bestV], p.Stops[bestS]
+		for _, bi := range best.breaks {
+			b := v.Breaks[bi]
+			from := maxTime(d.clock, b.Window.Start)
+			d.route.Breaks = append(d.route.Breaks, Window{Start: from, End: from.Add(b.Length)})
+			d.route.Waiting += from.Sub(d.clock)
+			d.clock = from.Add(b.Length)
+			d.taken[bi] = true
+		}
 		from, to := d.at, idx.stop[bestS]
-		d.route.Visits = append(d.route.Visits, Visit{Stop: s.ID, Arrival: bestArrival, Start: bestStart,
-			Departure: bestStart.Add(s.Service), Travel: seconds(m.Durations[from][to]), Distance: m.Distances[from][to]})
+		d.route.Visits = append(d.route.Visits, Visit{Stop: s.ID, Arrival: best.arrival, Start: best.start,
+			Departure: best.start.Add(s.Service), Travel: seconds(m.Durations[from][to]), Distance: m.Distances[from][to]})
 		d.route.Travel += seconds(m.Durations[from][to])
 		d.route.Distance += m.Distances[from][to]
 		d.route.Service += s.Service
-		d.route.Waiting += bestStart.Sub(bestArrival)
-		d.at, d.clock, d.load = to, bestStart.Add(s.Service), d.load+s.Load
+		d.route.Waiting += best.start.Sub(best.arrival)
+		d.at, d.clock, d.load = to, best.start.Add(s.Service), d.load+s.Load
 		placed[bestS] = true
 	}
 	var plan Plan
