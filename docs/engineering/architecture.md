@@ -941,9 +941,10 @@ everything), and calls `jobs.Pace` between pages to wait the same way, so backgr
 **Behind the pooler.** Everything runs on the service's own pool, through the transaction-mode pooler, as requests
 do: each claim, renewal and outcome is one statement, the claim's row locks held only within it; nothing sets session
 state (the takeover's proven domain is `set_config(..., true)`, the transaction's), no session advisory lock, no
-`LISTEN`, no temporary table, and statements are unnamed (`database.ExecMode`). A runner learns of new jobs by polling,
-each kind once a second while idle, jittered so machines don't poll in step; a batch that fills its free slots claims
-again at once. The tests run the runner through the pooler, as CI does.
+`LISTEN`, no temporary table, and statements are unnamed (`database.ExecMode`). A runner learns of new jobs by polling
+each kind, a second after a look that found jobs, then twice as long after each that found none, up to 5 seconds,
+jittered so machines don't poll in step; a batch that fills its free slots claims again at once. A process runs a
+runner a service, so looking every second while idle kept a small database busy doing nothing. The tests run the runner through the pooler, as CI does.
 
 **Observed.** Every minute each runner logs, for each kind, its runs since the last report by outcome (`done`,
 `retried`, `failed`, `delayed`, `released`, `lost`) beside the queue's backlog: jobs queued, due, running and failed,

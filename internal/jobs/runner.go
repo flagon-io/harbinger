@@ -64,8 +64,12 @@ type Runner struct {
 	pacer *Pacer
 	log   *slog.Logger
 	kinds []Kind
-	// Poll is how long it waits between looks for due jobs while there were none: a second, jittered.
+	// Poll is how long it waits after a look that found due jobs: a second, jittered. Each look in a row that finds
+	// none waits twice as long as the last, up to IdlePoll.
 	Poll time.Duration
+	// IdlePoll is the longest it waits between looks while the queue stays empty: 5 seconds, jittered. A process runs
+	// a runner a service, each looking once a kind, so a look a second each kept a small database busy doing nothing.
+	IdlePoll time.Duration
 	// Drain is how long, stopping, it waits for running jobs to finish before ending their contexts: 10 seconds.
 	Drain time.Duration
 	// Report is how often it logs its runs and the queue's backlog: a minute.
@@ -81,8 +85,8 @@ type Runner struct {
 
 // NewRunner returns a runner of queue's jobs through db, the service's pool, waiting on pacer (nil: never).
 func NewRunner(queue *Queue, db DB, pacer *Pacer, log *slog.Logger) *Runner {
-	return &Runner{queue: queue, db: db, pacer: pacer, log: log, Poll: time.Second, Drain: 10 * time.Second,
-		Report: time.Minute, counts: map[[2]string]int64{}}
+	return &Runner{queue: queue, db: db, pacer: pacer, log: log, Poll: time.Second, IdlePoll: 5 * time.Second,
+		Drain: 10 * time.Second, Report: time.Minute, counts: map[[2]string]int64{}}
 }
 
 // Register adds kinds for the runner to run. Call it before Run.
@@ -114,8 +118,9 @@ func (r *Runner) Run(ctx context.Context) error {
 	for i, k := range r.kinds {
 		slots[i] = make(chan struct{}, k.Concurrency)
 	}
+	wait := r.Poll
 	for r.pacer.Wait(ctx) == nil {
-		full := false
+		full, found := false, false
 		for i, k := range r.kinds {
 			free := cap(slots[i]) - len(slots[i])
 			if free == 0 {
@@ -129,6 +134,7 @@ func (r *Runner) Run(ctx context.Context) error {
 				continue
 			}
 			full = full || len(jobs) == free
+			found = found || len(jobs) > 0
 			for _, j := range jobs {
 				slots[i] <- struct{}{}
 				wg.Go(func() {
@@ -140,7 +146,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		if full {
 			continue // a full batch: there may be more due
 		}
-		t := time.NewTimer(jitter(r.Poll))
+		wait = idleWait(wait, r.Poll, r.IdlePoll, found)
+		t := time.NewTimer(jitter(wait))
 		select {
 		case <-ctx.Done():
 			t.Stop()
@@ -351,4 +358,13 @@ func (r *Runner) report(ctx context.Context) {
 		}
 		r.log.InfoContext(ctx, "jobs", attrs...)
 	}
+}
+
+// idleWait is how long a runner waits before its next look, having waited last and found jobs or not: poll after a
+// look that found some, else twice last, up to idle.
+func idleWait(last, poll, idle time.Duration, found bool) time.Duration {
+	if found {
+		return poll
+	}
+	return max(poll, min(last*2, idle))
 }
