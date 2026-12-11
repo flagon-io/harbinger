@@ -39,7 +39,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
 }
 
 // The logo with the site's links beside it, and the way into the product (signing in or up) on the right. The logo
-// is the full lockup from sm up and the mark alone on a phone (HeaderLogo), in a link a finger's 44 pixels square there.
+// is the full lockup, mark and name, at every width (HeaderLogo), in a link a finger's 44 pixels tall on a phone.
 function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
   return (
     <Row>

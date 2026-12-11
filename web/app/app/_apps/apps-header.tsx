@@ -4,7 +4,7 @@ import { PageHeader } from "@harbinger/ui/components/page-header";
 
 export function AppsHeader() {
   return (
-    <PageHeader title="Apps">
+    <PageHeader title="Registered apps">
       <p>
         Apps this workspace builds on Harbinger, for its own use or for anyone&apos;s. Its owners and admins manage
         them, and they stay the workspace&apos;s whoever leaves.

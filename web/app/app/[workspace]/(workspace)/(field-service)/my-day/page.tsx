@@ -181,7 +181,10 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
               </Button>
             </Form>
           </div>
-          <p className="text-xs text-muted-foreground">The day is {zone.replaceAll("_", " ")}&apos;s.</p>
+          <p className="text-xs text-muted-foreground">
+            The day is in {zone.replaceAll("_", " ")}. Each visit is at its own place&apos;s time, its zone named when
+            it&apos;s another.
+          </p>
         </nav>
 
         {visits.ok ? (
@@ -285,6 +288,7 @@ function Stop({
           </div>
           <p className="text-sm">
             {visitTimes(v, "en-US")}
+            {v.start_at && v.start_at.zone !== zone && <> {v.start_at.zone.replaceAll("_", " ")}</>}
             {minutes !== null && <> · {formatDuration(minutes * 60)}</>}
           </p>
           {v.window && (

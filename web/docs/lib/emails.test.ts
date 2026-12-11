@@ -163,4 +163,5 @@ test("emails group by service, in order", () => {
     ],
   );
   assert.equal(serviceTitle("identity"), "Identity");
+  assert.equal(serviceTitle("ai"), "AI");
 });

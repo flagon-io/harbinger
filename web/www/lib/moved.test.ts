@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { publicPaths } from "./marketing.ts";
-import { isWwwPath, movedToApp } from "./moved.ts";
+import { appPaths, isAppPath, isWwwPath, movedToApp } from "./moved.ts";
 
 const app = "https://app.useharbinger.dev";
 
@@ -20,9 +20,10 @@ test("every signed-in page goes to the same path and query on the app", () => {
     ["/settings/tokens/new", ""],
     ["/invitations/invite_01jbrc26vafgz8pthz3mp4ppk9", ""],
     ["/oauth/authorize", "?response_type=code&client_id=x"],
-    ["/northwind-supply", ""],
-    ["/northwind-supply/members/invitations", ""],
-    ["/northwind-supply/settings/members", ""],
+    ["/sso", ""],
+    ["/workspaces", ""],
+    ["/apps/acme-sync/install", "?workspace=northwind-supply"],
+    ["/connections/callback", "?state=x"],
   ]) {
     assert.equal(movedToApp(path, search, app), `${app}${path}${search}`, path);
   }
@@ -49,8 +50,14 @@ test("www's own pages and files stay on www", () => {
     assert.ok(isWwwPath(path), path);
     assert.equal(movedToApp(path, "?x=1", app), null, path);
   }
-  // A path that only begins like one of www's pages is someone else's.
-  assert.equal(movedToApp("/pricingx", "", app), `${app}/pricingx`);
+});
+
+// An address that's neither www's nor the app's is www's 404, never the app's: a mistyped page, an old link, the app's
+// /apps (it has only an app's install page beneath it).
+test("an unknown path stays on www, for its 404", () => {
+  for (const path of ["/pricingx", "/apps", "/apps/", "/nope", "/northwind-supply", "/settingsx", "/connections"]) {
+    assert.equal(movedToApp(path, "", app), null, path);
+  }
 });
 
 // Every page www has stays: a page added to www is never sent to the app (publicPaths, which marketing.test.ts holds
@@ -78,5 +85,27 @@ test("no route of www's is sent away", () => {
   for (const path of routes) {
     assert.ok(isWwwPath(path), path);
     assert.equal(movedToApp(path, "", "https://app.useharbinger.dev"), null, path);
+  }
+});
+
+// Every top-level address the app has is sent on (appPaths), or is one www answers itself (the probes, llms.txt): a
+// page added to the app at the top is caught here until it's listed. A workspace's pages (/[workspace]) can't be
+// listed: those are opened from the app.
+test("every top-level route of the app's is sent on", () => {
+  const appDir = fileURLToPath(new URL("../../app/app", import.meta.url));
+  const tops = new Set<string>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith("_") || entry.name.startsWith("[")) continue;
+      if (/^\(.+\)$/.test(entry.name)) walk(`${dir}/${entry.name}`);
+      else tops.add(`/${entry.name}`);
+    }
+  };
+  walk(appDir);
+  assert.ok(tops.has("/login"), "login is among them");
+  for (const top of tops) {
+    if (isWwwPath(top)) continue;
+    assert.ok(appPaths.includes(top) || appPaths.includes(`${top}/`), `${top} is in appPaths`);
+    assert.ok(isAppPath(`${top}/x`), top);
   }
 });

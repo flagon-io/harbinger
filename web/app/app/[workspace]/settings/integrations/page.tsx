@@ -1,7 +1,6 @@
 import { siteUrl } from "@harbinger/config";
 import type { Metadata } from "next";
 
-import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
@@ -13,7 +12,7 @@ import { signedOut } from "@/lib/result";
 import { can } from "@/lib/workspaces";
 
 import { MembersOnly } from "../../members-only";
-import { IntegrationsHeader, integrationsSection } from "./integrations-header";
+import { IntegrationsHeader } from "./integrations-header";
 
 export const metadata: Metadata = { title: "Integrations" };
 
@@ -68,24 +67,23 @@ async function Integrations({ slug: asked }: { slug: Promise<string> }) {
       <IntegrationsHeader name={name} />
       <div className="flex flex-col gap-10">
         <ConnectionNotice notice={notice} />
-        <SettingsSection {...integrationsSection}>
-          {connectors.ok && connections.ok ? (
-            <ConnectionsList
-              label="The workspace's integrations"
-              workspaceId={id}
-              owner="workspace"
-              connectors={linkableBy(connectors.data, "workspace")}
-              connections={connections.data}
-              returnTo={`/${slug}/settings/integrations`}
-              guide={setupGuide(siteUrl(process.env, "docs") ?? undefined)}
-            />
-          ) : (
-            <LoadError
-              title="The integrations can't be loaded just now"
-              requestId={connectors.ok ? (connections.ok ? undefined : connections.requestId) : connectors.requestId}
-            />
-          )}
-        </SettingsSection>
+        {connectors.ok && connections.ok ? (
+          <ConnectionsList
+            label="The workspace's integrations"
+            workspaceId={id}
+            owner="workspace"
+            connectors={linkableBy(connectors.data, "workspace")}
+            connections={connections.data}
+            returnTo={`/${slug}/settings/integrations`}
+            guide={setupGuide(siteUrl(process.env, "docs") ?? undefined)}
+            level={2}
+          />
+        ) : (
+          <LoadError
+            title="The integrations can't be loaded just now"
+            requestId={connectors.ok ? (connections.ok ? undefined : connections.requestId) : connectors.requestId}
+          />
+        )}
       </div>
     </>
   );
