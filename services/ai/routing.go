@@ -140,18 +140,30 @@ func (m *Models) WithFallback(ref models.Ref, p Provider) *Models {
 	return m
 }
 
-// WithSetupRole is m with setup and help on role: for tests.
-func (m *Models) WithSetupRole(role models.Role) *Models {
-	m.setup = role
-	return m
-}
-
 // Setup is the model setup and help conversations run on: the installation's setup role, the same for every
 // workspace, whatever its plan, since the installation pays for them.
 func (m *Models) Setup() models.Model { return m.roles[m.setup].model }
 
 // For is the model role maps to.
 func (m *Models) For(role models.Role) models.Model { return m.roles[role].model }
+
+// callable is the route to the model ref names (<provider>:<model>), if the installation can still call it: in the
+// registry, not retired, its provider configured. A conversation's own model is called this way, every turn.
+func (m *Models) callable(ref string) (route, bool) {
+	parsed, err := models.ParseRef(ref)
+	if err != nil {
+		return route{}, false
+	}
+	model, ok := m.registry.Lookup(parsed)
+	if !ok || model.Status == models.Retired {
+		return route{}, false
+	}
+	p, ok := m.providers[model.Provider]
+	if !ok {
+		return route{}, false
+	}
+	return route{model: model, provider: p}, true
+}
 
 // Offered are the models a workspace's owners may choose for its metered AI work: every model of a provider the
 // installation calls that isn't retired, by provider, then as the registry lists them.
