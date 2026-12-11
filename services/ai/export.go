@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	aiclient "github.com/flagon-io/harbinger/services/ai/client"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
 )
 
@@ -22,10 +23,12 @@ import (
 // members have the assistant. An import sets it as the owner who imports, and the security log records it as the
 // same change made by hand.
 
-// Internal is the service's internal handler, for the calls of other services: its part of a workspace's export
-// and import, by the contract every part keeps.
+// Internal is the service's internal handler, for the calls of other services: the models' prices, which billing
+// rates AI's tokens at (billing.go), and its part of a workspace's export and import, by the contract every part
+// keeps.
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+aiclient.ModelPricesPath, s.modelPricesEndpoint)
 	kinds := s.exportKinds()
 	export.Mount(mux, kinds...)
 	export.MountImports(mux, s.pool, Name, kinds...)

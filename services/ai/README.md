@@ -41,11 +41,13 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
 - **Its limits** (`limits.go`): `MessagesPerPerson` an hour and `MessagesPerWorkspace` a day; past either, 429.
 - **Its jobs**: daily, in each workspace whose owners chose a model, the model's lifecycle (`lifecycle.go`): its owners
   told once it's deprecated, and the workspace moved to its plan's default once it's retired; and each metered, priced
-  call's cost recorded in billing's ledger (`billing.go`), under the `ai` meter, by a job a trigger on `ai.usage`
-  queues with the call, retried until billing answers, then the call marked billed (`billed_at`).
+  call recorded in billing's ledger as its tokens (`billing.go`), an event a kind, on its model, by a job a trigger on
+  `ai.usage` queues with the call, retried until billing answers, then the call marked billed (`billed_at`).
+- **Its internal endpoints**, through its client (`client/`): `POST /model-prices`, the registry's price of every model
+  that has one, which billing rates the tokens at; and its part of a workspace's export and import.
 - **What it calls**: the tenants service, through its client, for what's set up in a workspace (`Setups`), the
   workspace's entitlements, its owners, and its name for the operators (`Workspaces`); the billing service, through
-  its client, to record the workspace's AI usage in its ledger (`Billing`); the apps service, through its client, for the official
+  its client, to record the workspace's AI tokens in its ledger (`Billing`); the apps service, through its client, for the official
   catalog, its recommendation, and the workspace's setup plan, read and saved as the person (`SetupPlans`); and the
   identity service, to email the owners (`Teller`).
 - **What changes** it records to the security log: `workspace.assistant.turned_on` and `.turned_off`,

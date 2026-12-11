@@ -16,12 +16,17 @@ about them, and every workspace's usage. The provider's side is off unless the i
   the provider's webhook, `POST /billing-events`, public and checked by its signature alone, before anything reads
   the body.
 - **The usage ledger** (`usage.go`), `billing.usage_events`, in either mode: every meter's usage, one row an event,
-  its recorder's identifier unique in its workspace and meter, so a retry counts once. Recorded through the client's
-  `Record` (`POST /usage-events`); the edge records API and MCP requests in batches (`internal/metering`), and the ai
-  service each metered model call's cost under the `ai` meter (`services/ai/billing.go`).
+  a measurement with its dimensions (what its price may vary on), its recorder's identifier unique in its workspace and
+  meter, so a retry counts once. Recorded through the client's `Record` (`POST /usage-events`); the edge records API
+  and MCP requests in batches (`internal/metering`), and the ai service each metered model call's tokens, a kind an
+  event, on its model (`services/ai/billing.go`).
+- **Rating** (`rating.go`): a month's tokens, by meter and model, priced at the models' published prices into the
+  catalog's `ai` meter, the prices asked of the ai service through its client (`services/ai/client`, `ModelPrices`),
+  as the model registry has them then. Tokens on a model with no price aren't rated: the month says so.
 - **A workspace's month** (`month.go`): `GET /workspaces/{workspaceId}/billing-periods/current`, for its owners in
   either mode, the month so far rated on Free and on Pay as you go by `entitlements.Bill`, projected to its end, with
-  each limit checked as enforcement checks it, from tenants' standing (`Standing`, through its client). What the
+  each limit checked as enforcement checks it, from tenants' standing (`Standing`, through its client) and the ledger,
+  rated. What the
   Billing page shows, and `harbinger billing preview` prints.
 - **Its internal endpoints**, through its client (`client/`): `POST /forgotten-workspaces`, tenants' as it deletes a
   workspace, which deletes the workspace's customer at the provider, with its cards, its account and its ledger; and

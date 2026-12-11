@@ -497,14 +497,19 @@ pass-through rate.
   deleted workspace's purge empties it as it empties the usage. It's the aggregate the service publishes for a report
   across workspaces ([operators](operators.md#the-api)); nothing reads across workspaces' own rows.
 
-**Metered work is billed** through [billing's ledger](billing.md#the-usage-ledger), under the catalog's `ai` meter:
-each call that's metered, priced and cost something, its quantity the call's model cost in US dollars, exact, its
-identifier the call's ID, so the workspace's month on its Billing page includes it. A trigger on `ai.usage` queues a
-job for the call (`ai.usage_billing`, in the service's own queue) in the statement that records it, so no path
-records a billable call without it. The job sends the call through billing's client and marks it billed
-(`ai.usage.billed_at`) once billing answers; while billing is out of reach, or refuses it, the job waits and tries
-again, longer the older the call, up to an hour, and never gives up. A retry is the same event, which the ledger
-counts once. The turn never waits on billing. Setup and help, and a call with no price, are never sent.
+**Metered work is billed** through [billing's ledger](billing.md#the-usage-ledger) as what it used, never what it
+cost: each call that's metered, priced and cost something is recorded as one event a kind of token it used (input,
+output, cache read, cache write), under billing's AI meters (`ai_input_tokens` and the rest), its quantity the tokens,
+its model a dimension (`provider:id`, as the registry names it), and, where its prompt was past its model's
+long-context threshold, that too (`context: long`). Each event's identifier is the call's ID. Billing prices the tokens
+when it works a month out, at the registry's prices then, which it asks this service for through its client
+(`POST /model-prices`, internal), into the catalog's `ai` meter, so the workspace's month on its Billing page includes
+them at the same model cost this page shows. A trigger on `ai.usage` queues a job for the call (`ai.usage_metering`,
+in the service's own queue) in the statement that records it, so no path records a billable call without it. The job
+sends the call's events through billing's client and marks it billed (`ai.usage.billed_at`) once billing has taken
+them all; while billing is out of reach, or refuses it, the job waits and tries again, longer the older the call, up
+to an hour, and never gives up. A retry is the same events, which the ledger counts once each. The turn never waits on
+billing. Setup and help, and a call with no price, are never sent.
 
 ## The panel
 

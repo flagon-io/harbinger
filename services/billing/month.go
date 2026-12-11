@@ -52,6 +52,7 @@ type MeterMonth struct {
 	Used      float64 `json:"used" doc:"Its usage so far this month, in its raw measure (requests, GB, US dollars of model cost)." example:"48210"`
 	Projected float64 `json:"projected" doc:"Its usage at this pace by the month's end." example:"149451"`
 	Allowance float64 `json:"allowance" doc:"Its monthly allowance, on either plan, in the same measure." example:"250000"`
+	Unrated   bool    `json:"unrated" doc:"Whether some of its usage couldn't be priced, and is left out of used and of every amount until it can: AI's tokens on a model the installation has no price for any more. Never counted as free; the tokens are kept, and priced once the model has its price again." example:"false"`
 }
 
 // FreeMonth is the month on Free.
@@ -264,11 +265,18 @@ func (s *Service) MonthFor(ctx context.Context, workspace uuid.UUID, now time.Ti
 		return Month{}, err
 	}
 	start, end := MonthOf(now)
-	usage, err := s.Usage(ctx, workspace, start, end)
+	usage, unrated, err := s.Usage(ctx, workspace, start, end)
 	if err != nil {
 		return Month{}, err
 	}
-	return Rate(standing, usage, start, end, now, s.provider != nil)
+	m, err := Rate(standing, usage, start, end, now, s.provider != nil)
+	for i := range m.Meters {
+		if unrated[m.Meters[i].Meter] {
+			m.Meters[i].Unrated = true
+			m.Meters[i].Note += " Some of this month's is on a model with no price now: it's left out until it has one."
+		}
+	}
+	return m, err
 }
 
 func (s *Service) registerMonth(api huma.API, tags []string) {

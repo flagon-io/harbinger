@@ -14,7 +14,7 @@ func (a *api) queued(workspace uuid.UUID) int {
 	a.t.Helper()
 	var n int
 	if err := a.pool.QueryRow(a.t.Context(), `SELECT count(*) FROM ai.jobs
-		WHERE kind = 'ai.usage_billing' AND status = 'queued' AND payload->>'workspace_id' = $1`,
+		WHERE kind = 'ai.usage_metering' AND status = 'queued' AND payload->>'workspace_id' = $1`,
 		workspace.String()).Scan(&n); err != nil {
 		a.t.Fatal(err)
 	}

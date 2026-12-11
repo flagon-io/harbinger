@@ -33,17 +33,17 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid AND customer_id = @cust
 -- name: RecordUsage :execrows
 -- One event into the transaction's workspace's ledger: none when its meter has one by this identifier already, so a
 -- retry counts once.
-INSERT INTO billing.usage_events (meter, key, quantity, occurred_at)
-VALUES (@meter, @key, CAST(sqlc.arg(quantity)::text AS numeric), @occurred_at)
+INSERT INTO billing.usage_events (meter, key, quantity, dimensions, occurred_at)
+VALUES (@meter, @key, CAST(sqlc.arg(quantity)::text AS numeric), @dimensions, @occurred_at)
 ON CONFLICT (tenant_id, meter, key) DO NOTHING;
 
 -- name: UsageBetween :many
--- The transaction's workspace's usage from one time until another, meter by meter, each an exact decimal.
-SELECT meter, sum(quantity)::text AS quantity
+-- The transaction's workspace's usage from one time until another, by meter and dimensions, each an exact decimal.
+SELECT meter, dimensions, sum(quantity)::text AS quantity
 FROM billing.usage_events
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND occurred_at >= @since AND occurred_at < @until
-GROUP BY meter
-ORDER BY meter;
+GROUP BY meter, dimensions
+ORDER BY meter, dimensions;
 
 -- name: DeleteUsage :execrows
 -- The transaction's workspace's ledger, gone with its workspace.
@@ -51,7 +51,7 @@ DELETE FROM billing.usage_events WHERE tenant_id = current_setting('app.tenant_i
 
 -- name: ExportUsage :many
 -- The transaction's workspace's ledger, event by event, for its export (export.go): a page at a time, by its key.
-SELECT meter, key, quantity::text AS quantity, occurred_at, recorded_at
+SELECT meter, key, quantity::text AS quantity, dimensions, occurred_at, recorded_at
 FROM billing.usage_events
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
   AND (sqlc.narg(after_meter)::text IS NULL

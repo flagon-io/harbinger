@@ -63,7 +63,7 @@ func TestUsageLedgerIsIdempotent(t *testing.T) {
 	if err := send(globex, "email", "7", "batch-1"); err != nil {
 		t.Fatal(err)
 	}
-	counted, err := a.p.billing.Record(t.Context(), acme.ID.UUID(), "email", "11000", "batch-1", now)
+	counted, err := a.p.billing.Record(t.Context(), acme.ID.UUID(), "email", "11000", nil, "batch-1", now)
 	if err != nil || counted {
 		t.Errorf("the same identifier again: counted %v, %v; want not counted", counted, err)
 	}
@@ -81,7 +81,7 @@ func TestUsageLedgerIsIdempotent(t *testing.T) {
 		t.Errorf("Globex's month: %+v, want its own 7", meterOf(m, "email"))
 	}
 	// Last month's usage is last month's.
-	if _, err := a.p.billing.Record(t.Context(), acme.ID.UUID(), "email", "500", "old",
+	if _, err := a.p.billing.Record(t.Context(), acme.ID.UUID(), "email", "500", nil, "old",
 		now.AddDate(0, -1, 0)); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestUsageLedgerIsIdempotent(t *testing.T) {
 	if err := a.p.billing.Forget(t.Context(), acme.ID.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	if u, err := a.p.billing.Usage(t.Context(), acme.ID.UUID(), now.AddDate(-1, 0, 0), now.AddDate(0, 1, 0)); err != nil ||
+	if u, _, err := a.p.billing.Usage(t.Context(), acme.ID.UUID(), now.AddDate(-1, 0, 0), now.AddDate(0, 1, 0)); err != nil ||
 		len(u) != 0 {
 		t.Errorf("a forgotten workspace's usage: %v %v", u, err)
 	}

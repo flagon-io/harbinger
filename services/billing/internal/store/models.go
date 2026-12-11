@@ -29,4 +29,5 @@ type BillingUsageEvent struct {
 	Quantity   pgtype.Numeric
 	OccurredAt time.Time
 	RecordedAt time.Time
+	Dimensions []byte
 }

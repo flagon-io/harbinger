@@ -59,6 +59,8 @@ type Service struct {
 	// holds are each workspace's legal holds, which retention asks for: tenants' client (WithTenants), or
 	// WithHolds'. Nil, retention removes nothing.
 	holds retention.Holds
+	// prices are the models' prices AI's tokens are rated at (rating.go): ai's client, WithModelPrices.
+	prices ModelPrices
 }
 
 // New returns the service, querying through pool as the app role. Without a provider (WithProvider), it's off.
@@ -77,6 +79,12 @@ func (s *Service) WithTenants(c *tenantsclient.Client) *Service {
 	if c != nil {
 		s.holds = c
 	}
+	return s
+}
+
+// WithModelPrices is where the service finds the models' prices it rates AI's tokens at: ai's client.
+func (s *Service) WithModelPrices(p ModelPrices) *Service {
+	s.prices = p
 	return s
 }
 

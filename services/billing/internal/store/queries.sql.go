@@ -119,7 +119,7 @@ func (q *Queries) ExpireUsage(ctx context.Context, arg ExpireUsageParams) (int64
 }
 
 const exportUsage = `-- name: ExportUsage :many
-SELECT meter, key, quantity::text AS quantity, occurred_at, recorded_at
+SELECT meter, key, quantity::text AS quantity, dimensions, occurred_at, recorded_at
 FROM billing.usage_events
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
   AND ($1::text IS NULL
@@ -138,6 +138,7 @@ type ExportUsageRow struct {
 	Meter      string
 	Key        string
 	Quantity   string
+	Dimensions []byte
 	OccurredAt time.Time
 	RecordedAt time.Time
 }
@@ -156,6 +157,7 @@ func (q *Queries) ExportUsage(ctx context.Context, arg ExportUsageParams) ([]Exp
 			&i.Meter,
 			&i.Key,
 			&i.Quantity,
+			&i.Dimensions,
 			&i.OccurredAt,
 			&i.RecordedAt,
 		); err != nil {
@@ -193,8 +195,8 @@ func (q *Queries) LockAccount(ctx context.Context) error {
 }
 
 const recordUsage = `-- name: RecordUsage :execrows
-INSERT INTO billing.usage_events (meter, key, quantity, occurred_at)
-VALUES ($1, $2, CAST($3::text AS numeric), $4)
+INSERT INTO billing.usage_events (meter, key, quantity, dimensions, occurred_at)
+VALUES ($1, $2, CAST($3::text AS numeric), $4, $5)
 ON CONFLICT (tenant_id, meter, key) DO NOTHING
 `
 
@@ -202,6 +204,7 @@ type RecordUsageParams struct {
 	Meter      string
 	Key        string
 	Quantity   string
+	Dimensions []byte
 	OccurredAt time.Time
 }
 
@@ -212,6 +215,7 @@ func (q *Queries) RecordUsage(ctx context.Context, arg RecordUsageParams) (int64
 		arg.Meter,
 		arg.Key,
 		arg.Quantity,
+		arg.Dimensions,
 		arg.OccurredAt,
 	)
 	if err != nil {
@@ -258,11 +262,11 @@ func (q *Queries) SetPaymentMethod(ctx context.Context, arg SetPaymentMethodPara
 }
 
 const usageBetween = `-- name: UsageBetween :many
-SELECT meter, sum(quantity)::text AS quantity
+SELECT meter, dimensions, sum(quantity)::text AS quantity
 FROM billing.usage_events
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND occurred_at >= $1 AND occurred_at < $2
-GROUP BY meter
-ORDER BY meter
+GROUP BY meter, dimensions
+ORDER BY meter, dimensions
 `
 
 type UsageBetweenParams struct {
@@ -271,11 +275,12 @@ type UsageBetweenParams struct {
 }
 
 type UsageBetweenRow struct {
-	Meter    string
-	Quantity string
+	Meter      string
+	Dimensions []byte
+	Quantity   string
 }
 
-// The transaction's workspace's usage from one time until another, meter by meter, each an exact decimal.
+// The transaction's workspace's usage from one time until another, by meter and dimensions, each an exact decimal.
 func (q *Queries) UsageBetween(ctx context.Context, arg UsageBetweenParams) ([]UsageBetweenRow, error) {
 	rows, err := q.db.Query(ctx, usageBetween, arg.Since, arg.Until)
 	if err != nil {
@@ -285,7 +290,7 @@ func (q *Queries) UsageBetween(ctx context.Context, arg UsageBetweenParams) ([]U
 	var items []UsageBetweenRow
 	for rows.Next() {
 		var i UsageBetweenRow
-		if err := rows.Scan(&i.Meter, &i.Quantity); err != nil {
+		if err := rows.Scan(&i.Meter, &i.Dimensions, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

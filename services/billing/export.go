@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"time"
 	"uuid"
@@ -29,11 +30,12 @@ type ExportedAccount struct {
 // ExportedUsage is one event of the workspace's usage ledger, as its export holds it: its quantity an exact decimal,
 // written as a string.
 type ExportedUsage struct {
-	Meter      string    `json:"meter"`
-	Key        string    `json:"key"`
-	Quantity   string    `json:"quantity"`
-	OccurredAt time.Time `json:"occurred_at"`
-	RecordedAt time.Time `json:"recorded_at"`
+	Meter      string            `json:"meter"`
+	Key        string            `json:"key"`
+	Quantity   string            `json:"quantity"`
+	Dimensions map[string]string `json:"dimensions"`
+	OccurredAt time.Time         `json:"occurred_at"`
+	RecordedAt time.Time         `json:"recorded_at"`
 }
 
 // usageKey is where a page of usage ends: its last event's meter and key.
@@ -51,9 +53,10 @@ func (s *Service) exportKinds() []export.Kind {
 			Import:  export.ImportInfo{Note: "Billing is set up by the workspace that pays: a card is never imported."},
 			Read:    s.exportAccount},
 		{Name: "usage", Description: "One event of the workspace's usage ledger: what a " +
-			"meter counted, and when.", Columns: []string{"meter", "key", "quantity", "occurred_at", "recorded_at"},
-			Import: export.ImportInfo{Note: "Usage is what a workspace did: it stays with that workspace's bills."},
-			Read:   s.exportUsage},
+			"meter counted, what its price may vary on (the model, for AI's tokens), and when.",
+			Columns: []string{"meter", "key", "quantity", "dimensions", "occurred_at", "recorded_at"},
+			Import:  export.ImportInfo{Note: "Usage is what a workspace did: it stays with that workspace's bills."},
+			Read:    s.exportUsage},
 	}
 }
 
@@ -101,8 +104,12 @@ func (s *Service) exportUsage(ctx context.Context, workspace uuid.UUID, cursor s
 	}
 	out := make([]ExportedUsage, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, ExportedUsage{Meter: r.Meter, Key: r.Key, Quantity: r.Quantity,
-			OccurredAt: r.OccurredAt.UTC(), RecordedAt: r.RecordedAt.UTC()})
+		u := ExportedUsage{Meter: r.Meter, Key: r.Key, Quantity: r.Quantity, Dimensions: map[string]string{},
+			OccurredAt: r.OccurredAt.UTC(), RecordedAt: r.RecordedAt.UTC()}
+		if err := json.Unmarshal(r.Dimensions, &u.Dimensions); err != nil {
+			return nil, "", err
+		}
+		out = append(out, u)
 	}
 	page, next := export.Rows(out, limit, func(u ExportedUsage) any { return usageKey{Meter: u.Meter, Key: u.Key} })
 	return page, next, nil

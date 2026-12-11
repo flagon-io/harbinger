@@ -96,6 +96,7 @@ import (
 	"github.com/flagon-io/harbinger/services/agreements"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
+	aiclient "github.com/flagon-io/harbinger/services/ai/client"
 	"github.com/flagon-io/harbinger/services/applicationrecords"
 	applicationrecordsclient "github.com/flagon-io/harbinger/services/applicationrecords/client"
 	"github.com/flagon-io/harbinger/services/apps"
@@ -212,6 +213,8 @@ type platform struct {
 	identityClient *identityclient.Client
 	// billingClient is tenants' way to the billing service, the same way.
 	billingClient *billingclient.Client
+	// aiClient is billing's way to the ai service's model prices, the same way.
+	aiClient *aiclient.Client
 	// contactsClient is how Customers (and the apps on it) reach Contacts; customersClient how apps reach Customers.
 	contactsClient  *contactsclient.Client
 	customersClient *customersclient.Client
@@ -327,6 +330,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.tenantsClient = tenantsclient.New(p.parts["tenants"])
 	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
 	p.billingClient = billingclient.New(p.parts["billing"])
+	p.aiClient = aiclient.New(p.parts["ai"])
 	p.contactsClient = contactsclient.New(p.parts["contacts"])
 	p.customersClient = customersclient.New(p.parts["customers"])
 	p.placesClient = placesclient.New(rpc.InProcess("places", p.places.Internal(), keys))
@@ -370,7 +374,7 @@ func (p platform) wire() {
 	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
-	p.billing.WithTenants(p.tenantsClient)
+	p.billing.WithTenants(p.tenantsClient).WithModelPrices(p.aiClient)
 	p.customers.WithContacts(p.contactsClient).WithPlaces(p.placesClient)
 	p.messaging.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
@@ -456,7 +460,7 @@ var calls = map[string][]string{
 	"identity":     {"tenants", "apps"},
 	"apps":         {"tenants", "identity"},
 	"tenants":      {"identity", "apps", "billing"},
-	"billing":      {"tenants"},
+	"billing":      {"tenants", "ai"},
 	"customers":    {"contacts", "places"},
 	"messaging":    {"contacts"},
 	"sales":        {"contacts", "customers"},
@@ -636,6 +640,9 @@ func (p platform) connect(in config.Internal) platform {
 	}
 	if in.URLs["billing"] != "" {
 		p.billingClient = billingclient.New(p.parts["billing"])
+	}
+	if in.URLs["ai"] != "" {
+		p.aiClient = aiclient.New(p.parts["ai"])
 	}
 	if in.URLs["contacts"] != "" {
 		p.contactsClient = contactsclient.New(p.parts["contacts"])

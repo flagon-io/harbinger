@@ -71,7 +71,8 @@ VALUES (@user_id, @conversation_id, @provider, @model, @prompt_version, @input_t
 
 -- name: UsageToBill :one
 -- A call queued for billing, as it is now: gone once its workspace's purge removed it.
-SELECT id, cost_micros, created_at, billed_at FROM ai.usage WHERE id = @id;
+SELECT id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at, billed_at
+FROM ai.usage WHERE id = @id;
 
 -- name: MarkUsageBilled :exec
 -- Billing's ledger recorded the call: once.
