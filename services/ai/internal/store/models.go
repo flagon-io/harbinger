@@ -7,6 +7,7 @@ package store
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -46,6 +47,17 @@ type AiMessage struct {
 	Blocks         []byte
 	Raw            []byte
 	CreatedAt      time.Time
+}
+
+type AiMonthlyCost struct {
+	WorkspaceID         uuid.UUID
+	Month               pgtype.Date
+	Calls               int64
+	MeteredCalls        int64
+	UnpricedCalls       int64
+	MeteredCostMicros   int64
+	UnmeteredCostMicros int64
+	CostMicros          int64
 }
 
 type AiPolicy struct {

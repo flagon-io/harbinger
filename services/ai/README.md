@@ -20,13 +20,18 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
   them, and keeping the model it started on; `ai.usage`, what each model call used, on which provider and model, with
   which prompt version, and whether it was priced;
   `ai.proposals`, the changes a tool proposed, each decided once by its person; `ai.limits`, the limits on asking; and
-  `ai.idempotency_keys`.
+  `ai.idempotency_keys`. One table is global: `ai.monthly_costs`, each workspace's calls and cost a month, metered and
+  not, kept by triggers on `ai.usage` as calls are recorded or deleted, the aggregate the operators' ranking reads, and
+  the one place the service reads across workspaces.
 - **Its operations**: the policy (`ai.go`), `GET /workspaces/{workspaceId}/ai-policy` for any member and `PUT` for its
   owners, the assistant's switch and the model choice; the conversations (`conversations.go`), started, listed, read
   and deleted by their person; and a message (`turn.go`), `POST .../conversations/{conversationId}/messages`, whose
   reply is a stream of server-sent events; and a proposal's decision (`proposals.go`),
   `POST .../proposals/{proposalId}/decisions`, which carries a confirmed one out, as the person, through the service
-  that owns it.
+  that owns it; and what the workspace's AI used and cost this month (`usage.go`),
+  `GET /workspaces/{workspaceId}/ai-usage-periods/current`, for its owners and admins, and for operators with billing,
+  `GET /operator/ai-costs`, every workspace's month costing most first, and
+  `GET /operator/workspaces/{workspaceId}/ai-usage-periods/current`, one workspace's, calls and costs alone.
 - **A turn** (`turn.go`) asks the conversation's own model (the setup role's for the onboarding interview, the
   workspace's for the assistant's, kept for the conversation's whole life), runs the tools it asks for (`tools.go`),
   each input checked against its schema and each answering by the person's role, and asks again, up to `MaxSteps`
@@ -37,8 +42,9 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
 - **Its job** (`lifecycle.go`): daily, in each workspace whose owners chose a model, the model's lifecycle: its owners
   told once it's deprecated, and the workspace moved to its plan's default once it's retired.
 - **What it calls**: the tenants service, through its client, for what's set up in a workspace (`Setups`), the
-  workspace's entitlements and its owners (`Workspaces`); the apps service, through its client, for the official
+  workspace's entitlements, its owners, and its name for the operators (`Workspaces`); the apps service, through its client, for the official
   catalog, its recommendation, and the workspace's setup plan, read and saved as the person (`SetupPlans`); and the
   identity service, to email the owners (`Teller`).
 - **What changes** it records to the security log: `workspace.assistant.turned_on` and `.turned_off`,
-  `workspace.ai_model.chosen`, and `workspace.ai_model.retired`.
+  `workspace.ai_model.chosen`, and `workspace.ai_model.retired`; and to the operator log, what operators read:
+  `operator.ai_costs.listed`, a workspace at a time, and `operator.workspace.ai_usage_viewed`.

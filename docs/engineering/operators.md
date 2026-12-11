@@ -282,6 +282,7 @@ An operator never sees, sets or reads out a factor or a code at any step.
 | Name, slug, created, owners, members and their roles, teams, verified domains.           |                                                                       | support |
 | Plan, its status, its entitlements, and how much of each limit is used.                  |                                                                       | support |
 | Usage this period by meter, against the allowance; spend cap; invoices with their state. | Change the spend cap, when an owner asks, with the ask as the reason. | billing |
+| What its AI cost this month, its own work apart from setup and help, by model.           |                                                                       | billing |
 | [Complimentary capacity](#complimentary-capacity), its history.                          | Grant, change its end, end it.                                        | billing |
 | [Its deal](billing.md#deals), its history, credits.                                      | Apply, change, end a deal; grant a credit.                            | billing |
 | Its security log.                                                                        |                                                                       | support |
@@ -456,19 +457,20 @@ Operator operations live under `/operator/`, in the service that owns what they 
 authority they need, as `/users/me` names whose account: a test checks that every operation under it declares an
 operator's roles and no operation outside it does.
 
-| Operation                                                                                | Service     | Roles               |
-| ---------------------------------------------------------------------------------------- | ----------- | ------------------- |
-| `POST /operator-sessions`, `DELETE /operator-sessions/current`                           | identity    | Any operator        |
-| `POST /operator/confirmations`                                                           | identity    | Any operator        |
-| `GET /operator/people`, `GET /operator/people/{userId}`                                  | identity    | support             |
-| `GET`, `DELETE /operator/people/{userId}/sessions`, `DELETE …/sessions/{sessionId}`      | identity    | support             |
-| `POST /operator/people/{userId}/locks`, `DELETE /operator/people/{userId}/locks/current` | identity    | support, admin      |
-| `GET /operator/workspaces`, `GET /operator/workspaces/{workspaceId}`                     | tenants     | support, billing    |
-| `GET`, `POST /operator/workspaces/{workspaceId}/complimentary-grants`                    | tenants     | billing             |
-| `PATCH /operator/workspaces/{workspaceId}/complimentary-grants/{grantId}`                | tenants     | billing             |
-| `POST /operator/workspaces/{workspaceId}/accesses`                                       | tenants     | support             |
-| `GET /operator/operators`, `POST`, `PATCH`, `DELETE /operator/operators/{userId}`        | identity    | admin               |
-| `GET /operator/operator-events`                                                          | securitylog | admin, or one's own |
+| Operation                                                                                   | Service     | Roles               |
+| ------------------------------------------------------------------------------------------- | ----------- | ------------------- |
+| `POST /operator-sessions`, `DELETE /operator-sessions/current`                              | identity    | Any operator        |
+| `POST /operator/confirmations`                                                              | identity    | Any operator        |
+| `GET /operator/people`, `GET /operator/people/{userId}`                                     | identity    | support             |
+| `GET`, `DELETE /operator/people/{userId}/sessions`, `DELETE …/sessions/{sessionId}`         | identity    | support             |
+| `POST /operator/people/{userId}/locks`, `DELETE /operator/people/{userId}/locks/current`    | identity    | support, admin      |
+| `GET /operator/workspaces`, `GET /operator/workspaces/{workspaceId}`                        | tenants     | support, billing    |
+| `GET`, `POST /operator/workspaces/{workspaceId}/complimentary-grants`                       | tenants     | billing             |
+| `PATCH /operator/workspaces/{workspaceId}/complimentary-grants/{grantId}`                   | tenants     | billing             |
+| `POST /operator/workspaces/{workspaceId}/accesses`                                          | tenants     | support             |
+| `GET /operator/ai-costs`, `GET /operator/workspaces/{workspaceId}/ai-usage-periods/current` | ai          | billing             |
+| `GET /operator/operators`, `POST`, `PATCH`, `DELETE /operator/operators/{userId}`           | identity    | admin               |
+| `GET /operator/operator-events`                                                             | securitylog | admin, or one's own |
 
 Later, with their features: deals, credits and invoices (billing), suspensions, second-factor resets, approvals, email
 deliveries, domains, apps and the install's health.
@@ -481,7 +483,9 @@ deliveries, domains, apps and the install's health.
   `tenants.claimed_domains`. `tenants.workspaces` isn't: it's seen from the workspace or by its members. So tenants
   keeps a **directory**, `tenants.workspace_directory`, global, holding only what finds a workspace (its ID, slug and
   name, and when it was made), written in the transaction that makes, renames, re-addresses or deletes the workspace,
-  as `claimed_domains` is, and read only by the operator search. Nothing reads across workspaces' tenant-owned rows.
+  as `claimed_domains` is, and read only by the operator search. A report across workspaces reads an aggregate its
+  service publishes, global and holding only numbers: the ai service's `ai.monthly_costs`, each workspace's AI cost a
+  month ([what it costs](assistant.md#what-it-costs)). Nothing reads across workspaces' tenant-owned rows.
 - **Ending a grant is a change to it.** `PATCH` with `ends_at` and a `reason`: an end in the past ends it now, one in
   the future changes when it lapses. Every change needs a reason; one missing is 422.
 - **Each action takes its confirmation** in `Harbinger-Confirmation`, from `POST /operator/confirmations`; without a

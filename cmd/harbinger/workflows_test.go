@@ -205,7 +205,8 @@ func TestWorkflowTagsAndMakesTasks(t *testing.T) {
 // itself again is stopped, the stopped run kept to say why. Two workflows, through the composed platform: one, an
 // admin's, that follows workflows' changes and makes a task about each task, which would start it again for ever; and
 // one, another admin's, that makes a task too. With the first admin a member now, the first acts as a member; with the
-// second admin gone, the second can't act at all.
+// second admin gone, the second never acts: paused when the leaving reaches it (owner_left), or, if a task reached it
+// first, its run failing for want of an owner.
 func TestWorkflowLoopsAndOwners(t *testing.T) {
 	t.Parallel()
 	a := newPlatformAPI(t)
@@ -270,11 +271,22 @@ func TestWorkflowLoopsAndOwners(t *testing.T) {
 		}
 	}
 
-	// Loop runs once, as a member, and its own task starts it again only to be stopped; Gone fails, its owner gone.
+	// Loop runs once, as a member, and its own task starts it again only to be stopped; Gone never acts, its owner
+	// gone: paused, or its run failed.
+	pausedForOwner := func() bool {
+		var w struct {
+			Status       string  `json:"status"`
+			PausedReason *string `json:"paused_reason"`
+		}
+		decodeJSON(t, a.do(owner, http.MethodGet, ws+"/workflows/"+gone, ""), &w)
+		return w.Status == "paused" && w.PausedReason != nil && *w.PausedReason == "owner_left"
+	}
+	goneSettled := func(runs []workflowsservice.Run) bool {
+		return len(runs) >= 1 && finished(runs) || len(runs) == 0 && pausedForOwner()
+	}
 	byWorkflow := map[string][]workflowsservice.Run{}
 	deadline := time.Now().Add(30 * time.Second)
-	for len(byWorkflow[loop]) < 2 || !finished(byWorkflow[loop]) || len(byWorkflow[gone]) < 1 ||
-		!finished(byWorkflow[gone]) {
+	for len(byWorkflow[loop]) < 2 || !finished(byWorkflow[loop]) || !goneSettled(byWorkflow[gone]) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the runs never finished: %+v", byWorkflow)
 		}
@@ -301,7 +313,10 @@ func TestWorkflowLoopsAndOwners(t *testing.T) {
 	if !slices.Equal(statuses, []string{"stopped", "succeeded"}) {
 		t.Errorf("Loop's runs: %+v", byWorkflow[loop])
 	}
-	if r := byWorkflow[gone]; len(r) != 1 || r[0].Status != "failed" || !strings.Contains(r[0].Error, "owner") {
+	switch r := byWorkflow[gone]; {
+	case len(r) == 0 && pausedForOwner():
+	case len(r) == 1 && r[0].Status == "failed" && strings.Contains(r[0].Error, "owner"):
+	default:
 		t.Errorf("Gone's runs: %+v", r)
 	}
 	var tasks []struct {

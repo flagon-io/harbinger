@@ -25,6 +25,8 @@ const (
 	OperatorPersonViewed         = "operator.person.viewed"
 	OperatorAddressRevealed      = "operator.address.revealed"
 	OperatorWorkspaceViewed      = "operator.workspace.viewed"
+	OperatorAIUsageViewed        = "operator.workspace.ai_usage_viewed"
+	OperatorAICostsListed        = "operator.ai_costs.listed"
 	OperatorSessionsRevoked      = "operator.person.sessions_revoked"
 	OperatorPersonLocked         = "operator.person.locked"
 	OperatorPersonUnlocked       = "operator.person.unlocked"

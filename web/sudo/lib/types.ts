@@ -96,3 +96,33 @@ export type OperatorEvent = {
   request_id: string;
   created_at: string;
 };
+
+/** What some of a month's model calls cost, in millionths of a US dollar at the providers' published prices. */
+export type CostTotals = { calls: number; cost_micros: number; unpriced_calls: number };
+
+/**
+ * A workspace's AI this month (GET /operator/workspaces/{workspaceId}/ai-usage-periods/current): its own work
+ * (metered) apart from setup and help (not metered, the install's cost), by model and by day.
+ */
+export type AICostMonth = {
+  period_start: string;
+  period_end: string;
+  as_of: string;
+  total: CostTotals;
+  metered: CostTotals;
+  not_metered: CostTotals;
+  models: { model: string; name: string; metered: boolean; cost: CostTotals }[];
+  days: { day: string; calls: number; metered_cost_micros: number; not_metered_cost_micros: number }[];
+};
+
+/** One workspace's AI this month, in the install's ranking (GET /operator/ai-costs), costing most first. */
+export type WorkspaceAICost = {
+  workspace_id: string;
+  workspace_name: string | null;
+  calls: number;
+  metered_calls: number;
+  unpriced_calls: number;
+  cost_micros: number;
+  metered_cost_micros: number;
+  not_metered_cost_micros: number;
+};

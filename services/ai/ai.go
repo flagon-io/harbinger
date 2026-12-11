@@ -54,11 +54,13 @@ type Service struct {
 }
 
 // Workspaces is what the service asks tenants about a workspace: its entitlements (its plan's default model role,
-// never which plan it's on) and its owners, to tell them when their chosen model is deprecated or retires. The tenants
-// client, wired in cmd/harbinger.
+// never which plan it's on); its owners, to tell them when their chosen model is deprecated or retires; and, for the
+// operators' console, whether it exists and what it's called. The tenants client, wired in cmd/harbinger.
 type Workspaces interface {
 	Entitlements(ctx context.Context, workspace uuid.UUID) (tenantsclient.Entitlements, error)
 	Roster(ctx context.Context, workspace uuid.UUID) (tenantsclient.Roster, error)
+	WorkspaceName(ctx context.Context, workspace uuid.UUID) (name, slug string, err error)
+	WorkspaceNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // Teller emails a person at their primary address, which the service never learns: identity's client. A message's To
@@ -146,6 +148,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.setPolicy)
 	s.registerConversations(api, tags)
 	s.registerProposals(api, tags)
+	s.registerUsage(api, tags)
 }
 
 // policyPath is a workspace's one AI policy.

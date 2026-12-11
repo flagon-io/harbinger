@@ -13,7 +13,7 @@ import { operatorName, roleLabel } from "@/lib/present";
 import { signOut } from "../actions";
 
 // The signed-in console's frame: the lockup home, what the operator's roles let them reach (the search for support,
-// the operator log for everyone), who's signed in and as what, and signing out. Anyone without a session the API takes
+// AI costs for billing, the operator log for everyone), who's signed in and as what, and signing out. Anyone without a session the API takes
 // goes to sign in first (currentSession). Toasts are mounted here, so one said as an action finishes is shown.
 export default async function ConsoleLayout({ children }: { children: ReactNode }) {
   const session = await currentSession();
@@ -32,6 +32,11 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
             {can(operator.roles, access.search) && (
               <Link href="/" className={headerLink()}>
                 Search
+              </Link>
+            )}
+            {can(operator.roles, access.aiCosts) && (
+              <Link href="/ai-costs" className={headerLink()}>
+                AI costs
               </Link>
             )}
             <Link href="/operator-log" className={headerLink()}>

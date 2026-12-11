@@ -53,8 +53,9 @@ func newAPIWith(t *testing.T, m *ai.Models) *api {
 	pool := databasetest.Open(t, append(append([]migrate.Source{securitylog.Source()}, svc.Components()...),
 		migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})...)
 	a := &api{t: t, mux: http.NewServeMux(), pool: pool,
-		workspaces: &workspaces{roles: map[uuid.UUID]string{}, owners: map[uuid.UUID][]uuid.UUID{}},
-		outbox:     &outbox{sent: map[uuid.UUID][]mail.Message{}}}
+		workspaces: &workspaces{roles: map[uuid.UUID]string{}, owners: map[uuid.UUID][]uuid.UUID{},
+			names: map[uuid.UUID]string{}},
+		outbox: &outbox{sent: map[uuid.UUID][]mail.Message{}}}
 	a.svc = ai.New(pool).WithModels(m).WithWorkspaces(a.workspaces, a.outbox).WithLayout(mail.PreviewLayout)
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a
@@ -66,6 +67,7 @@ type workspaces struct {
 	mu     sync.Mutex
 	roles  map[uuid.UUID]string
 	owners map[uuid.UUID][]uuid.UUID
+	names  map[uuid.UUID]string
 }
 
 func (w *workspaces) Entitlements(_ context.Context, workspace uuid.UUID) (tenantsclient.Entitlements, error) {
@@ -86,6 +88,36 @@ func (w *workspaces) Roster(_ context.Context, workspace uuid.UUID) (tenantsclie
 		r.Owners = append(r.Owners, typeid.UserID(o))
 	}
 	return r, nil
+}
+
+// WorkspaceName is the workspace's name, for one named; any other doesn't exist.
+func (w *workspaces) WorkspaceName(_ context.Context, workspace uuid.UUID) (name, slug string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	name, ok := w.names[workspace]
+	if !ok {
+		return "", "", auth.ErrNoWorkspace
+	}
+	return name, "slug", nil
+}
+
+func (w *workspaces) WorkspaceNames(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[uuid.UUID]string{}
+	for _, id := range ids {
+		if name, ok := w.names[id]; ok {
+			out[id] = name
+		}
+	}
+	return out, nil
+}
+
+// name makes the workspace exist, named.
+func (w *workspaces) name(workspace uuid.UUID, name string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.names[workspace] = name
 }
 
 // plan sets the default model role the workspace's plan gives it.
