@@ -344,6 +344,20 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
   // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
   "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),
+  // The quotes, with the draft the member makes as they sign in (auth.setup.ts), once they've installed Quotes; its
+  // form; and the draft's page, its form and its printable copy.
+  "/[workspace]/quotes": visit(`/${workspace}/quotes`, "member"),
+  "/[workspace]/quotes/new": visit(`/${workspace}/quotes/new`, "member"),
+  "/[workspace]/quotes/[quoteId]": visit(`/${workspace}/quotes/[quoteId]`, "member", { from: `/${workspace}/quotes` }),
+  "/[workspace]/quotes/[quoteId]/edit": visit(`/${workspace}/quotes/[quoteId]/edit`, "member", {
+    from: `/${workspace}/quotes`,
+  }),
+  "/[workspace]/quotes/[quoteId]/print": visit(`/${workspace}/quotes/[quoteId]/print`, "member", {
+    from: `/${workspace}/quotes`,
+  }),
+  "/quote/[token]": {
+    skip: "needs a quote's link, which the API shows once, as it's sent, and nothing seeds in the member's workspace",
+  },
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.

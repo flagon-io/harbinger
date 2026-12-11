@@ -163,6 +163,23 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
     size: 2048,
   });
 
+  // A quote's pages need a quote: Quotes installed from its page in the marketplace, as for Field service, then a draft
+  // for the customer with a place, at that place, offering the catalog item made above, made through the API with the
+  // member's session, as the New quote form would make it. It stays a draft, so its form can be scanned too.
+  await visit(page, `${origins.app}/${workspace}/apps/quotes`);
+  await page.getByRole("button", { name: "Install Quotes" }).click();
+  await page.getByRole("alertdialog", { name: "Install Quotes?" }).getByRole("button", { name: "Install" }).click();
+  await expect(page.getByRole("button", { name: "Install Quotes" })).toBeHidden();
+  const [audit] = await asMember<{ id: string }[]>("GET", `/workspaces/${workspaceId}/catalog-items?active=true`);
+  const [office] = await asMember<{ id: string }[]>("GET", `/workspaces/${workspaceId}/customers/${placed.id}/places`);
+  expect(audit, "the catalog item made above isn't there").toBeTruthy();
+  await asMember("POST", `/workspaces/${workspaceId}/quotes`, {
+    title: "Accessibility review",
+    customer_id: placed.id,
+    place_id: office.id,
+    lines: [{ item_id: audit.id, quantity: "1" }],
+  });
+
   // An application record's pages need a record, and a record a jurisdiction and a regulated product, which a
   // technician records at a stop: made through the API, as the form on My day would send them.
   const jurisdictions = await asMember<{ code: string }[]>("GET", `/workspaces/${workspaceId}/jurisdictions`);

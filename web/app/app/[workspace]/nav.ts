@@ -9,6 +9,7 @@ import {
   CalendarRangeIcon,
   ChartColumnIcon,
   ClipboardListIcon,
+  FileSignatureIcon,
   FlaskConicalIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
@@ -89,6 +90,13 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "pipeline", label: "Pipeline", icon: KanbanIcon, to: { path: "sales" } },
       { id: "deals", label: "Deals", icon: HandshakeIcon, to: { path: "sales/deals" } },
     ],
+  },
+  // The Quotes app's: prices offered a customer, sent as a link they sign at. An app of its own, so its own group.
+  {
+    id: "quotes",
+    label: "Quotes",
+    app: "quotes",
+    entries: [{ id: "quotes", label: "Quotes", icon: FileSignatureIcon, to: { path: "quotes" } }],
   },
   // What the business does and sells: its catalog of services and products, each with its price, and its schedule:
   // who and what it books, and when.

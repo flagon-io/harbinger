@@ -126,9 +126,9 @@ func TestServicesByApp(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"pipeline", "sales"},
 		{"api,pipeline", "api,sales"},
-		{"crm-bundle", "contacts,sales,customers"},
-		{"contacts,crm-bundle", "contacts,sales,customers"},
-		{"crm-bundle,contacts", "sales,customers,contacts"},
+		{"crm-bundle", "contacts,sales,quotes,customers"},
+		{"contacts,crm-bundle", "contacts,sales,quotes,customers"},
+		{"crm-bundle,contacts", "sales,quotes,customers,contacts"},
 		{"api,core", "api," + core},
 		{"billing", "billing"},
 		{"all", "all"},
@@ -140,7 +140,7 @@ func TestServicesByApp(t *testing.T) {
 			t.Errorf("byApp(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
 		}
 	}
-	if _, err := byApp("api,quotes", hosted); err == nil || !strings.Contains(err.Error(), `"quotes"`) {
+	if _, err := byApp("api,forecasting", hosted); err == nil || !strings.Contains(err.Error(), `"forecasting"`) {
 		t.Errorf("an app with no services: %v, want it named", err)
 	}
 
@@ -148,7 +148,7 @@ func TestServicesByApp(t *testing.T) {
 	for _, tc := range []struct{ flag, services, wants string }{
 		{"pipeline", "", "INTERNAL_PORT"},
 		{"", "crm-bundle", "INTERNAL_PORT"},
-		{"", "api,quotes", `"quotes"`},
+		{"", "api,forecasting", `"forecasting"`},
 	} {
 		env := processEnv()
 		env["SERVICES"] = tc.services
