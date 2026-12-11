@@ -1,21 +1,13 @@
 import type { ReactNode } from "react";
 
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { FactList } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
-
-// The top of a settings page: its title and a line on what it's for, over a rule. The settings layout gives the
-// column; the page gives the rest, starting with this.
-export function SettingsHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
-  return (
-    <header className="mb-8 flex flex-col gap-2 border-b pb-6">
-      <h1 className="font-semibold tracking-tight text-3xl wrap-break-word">{title}</h1>
-      {children && <div className="text-pretty text-muted-foreground">{children}</div>}
-    </header>
-  );
-}
+// The top of a settings page is every page's header (PageHeader): its title and a line on what it's for, over a rule.
+// The settings layout gives the column; the page gives the rest, starting with this.
+export { PageHeader as SettingsHeader } from "@harbinger/ui/components/page-header";
 
 // A settings page while it loads (its loading.tsx) is drawn with the page's own parts: its header and its sections'
 // headings, in their words wherever they're known before the API answers, and its lists and facts with the same rows,

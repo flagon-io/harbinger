@@ -7,10 +7,11 @@ import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui
 import { Button } from "@harbinger/ui/components/ui/button";
 import { FieldError, FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
 import { formMessage } from "@/lib/forms";
 
-import { AuthFrame, AuthSwitch, tapHeight } from "../_auth/auth-frame";
+import { AuthFrame, AuthSwitch } from "../_auth/auth-frame";
 import { type SSOFormState, startForEmail } from "./actions";
 
 // Signing in through a workspace's single sign-on: the address first, whose domain says which workspace's identity

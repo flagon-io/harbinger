@@ -7,6 +7,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { AssistantChat } from "@/app/[workspace]/_assistant/assistant-chat";
 import { aiPolicy, currentUser, toSignIn, workspaceBySlug } from "@/lib/api";
 
+import { FocusedCard } from "../../focused-card";
 import { SetupForm } from "./setup-form";
 
 export const metadata: Metadata = { title: "What will you use Harbinger for?" };
@@ -32,30 +33,14 @@ export default async function Onboarding({ params, searchParams }: PageProps<"/n
   const policy = await aiPolicy(workspace.id);
   const interview = policy.ok && policy.data.assistant_available && (await searchParams).form === undefined;
   return (
-    <div className="flex flex-1 flex-col items-center px-4 pt-6 pb-8 sm:px-6 md:pt-12">
-      <div className="flex w-full max-w-xl flex-col gap-6">
-        <div className="flex flex-col gap-2 text-center">
-          <p className="text-xs font-semibold tracking-widest text-brand uppercase">{workspace.name} is ready</p>
-          <h1 className="font-semibold tracking-tight text-2xl">What will you use Harbinger for?</h1>
-          <p className="text-sm text-balance text-muted-foreground">
-            {interview
-              ? "Tell Ask about your business, and it suggests what to start with. Or skip this: you can make a plan later."
-              : "A few questions, and we'll suggest what to start with. Every one is optional, and so is this step."}
-          </p>
-        </div>
-        <div className="rounded-xl border p-5 sm:p-8">
-          {interview ? (
-            <AssistantChat
-              slug={workspace.slug}
-              workspaceId={workspace.id}
-              role={workspace.role}
-              purpose="onboarding"
-              className="h-112"
-            />
-          ) : (
-            <SetupForm slug={workspace.slug} />
-          )}
-        </div>
+    <FocusedCard
+      title="What will you use Harbinger for?"
+      description={
+        interview
+          ? `${workspace.name} is ready. Tell Ask about your business, and it suggests what to start with. Or skip this: you can make a plan later.`
+          : `${workspace.name} is ready. A few questions, and we'll suggest what to start with. Every one is optional, and so is this step.`
+      }
+      footer={
         <div className="flex flex-wrap items-center justify-center gap-2">
           {interview && (
             <Link href={`/new/${workspace.slug}?form`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
@@ -66,7 +51,19 @@ export default async function Onboarding({ params, searchParams }: PageProps<"/n
             Skip for now
           </Link>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {interview ? (
+        <AssistantChat
+          slug={workspace.slug}
+          workspaceId={workspace.id}
+          role={workspace.role}
+          purpose="onboarding"
+          className="h-112"
+        />
+      ) : (
+        <SetupForm slug={workspace.slug} />
+      )}
+    </FocusedCard>
   );
 }

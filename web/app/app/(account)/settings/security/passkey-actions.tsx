@@ -91,7 +91,7 @@ export function AddPasskey({ disabled = false, label = "Add a passkey" }: { disa
         {label}
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={opener}>
+        <DialogContent finalFocus={opener}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Add a passkey</DialogTitle>
@@ -181,7 +181,7 @@ export function RenamePasskey({ id, name, titleId }: { id: string; name: string;
         Rename
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={opener}>
+        <DialogContent finalFocus={opener}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Rename passkey</DialogTitle>

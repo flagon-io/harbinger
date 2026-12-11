@@ -1,8 +1,9 @@
 import { MailIcon } from "lucide-react";
 import type { Metadata } from "next";
 
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import { api, currentUser, myWorkspaces, toSignIn, type Workspace } from "@/lib/api";
@@ -16,7 +17,6 @@ import {
 } from "@/lib/notifications";
 import { signedOut } from "@/lib/result";
 
-import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { CategoryEmail, DefaultAddress, WorkspaceAddress } from "./notification-controls";
 import { addressSection, categoriesSection, NotificationsHeader, workspacesSection } from "./notifications-sections";
@@ -102,11 +102,7 @@ function CategoryRow({ category }: { category: NotificationCategory }) {
       title={
         <>
           {category.name}
-          {state === "always" && (
-            <Badge variant="outline" className="text-muted-foreground">
-              Always sent
-            </Badge>
-          )}
+          {state === "always" && <StatusBadge tone="pending">Always sent</StatusBadge>}
         </>
       }
       description={

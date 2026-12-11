@@ -60,7 +60,7 @@ export function DeleteAccount({ email, deletes, disabled }: { email: string; del
         Delete account
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={opener}>
+        <DialogContent finalFocus={opener}>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Delete your account?</DialogTitle>
