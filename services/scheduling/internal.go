@@ -6,10 +6,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/flagon-io/harbinger/internal/calendar"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
 	"github.com/flagon-io/harbinger/services/scheduling/internal/store"
@@ -25,6 +27,8 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+schedulingclient.BookingCancellationsPath, s.cancelEndpoint)
 	mux.HandleFunc("POST "+schedulingclient.BookingLookupsPath, s.bookingLookupsEndpoint)
 	mux.HandleFunc("POST "+schedulingclient.ResourceLookupsPath, s.resourceLookupsEndpoint)
+	mux.HandleFunc("POST "+schedulingclient.RosterPath, s.rosterEndpoint)
+	mux.HandleFunc("POST "+schedulingclient.SubjectBookingsPath, s.subjectBookingsEndpoint)
 	return mux
 }
 
@@ -54,8 +58,12 @@ func answer(ctx context.Context, w http.ResponseWriter, out any, err error) {
 }
 
 func clientBooking(b Booking) schedulingclient.Booking {
-	return schedulingclient.Booking{ID: b.ID, ResourceID: b.ResourceID, StartAt: b.StartAt, EndAt: b.EndAt,
+	out := schedulingclient.Booking{ID: b.ID, ResourceID: b.ResourceID, StartAt: b.StartAt, EndAt: b.EndAt,
 		Start: b.Period.StartAt, End: b.Period.EndAt, Title: b.Title, Version: b.Version}
+	if b.Subject != nil {
+		out.Subject = &schedulingclient.Subject{Object: b.Subject.Object, ID: b.Subject.ID}
+	}
+	return out
 }
 
 func (s *Service) bookEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +171,87 @@ func (s *Service) resourceLookupsEndpoint(w http.ResponseWriter, r *http.Request
 		}
 		out.Resources = append(out.Resources, schedulingclient.Resource{ID: res.ID, Name: res.Name,
 			UserID: res.UserID, Zone: res.Calendar.Zone, Active: res.Active})
+	}
+	answer(ctx, w, out, err)
+}
+
+func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in schedulingclient.RosterQuery
+	if !read(w, r, &in) {
+		return
+	}
+	if len(in.ResourceIDs) > schedulingclient.MaxLookup || len(in.UserIDs) > schedulingclient.MaxLookup ||
+		!in.Until.After(in.From) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if _, err := time.Parse(time.DateOnly, in.Day); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	params := store.ResourcesOnRosterParams{Ids: make([]uuid.UUID, 0, len(in.ResourceIDs)),
+		UserIds: make([]uuid.UUID, 0, len(in.UserIDs))}
+	for _, id := range in.ResourceIDs {
+		params.Ids = append(params.Ids, id.UUID())
+	}
+	for _, id := range in.UserIDs {
+		params.UserIds = append(params.UserIds, id.UUID())
+	}
+	ctx := r.Context()
+	var rows []store.SchedulingResource
+	err := s.run(ctx, func(q *store.Queries) (err error) {
+		rows, err = q.ResourcesOnRoster(ctx, params)
+		return err
+	})
+	out := schedulingclient.Roster{Resources: make([]schedulingclient.RosterResource, 0, len(rows))}
+	for _, row := range rows {
+		if err != nil {
+			break
+		}
+		var res Resource
+		if res, err = toResource(row); err != nil {
+			break
+		}
+		var open []calendar.Interval
+		if open, err = res.Calendar.Open(in.From, in.Until); err != nil {
+			break
+		}
+		rr := schedulingclient.RosterResource{ID: res.ID, Name: res.Name, UserID: res.UserID,
+			Skills: skillsOn(res.Skills, res.Licenses, in.Day), Open: make([]schedulingclient.Interval, 0, len(open))}
+		if res.Home != nil {
+			rr.Home = &schedulingclient.Point{Longitude: res.Home.Longitude, Latitude: res.Home.Latitude}
+		}
+		for _, o := range open {
+			rr.Open = append(rr.Open, schedulingclient.Interval{Start: o.Start.UTC(), End: o.End.UTC()})
+		}
+		out.Resources = append(out.Resources, rr)
+	}
+	answer(ctx, w, out, err)
+}
+
+func (s *Service) subjectBookingsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in schedulingclient.SubjectBookingsQuery
+	if !read(w, r, &in) {
+		return
+	}
+	if in.Object == "" || !in.Until.After(in.From) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	var rows []store.SubjectBookingsRow
+	err := s.run(ctx, func(q *store.Queries) (err error) {
+		rows, err = q.SubjectBookings(ctx, store.SubjectBookingsParams{SubjectObject: &in.Object, FromAt: in.From,
+			UntilAt: in.Until, RowLimit: schedulingclient.MaxSubjectBookings + 1})
+		return err
+	})
+	if err == nil && len(rows) > schedulingclient.MaxSubjectBookings {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
+	out := schedulingclient.Bookings{Bookings: make([]schedulingclient.Booking, 0, len(rows))}
+	for _, row := range rows {
+		out.Bookings = append(out.Bookings, clientBooking(toBooking(store.GetBookingRow(row))))
 	}
 	answer(ctx, w, out, err)
 }

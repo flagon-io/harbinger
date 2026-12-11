@@ -2,9 +2,11 @@
 
 -- name: CreateResource :one
 -- A caller may name the ID (made on a device offline); one already taken writes nothing, and no row comes back.
-INSERT INTO scheduling.resources (id, name, user_id, calendar, active, create_digest, created_by, updated_by)
-VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @name, sqlc.narg(user_id), @calendar, @active, @create_digest,
-  sqlc.narg(created_by), sqlc.narg(created_by))
+INSERT INTO scheduling.resources (id, name, user_id, calendar, active, skills, licenses, home_longitude, home_latitude,
+  create_digest, created_by, updated_by)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @name, sqlc.narg(user_id), @calendar, @active, @skills::text[],
+  @licenses, sqlc.narg(home_longitude), sqlc.narg(home_latitude), @create_digest, sqlc.narg(created_by),
+  sqlc.narg(created_by))
 ON CONFLICT ON CONSTRAINT resources_pkey DO NOTHING
 RETURNING *;
 
@@ -34,6 +36,10 @@ SET name = coalesce(sqlc.narg(name), name),
     user_id = CASE WHEN @clear_user_id::boolean THEN NULL ELSE coalesce(sqlc.narg(user_id), user_id) END,
     calendar = coalesce(sqlc.narg(calendar), calendar),
     active = coalesce(sqlc.narg(active), active),
+    skills = coalesce(sqlc.narg(skills)::text[], skills),
+    licenses = coalesce(sqlc.narg(licenses), licenses),
+    home_longitude = CASE WHEN @clear_home::boolean THEN NULL ELSE coalesce(sqlc.narg(home_longitude), home_longitude) END,
+    home_latitude = CASE WHEN @clear_home::boolean THEN NULL ELSE coalesce(sqlc.narg(home_latitude), home_latitude) END,
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by), updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
@@ -118,6 +124,22 @@ FROM scheduling.bookings b
 WHERE b.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (sqlc.narg(after_xid)::xid8 IS NULL OR (b.change_xid, b.id) > (sqlc.narg(after_xid)::xid8, sqlc.narg(after_id)::uuid))
 ORDER BY b.change_xid, b.id
+LIMIT @row_limit;
+
+-- name: ResourcesOnRoster :many
+-- The active resources named, or those of the members named: who a route plan may plan a day for.
+SELECT * FROM scheduling.resources
+WHERE deleted_at IS NULL AND active
+  AND (id = ANY(@ids::uuid[]) OR user_id = ANY(@user_ids::uuid[]))
+ORDER BY lower(name), id;
+
+-- name: SubjectBookings :many
+-- The live bookings for one object's records starting in [from, until), by start: a day's visits of every job.
+SELECT id, tenant_id, resource_id, start_local, end_local, zone, start_at, end_at, title, subject_object, subject_id, subject_prefix,
+  version, change_xid, deleted_at, created_at, updated_at
+FROM scheduling.bookings
+WHERE deleted_at IS NULL AND subject_object = @subject_object AND start_at >= @from_at AND start_at < @until_at
+ORDER BY start_at, id
 LIMIT @row_limit;
 
 -- name: ResourceDigest :one
