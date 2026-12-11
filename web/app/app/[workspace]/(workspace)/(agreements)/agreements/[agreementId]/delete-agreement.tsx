@@ -41,6 +41,7 @@ export function DeleteAgreement({
           actions={
             <ConfirmButton
               label="Delete"
+              variant="destructive"
               ariaLabel={`Delete the agreement for ${name}`}
               title={`Delete the agreement for ${name}?`}
               description={CONSEQUENCE}

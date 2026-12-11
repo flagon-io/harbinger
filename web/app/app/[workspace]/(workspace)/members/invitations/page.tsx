@@ -5,7 +5,14 @@ import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { StatusBadge } from "@harbinger/ui/components/status-badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
@@ -42,6 +49,9 @@ export default async function InvitationsPage({ params, searchParams }: PageProp
         {header}
         <Empty className="flex-none border">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MailIcon aria-hidden />
+            </EmptyMedia>
             <EmptyTitle>Only owners and admins invite people</EmptyTitle>
             <EmptyDescription>
               To bring someone in, ask one of them: they&apos;re listed under Members.
@@ -68,16 +78,26 @@ export default async function InvitationsPage({ params, searchParams }: PageProp
           id="invitations"
           title="Waiting for an answer"
           description="Each works for 7 days from when it was last sent."
-          action={<InviteDialog workspaceId={id} roles={rolesFor(role, "member", false)} />}
+          action={
+            !(res.data.length === 0 && !page && !next) && (
+              <InviteDialog workspaceId={id} roles={rolesFor(role, "member", false)} />
+            )
+          }
         >
           {res.data.length === 0 && !page && !next ? (
             <Empty className="border">
               <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <MailIcon aria-hidden />
+                </EmptyMedia>
                 <EmptyTitle>Nobody&apos;s waiting</EmptyTitle>
                 <EmptyDescription>
                   Invite someone by their email, and they&apos;ll be listed here until they answer.
                 </EmptyDescription>
               </EmptyHeader>
+              <EmptyContent>
+                <InviteDialog workspaceId={id} roles={rolesFor(role, "member", false)} />
+              </EmptyContent>
             </Empty>
           ) : (
             <SettingsList label="Invitations">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -19,6 +19,17 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 /** What went wrong with an action: its message, and the request ID support searches the logs by. */
 export type ActionError = { message: string; requestId?: string };
 
+/** What a confirmation asks, and what it does once it's confirmed. */
+type Confirmation = {
+  title: string;
+  description: string;
+  confirm: string;
+  destructive?: boolean;
+  /** what went wrong, or undefined once it's done */
+  action: () => Promise<ActionError | undefined>;
+  onConfirmed?: () => void;
+};
+
 /**
  * A button for something that can't be undone: it asks first (shadcn's AlertDialog), then runs `action`, the dialog
  * staying open, its button busy, until it's done. It closes only once the action has worked, then calls onConfirmed
@@ -33,30 +44,55 @@ export function ConfirmButton({
   id,
   ariaLabel,
   ariaLabelledBy,
-  title,
-  description,
-  confirm,
-  destructive = true,
   variant = "outline",
   size = "sm",
-  action,
-  onConfirmed,
-}: {
+  ...confirmation
+}: Confirmation & {
   label: string;
   id?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
-  title: string;
-  description: string;
-  confirm: string;
-  destructive?: boolean;
   variant?: ComponentProps<typeof Button>["variant"];
   size?: ComponentProps<typeof Button>["size"];
-  /** what went wrong, or undefined once it's done */
-  action: () => Promise<ActionError | undefined>;
-  onConfirmed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <AlertDialogTrigger
+          render={
+            <Button id={id} variant={variant} size={size} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} />
+          }
+        >
+          {label}
+        </AlertDialogTrigger>
+      }
+      {...confirmation}
+    />
+  );
+}
+
+/**
+ * ConfirmButton's question without its button, opened by something else: a menu's item ("Remove from workspace" in a
+ * row's "…" menu), which sets `open`. It works as ConfirmButton's does, and closes itself once the action has worked.
+ */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  trigger,
+  title,
+  description,
+  confirm,
+  destructive = true,
+  action,
+  onConfirmed,
+}: Confirmation & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger?: ReactNode;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ActionError>();
 
@@ -73,7 +109,7 @@ export function ConfirmButton({
       setError(failed);
       return;
     }
-    setOpen(false);
+    onOpenChange(false);
     onConfirmed?.();
   }
 
@@ -84,17 +120,11 @@ export function ConfirmButton({
         if (pending) {
           return;
         }
-        setOpen(next);
+        onOpenChange(next);
         setError(undefined);
       }}
     >
-      <AlertDialogTrigger
-        render={
-          <Button id={id} variant={variant} size={size} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} />
-        }
-      >
-        {label}
-      </AlertDialogTrigger>
+      {trigger}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
