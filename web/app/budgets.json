@@ -41,7 +41,7 @@
     "/[workspace]/settings/access-tokens/new": 325,
     "/[workspace]/settings/agents": 305,
     "/[workspace]/settings/apps": 300,
-    "/[workspace]/settings/apps/[appId]": 315,
+    "/[workspace]/settings/apps/[appId]": 320,
     "/[workspace]/settings/apps/new": 310,
     "/[workspace]/settings/billing": 305,
     "/[workspace]/settings/domains": 310,
