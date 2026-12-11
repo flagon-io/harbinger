@@ -88,9 +88,9 @@ quote makes nothing: there's no customer yet, and a recurring line needs a place
 - **Tax.** Totals are before tax: lines keep their tax behavior and code from the catalog, and a tax engine adds tax
   to the totals when it lands, as a quote's estimate until the invoice finalizes
   ([sales tax](https://www.syntaqx.com/docs/money/sales-tax#tax-is-a-quote-until-the-invoice-finalizes)).
-- **Sending mail.** Harbinger doesn't deliver the link yet: `deliveries` keeps the address it's going to and answers
-  `delivered: false`, and the seller hands the link over. Messaging delivers it, and the signed copy after acceptance,
-  when it lands.
+- **Sending mail.** Quotes doesn't deliver the link yet: `deliveries` keeps the address it's going to and answers
+  `delivered: false`, and the seller hands the link over. Delivering it, and the signed copy after acceptance, is
+  Messaging's, through its client, once Quotes calls it.
 - **A rendered document.** The printable view is the app's page, and the evidence is the hash of the quote's JSON as
   shown, not a stored PDF.
 - **Options and approvals.** One set of lines a quote: no good-better-best options, and no discount approval bands.
