@@ -46,7 +46,7 @@
     "/[workspace]/settings/agents": 305,
     "/[workspace]/settings/apps": 305,
     "/[workspace]/settings/apps/[appId]": 320,
-    "/[workspace]/settings/apps/new": 310,
+    "/[workspace]/settings/apps/new": 315,
     "/[workspace]/settings/billing": 305,
     "/[workspace]/settings/domains": 310,
     "/[workspace]/schedule": 315,
