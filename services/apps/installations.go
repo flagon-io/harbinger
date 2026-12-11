@@ -72,7 +72,10 @@ func (s *Service) registerInstallations(api huma.API) {
 			"must be its current one (409 when it has moved on: review it again). For the workspace's owners and " +
 			"admins: a member is 403, and asks instead (`POST " +
 			"/workspaces/{workspaceId}/installation-requests`). An app installed already is 409; one that asks " +
-			"nothing of a workspace, 422; one the workspace may not install, or that isn't there, 404.",
+			"nothing of a workspace, 422; one the workspace may not install, or that isn't there, 404. One of " +
+			"Harbinger's own apps that's planned (`progress: planned`) does nothing yet, so it isn't installed: " +
+			"409, saying so, and so is an app that requires one. A bundle installs its apps that aren't planned and " +
+			"leaves the planned ones out until they're built; one whose apps are all planned is 409.",
 		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}), s.createInstallation)
 	huma.Register(api, huma.Operation{
@@ -115,7 +118,8 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary:       "Ask for an app to be installed",
 		Description: "Asks the workspace's owners and admins to install an app, at its current version. Asking " +
 			"again for an app already asked for answers with the request pending. An app installed already is " +
-			"409; one the workspace may not install, or that isn't there, 404.",
+			"409, and so is one of Harbinger's own that's planned, which does nothing yet; one the workspace may not " +
+			"install, or that isn't there, 404.",
 		Extensions: httpapi.Tool(),
 	}), s.createInstallationRequest)
 	huma.Register(api, huma.Operation{
@@ -149,7 +153,7 @@ type InstallableApp struct {
 	ByHarbinger   bool                `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps: in the binary, from Harbinger's repository, which every install has." example:"false"`
 	Kind          string              `json:"kind" enum:"app,bundle" doc:"app; or bundle: apps put together for a kind of business, which installing installs." example:"app"`
 	Area          string              `json:"area" doc:"For one of Harbinger's own apps, the area of a business it serves, by the official catalog's slug; otherwise empty." example:"sales"`
-	Progress      string              `json:"progress" enum:",in-development,planned" doc:"For one of Harbinger's own apps, how far along it is: in-development, when it works once installed and more is still to come, or planned, when installing it records the installation and what it will configure, and nothing more yet. Empty for anyone else's." example:""`
+	Progress      string              `json:"progress" enum:",planned,in-development,available" doc:"For one of Harbinger's own apps, how far along it is: planned, when it does nothing yet and can't be installed; in-development, when it works once installed and more is still to come; or available, when it's finished. A bundle is planned when its apps all are, and otherwise as far along as the least finished of those that aren't. Empty for anyone else's." example:""`
 	Requires      []RequiredApp       `json:"requires" nullable:"false" doc:"The apps it builds on, which install with it: foundation apps, which every workspace has, and those it brings."`
 	Configuration *int                `json:"configuration_version" doc:"The version of the configuration it installs as data, or null for none." example:"1"`
 	Visibility    string              `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
@@ -197,6 +201,7 @@ type RequiredApp struct {
 	Slug       string         `json:"slug" doc:"Its slug." example:"pipeline"`
 	Name       string         `json:"name" doc:"Its name." example:"Pipeline"`
 	Foundation bool           `json:"foundation" doc:"Whether it's a foundation app, which every workspace has: nothing to install." example:"false"`
+	Progress   string         `json:"progress" enum:"planned,in-development,available" doc:"How far along it is. A planned one does nothing yet: a bundle leaves it out, and it comes once it's built; a foundation app that's planned isn't in any workspace yet." example:"in-development"`
 	Scopes     []InstallScope `json:"scopes" nullable:"false" doc:"What it asks of the workspace, for one it brings."`
 }
 
@@ -829,6 +834,9 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 	if a.Source == sourceFirstParty && IsFoundation(a.Slug) {
 		return nil, errIncluded
 	}
+	if a.Source == sourceFirstParty && planned(a.Slug) {
+		return nil, errPlanned(a.Name)
+	}
 	var out InstallationRequest
 	fresh := false
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
@@ -1122,7 +1130,7 @@ func required(slug string, m *manifest.Manifest) []RequiredApp {
 			continue
 		}
 		req := RequiredApp{Slug: r, Name: a.Manifest.Name, Foundation: a.Kind == KindFoundation,
-			Scopes: []InstallScope{}}
+			Progress: string(a.Status), Scopes: []InstallScope{}}
 		if !req.Foundation && a.Manifest.Installation != nil {
 			req.Scopes = installScopes(a.Manifest.Installation.Scopes)
 		}

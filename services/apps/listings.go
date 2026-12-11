@@ -70,7 +70,7 @@ type Listing struct {
 	Installations  int                    `json:"installations" doc:"How many workspaces have it installed, rounded down to a power of ten (10, 100, 1000 and on), and 0 below ten, so a listing never gives a small number away." example:"100"`
 	PublishedAt    time.Time              `json:"published_at" doc:"When it was first listed, in UTC." example:"2026-12-10T09:30:00Z"`
 	InstallationID *typeid.InstallationID `json:"installation_id" doc:"Its installation in this workspace, or null when it isn't installed."`
-	Progress       string                 `json:"progress" enum:",in-development,planned" doc:"For one of Harbinger's own apps, how far along it is; empty for anyone else's." example:"planned"`
+	Progress       string                 `json:"progress" enum:",planned,in-development,available" doc:"For one of Harbinger's own apps, how far along it is: planned (listed, not installable yet), in-development or available; empty for anyone else's." example:"planned"`
 	Adds           ListingAdds            `json:"adds" doc:"What installing it adds."`
 }
 

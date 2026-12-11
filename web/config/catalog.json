@@ -59,7 +59,7 @@
         "name": "Contacts",
         "area": "sales",
         "summary": "Everyone you talk to, people and organizations, before or without a sale.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "foundation"
       },
       {
@@ -67,7 +67,7 @@
         "name": "Customers",
         "area": "sales",
         "summary": "The accounts you bill, a person's or an organization's, and who acts for each.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "foundation"
       },
       {
@@ -163,7 +163,7 @@
         "name": "Catalog",
         "area": "commerce",
         "summary": "Products, services and their prices.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "foundation"
       },
       {
@@ -187,7 +187,7 @@
         "name": "Agreements",
         "area": "commerce",
         "summary": "Recurring commitments to customers: how often, at what price.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "foundation"
       },
       {
@@ -227,7 +227,7 @@
         "name": "Scheduling",
         "area": "work",
         "summary": "Calendars, appointments and jobs, assigned.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "foundation"
       },
       {
@@ -331,7 +331,7 @@
         "name": "Connectors",
         "area": "integrations",
         "summary": "Link the CRM, accounting or support desk you already use.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {
@@ -339,7 +339,7 @@
         "name": "Sync",
         "area": "integrations",
         "summary": "Records kept in step both ways, so nothing is typed twice.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {
@@ -355,7 +355,7 @@
         "name": "Import and export",
         "area": "integrations",
         "summary": "Bring your data in, and take it with you.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {
@@ -363,7 +363,7 @@
         "name": "Custom objects and fields",
         "area": "platform",
         "summary": "Track what's yours to track, the way you name it.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       },
       {
@@ -419,7 +419,7 @@
         "name": "Marketplace",
         "area": "platform",
         "summary": "Apps from others, installed in a click.",
-        "status": "planned",
+        "status": "in-development",
         "tier": "core"
       }
     ],

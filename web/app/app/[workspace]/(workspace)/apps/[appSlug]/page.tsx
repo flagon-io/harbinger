@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
@@ -17,6 +18,7 @@ import {
   type InstallableApp,
   type InstallScope,
   installPlan,
+  isPlanned,
   listed,
   managesApps,
   type RequiredApp,
@@ -39,8 +41,9 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
 // and those every workspace has, never shown as added) and what it may do in the workspace, each scope with its
 // reason; then, for an owner or admin, installing it after confirming, or removing it, which the API refuses while
 // another app requires it; a member asks them instead. The foundation apps every workspace has are part of Harbinger,
-// not apps: their slugs aren't in the list, so they're 404 here. None of Harbinger's own apps does anything yet, and
-// the screen says so.
+// not apps: their slugs aren't in the list, so they're 404 here. One of Harbinger's own that's planned does nothing
+// yet: the screen says so, and offers neither installing it nor asking for it, as the API refuses both; a bundle names
+// its planned apps as coming, left out until they're built.
 export default async function InstallScreen({ params }: PageProps<"/[workspace]/apps/[appSlug]">) {
   const { workspace: slug, appSlug } = await params;
   const workspace = await workspaceBySlug(slug);
@@ -88,7 +91,10 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
         <SettingsSection id="adds" {...installSections.adds}>
           <Adds app={app} />
         </SettingsSection>
-        {(plan.brings.length > 0 || plan.installed.length > 0 || plan.included.length > 0) && (
+        {(plan.brings.length > 0 ||
+          plan.installed.length > 0 ||
+          plan.included.length > 0 ||
+          plan.coming.length > 0) && (
           <SettingsSection id="needs" {...installSections.needs}>
             <Needs plan={plan} />
           </SettingsSection>
@@ -122,24 +128,24 @@ function ListingFacts({ listing }: { listing: AppListing }) {
   );
 }
 
-// What installing it adds: for Harbinger's own apps, its configuration's version and how far along it is, since
-// installing one records the installation and nothing more yet.
+// What installing it adds: for Harbinger's own apps, its configuration's version and how far along it is: a planned
+// one does nothing yet, so it can't be installed.
 function Adds({ app }: { app: InstallableApp }) {
+  const configuration = app.configuration_version !== null && (
+    <>, with version {app.configuration_version} of its configuration</>
+  );
   return (
     <div className="flex flex-col gap-4 text-sm">
       {app.listing && <ListingFacts listing={app.listing} />}
-      {app.by_harbinger && app.progress === "planned" ? (
+      {isPlanned(app) ? (
+        <p>It&apos;s planned: it does nothing yet, so it can&apos;t be installed until it&apos;s in development.</p>
+      ) : app.by_harbinger && app.progress === "in-development" ? (
         <p>
-          It&apos;s planned: installing it records it on the workspace
-          {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
-          and what it does arrives as it&apos;s built. Nothing else changes yet.
+          It&apos;s in development: installing it turns on its pages in the workspace now{configuration}, and more
+          arrives as it&apos;s built.
         </p>
       ) : app.by_harbinger ? (
-        <p>
-          It&apos;s in development: installing it turns on its pages in the workspace now
-          {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
-          and more arrives as it&apos;s built.
-        </p>
+        <p>Installing it turns on its pages in the workspace{configuration}.</p>
       ) : (
         <p>
           Version {app.version.version}, by {app.workspace_name || "its owner"}.
@@ -154,8 +160,8 @@ function Adds({ app }: { app: InstallableApp }) {
   );
 }
 
-// The apps it builds on: those it brings, each with what it may do; those installed already; and those every
-// workspace has, which are never installed.
+// The apps it builds on: those it brings, each with what it may do; those installed already; those every workspace
+// has, which are never installed; and those still planned, coming once they're built.
 function Needs({ plan }: { plan: ReturnType<typeof installPlan> }) {
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -179,6 +185,13 @@ function Needs({ plan }: { plan: ReturnType<typeof installPlan> }) {
         <p>
           <span className="font-medium">Included in every workspace: </span>
           {listed(plan.included.map((r) => r.name))}. Nothing to install.
+        </p>
+      )}
+      {plan.coming.length > 0 && (
+        <p>
+          <span className="font-medium">Coming: </span>
+          {listed(plan.coming.map((r) => r.name))}, planned and left out until{" "}
+          {plan.coming.length > 1 ? "they're" : "it's"} built.
         </p>
       )}
     </div>
@@ -237,7 +250,8 @@ function Scopes({ scopes }: { scopes: readonly InstallScope[] }) {
   );
 }
 
-// What can be done with it here: install it, ask for it, or remove it.
+// What can be done with it here: install it, ask for it, or remove it; one of Harbinger's own that's planned, none of
+// those until it's built, unless it was installed before.
 function Offer({
   workspaceId,
   app,
@@ -257,6 +271,14 @@ function Offer({
       </div>
     ) : (
       <p className="text-sm">It&apos;s installed. Owners and admins may remove it.</p>
+    );
+  }
+  if (isPlanned(app)) {
+    return (
+      <div className="flex flex-col items-start gap-3 text-sm">
+        <StatusBadge tone="pending">Planned</StatusBadge>
+        <p>It does nothing yet, so it can&apos;t be installed. It can be once it&apos;s in development.</p>
+      </div>
     );
   }
   return manages ? (
