@@ -150,7 +150,6 @@ WHERE sqlc.arg(reset)::boolean;
 -- name: ClearLines :exec
 DELETE FROM fieldservice.job_lines WHERE job_id = @job_id;
 
-<<<<<<< HEAD
 -- name: JobsByID :many
 -- The jobs with these IDs, in the workspace.
 SELECT * FROM fieldservice.work_jobs WHERE id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY id;
@@ -168,7 +167,7 @@ SELECT DISTINCT ON (job_id) job_id, COALESCE(recorded_at, changed_at)::timestamp
 FROM fieldservice.job_status_changes
 WHERE job_id = ANY(@job_ids::uuid[]) AND to_status = 'done'
 ORDER BY job_id, changed_at DESC, id DESC;
-=======
+
 -- name: UnbookedJobs :many
 -- Open jobs with no visit booked whose arrival windows meet [from, until): a day's visits to plan that aren't booked.
 SELECT * FROM fieldservice.work_jobs
@@ -176,4 +175,3 @@ WHERE deleted_at IS NULL AND booking_id IS NULL AND status NOT IN ('done', 'canc
   AND window_from < @until_at AND window_until > @from_at
 ORDER BY window_from, id
 LIMIT @row_limit;
->>>>>>> origin/main

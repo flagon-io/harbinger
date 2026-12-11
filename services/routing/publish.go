@@ -8,6 +8,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	routingclient "github.com/flagon-io/harbinger/services/routing/client"
 )
 
@@ -39,10 +40,11 @@ func (s *Service) recordPlan(ctx context.Context, tx pgx.Tx, p RoutePlan) error 
 	data := routingclient.Plan{ID: p.ID, Day: p.Day, Zone: p.Zone, Applied: p.Applied, Travel: p.Travel,
 		Routes: make([]routingclient.Route, 0, len(p.Routes)), Unassigned: len(p.Unassigned), CreatedAt: p.CreatedAt}
 	for _, r := range p.Routes {
-		route := routingclient.Route{TechnicianID: r.TechnicianID, TravelSeconds: r.TravelSeconds,
+		route := routingclient.Route{ResourceID: r.ResourceID, TechnicianID: r.TechnicianID,
+			JobIDs: make([]typeid.JobID, 0, len(r.Stops)), TravelSeconds: r.TravelSeconds,
 			DistanceMeters: r.DistanceMeters, ServiceSeconds: r.ServiceSeconds}
 		for _, st := range r.Stops {
-			route.VisitIDs = append(route.VisitIDs, st.VisitID)
+			route.JobIDs = append(route.JobIDs, st.JobID)
 		}
 		data.Routes = append(data.Routes, route)
 	}

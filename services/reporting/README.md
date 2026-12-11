@@ -23,7 +23,7 @@ reports from those. Start with [`reporting.go`](reporting.go). The design it's t
 | ------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `production`       | Completed visits, revenue and average ticket, by day, week, month, technician or service                       | Agreements' `agreement.visit.changed`, Field service's `job.changed` |
 | `completion`       | Completed against not completed (missed, skipped, left open past their day), with reasons; cancellations apart | The same                                                             |
-| `route-efficiency` | Planned stops against completed ones, with planned driving and time at stops                                   | Routing's `route.plan.made`, beside the visits                       |
+| `route-efficiency` | Planned stops against completed ones, with planned driving and time at stops                                   | Routing's `route.plan.made`, beside the jobs done                    |
 | `agreements`       | Active, new, cancelled and renewals due, and monthly recurring revenue, as each period's book stood            | Agreements' `agreement.changed`                                      |
 | `customers`        | Customers with an active agreement, new ones, churned ones, and the churn rate                                 | The same                                                             |
 | `products-applied` | Applications and the amount applied, by product and unit; a correction replaces what it corrects               | Application records' `application_record.recorded`                   |

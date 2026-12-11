@@ -168,13 +168,10 @@ func (comment) prefix() string       { return "comment" }
 func (entry) prefix() string         { return "entry" }
 func (file) prefix() string          { return "file" }
 func (fileVersion) prefix() string   { return "filever" }
-<<<<<<< HEAD
-func (dashboard) prefix() string     { return "dash" }
-=======
 func (workflow) prefix() string      { return "workflow" }
 func (workflowRun) prefix() string   { return "workflowrun" }
 func (runStep) prefix() string       { return "runstep" }
->>>>>>> origin/main
+func (dashboard) prefix() string     { return "dash" }
 
 // The ID types, one for each kind.
 type (

@@ -318,16 +318,20 @@ func TestRouteEfficiencyAndProductsApplied(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	acme, globex := caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}, caller{uuid.NewV7(), uuid.NewV7(), auth.RoleOwner}
-	tech := uuid.NewV7()
-	stops := []typeid.VisitID{typeid.VisitID(uuid.NewV7()), typeid.VisitID(uuid.NewV7()), typeid.VisitID(uuid.NewV7()),
-		typeid.VisitID(uuid.NewV7())}
+	resource := typeid.ResourceID(uuid.NewV7())
+	stops := []typeid.JobID{typeid.JobID(uuid.NewV7()), typeid.JobID(uuid.NewV7()), typeid.JobID(uuid.NewV7()),
+		typeid.JobID(uuid.NewV7())}
 	add(t, w.routes, acme.workspace, routingclient.RoutePlanMade, uuid.NewV7(), 1, routingclient.Plan{
 		ID: typeid.RoutePlanID(uuid.NewV7()), Day: "2026-12-08", Zone: "America/New_York", Applied: true,
-		Routes: []routingclient.Route{{TechnicianID: typeid.UserID(tech), VisitIDs: stops, TravelSeconds: 3600,
+		Routes: []routingclient.Route{{ResourceID: resource, JobIDs: stops, TravelSeconds: 3600,
 			ServiceSeconds: 7200}}, CreatedAt: now.AddDate(0, 0, -3)})
-	for _, local := range []string{"2026-12-08T09:00:00", "2026-12-08T10:00:00", "2026-12-08T11:00:00"} {
-		v := visit(uuid.NewV7(), local, "completed", &tech, 5900)
-		add(t, w.agreements, acme.workspace, agreementsclient.AgreementVisitChanged, v.ID.UUID(), 1, v)
+	// Three of its four jobs done that day.
+	for i, at := range []int{14, 15, 16} {
+		job := fieldserviceclient.JobState{ID: stops[i], ServiceName: "Quarterly pest treatment", Status: "done",
+			CustomerID: typeid.CustomerID(uuid.NewV7()), CustomerName: "Dana", TechnicianID: &resource,
+			CompletedAt: new(time.Date(2026, 12, 8, at, 0, 0, 0, time.UTC)), Amount: 5900, Currency: "USD",
+			CreatedAt: now.AddDate(0, 0, -5), UpdatedAt: now}
+		add(t, w.jobs, acme.workspace, fieldserviceclient.JobChanged, job.ID.UUID(), 2, job)
 	}
 	first := typeid.ApplicationRecordID(uuid.NewV7())
 	applied := func(id typeid.ApplicationRecordID, corrects *typeid.ApplicationRecordID, amount string) applicationrecordsclient.Application {
@@ -347,7 +351,7 @@ func TestRouteEfficiencyAndProductsApplied(t *testing.T) {
 
 	r := w.report(acme, "route-efficiency?from=2026-12-01&to=2026-12-10")
 	if r.Totals["planned_stops"] != 4 || r.Totals["completed_stops"] != 3 || r.Totals["stop_completion"] != 0.75 ||
-		r.Totals["planned_drive_seconds"] != 3600 || len(r.Rows) != 1 || r.Rows[0].Key != typeid.UserID(tech).String() {
+		r.Totals["planned_drive_seconds"] != 3600 || len(r.Rows) != 1 || r.Rows[0].Key != resource.String() {
 		t.Fatalf("route efficiency: %+v", r)
 	}
 	p := w.report(acme, "products-applied?from=2026-12-01&to=2026-12-10")

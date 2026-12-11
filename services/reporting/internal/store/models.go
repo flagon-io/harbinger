@@ -90,7 +90,7 @@ type ReportingRoutePlan struct {
 type ReportingRoutePlanRoute struct {
 	TenantID       uuid.UUID
 	PlanID         uuid.UUID
-	TechnicianID   uuid.UUID
+	ResourceID     uuid.UUID
 	PlannedStops   int32
 	TravelSeconds  int64
 	DistanceMeters int64

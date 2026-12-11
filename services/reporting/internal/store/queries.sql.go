@@ -260,29 +260,30 @@ func (q *Queries) DeleteDashboard(ctx context.Context, id uuid.UUID) error {
 }
 
 const doneByTechnicianDay = `-- name: DoneByTechnicianDay :many
-SELECT v.technician_id::uuid AS technician_id, v.business_on AS day, count(*)::bigint AS completed
+SELECT v.technician_id::uuid AS resource_id, v.business_on AS day, count(*)::bigint AS completed
 FROM reporting.visits v
-WHERE NOT v.deleted AND v.source = 'agreement' AND v.status = 'completed' AND v.technician_id IS NOT NULL
+WHERE NOT v.deleted AND v.source = 'job' AND v.technician_kind = 'resource' AND v.status = 'completed'
+  AND v.technician_id IS NOT NULL
   AND v.business_on BETWEEN $1::date AND $2::date
   AND ($3::uuid IS NULL OR v.technician_id = $3::uuid)
 GROUP BY v.technician_id, v.business_on
 `
 
 type DoneByTechnicianDayParams struct {
-	FromOn       time.Time
-	ToOn         time.Time
-	TechnicianID *uuid.UUID
+	FromOn     time.Time
+	ToOn       time.Time
+	ResourceID *uuid.UUID
 }
 
 type DoneByTechnicianDayRow struct {
-	TechnicianID uuid.UUID
-	Day          time.Time
-	Completed    int64
+	ResourceID uuid.UUID
+	Day        time.Time
+	Completed  int64
 }
 
-// The actual side of route efficiency: agreement visits done in [from, to], by technician and day.
+// The actual side of route efficiency: jobs done in [from, to], by their resource and day.
 func (q *Queries) DoneByTechnicianDay(ctx context.Context, arg DoneByTechnicianDayParams) ([]DoneByTechnicianDayRow, error) {
-	rows, err := q.db.Query(ctx, doneByTechnicianDay, arg.FromOn, arg.ToOn, arg.TechnicianID)
+	rows, err := q.db.Query(ctx, doneByTechnicianDay, arg.FromOn, arg.ToOn, arg.ResourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +291,7 @@ func (q *Queries) DoneByTechnicianDay(ctx context.Context, arg DoneByTechnicianD
 	var items []DoneByTechnicianDayRow
 	for rows.Next() {
 		var i DoneByTechnicianDayRow
-		if err := rows.Scan(&i.TechnicianID, &i.Day, &i.Completed); err != nil {
+		if err := rows.Scan(&i.ResourceID, &i.Day, &i.Completed); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -422,23 +423,23 @@ func (q *Queries) LockDashboard(ctx context.Context, id uuid.UUID) (ReportingDas
 }
 
 const plannedRoutes = `-- name: PlannedRoutes :many
-SELECT DISTINCT ON (r.technician_id, p.day)
-  r.technician_id, p.day, r.planned_stops, r.travel_seconds, r.distance_meters, r.service_seconds
+SELECT DISTINCT ON (r.resource_id, p.day)
+  r.resource_id, p.day, r.planned_stops, r.travel_seconds, r.distance_meters, r.service_seconds
 FROM reporting.route_plan_routes r
 JOIN reporting.route_plans p ON p.id = r.plan_id
 WHERE p.applied AND p.day BETWEEN $1::date AND $2::date
-  AND ($3::uuid IS NULL OR r.technician_id = $3::uuid)
-ORDER BY r.technician_id, p.day, p.created_at DESC, p.id DESC
+  AND ($3::uuid IS NULL OR r.resource_id = $3::uuid)
+ORDER BY r.resource_id, p.day, p.created_at DESC, p.id DESC
 `
 
 type PlannedRoutesParams struct {
-	FromOn       time.Time
-	ToOn         time.Time
-	TechnicianID *uuid.UUID
+	FromOn     time.Time
+	ToOn       time.Time
+	ResourceID *uuid.UUID
 }
 
 type PlannedRoutesRow struct {
-	TechnicianID   uuid.UUID
+	ResourceID     uuid.UUID
 	Day            time.Time
 	PlannedStops   int32
 	TravelSeconds  int64
@@ -446,10 +447,10 @@ type PlannedRoutesRow struct {
 	ServiceSeconds int64
 }
 
-// The planned side of route efficiency: for each technician and day in [from, to], their route in the day's newest
+// The planned side of route efficiency: for each resource and day in [from, to], their route in the day's newest
 // applied plan that has one.
 func (q *Queries) PlannedRoutes(ctx context.Context, arg PlannedRoutesParams) ([]PlannedRoutesRow, error) {
-	rows, err := q.db.Query(ctx, plannedRoutes, arg.FromOn, arg.ToOn, arg.TechnicianID)
+	rows, err := q.db.Query(ctx, plannedRoutes, arg.FromOn, arg.ToOn, arg.ResourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +459,7 @@ func (q *Queries) PlannedRoutes(ctx context.Context, arg PlannedRoutesParams) ([
 	for rows.Next() {
 		var i PlannedRoutesRow
 		if err := rows.Scan(
-			&i.TechnicianID,
+			&i.ResourceID,
 			&i.Day,
 			&i.PlannedStops,
 			&i.TravelSeconds,
@@ -728,15 +729,15 @@ func (q *Queries) PutApplication(ctx context.Context, arg PutApplicationParams) 
 }
 
 const putPlanRoute = `-- name: PutPlanRoute :exec
-INSERT INTO reporting.route_plan_routes (plan_id, technician_id, planned_stops, travel_seconds, distance_meters,
+INSERT INTO reporting.route_plan_routes (plan_id, resource_id, planned_stops, travel_seconds, distance_meters,
   service_seconds)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (tenant_id, plan_id, technician_id) DO NOTHING
+ON CONFLICT (tenant_id, plan_id, resource_id) DO NOTHING
 `
 
 type PutPlanRouteParams struct {
 	PlanID         uuid.UUID
-	TechnicianID   uuid.UUID
+	ResourceID     uuid.UUID
 	PlannedStops   int32
 	TravelSeconds  int64
 	DistanceMeters int64
@@ -746,7 +747,7 @@ type PutPlanRouteParams struct {
 func (q *Queries) PutPlanRoute(ctx context.Context, arg PutPlanRouteParams) error {
 	_, err := q.db.Exec(ctx, putPlanRoute,
 		arg.PlanID,
-		arg.TechnicianID,
+		arg.ResourceID,
 		arg.PlannedStops,
 		arg.TravelSeconds,
 		arg.DistanceMeters,

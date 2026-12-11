@@ -112,9 +112,9 @@ var definitions = []Definition{
 		Filters:  []Choice{technicianFilter},
 		Measures: []Measure{
 			{Key: "planned_stops", Label: "Planned stops", Unit: unitCount,
-				Definition: "Stops in each technician's route in the newest applied plan for the day."},
+				Definition: "Jobs in each resource's route in the newest applied plan for the day."},
 			{Key: "completed_stops", Label: "Completed stops", Unit: unitCount,
-				Definition: "Agreement visits the technician completed on the day, planned or not."},
+				Definition: "Jobs the resource completed on the day, planned or not."},
 			{Key: "stop_completion", Label: "Stops completed", Unit: unitRatio,
 				Definition: "Completed stops divided by planned stops, on the days that had a plan."},
 			{Key: "planned_drive_seconds", Label: "Planned driving", Unit: unitSeconds,

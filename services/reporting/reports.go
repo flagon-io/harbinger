@@ -141,8 +141,19 @@ type asked struct {
 	from, to   time.Time
 	groupBy    string
 	technician *uuid.UUID
-	service    *string
-	today      time.Time
+	// technicianKind is the filter's kind: user or resource.
+	technicianKind string
+	service        *string
+	today          time.Time
+}
+
+// resource is the technician filter as a resource's ID, for what's planned and done by resources (route plans): a
+// member's ID matches none of them.
+func (a asked) resource() *uuid.UUID {
+	if a.technician == nil || a.technicianKind == "resource" {
+		return a.technician
+	}
+	return new(uuid.Nil())
 }
 
 func invalid(location, message string) error {
@@ -199,7 +210,7 @@ func (s *Service) check(in *ReportInput) (asked, error) {
 		if err != nil || prefix != "user" && prefix != "resource" {
 			return a, invalid("query.technician_id", "is a member's ID (user_) or a resource's (resource_)")
 		}
-		a.technician = &u
+		a.technician, a.technicianKind = &u, prefix
 	}
 	if in.Service != "" {
 		if !d.filters("service") {
@@ -345,18 +356,18 @@ func bucket(groupBy string, day time.Time) string {
 
 func routeEfficiency(ctx context.Context, q *store.Queries, a asked) ([]Row, map[string]float64, error) {
 	planned, err := q.PlannedRoutes(ctx, store.PlannedRoutesParams{FromOn: a.from, ToOn: a.to,
-		TechnicianID: a.technician})
+		ResourceID: a.resource()})
 	if err != nil {
 		return nil, nil, err
 	}
 	done, err := q.DoneByTechnicianDay(ctx, store.DoneByTechnicianDayParams{FromOn: a.from, ToOn: a.to,
-		TechnicianID: a.technician})
+		ResourceID: a.resource()})
 	if err != nil {
 		return nil, nil, err
 	}
 	key := func(technician uuid.UUID, day time.Time) string {
 		if a.groupBy == "technician" {
-			return "user:" + technician.String()
+			return "resource:" + technician.String()
 		}
 		return bucket(a.groupBy, day)
 	}
@@ -374,16 +385,16 @@ func routeEfficiency(ctx context.Context, q *store.Queries, a asked) ([]Row, map
 	}
 	plannedDays := map[day]bool{}
 	for _, p := range planned {
-		g := at(key(p.TechnicianID, p.Day))
+		g := at(key(p.ResourceID, p.Day))
 		g.planned += float64(p.PlannedStops)
 		g.drive += float64(p.TravelSeconds)
 		g.service += float64(p.ServiceSeconds)
-		plannedDays[day{p.TechnicianID, p.Day.Format(time.DateOnly)}] = true
+		plannedDays[day{p.ResourceID, p.Day.Format(time.DateOnly)}] = true
 	}
 	for _, d := range done {
-		g := at(key(d.TechnicianID, d.Day))
+		g := at(key(d.ResourceID, d.Day))
 		g.completed += float64(d.Completed)
-		if plannedDays[day{d.TechnicianID, d.Day.Format(time.DateOnly)}] {
+		if plannedDays[day{d.ResourceID, d.Day.Format(time.DateOnly)}] {
 			g.plannedDone += float64(d.Completed)
 		}
 	}

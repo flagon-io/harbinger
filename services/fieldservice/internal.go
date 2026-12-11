@@ -17,12 +17,9 @@ import (
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
-<<<<<<< HEAD
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
-=======
 	mux.HandleFunc("POST "+fieldserviceclient.PlanningVisitsPath, s.planningVisitsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.VisitAssignmentsPath, s.visitAssignmentsEndpoint)
->>>>>>> origin/main
 	return mux
 }
 

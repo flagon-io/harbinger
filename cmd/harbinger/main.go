@@ -92,6 +92,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/activity"
 	"github.com/flagon-io/harbinger/services/agreements"
+	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/applicationrecords"
 	applicationrecordsclient "github.com/flagon-io/harbinger/services/applicationrecords/client"
@@ -176,15 +177,11 @@ type platform struct {
 	activity *activity.Service
 	// files keeps the files attached to any record, in the private bucket.
 	files *filesservice.Service
-<<<<<<< HEAD
+	// automation is Workflows: when something happens, or a date comes, what's done, without code.
+	automation *automation.Service
 	// reporting is the core's dashboards and reports, built from the other services' events.
 	reporting *reporting.Service
 	limits    *ratelimit.Limiter
-=======
-	// automation is Workflows: when something happens, or a date comes, what's done, without code.
-	automation *automation.Service
-	limits     *ratelimit.Limiter
->>>>>>> origin/main
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -218,7 +215,9 @@ type platform struct {
 	// fieldserviceClient is Routing's way to Field service's visits, and a record's life's to jobs, the same way.
 	fieldserviceClient *fieldserviceclient.Client
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
-	catalogClient    *catalogclient.Client
+	catalogClient *catalogclient.Client
+	// agreementsClient is how reporting follows Agreements' events, the same way.
+	agreementsClient *agreementsclient.Client
 	schedulingClient *schedulingclient.Client
 	// salesClient is how a record's life reaches deals, to check them and name them; tasksClient is activity's way to
 	// the tasks service's events, the same way.
@@ -283,12 +282,9 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
 		places: places.New(ps.of("places")),
 		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
-<<<<<<< HEAD
-		files: filesservice.New(ps.of("files")), reporting: reporting.New(ps.of(reporting.Name)),
-=======
 		files: filesservice.New(ps.of("files")), automation: automation.New(ps.of(automation.Name)),
->>>>>>> origin/main
-		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		reporting: reporting.New(ps.of(reporting.Name)),
+		limits:    ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -311,6 +307,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.declareObjects()
 	p.fieldserviceClient = fieldserviceclient.New(rpc.InProcess("fieldservice", p.fieldservice.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
+	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.salesClient = salesclient.New(p.parts["sales"])
 	p.tasksClient = tasksclient.New(rpc.InProcess("tasks", p.tasks.Internal(), keys))
@@ -404,21 +401,15 @@ var calls = map[string][]string{
 	"tasks":        {"tenants", "customers", "contacts", "sales", "fieldservice", "records"},
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
-<<<<<<< HEAD
-	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
-=======
 	"automation":   {"tenants", "tasks", "records", "messaging"},
->>>>>>> origin/main
+	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-<<<<<<< HEAD
-		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.reporting}
-=======
-		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.automation}
->>>>>>> origin/main
+		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.automation,
+		p.reporting}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -590,6 +581,9 @@ func (p platform) connect(in config.Internal) platform {
 	}
 	if u := in.URLs["fieldservice"]; u != "" {
 		p.fieldserviceClient = fieldserviceclient.New(rpc.Remote("fieldservice", u, p.keys.Signer))
+	}
+	if u := in.URLs["agreements"]; u != "" {
+		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
 	}
 	if u := in.URLs["catalog"]; u != "" {
 		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))

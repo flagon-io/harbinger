@@ -499,7 +499,7 @@ security log proves it happened, an event tells others ([the playbook's rule](#w
 | `agreements`         | `agreement.changed`             | Public, `agreements:read`          | Any write to an agreement: the agreement as it now stands, its yearly amount included                               |
 | `agreements`         | `agreement.visit.changed`       | Public, `agreements:read`          | Any write to a visit: the visit as it now stands, with its local day, technician and price                          |
 | `fieldservice`       | `job.changed`                   | Public, `jobs:read`                | Any write to a job, its lines or its status: the job as it now stands, with its total and when it was done          |
-| `routing`            | `route.plan.made`               | Public, `routes:read`              | A day's route plan is made: each technician's stops, driving and time at stops                                      |
+| `routing`            | `route.plan.made`               | Public, `routes:read`              | A day's route plan is made: each resource's jobs, driving and time at stops                                         |
 | `applicationrecords` | `application_record.recorded`   | Public, `application-records:read` | An application record is made, a correction included                                                                |
 
 Seeding an install's workspaces (`harbinger seed`, `release`) writes tenants' rows directly and records none: a

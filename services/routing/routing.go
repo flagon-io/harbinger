@@ -31,12 +31,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	engine "github.com/flagon-io/harbinger/internal/routing"
 	"github.com/flagon-io/harbinger/internal/tenancy"
-<<<<<<< HEAD
-	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
-	routingclient "github.com/flagon-io/harbinger/services/routing/client"
-=======
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
->>>>>>> origin/main
+	routingclient "github.com/flagon-io/harbinger/services/routing/client"
 	"github.com/flagon-io/harbinger/services/routing/internal/store"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
 )
@@ -67,13 +63,9 @@ type Service struct {
 	keys       *idempotency.Keys
 	solver     engine.Solver
 	roads      bool
-<<<<<<< HEAD
-	agreements *agreementsclient.Client
 	events     *events.Log
-=======
 	jobs       Jobs
 	scheduling Scheduling
->>>>>>> origin/main
 }
 
 // New returns the service, querying through pool as the app role, planning on straight lines until WithSolver.

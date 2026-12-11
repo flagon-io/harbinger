@@ -50,10 +50,10 @@ VALUES (sqlc.arg(id), sqlc.arg(day), sqlc.arg(zone), sqlc.arg(applied), sqlc.arg
 ON CONFLICT (tenant_id, id) DO NOTHING;
 
 -- name: PutPlanRoute :exec
-INSERT INTO reporting.route_plan_routes (plan_id, technician_id, planned_stops, travel_seconds, distance_meters,
+INSERT INTO reporting.route_plan_routes (plan_id, resource_id, planned_stops, travel_seconds, distance_meters,
   service_seconds)
-VALUES (sqlc.arg(plan_id), sqlc.arg(technician_id), sqlc.arg(planned_stops), sqlc.arg(travel_seconds), sqlc.arg(distance_meters), sqlc.arg(service_seconds))
-ON CONFLICT (tenant_id, plan_id, technician_id) DO NOTHING;
+VALUES (sqlc.arg(plan_id), sqlc.arg(resource_id), sqlc.arg(planned_stops), sqlc.arg(travel_seconds), sqlc.arg(distance_meters), sqlc.arg(service_seconds))
+ON CONFLICT (tenant_id, plan_id, resource_id) DO NOTHING;
 
 -- name: PutApplication :exec
 INSERT INTO reporting.applications (id, corrects_id, product_name, amount_value, amount_unit, applied_at, business_on,
@@ -117,23 +117,24 @@ GROUP BY 1
 ORDER BY 1;
 
 -- name: PlannedRoutes :many
--- The planned side of route efficiency: for each technician and day in [from, to], their route in the day's newest
+-- The planned side of route efficiency: for each resource and day in [from, to], their route in the day's newest
 -- applied plan that has one.
-SELECT DISTINCT ON (r.technician_id, p.day)
-  r.technician_id, p.day, r.planned_stops, r.travel_seconds, r.distance_meters, r.service_seconds
+SELECT DISTINCT ON (r.resource_id, p.day)
+  r.resource_id, p.day, r.planned_stops, r.travel_seconds, r.distance_meters, r.service_seconds
 FROM reporting.route_plan_routes r
 JOIN reporting.route_plans p ON p.id = r.plan_id
 WHERE p.applied AND p.day BETWEEN sqlc.arg(from_on)::date AND sqlc.arg(to_on)::date
-  AND (sqlc.narg(technician_id)::uuid IS NULL OR r.technician_id = sqlc.narg(technician_id)::uuid)
-ORDER BY r.technician_id, p.day, p.created_at DESC, p.id DESC;
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR r.resource_id = sqlc.narg(resource_id)::uuid)
+ORDER BY r.resource_id, p.day, p.created_at DESC, p.id DESC;
 
 -- name: DoneByTechnicianDay :many
--- The actual side of route efficiency: agreement visits done in [from, to], by technician and day.
-SELECT v.technician_id::uuid AS technician_id, v.business_on AS day, count(*)::bigint AS completed
+-- The actual side of route efficiency: jobs done in [from, to], by their resource and day.
+SELECT v.technician_id::uuid AS resource_id, v.business_on AS day, count(*)::bigint AS completed
 FROM reporting.visits v
-WHERE NOT v.deleted AND v.source = 'agreement' AND v.status = 'completed' AND v.technician_id IS NOT NULL
+WHERE NOT v.deleted AND v.source = 'job' AND v.technician_kind = 'resource' AND v.status = 'completed'
+  AND v.technician_id IS NOT NULL
   AND v.business_on BETWEEN sqlc.arg(from_on)::date AND sqlc.arg(to_on)::date
-  AND (sqlc.narg(technician_id)::uuid IS NULL OR v.technician_id = sqlc.narg(technician_id)::uuid)
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR v.technician_id = sqlc.narg(resource_id)::uuid)
 GROUP BY v.technician_id, v.business_on;
 
 -- name: AgreementsAsOf :many

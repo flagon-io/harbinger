@@ -84,12 +84,12 @@ CREATE INDEX route_plans_tenant_id_day_idx ON reporting.route_plans (tenant_id, 
 CREATE TABLE reporting.route_plan_routes (
   tenant_id uuid NOT NULL DEFAULT current_setting('app.tenant_id')::uuid,
   plan_id uuid NOT NULL,
-  technician_id uuid NOT NULL,
+  resource_id uuid NOT NULL,
   planned_stops integer NOT NULL,
   travel_seconds bigint NOT NULL,
   distance_meters bigint NOT NULL,
   service_seconds bigint NOT NULL,
-  CONSTRAINT route_plan_routes_pkey PRIMARY KEY (tenant_id, plan_id, technician_id)
+  CONSTRAINT route_plan_routes_pkey PRIMARY KEY (tenant_id, plan_id, resource_id)
 );
 
 -- Products applied, from application records: a record corrected is replaced by its correction.

@@ -365,7 +365,7 @@ func (q *Queries) JobLines(ctx context.Context, jobIds []uuid.UUID) ([]JobLinesR
 }
 
 const jobsByID = `-- name: JobsByID :many
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs WHERE id = ANY($1::uuid[]) ORDER BY id
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked, pinned_resource_id, route_position FROM fieldservice.work_jobs WHERE id = ANY($1::uuid[]) ORDER BY id
 `
 
 // The jobs with these IDs, in the workspace.
@@ -399,6 +399,16 @@ func (q *Queries) JobsByID(ctx context.Context, ids []uuid.UUID) ([]Fieldservice
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ArrivalWindows,
+			&i.WindowFrom,
+			&i.WindowUntil,
+			&i.RequiredSkills,
+			&i.Priority,
+			&i.Locked,
+			&i.PinnedResourceID,
+			&i.RoutePosition,
 		); err != nil {
 			return nil, err
 		}
@@ -411,7 +421,7 @@ func (q *Queries) JobsByID(ctx context.Context, ids []uuid.UUID) ([]Fieldservice
 }
 
 const jobsWrittenHere = `-- name: JobsWrittenHere :many
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at, longitude, latitude, arrival_windows, window_from, window_until, required_skills, priority, locked, pinned_resource_id, route_position FROM fieldservice.work_jobs
 WHERE change_xid = pg_current_xact_id_if_assigned()
 ORDER BY id
 `
@@ -447,6 +457,16 @@ func (q *Queries) JobsWrittenHere(ctx context.Context) ([]FieldserviceJob, error
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Longitude,
+			&i.Latitude,
+			&i.ArrivalWindows,
+			&i.WindowFrom,
+			&i.WindowUntil,
+			&i.RequiredSkills,
+			&i.Priority,
+			&i.Locked,
+			&i.PinnedResourceID,
+			&i.RoutePosition,
 		); err != nil {
 			return nil, err
 		}
