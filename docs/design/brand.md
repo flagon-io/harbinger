@@ -42,6 +42,8 @@ the headers, the emails and the social cards; at display sizes it's simply set b
 shadcn's neutral palette, its corners (`--radius` of 0.625rem) and its components as its CLI draws them, with one
 change of color. The brand's green, Acid, is the primary color: the main button, the current item, a chart's first
 series, and the mark. Everything else is shadcn's, so a page reads as a well-made tool, and the green says whose.
+The emails wear the same: Flare's neutrals and corners written out as hex, the header's lockup as their logo, and the
+green for the button and links ([Emails](../../web/docs/content/docs/design-system/emails.mdx)).
 
 ### Acid
 
@@ -77,9 +79,10 @@ so it follows any change on its own, and the files in `brand/` and the emails' l
 - The mark is green in every header and lockup the interface sets, the name in the text's color, so the lockup reads
   with one green inflection: Acid on the dark ground, its deep shade on the light one. The mark is a graphic, so 3:1
   on every surface is its bar, and the deep shade clears it at about 5.6:1 on white.
-- The agents' color, ice, marks anything an agent did; success is verd; warning, for what works but not well (a
-  degraded status), is amber. A status is shown as a badge in one of four tones (`StatusBadge`: live, settled,
-  pending, failed), always with its word, so the color is never the only signal.
+- The agents' color, ice, marks anything an agent did, in the product and in the site's drawings of it; success is
+  verd; warning, for what works but not well (a degraded status), is amber. A status is shown as a badge in one of
+  four tones (`StatusBadge`: live, settled, pending, failed), always with its word, so the color is never the only
+  signal.
 - Danger always comes with a word, and a warning icon where it can't be undone, and is kept far from the green's hue.
 
 ## The module, the signal and the scythe

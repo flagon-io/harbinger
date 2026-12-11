@@ -42,7 +42,7 @@ test("www's own pages and files stay on www", () => {
     "/favicon.ico",
     "/icon.svg",
     "/icons/192.png",
-    "/brand/email/wordmark-void-on-bone@2x.png",
+    "/brand/email/wordmark-light@2x.png",
     "/.well-known/security.txt",
     "/_next/static/chunks/main.js",
     "/livez",
