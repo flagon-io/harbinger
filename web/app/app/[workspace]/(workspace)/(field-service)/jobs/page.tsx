@@ -3,13 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   addressLine,
@@ -20,7 +20,7 @@ import {
   jobsPath,
   jobsQuery,
   statusLabel,
-  statusVariant,
+  statusTone,
   visitWhen,
 } from "@/lib/jobs";
 import { signedOut } from "@/lib/result";
@@ -57,9 +57,9 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[wo
   const technicians = resources.ok ? resources.data.map((r) => ({ id: r.id, name: r.name })) : [];
   return (
     <>
-      <SettingsHeader title="Jobs">
+      <PageHeader title="Jobs">
         <p>{jobsLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...jobsSection}
@@ -99,7 +99,7 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[wo
                       >
                         {job.summary}
                       </Link>
-                      <Badge variant={statusVariant(job.status)}>{statusLabel(job.status)}</Badge>
+                      <StatusBadge tone={statusTone(job.status)}>{statusLabel(job.status)}</StatusBadge>
                     </>
                   }
                   description={

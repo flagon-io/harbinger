@@ -12,6 +12,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@harbinger/ui/components/ui/sheet";
+import { tapHeight } from "@harbinger/ui/lib/tap";
+import { cn } from "@harbinger/ui/lib/utils";
 
 import { useCommands } from "../_palette/commands";
 import { AssistantChat } from "./assistant-chat";
@@ -35,7 +37,7 @@ export function AssistantPanel({
   const { askOpen, setAskOpen, askRequest, takeAskRequest } = useCommands();
   return (
     <Sheet open={askOpen} onOpenChange={(open) => setAskOpen(open)}>
-      <SheetTrigger render={<Button variant="ghost" size="sm" className="me-1 max-md:h-11" />}>
+      <SheetTrigger render={<Button variant="ghost" size="sm" className={cn("me-1", tapHeight)} />}>
         <SparklesIcon aria-hidden="true" />
         Ask
       </SheetTrigger>

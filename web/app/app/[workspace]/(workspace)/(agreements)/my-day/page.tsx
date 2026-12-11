@@ -6,12 +6,20 @@ import { Suspense } from "react";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { Input } from "@harbinger/ui/components/ui/input";
 
 import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import {
   type Visit,
   addDays,
@@ -47,9 +55,9 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
   const zone = typeof sp.tz === "string" && isZone(sp.tz) ? sp.tz : undefined;
   const header = (
-    <SettingsHeader title="My day">
+    <PageHeader title="My day">
       <p>{myDayIntro}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!zone) {
     return (
@@ -168,7 +176,7 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
                   title={
                     <>
                       <span className="min-w-0 wrap-break-word">{v.customer_name}</span>
-                      <span className="font-normal text-muted-foreground">{formatClock(v.scheduled.local)}</span>
+                      <span className="text-muted-foreground">{formatClock(v.scheduled.local)}</span>
                     </>
                   }
                   description={`${v.service_name} · ${addressLine(v.address)}`}
@@ -197,42 +205,41 @@ function Stop({ visit: v, n, workspaceId, slug }: { visit: Visit; n: number; wor
   const end = new Date(Date.parse(`${v.scheduled.local}Z`) + v.duration_seconds * 1000).toISOString().slice(0, 19);
   const headingId = `stop-${v.id}`;
   return (
-    <li aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border p-4">
-      <div className="flex items-start gap-3">
-        <span
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium"
-        >
-          {n}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 id={headingId} className="min-w-0 text-lg font-semibold wrap-break-word">
+    <li aria-labelledby={headingId}>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3 id={headingId} className="wrap-break-word">
               <span className="sr-only">Stop {n}: </span>
+              <span aria-hidden>{n}. </span>
               {v.customer_name}
             </h3>
+          </CardTitle>
+          <CardDescription>
+            {formatClock(v.scheduled.local)} to {formatClock(end)} · {durationLabel(v.duration_seconds)} ·{" "}
+            {v.service_name}
+          </CardDescription>
+          <CardAction>
             <VisitStatusBadge status={v.status} />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <address className="wrap-break-word not-italic">{addressLine(v.address)}</address>
+            <div className="flex gap-2">
+              <MapsLink address={v.address} point={v.point} label={v.customer_name} />
+              <Link
+                href={`/${slug}/agreements/${v.agreement_id}`}
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+                aria-label={`The agreement for ${v.customer_name}`}
+              >
+                Agreement
+              </Link>
+            </div>
           </div>
-          <p className="text-sm">
-            {formatClock(v.scheduled.local)} to {formatClock(end)} · {durationLabel(v.duration_seconds)}
-          </p>
-          <p className="text-sm text-muted-foreground">{v.service_name}</p>
-        </div>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <address className="text-sm wrap-break-word not-italic">{addressLine(v.address)}</address>
-        <div className="flex gap-2">
-          <MapsLink address={v.address} point={v.point} label={v.customer_name} />
-          <Link
-            href={`/${slug}/agreements/${v.agreement_id}`}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-            aria-label={`The agreement for ${v.customer_name}`}
-          >
-            Agreement
-          </Link>
-        </div>
-      </div>
-      <StopActions workspaceId={workspaceId} visitId={v.id} status={v.status} customer={v.customer_name} />
+          <StopActions workspaceId={workspaceId} visitId={v.id} status={v.status} customer={v.customer_name} />
+        </CardContent>
+      </Card>
     </li>
   );
 }

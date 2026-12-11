@@ -3,13 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { displayName } from "@/lib/account";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import { calendarSummary, type Resource, resourcesPath, resourcesQuery } from "@/lib/schedule";
@@ -46,9 +46,9 @@ export default async function ResourcesPage({ params, searchParams }: PageProps<
   const next = res.ok ? cursorOf(res.next) : undefined;
   return (
     <>
-      <SettingsHeader title="Resources">
+      <PageHeader title="Resources">
         <p>{resourcesLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...resourcesSection}
@@ -88,7 +88,7 @@ export default async function ResourcesPage({ params, searchParams }: PageProps<
                         >
                           {resource.name}
                         </Link>
-                        {!resource.active && <Badge variant="outline">Inactive</Badge>}
+                        {!resource.active && <StatusBadge tone="settled">Inactive</StatusBadge>}
                       </>
                     }
                     description={

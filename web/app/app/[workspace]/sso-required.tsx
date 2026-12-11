@@ -1,6 +1,14 @@
 import { ShieldCheckIcon } from "lucide-react";
 
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 
 import type { Workspace } from "@/lib/api";
 
@@ -12,21 +20,27 @@ import { RecoveryCode } from "./recovery-code";
 // owner, should the provider fail, can use one of their recovery codes instead.
 export function SSORequired({ workspace }: { workspace: Workspace }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-4 py-16 text-center md:px-6">
-      <div className="flex w-full max-w-xl flex-col items-center gap-6">
-        <ShieldCheckIcon aria-hidden className="size-8 text-muted-foreground" />
-        <div className="flex flex-col items-center gap-3">
-          <h1 className="font-semibold tracking-tight text-3xl text-balance">{workspace.name} requires single sign-on</h1>
-          <p className="text-pretty text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center px-4 py-16 md:px-6">
+      <Empty className="max-w-xl">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ShieldCheckIcon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>
+            <h1>{workspace.name} requires single sign-on</h1>
+          </EmptyTitle>
+          <EmptyDescription>
             Sign in through its identity provider to reach it: once you have, it&apos;s open to you for a day. Your
             other workspaces are as they were.
-          </p>
-        </div>
-        <a href={`/sso/${workspace.slug}`} className={buttonVariants()}>
-          Sign in with single sign-on
-        </a>
-        {workspace.role === "owner" && <RecoveryCode workspaceId={workspace.id} slug={workspace.slug} />}
-      </div>
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <a href={`/sso/${workspace.slug}`} className={buttonVariants()}>
+            Sign in with single sign-on
+          </a>
+          {workspace.role === "owner" && <RecoveryCode workspaceId={workspace.id} slug={workspace.slug} />}
+        </EmptyContent>
+      </Empty>
     </div>
   );
 }

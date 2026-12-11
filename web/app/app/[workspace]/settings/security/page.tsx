@@ -5,7 +5,7 @@ import Link from "next/link";
 import { siteUrl } from "@harbinger/config";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
@@ -126,11 +126,9 @@ async function AuthenticationSecurity({
                   <span id="sso-needs-domain">A verified domain</span>
                   {verified !== undefined &&
                     (verified > 0 ? (
-                      <Badge>{verified === 1 ? "1 verified" : `${verified} verified`}</Badge>
+                      <StatusBadge tone="settled">{verified === 1 ? "1 verified" : `${verified} verified`}</StatusBadge>
                     ) : (
-                      <Badge variant="outline" className="text-muted-foreground">
-                        None yet
-                      </Badge>
+                      <StatusBadge tone="pending">None yet</StatusBadge>
                     ))}
                 </>
               }
@@ -152,15 +150,11 @@ async function AuthenticationSecurity({
                 <>
                   <span>Your identity provider</span>
                   {connection?.tested_at ? (
-                    <Badge>Tested</Badge>
+                    <StatusBadge tone="live">Tested</StatusBadge>
                   ) : connection ? (
-                    <Badge variant="outline" className="text-muted-foreground">
-                      Not tested
-                    </Badge>
+                    <StatusBadge tone="pending">Not tested</StatusBadge>
                   ) : (
-                    <Badge variant="outline" className="text-muted-foreground">
-                      None yet
-                    </Badge>
+                    <StatusBadge tone="pending">None yet</StatusBadge>
                   )}
                 </>
               }

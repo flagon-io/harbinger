@@ -2,6 +2,7 @@ import { BlocksIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import {
@@ -70,17 +71,14 @@ export async function AppsList({ workspaceId, base, cursor }: { workspaceId: str
               icon={<BlocksIcon />}
               title={
                 <>
-                  <Link
-                    href={`${base}/${app.id}`}
-                    className="font-medium text-foreground underline-offset-4 hover:underline"
-                  >
+                  <Link href={`${base}/${app.id}`} className="underline-offset-4 hover:underline">
                     {app.name}
                   </Link>
-                  <Badge variant={app.current_version ? "secondary" : "outline"}>
+                  <StatusBadge tone={app.current_version ? "live" : "pending"}>
                     {app.current_version ? "Published" : "Draft"}
-                  </Badge>
+                  </StatusBadge>
                   <Badge variant="outline">{app.visibility === "public" ? "Public" : "Private"}</Badge>
-                  {app.status === "suspended" && <Badge variant="destructive">Suspended</Badge>}
+                  {app.status === "suspended" && <StatusBadge tone="failed">Suspended</StatusBadge>}
                 </>
               }
               description={

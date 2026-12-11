@@ -8,6 +8,14 @@ import { type KeyboardEvent, type Ref, useEffect, useId, useReducer, useRef, use
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
 import { Bubble, BubbleContent } from "@harbinger/ui/components/ui/bubble";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import { Message, MessageContent } from "@harbinger/ui/components/ui/message";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
@@ -390,35 +398,43 @@ function ProposalCard({
     return null;
   }
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
-      <h3 id={heading} className="font-medium">
-        Save this setup plan?
-      </h3>
-      <p>{proposal.summary}</p>
-      {proposal.plan.start === "core" ? (
-        <p className="text-muted-foreground">
-          The core alone: members, teams, domains, sign-in and apps. No app is added.
-        </p>
-      ) : (
-        <PlanItems items={planItems(proposal.plan)} />
-      )}
-      <p className="text-muted-foreground">Confirming saves the plan; nothing is installed until you install it.</p>
-      {proposal.status === "pending" ? (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={busy} onClick={() => decide("confirm")}>
-            {busy ? <Spinner aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
-            Confirm
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => decide("decline")}>
-            <XIcon aria-hidden="true" />
-            Decline
-          </Button>
-        </div>
-      ) : (
-        <p className="text-muted-foreground" role="status">
-          {proposal.status === "confirmed" ? "Saved. It's on your overview." : "Declined. Nothing was saved."}
-        </p>
-      )}
+    <section aria-labelledby={heading}>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>
+            <h3 id={heading}>Save this setup plan?</h3>
+          </CardTitle>
+          <CardDescription>{proposal.summary}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {proposal.plan.start === "core" ? (
+            <p className="text-muted-foreground">
+              The core alone: members, teams, domains, sign-in and apps. No app is added.
+            </p>
+          ) : (
+            <PlanItems items={planItems(proposal.plan)} />
+          )}
+          <p className="text-muted-foreground">Confirming saves the plan; nothing is installed until you install it.</p>
+        </CardContent>
+        <CardFooter className="flex-wrap gap-2">
+          {proposal.status === "pending" ? (
+            <>
+              <Button size="sm" disabled={busy} onClick={() => decide("confirm")}>
+                {busy ? <Spinner aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
+                Confirm
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => decide("decline")}>
+                <XIcon aria-hidden="true" />
+                Decline
+              </Button>
+            </>
+          ) : (
+            <p className="text-muted-foreground" role="status">
+              {proposal.status === "confirmed" ? "Saved. It's on your overview." : "Declined. Nothing was saved."}
+            </p>
+          )}
+        </CardFooter>
+      </Card>
     </section>
   );
 }
@@ -445,51 +461,59 @@ function ActionCard({
 }) {
   const careful = action.caution !== "";
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
-      <h3 id={heading} className="font-medium">
-        {action.kind === "delete" ? "Delete this?" : "Make this change?"}
-      </h3>
-      <p>{proposal.summary}</p>
-      <p className="text-muted-foreground">Through: {action.title}</p>
-      {careful && proposal.status === "pending" && (
-        <p className="flex items-start gap-2 text-destructive">
-          <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          {action.caution}
-        </p>
-      )}
-      {proposal.status === "pending" ? (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={careful ? "destructive" : "default"}
-            disabled={busy}
-            onClick={() => onDecide("confirm")}
-          >
-            {busy ? <Spinner aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
-            Confirm
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide("decline")}>
-            <XIcon aria-hidden="true" />
-            Decline
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-col items-start gap-2" role="status">
-          <p className="text-muted-foreground">
-            {proposal.status === "confirmed"
-              ? (proposal.outcome?.message ?? "Done.")
-              : "Declined. Nothing was changed."}
-          </p>
-          {proposal.outcome?.link && (
-            <Link
-              href={linkHref(slug, proposal.outcome.link)}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              {proposal.outcome.link.title}
-            </Link>
+    <section aria-labelledby={heading}>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>
+            <h3 id={heading}>{action.kind === "delete" ? "Delete this?" : "Make this change?"}</h3>
+          </CardTitle>
+          <CardDescription>{proposal.summary}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-muted-foreground">Through: {action.title}</p>
+          {careful && proposal.status === "pending" && (
+            <Alert variant="destructive">
+              <TriangleAlertIcon aria-hidden="true" />
+              <AlertDescription>{action.caution}</AlertDescription>
+            </Alert>
           )}
-        </div>
-      )}
+        </CardContent>
+        <CardFooter className="flex-wrap gap-2">
+          {proposal.status === "pending" ? (
+            <>
+              <Button
+                size="sm"
+                variant={careful ? "destructive" : "default"}
+                disabled={busy}
+                onClick={() => onDecide("confirm")}
+              >
+                {busy ? <Spinner aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
+                Confirm
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide("decline")}>
+                <XIcon aria-hidden="true" />
+                Decline
+              </Button>
+            </>
+          ) : (
+            <div className="flex flex-col items-start gap-2" role="status">
+              <p className="text-muted-foreground">
+                {proposal.status === "confirmed"
+                  ? (proposal.outcome?.message ?? "Done.")
+                  : "Declined. Nothing was changed."}
+              </p>
+              {proposal.outcome?.link && (
+                <Link
+                  href={linkHref(slug, proposal.outcome.link)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {proposal.outcome.link.title}
+                </Link>
+              )}
+            </div>
+          )}
+        </CardFooter>
+      </Card>
     </section>
   );
 }

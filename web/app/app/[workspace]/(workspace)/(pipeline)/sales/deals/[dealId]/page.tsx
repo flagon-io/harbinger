@@ -6,11 +6,11 @@ import { cache } from "react";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
-import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { type Deal, type Pipeline, categoryLabel, formatDay, formatMoney, stageLabel } from "@/lib/sales";
@@ -18,7 +18,6 @@ import { type Deal, type Pipeline, categoryLabel, formatDay, formatMoney, stageL
 import { contactsById, customersById, memberMap, recordAt, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
 import { deleteDeal } from "../../actions";
 import { detailsSection, notesSection } from "../../sales-sections";
 import { NotesForm } from "./notes-form";
@@ -58,7 +57,7 @@ export default async function DealPage({ params }: PageProps<"/[workspace]/sales
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Deal" />
+        <PageHeader title="Deal" />
         <LoadError title="This deal can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -82,15 +81,8 @@ export default async function DealPage({ params }: PageProps<"/[workspace]/sales
 
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title={deal.name}
-        badges={
-          deal.stage_category !== "open" && (
-            <Badge variant={deal.stage_category === "won" ? "default" : "secondary"}>
-              {categoryLabel(deal.stage_category)}
-            </Badge>
-          )
-        }
         actions={
           <>
             {stages && (
@@ -106,14 +98,21 @@ export default async function DealPage({ params }: PageProps<"/[workspace]/sales
           </>
         }
       >
-        {(deal.value || customer) && (
-          <p>
-            {deal.value && formatMoney(deal.value)}
-            {deal.value && customer && " · "}
-            {customer?.name}
+        {(deal.stage_category !== "open" || deal.value || customer) && (
+          <p className="flex flex-wrap items-center gap-2">
+            {deal.stage_category !== "open" && (
+              <StatusBadge tone={deal.stage_category === "won" ? "live" : "settled"}>
+                {categoryLabel(deal.stage_category)}
+              </StatusBadge>
+            )}
+            <span>
+              {deal.value && formatMoney(deal.value)}
+              {deal.value && customer && " · "}
+              {customer?.name}
+            </span>
           </p>
         )}
-      </RecordHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...detailsSection}>
           <FactList

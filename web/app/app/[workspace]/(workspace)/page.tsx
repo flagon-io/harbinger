@@ -1,9 +1,28 @@
-import { ArrowRightIcon, CircleDashedIcon } from "lucide-react";
+import { ArrowRightIcon, CircleCheckIcon, CircleDashedIcon, LayoutGridIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@harbinger/ui/components/ui/item";
 
 import { aiPolicy, availableApps, currentUser, setupPlan, workspaceBySlug, type Workspace } from "@/lib/api";
 import { addAppsBase, type InstallableApp, inUse } from "@/lib/apps";
@@ -20,10 +39,10 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]">): P
   return res.ok ? { title: res.data.name } : res.status === 404 ? { title: "Page not found" } : {};
 }
 
-// A workspace's own page (docs/engineering/assistant.md#the-overview): a welcome, the command palette's field, large
-// (finding a page, an app or a team, and asking Ask, are all the palette's), then the workspace's apps beside the pages
-// this person opened lately, and what's still to do to set it up, from its setup plan. The layout has already turned
-// away anyone who isn't in it; loading.tsx stands in while it's asked for.
+// A workspace's own page (docs/engineering/assistant.md#the-overview): a welcome, the command palette's field (finding
+// a page, an app or a team, and asking Ask, are all the palette's), then the workspace's apps beside the pages this
+// person opened lately, and what's still to do to set it up, from its setup plan, each a card. The layout has already
+// turned away anyone who isn't in it; loading.tsx stands in while it's asked for.
 export default async function WorkspaceHome({ params }: PageProps<"/[workspace]">) {
   const { workspace: slug } = await params;
   const res = await workspaceBySlug(slug);
@@ -47,55 +66,64 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
       ? "The setup plan starts from the core: apps can be added whenever the workspace needs them."
       : `The setup plan starts with ${planWords(saved).join(", ")}.`;
   return (
-    <div className="flex flex-col gap-10">
-      <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 pt-4 text-center md:pt-10">
-        <div className="flex flex-col gap-2">
-          <h1 className="font-semibold tracking-tight text-3xl text-balance">Welcome to {workspace.name}</h1>
-          <p className="text-balance text-muted-foreground">
-            {ask.available
-              ? "Find a page, an app or a team, or ask anything about getting set up."
-              : "Find a page, an app or a team."}
-          </p>
-        </div>
+    <>
+      <PageHeader title={`Welcome to ${workspace.name}`}>
+        <p>
+          {ask.available
+            ? "Find a page, an app or a team, or ask anything about getting set up."
+            : "Find a page, an app or a team."}
+        </p>
+      </PageHeader>
+      <div className="flex flex-col gap-6">
         <OverviewSearch ask={ask} />
+        <div className="grid gap-6 md:grid-cols-2">
+          <AppsSection slug={workspace.slug} apps={apps.ok ? inUse(apps.data) : null} />
+          <Column id="recents" title="Recents">
+            {user && (
+              <RecentPages
+                slug={workspace.slug}
+                workspaceId={workspace.id}
+                userId={user.id}
+                viewer={{ role: workspace.role, plan: Boolean(workspace.plan) }}
+              />
+            )}
+          </Column>
+        </div>
+        <SetupSection workspace={workspace} steps={steps} plan={planLine} manages={manages} />
       </div>
-      <div className="grid gap-6 md:grid-cols-2">
-        <AppsSection slug={workspace.slug} apps={apps.ok ? inUse(apps.data) : null} />
-        <Column id="recents" title="Recents">
-          {user && (
-            <RecentPages
-              slug={workspace.slug}
-              workspaceId={workspace.id}
-              userId={user.id}
-              viewer={{ role: workspace.role, plan: Boolean(workspace.plan) }}
-            />
-          )}
-        </Column>
-      </div>
-      <SetupSection workspace={workspace} steps={steps} plan={planLine} manages={manages} />
-    </div>
+    </>
   );
 }
 
-/** One of the overview's columns: a heading, and what's under it. */
+/** One of the overview's cards, a region named by its title: a line on it, an action at its right, what's in it. */
 function Column({
   id,
   title,
+  description,
   action,
+  footer,
   children,
 }: {
   id: string;
   title: string;
+  description?: ReactNode;
   action?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col gap-3 rounded-xl border p-4">
-      <h2 id={`${id}-heading`} className="font-semibold tracking-tight text-xl">
-        {title}
-      </h2>
-      {children}
-      {action && <div className="mt-auto pt-1">{action}</div>}
+    <section aria-labelledby={`${id}-heading`} className="flex min-w-0 flex-col">
+      <Card className="flex-1">
+        <CardHeader>
+          <CardTitle>
+            <h2 id={`${id}-heading`}>{title}</h2>
+          </CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+          {action && <CardAction>{action}</CardAction>}
+        </CardHeader>
+        <CardContent>{children}</CardContent>
+        {footer && <CardFooter>{footer}</CardFooter>}
+      </Card>
     </section>
   );
 }
@@ -117,19 +145,29 @@ function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | nu
       }
     >
       {apps === null ? (
-        <p className="text-sm text-muted-foreground">The workspace&apos;s apps can&apos;t be shown just now.</p>
+        <p className="text-muted-foreground">The workspace&apos;s apps can&apos;t be shown just now.</p>
       ) : apps.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Only what every workspace comes with, so far: add apps for the rest of the business.
-        </p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <LayoutGridIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>No apps yet</EmptyTitle>
+            <EmptyDescription>
+              Only what every workspace comes with, so far: add apps for the rest of the business.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <ul className="flex flex-col divide-y">
+        <ul className="flex flex-col">
           {apps.map((a) => (
-            <li key={a.id} className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
-              <Link href={addAppsBase(slug, a.slug)} className="font-medium underline-offset-4 hover:underline">
-                {a.name}
-              </Link>
-              <span className="text-sm text-muted-foreground">{a.description}</span>
+            <li key={a.id}>
+              <Item size="sm" render={<Link href={addAppsBase(slug, a.slug)} />}>
+                <ItemContent>
+                  <ItemTitle>{a.name}</ItemTitle>
+                  <ItemDescription>{a.description}</ItemDescription>
+                </ItemContent>
+              </Item>
             </li>
           ))}
         </ul>
@@ -158,42 +196,52 @@ function SetupSection({
     return null;
   }
   return (
-    <section aria-labelledby="setup-heading" className="flex flex-col gap-3 rounded-xl border p-4">
-      <h2 id="setup-heading" className="font-semibold tracking-tight text-xl">
-        Setup
-      </h2>
-      {plan && <p className="text-sm text-muted-foreground">{plan}</p>}
+    <Column
+      id="setup"
+      title="Setup"
+      description={plan}
+      footer={
+        plan &&
+        manages && (
+          <Link href={`/new/${workspace.slug}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Change the plan
+          </Link>
+        )
+      }
+    >
       {steps.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Everything in the setup plan is in place.</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CircleCheckIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>All set up</EmptyTitle>
+            <EmptyDescription>Everything in the setup plan is in place.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <ul className="flex flex-col divide-y">
+        <ul className="flex flex-col">
           {steps.map((step) => (
             <li key={step.id}>
-              <Link
-                href={step.href}
-                className="group -mx-2 flex items-start gap-3 rounded-md px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <CircleDashedIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="font-medium">
+              <Item size="sm" render={<Link href={step.href} />}>
+                <ItemMedia variant="icon">
+                  <CircleDashedIcon aria-hidden />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>
                     <span className="sr-only">To do: </span>
                     {step.label}
-                  </span>
-                  <span className="text-sm text-muted-foreground">{step.detail}</span>
-                </span>
-                <ArrowRightIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              </Link>
+                  </ItemTitle>
+                  <ItemDescription>{step.detail}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <ArrowRightIcon aria-hidden className="size-4" />
+                </ItemActions>
+              </Item>
             </li>
           ))}
         </ul>
       )}
-      {plan && manages && (
-        <div>
-          <Link href={`/new/${workspace.slug}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Change the plan
-          </Link>
-        </div>
-      )}
-    </section>
+    </Column>
   );
 }

@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import {
   AGREEMENT_STATUSES,
   type Agreement,
@@ -73,9 +73,9 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
   const filtered = Boolean(status || q);
   return (
     <>
-      <SettingsHeader title="Agreements">
+      <PageHeader title="Agreements">
         <p>{agreementsIntro}</p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           {...allAgreementsSection}

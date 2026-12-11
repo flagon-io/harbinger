@@ -2,12 +2,13 @@ import { SearchXIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
 
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { listingCategories, listings, toSignIn, workspaceBySlug } from "@/lib/api";
 import {
   homeSections,
@@ -55,9 +56,9 @@ export default async function MarketplacePage({ params, searchParams }: PageProp
   const failed = !res.ok ? res : !categories.ok ? categories : null;
   return (
     <>
-      <SettingsHeader title={title}>
+      <PageHeader title={title}>
         <p>{shown === "category" && category ? category.summary : marketplaceLine}</p>
-      </SettingsHeader>
+      </PageHeader>
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-4 lg:self-start">
           {categories.ok && (
@@ -92,35 +93,6 @@ export default async function MarketplacePage({ params, searchParams }: PageProp
   );
 }
 
-function Section({
-  id,
-  title,
-  description,
-  action,
-  children,
-}: {
-  id: string;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-        <div className="flex flex-col gap-1">
-          <h2 id={id} className="font-semibold tracking-tight text-xl">
-            {title}
-          </h2>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 // The home: what's featured, what's new, the bundles, then each category's first few, with a way to see them all.
 function Home({
   slug,
@@ -147,24 +119,24 @@ function Home({
   return (
     <>
       {home.featured.length > 0 && (
-        <Section id="featured" {...homeSectionWords.featured}>
+        <SettingsSection id="featured" {...homeSectionWords.featured}>
           <ListingGrid slug={slug} label={homeSectionWords.featured.title} listings={home.featured} />
-        </Section>
+        </SettingsSection>
       )}
-      <Section id="recent" {...homeSectionWords.recent}>
+      <SettingsSection id="recent" {...homeSectionWords.recent}>
         <ListingGrid slug={slug} label={homeSectionWords.recent.title} listings={home.recent} />
-      </Section>
+      </SettingsSection>
       {home.bundles.length > 0 && (
-        <Section
+        <SettingsSection
           id="bundles"
           {...homeSectionWords.bundles}
           action={<SeeAll href={marketplaceHref(slug, { kind: "bundle" })} label="See all bundles" />}
         >
           <ListingGrid slug={slug} label={homeSectionWords.bundles.title} listings={home.bundles.slice(0, 3)} />
-        </Section>
+        </SettingsSection>
       )}
       {home.categories.map(({ category, listings: first }) => (
-        <Section
+        <SettingsSection
           key={category.slug}
           id={`category-${category.slug}`}
           title={category.name}
@@ -178,7 +150,7 @@ function Home({
           }
         >
           <ListingGrid slug={slug} label={category.name} listings={first} />
-        </Section>
+        </SettingsSection>
       ))}
     </>
   );
@@ -186,7 +158,7 @@ function Home({
 
 function SeeAll({ href, label, name }: { href: string; label: string; name?: string }) {
   return (
-    <Link href={href} aria-label={name} className="text-sm underline-offset-4 hover:underline">
+    <Link href={href} aria-label={name} className={buttonVariants({ variant: "link", size: "sm" })}>
       {label}
     </Link>
   );
@@ -216,7 +188,9 @@ function Results({
           <EmptyMedia variant="icon">
             <SearchXIcon aria-hidden />
           </EmptyMedia>
-          <h2 className="text-lg font-medium">{heading}</h2>
+          <EmptyTitle>
+            <h2>{heading}</h2>
+          </EmptyTitle>
           <EmptyDescription>
             Try fewer or shorter words, another category, or fewer filters.{" "}
             <Link href={marketplaceHref(slug)}>Clear the search and filters</Link>.
@@ -227,7 +201,7 @@ function Results({
   }
   return (
     <section aria-labelledby="results" className="flex flex-col gap-4">
-      <h2 id="results" className="font-semibold tracking-tight text-xl" aria-live="polite">
+      <h2 id="results" className="text-base font-semibold tracking-tight" aria-live="polite">
         {heading}
       </h2>
       <ListingGrid slug={slug} label={category ? category.name : "Results"} listings={listings} />

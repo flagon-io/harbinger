@@ -1,7 +1,9 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { ButtonSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ButtonSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { dispatchLine, waitingSection } from "./dispatch-sections";
 
@@ -12,22 +14,24 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Dispatch">
+        <PageHeader title="Dispatch">
           <p>{dispatchLine}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="me-auto flex flex-col gap-1">
-            <SkeletonText className="w-64" />
-            <SkeletonText className="w-40" />
-          </div>
-          <ButtonSkeleton className="w-24" />
-          <ButtonSkeleton className="w-16" />
-          <ButtonSkeleton className="w-16" />
-          <ButtonSkeleton className="w-20" />
-        </div>
+      <SettingsSection
+        id="dispatch-day"
+        title={<SkeletonText className="w-64" />}
+        description={<SkeletonText className="w-40" />}
+        action={
+          <>
+            <ButtonSkeleton className="w-24" />
+            <ButtonSkeleton className="w-16" />
+            <ButtonSkeleton className="w-16" />
+            <ButtonSkeleton className="w-20" />
+          </>
+        }
+      >
         <div className="flex flex-col gap-6 xl:flex-row">
           <div className="min-w-0 flex-1 overflow-hidden rounded-lg border">
             <Skeleton className="h-8 rounded-none" />
@@ -40,13 +44,14 @@ export default function Loading() {
               </div>
             ))}
           </div>
-          <div className="flex shrink-0 flex-col gap-3 xl:w-72">
-            <h2 className="text-base font-semibold">{waitingSection.title}</h2>
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
+          <div className="shrink-0 xl:w-72">
+            <SettingsSection {...waitingSection}>
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </SettingsSection>
           </div>
         </div>
-      </div>
+      </SettingsSection>
     </SettingsLoading>
   );
 }

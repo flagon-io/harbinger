@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, type Team, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { managesTeams, memberCount, teamFilter, teamRoleLabel, teamsQuery } from "@/lib/teams";
@@ -39,12 +39,12 @@ export default async function TeamsPage({ params, searchParams }: PageProps<"/[w
   const creates = managesTeams(role);
   return (
     <>
-      <SettingsHeader title="Teams">
+      <PageHeader title="Teams">
         <p>
           Groups of the people in {name}, each with its maintainers and members.{" "}
           {creates ? "Owners and admins make them." : "Owners and admins make them: ask one of them for a new one."}
         </p>
-      </SettingsHeader>
+      </PageHeader>
       {res.ok ? (
         <SettingsSection
           id="teams"

@@ -4,11 +4,12 @@ import type { Metadata } from "next";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, type Invitation, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
@@ -31,9 +32,9 @@ export default async function InvitationsPage({ params, searchParams }: PageProp
   }
   const { id, name, role } = workspace.data;
   const header = (
-    <SettingsHeader title="Invitations">
+    <PageHeader title="Invitations">
       <p>How people join {name}: invited by its owners and admins, they accept from the link in their email.</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!can(role, "manageMembers")) {
     return (
@@ -93,11 +94,7 @@ export default async function InvitationsPage({ params, searchParams }: PageProp
                           {inv.email ?? inv.invitee_name ?? "Someone with an account"}
                         </span>
                         <Badge variant="secondary">{roleLabel(inv.role)}</Badge>
-                        {expired && (
-                          <Badge variant="outline" className="text-muted-foreground">
-                            Expired
-                          </Badge>
-                        )}
+                        {expired && <StatusBadge tone="settled">Expired</StatusBadge>}
                       </>
                     }
                     description={
