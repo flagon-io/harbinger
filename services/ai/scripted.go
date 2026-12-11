@@ -47,7 +47,7 @@ func (*Scripted) Name() string { return "scripted" }
 // Supports implements Provider: everything, so a request carries all its model supports.
 func (*Scripted) Supports() models.Capabilities {
 	return models.Capabilities{Streaming: true, StrictTools: true, Thinking: models.Adaptive, Effort: true,
-		PromptCaching: true, ServerFallback: true}
+		PromptCaching: true, ServerFallback: true, SystemMessages: true}
 }
 
 // Converse implements Provider: the next turn, its text emitted a word at a time, as a model's would be.
