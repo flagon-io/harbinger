@@ -175,6 +175,13 @@ func New(c Config) (*Bucket, error) {
 		publicURL: strings.TrimSuffix(c.PublicURL, "/")}, nil
 }
 
+// WithTimeout is the same bucket, its requests each given d instead of 10 seconds: for a command putting a file of
+// tens of megabytes (`harbinger map-tiles upload`), never for a request a person waits on.
+func (b *Bucket) WithTimeout(d time.Duration) *Bucket {
+	client := s3.New(b.client.Options(), func(o *s3.Options) { o.HTTPClient = &http.Client{Timeout: d} })
+	return &Bucket{client: client, presign: s3.NewPresignClient(client), name: b.name, publicURL: b.publicURL}
+}
+
 // Upload is a presigned PUT: the request a client makes to put one object, and nothing else, until it expires.
 type Upload struct {
 	URL       string

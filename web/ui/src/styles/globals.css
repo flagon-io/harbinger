@@ -343,3 +343,36 @@ html[data-sidebar-resizing] * {
 [data-tile="tint"] * {
   color: var(--brand);
 }
+
+/* The map (components/map.tsx): the few rules of MapLibre GL's stylesheet a map needs, its canvas filling the map and
+   its markers placed by their transform, without the rest of its sheet, which styles the controls and popups ours
+   replace. The canvas takes focus (its arrow keys pan and its + and - zoom), and shows it as every control does. */
+.maplibregl-map {
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: rgb(0 0 0 / 0);
+}
+.maplibregl-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.maplibregl-canvas-container.maplibregl-interactive {
+  cursor: grab;
+}
+.maplibregl-canvas-container.maplibregl-interactive:active {
+  cursor: grabbing;
+}
+.maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.maplibregl-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+.maplibregl-control-container {
+  display: none;
+}

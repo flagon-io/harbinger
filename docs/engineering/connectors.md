@@ -19,7 +19,7 @@ Connectors are a registry defined in the binary (`catalog.go`). Each entry decla
 
 - the provider it speaks to;
 - its **category**, what a business keeps the system for (calendars, contacts, payments, corporate cards and spend,
-  banking, accounting, payroll and HR, messaging and calls, email and marketing, e-signature, files and storage,
+  banking, accounting, payroll and HR, messaging and calls, email and marketing, e-signature, files and storage, maps,
   developer tools, support, commerce, tax), which the pages group connectors by;
 - its **capabilities**, what Harbinger does over its connections (`calendar`, `contacts`);
 - the **owners** it supports, whose its connections may be (`member`, `workspace`, or both);
@@ -55,11 +55,11 @@ starts without any provider's app ([Connectors](/get-started/self-hosting/connec
 
 **Planned connectors** (`planned.go`) are the systems a business keeps beside Harbinger that it will connect to, listed
 in their categories before they're built: payment processors, corporate card and bank feeds, accounting and payroll
-systems, messaging, e-signature, file storage, code hosts and issue trackers, support desks, storefronts and tax. Each
-is the workspace's, with provider `none`, `planned: true` and `available: false`, its reason "Coming soon": the
-Integrations page shows it with a disabled Connect, and connecting it is a 422. Building one gives it a provider,
-capabilities and what it asks for, and moves it out of the planned list. Integrations name the systems they connect to;
-that's the one place the product names other products.
+systems, messaging, e-signature, file storage, hosted map tiles, code hosts and issue trackers, support desks,
+storefronts and tax. Each is the workspace's, with provider `none`, `planned: true` and `available: false`, its
+reason "Coming soon": the Integrations page shows it with a disabled Connect, and connecting it is a 422. Building one
+gives it a provider, capabilities and what it asks for, and moves it out of the planned list. Integrations name the
+systems they connect to; that's the one place the product names other products.
 
 ## A connection
 

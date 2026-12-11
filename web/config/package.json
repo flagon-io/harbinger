@@ -11,6 +11,7 @@
     "./roadmap": "./roadmap.ts",
     "./analytics-server": "./analytics-server.ts",
     "./log": "./log.ts",
+    "./maps": "./maps.ts",
     "./llms": "./llms.ts",
     "./origin": "./origin.ts",
     "./pricing": "./pricing.ts",

@@ -53,6 +53,9 @@ kill_timeout = 15
   POSTHOG_HOST = "https://us.i.posthog.com"
   # The API, over Fly's private network (api.fly.toml).
   API_ORIGIN = "http://harbinger-production-api.flycast"
+  # Maps without streets until production's bucket holds its region's tiles (`make map-tiles`,
+  # docs/engineering/maps.md): none, said outright.
+  MAP_TILES_URL = "none"
 
 # Fly stops each Machine when it's idle and starts it on the next request, so production costs next to nothing while
 # it's coming soon. At launch, min_machines_running goes to 1, so no customer waits for a Machine to start.

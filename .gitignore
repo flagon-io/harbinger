@@ -18,6 +18,9 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 
+# A region's map as scripts/map-tiles.sh builds it, before it's uploaded
+.map-tiles/
+
 # Go build, test and profiling output
 *.exe
 *.test

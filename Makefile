@@ -15,9 +15,9 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up routing geocoder down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
+.PHONY: help setup install up routing geocoder map-tiles down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split eval-ai test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
-.PHONY: help setup install up routing geocoder down dev dev-api dev-www dev-app dev-docs dev-sudo migrate migration seed seed-missing generate generate-check \
+.PHONY: help setup install up routing geocoder map-tiles down dev dev-api dev-www dev-app dev-docs dev-sudo migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 
 ## help: list the targets
@@ -45,6 +45,11 @@ routing:
 ## (docs/engineering/places.md)
 geocoder:
 	docker compose --profile geocoder up -d
+
+## map-tiles: build a region's map (OpenStreetMap's tiles and their fonts) and put it in the bucket, under maps/:
+## local RustFS, or ENV=staging's with its bucket's AWS_* settings in the environment (docs/engineering/maps.md)
+map-tiles:
+	APP_ENV=$(if $(ENV),$(ENV),local) bash scripts/map-tiles.sh
 
 ## down: stop them, the routing engine and the geocoder included, keeping their data (docker compose down -v drops it)
 down:
