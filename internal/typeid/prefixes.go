@@ -101,6 +101,7 @@ type (
 	creditNote    struct{}
 	taxRate       struct{}
 	dashboard     struct{}
+	document      struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -198,6 +199,7 @@ func (workflow) prefix() string      { return "workflow" }
 func (workflowRun) prefix() string   { return "workflowrun" }
 func (runStep) prefix() string       { return "runstep" }
 func (dashboard) prefix() string     { return "dash" }
+func (document) prefix() string      { return "doc" }
 
 // The ID types, one for each kind.
 type (
@@ -391,6 +393,8 @@ type (
 	TaxRateID = ID[taxRate]
 	// DashboardID is an ID starting dash_.
 	DashboardID = ID[dashboard]
+	// DocumentID is an ID starting doc_.
+	DocumentID = ID[document]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -496,4 +500,5 @@ var Types = []Type{
 	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
 	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
 	{"dash", "A dashboard: the workspace's default, or a member's own set of report cards."},
+	{"doc", "A document rendered from a template and its data, its PDF kept as a file, write-once."},
 }

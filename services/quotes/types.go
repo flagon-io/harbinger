@@ -159,7 +159,7 @@ type Acceptance struct {
 	DocumentSHA256 string            `json:"document_sha256" doc:"The SHA-256, in hex, of the quote as it was shown to them." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
 	ConsentVersion string            `json:"consent_version" doc:"The version of the consent they agreed to." example:"2026-12-11"`
 	Consent        *GivenConsent     `json:"consent" doc:"Their consent to electronic records, its own record, given before the acceptance relying on it; null for an acceptance made before consent was kept apart."`
-	Documents      *AcceptedDocument `json:"documents" doc:"The quote as they saw it and as they signed it, rendered and kept in Files, write-once, with their hashes; null until they're kept, just after accepting."`
+	Documents      *AcceptedDocument `json:"documents" doc:"The quote as they saw it and as they signed it, rendered as PDFs and kept in Files, write-once, with their hashes; null until they're kept, just after accepting."`
 }
 
 // IPLocation is where an address's network is, approximately.
@@ -183,7 +183,7 @@ type GivenConsent struct {
 
 // AcceptedDocument is an acceptance's rendered documents: the quote as shown, and as signed, each a write-once file.
 type AcceptedDocument struct {
-	ContentType     string        `json:"content_type" doc:"The files' type: a self-contained HTML page." example:"text/html"`
+	ContentType     string        `json:"content_type" doc:"The files' type: a PDF, archival and accessible (PDF/A-2a and PDF/UA-1)." example:"application/pdf"`
 	TemplateVersion string        `json:"template_version" doc:"The version of the template they were rendered with." example:"2026-12-11"`
 	PresentedFileID typeid.FileID `json:"presented_file_id" doc:"The quote as it was shown, before signing: a file in Files."`
 	PresentedSHA256 string        `json:"presented_sha256" doc:"Its SHA-256, in hex." example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`

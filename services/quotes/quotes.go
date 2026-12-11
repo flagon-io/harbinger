@@ -45,8 +45,8 @@ import (
 	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
+	documentsclient "github.com/flagon-io/harbinger/services/documents/client"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
-	filesclient "github.com/flagon-io/harbinger/services/files/client"
 	quotesclient "github.com/flagon-io/harbinger/services/quotes/client"
 	"github.com/flagon-io/harbinger/services/quotes/internal/store"
 )
@@ -91,9 +91,10 @@ type (
 	Apps interface {
 		Installed(ctx context.Context, workspace uuid.UUID, app string) (bool, error)
 	}
-	// Files is the files service's client: where an acceptance's documents are kept, write-once.
-	Files interface {
-		Keep(ctx context.Context, k filesclient.Keep) (filesclient.Kept, error)
+	// Documents is the documents service's client: an acceptance's documents, rendered as PDFs and kept in Files,
+	// write-once.
+	Documents interface {
+		Render(ctx context.Context, r documentsclient.Render) (documentsclient.Rendered, error)
 	}
 	// Workspaces is the tenants service's client: the workspace's name, who a quote is from.
 	Workspaces interface {
@@ -116,7 +117,7 @@ type Service struct {
 	jobs       Jobs
 	apps       Apps
 	workspaces Workspaces
-	files      Files
+	documents  Documents
 	locator    geoip.Locator
 	// only is the workspaces whose jobs the runner claims, for tests: none claims every workspace's.
 	only []uuid.UUID
@@ -137,8 +138,9 @@ func (s *Service) Using(customers Customers, contacts Contacts, catalog Catalog,
 	return s
 }
 
-// WithFiles gives the service Files' client, which keeps each acceptance's documents. Without it, they wait.
-func (s *Service) WithFiles(files Files) *Service { s.files = files; return s }
+// WithDocuments gives the service the documents service's client, which renders and keeps each acceptance's
+// documents. Without it, they wait.
+func (s *Service) WithDocuments(documents Documents) *Service { s.documents = documents; return s }
 
 // WithWorkspaces returns the service's job runner claiming only these workspaces' jobs: for tests, which share one
 // database side by side.

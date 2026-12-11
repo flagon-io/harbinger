@@ -85,6 +85,9 @@ x-api: &api
     # Clients' addresses kept as evidence are placed with the GeoIP database the image ships, DB-IP's IP to City Lite,
     # on this server. A MaxMind City file you mount is the more accurate choice: its path here. none keeps addresses alone.
     GEOIP_DATABASE: ${HARBINGER_GEOIP_DATABASE:-/usr/share/harbinger/geoip/dbip-city-lite.mmdb}
+    # Documents (a quote as shown and as signed) are rendered into PDFs by the typesetter the image ships, on this
+    # server. none renders none, and what waits on a document waits.
+    DOCUMENTS_TYPESETTER: ${HARBINGER_DOCUMENTS_TYPESETTER:-/usr/share/harbinger/typesetter}
 
 services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.

@@ -76,7 +76,7 @@ func (s *Service) registerLinks(api huma.API) {
 			"link's own (409 when it's changed since they opened it). It's kept as evidence with the time, the " +
 			"address it came from and the browser, and the SHA-256 of the quote as they were shown it; their " +
 			"consent to electronic records is kept as its own record, first. Just after, the quote as shown and " +
-			"as signed is rendered and kept in Files, write-once, and accepting makes an agreement for each " +
+			"as signed is rendered as a PDF and kept in Files, write-once, and accepting makes an agreement for each " +
 			"recurring line and a job for the one-time work. A quote " +
 			"that's declined, expired or withdrawn is 409; one accepted already answers as it is, changing " +
 			"nothing, so retrying is safe.",

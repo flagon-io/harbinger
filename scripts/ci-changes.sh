@@ -99,6 +99,11 @@ while IFS= read -r path || [ -n "$path" ]; do
       go=true
       ;;
 
+    # The typesetter the API's image ships and Go's tests render with.
+    scripts/typesetter.sh)
+      go=true api=true
+      ;;
+
     # Read only by Web's checks, which always run, or by the deploy, which runs only on main.
     *.md | LICENSE | CODEOWNERS | .vscode/* | .claude/* | scripts/* | .deploy/*)
       ;;

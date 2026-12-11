@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/v2"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,51 +17,85 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	filesclient "github.com/flagon-io/harbinger/services/files/client"
+	documentsclient "github.com/flagon-io/harbinger/services/documents/client"
 	"github.com/flagon-io/harbinger/services/quotes"
 )
 
-// keptFiles stands in for Files' client, keeping what it's given by workspace and ID, write-once, as Files does.
-type keptFiles struct {
+// madeDocuments stands in for the documents service's client, keeping what it's asked to render by workspace and ID,
+// write-once, as documents does; its "PDF" is the document as JSON, so its hash is the document's. cmd/harbinger's
+// tests render real PDFs, through both services.
+type madeDocuments struct {
 	mu          sync.Mutex
-	files       map[uuid.UUID]map[typeid.FileID]filesclient.Keep
+	made        map[uuid.UUID]map[typeid.DocumentID]documentsclient.Render
 	unavailable bool
 }
 
-func newKeptFiles() *keptFiles {
-	return &keptFiles{files: map[uuid.UUID]map[typeid.FileID]filesclient.Keep{}}
+func newMadeDocuments() *madeDocuments {
+	return &madeDocuments{made: map[uuid.UUID]map[typeid.DocumentID]documentsclient.Render{}}
 }
 
-func (k *keptFiles) Keep(_ context.Context, in filesclient.Keep) (filesclient.Kept, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.unavailable {
-		return filesclient.Kept{}, filesclient.ErrUnavailable
+func (m *madeDocuments) Render(_ context.Context, r documentsclient.Render) (documentsclient.Rendered, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.unavailable {
+		return documentsclient.Rendered{}, documentsclient.ErrUnavailable
 	}
-	ws := in.Workspace.UUID()
-	if k.files[ws] == nil {
-		k.files[ws] = map[typeid.FileID]filesclient.Keep{}
+	ws := r.Workspace.UUID()
+	if m.made[ws] == nil {
+		m.made[ws] = map[typeid.DocumentID]documentsclient.Render{}
 	}
-	if had, ok := k.files[ws][in.ID]; ok && (!bytes.Equal(had.Bytes, in.Bytes) || had.Name != in.Name) {
-		return filesclient.Kept{}, filesclient.ErrTaken
+	pdf, err := json.Marshal(r.Document, json.Deterministic(true))
+	if err != nil {
+		return documentsclient.Rendered{}, err
 	}
-	k.files[ws][in.ID] = in
-	sum := sha256.Sum256(in.Bytes)
-	return filesclient.Kept{ID: in.ID, Version: typeid.FileVersionID(uuid.NewV7()), SHA256: hex.EncodeToString(sum[:]),
-		Size: int64(len(in.Bytes))}, nil
+	if had, ok := m.made[ws][r.ID]; ok {
+		before, _ := json.Marshal(had, json.Deterministic(true))
+		now, _ := json.Marshal(r, json.Deterministic(true))
+		if !bytes.Equal(before, now) {
+			return documentsclient.Rendered{}, documentsclient.ErrTaken
+		}
+	}
+	m.made[ws][r.ID] = r
+	sum, data := sha256.Sum256(pdf), sha256.Sum256(r.Data)
+	return documentsclient.Rendered{ID: r.ID, File: typeid.FileID(r.ID.UUID()), SHA256: hex.EncodeToString(sum[:]),
+		Size: int64(len(pdf)), DataSHA256: hex.EncodeToString(data[:]), Renderer: "a stand-in"}, nil
 }
 
-func (k *keptFiles) get(ws uuid.UUID, id typeid.FileID) (filesclient.Keep, bool) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	f, ok := k.files[ws][id]
-	return f, ok
+// get is the render kept as file id.
+func (m *madeDocuments) get(ws uuid.UUID, id typeid.FileID) (documentsclient.Render, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.made[ws][typeid.DocumentID(id.UUID())]
+	return r, ok
 }
 
-func (k *keptFiles) count(ws uuid.UUID) int {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return len(k.files[ws])
+func (m *madeDocuments) count(ws uuid.UUID) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.made[ws])
+}
+
+// text is every piece of text a document says, a line each.
+func text(d documentsclient.Document) string {
+	var b strings.Builder
+	for _, s := range []string{d.Title, d.Footer} {
+		b.WriteString(s + "\n")
+	}
+	for _, block := range d.Blocks {
+		b.WriteString(block.Text + "\n")
+		for _, f := range block.Facts {
+			b.WriteString(f.Label + ": " + f.Value + "\n")
+		}
+		for _, rows := range [][][]string{block.Rows, block.Foot} {
+			for _, row := range rows {
+				b.WriteString(strings.Join(row, " | ") + "\n")
+			}
+		}
+		if block.Image != nil {
+			b.WriteString("[image: " + block.Image.Alt + "]\n")
+		}
+	}
+	return b.String()
 }
 
 func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
@@ -71,10 +106,10 @@ func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
 	d := a.send(w.tenant, q)
 	theirs := a.send(other.tenant, a.create(other.tenant, other.plan(typeid.QuoteID(uuid.NewV7()))))
 
-	// Files keeps nothing yet: the acceptance stands, its documents wait.
-	a.files.mu.Lock()
-	a.files.unavailable = true
-	a.files.mu.Unlock()
+	// Documents can't be rendered yet: the acceptance stands, its documents wait.
+	a.docs.mu.Lock()
+	a.docs.unavailable = true
+	a.docs.mu.Unlock()
 	if rec := a.accept(token(d)); rec.Code != http.StatusOK {
 		t.Fatalf("accepted: %d %s", rec.Code, rec.Body)
 	}
@@ -83,8 +118,8 @@ func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
 	}
 	path := "/quotes/" + q.ID.String()
 	got := decode[quotes.Quote](t, a.request(w.tenant, http.MethodGet, path, ""))
-	if got.Acceptance == nil || got.Acceptance.Documents != nil || a.files.count(w.tenant) != 0 {
-		t.Fatalf("with no files: %+v", got.Acceptance)
+	if got.Acceptance == nil || got.Acceptance.Documents != nil || a.docs.count(w.tenant) != 0 {
+		t.Fatalf("with no documents: %+v", got.Acceptance)
 	}
 
 	// The consent is its own record, given before the acceptance: the text as shown, its version, where, when, from.
@@ -99,48 +134,52 @@ func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
 		t.Errorf("the consent's location: %+v", l)
 	}
 
-	// Once Files keeps them: the quote as shown and as signed, each kept write-once, attached to the quote and its
-	// customer, their hashes on the acceptance.
-	a.files.mu.Lock()
-	a.files.unavailable = false
-	a.files.mu.Unlock()
+	// Once documents can be: the quote as shown and as signed, each rendered as a PDF and kept write-once, attached
+	// to the quote and its customer, their hashes on the acceptance.
+	a.docs.mu.Lock()
+	a.docs.unavailable = false
+	a.docs.mu.Unlock()
 	if err := a.keepAgain(w.tenant, q.ID); err != nil {
 		t.Fatal(err)
 	}
 	got = decode[quotes.Quote](t, a.request(w.tenant, http.MethodGet, path, ""))
 	docs := got.Acceptance.Documents
-	if docs == nil || docs.ContentType != quotes.DocumentType || docs.TemplateVersion != quotes.TemplateVersion ||
+	if docs == nil || docs.ContentType != "application/pdf" || docs.TemplateVersion != quotes.TemplateVersion ||
 		docs.PresentedFileID == docs.SignedFileID {
 		t.Fatalf("the documents: %+v", docs)
 	}
-	shown, ok := a.files.get(w.tenant, docs.PresentedFileID)
-	signed, ok2 := a.files.get(w.tenant, docs.SignedFileID)
+	shown, ok := a.docs.get(w.tenant, docs.PresentedFileID)
+	signed, ok2 := a.docs.get(w.tenant, docs.SignedFileID)
 	if !ok || !ok2 {
-		t.Fatalf("not kept in its workspace: %v %v", ok, ok2)
+		t.Fatalf("not rendered in its workspace: %v %v", ok, ok2)
 	}
-	for name, f := range map[string]struct {
-		keep filesclient.Keep
-		sum  string
-	}{"as shown": {shown, docs.PresentedSHA256}, "signed": {signed, docs.SignedSHA256}} {
-		sum := sha256.Sum256(f.keep.Bytes)
-		page := string(f.keep.Bytes)
-		if hex.EncodeToString(sum[:]) != f.sum || f.keep.ContentType != "text/html" ||
-			!strings.HasPrefix(f.keep.Name, "Quote Q-0001, revision 1, ") ||
-			!slices.Contains(f.keep.Records, filesclient.Record{Object: quotes.QuoteObject, ID: q.ID.String()}) ||
-			!slices.Contains(f.keep.Records, filesclient.Record{Object: "customers.customer",
+	for name, r := range map[string]documentsclient.Render{"as shown": shown, "signed": signed} {
+		page := text(r.Document)
+		if r.Name != "Quote Q-0001, revision 1, "+name || r.Template.Key != quotes.TemplateKey ||
+			r.Template.Version != quotes.TemplateVersion || r.Document.Language != "en" ||
+			r.Records[0] != (documentsclient.Record{Object: quotes.QuoteObject, ID: q.ID.String()}) ||
+			!slices.Contains(r.Records, documentsclient.Record{Object: "customers.customer",
 				ID: w.customer.ID.String()}) ||
 			!strings.Contains(page, "Quarterly maintenance plan") || !strings.Contains(page, "Seasonal maintenance visit") ||
 			!strings.Contains(page, "Every 3 months") || !strings.Contains(page, "129.00 USD a visit") ||
-			!strings.Contains(page, got.Acceptance.DocumentSHA256) || !strings.Contains(page, "Content-Security-Policy") ||
-			strings.Contains(page, "<script") {
-			t.Errorf("%s: %+v\n%s", name, f.keep.Records, page)
+			!strings.Contains(page, "Example Home Services") || !strings.Contains(page, got.Acceptance.DocumentSHA256) {
+			t.Errorf("%s: %s %+v %+v\n%s", name, r.Name, r.Template, r.Records, page)
 		}
 	}
-	if strings.Contains(string(shown.Bytes), "Accepted and signed") ||
-		!strings.Contains(string(signed.Bytes), "Accepted and signed") ||
-		!strings.Contains(string(signed.Bytes), `src="data:image/png;base64,iVBORw0KGgo="`) ||
-		!strings.Contains(string(signed.Bytes), "By Avery Example") {
-		t.Errorf("the signed copy:\n%s", signed.Bytes)
+	// As shown, its data is the quote exactly as its customer saw it: the bytes whose hash they accepted.
+	if sum := sha256.Sum256(shown.Data); hex.EncodeToString(sum[:]) != got.Acceptance.DocumentSHA256 {
+		t.Errorf("the data as shown hashes to %x, not %s", sum, got.Acceptance.DocumentSHA256)
+	}
+	// Signed, it adds who, when, and what they drew; a drawing that isn't a PNG any reader can show is named by its
+	// hash, never left out.
+	drawn := sha256.Sum256([]byte("data:image/png;base64,iVBORw0KGgo="))
+	if page := text(shown.Document); strings.Contains(page, "Accepted and signed") {
+		t.Errorf("the quote as shown says it's signed:\n%s", page)
+	}
+	if page := text(signed.Document); !strings.Contains(page, "Accepted and signed") ||
+		!strings.Contains(page, "By Avery Example") || !strings.Contains(page, hex.EncodeToString(drawn[:])) ||
+		!strings.Contains(string(signed.Data), `"name":"Avery Example"`) {
+		t.Errorf("the signed copy:\n%s\n%s", page, signed.Data)
 	}
 
 	// Kept once: keeping again changes nothing, and another workspace's quote keeps its own, apart.
@@ -148,8 +187,8 @@ func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if again := decode[quotes.Quote](t, a.request(w.tenant, http.MethodGet, path, "")); *again.Acceptance.Documents != *docs ||
-		a.files.count(w.tenant) != 2 {
-		t.Errorf("kept again: %+v, %d files", again.Acceptance.Documents, a.files.count(w.tenant))
+		a.docs.count(w.tenant) != 2 {
+		t.Errorf("kept again: %+v, %d documents", again.Acceptance.Documents, a.docs.count(w.tenant))
 	}
 	if rec := a.request(other.tenant, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 		t.Errorf("another workspace's quote: %d", rec.Code)
@@ -160,8 +199,8 @@ func TestAcceptingKeepsConsentAndTheDocuments(t *testing.T) {
 	if _, err := a.svc.RunDue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if a.files.count(other.tenant) != 2 || a.files.count(w.tenant) != 2 {
-		t.Errorf("each workspace's files: %d, %d", a.files.count(w.tenant), a.files.count(other.tenant))
+	if a.docs.count(other.tenant) != 2 || a.docs.count(w.tenant) != 2 {
+		t.Errorf("each workspace's documents: %d, %d", a.docs.count(w.tenant), a.docs.count(other.tenant))
 	}
 
 	// The evidence is written once: the database refuses a change to any of it.

@@ -15,9 +15,9 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up routing geocoder map-tiles down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
+.PHONY: help setup install up typesetter routing geocoder map-tiles down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split eval-ai test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
-.PHONY: help setup install up routing geocoder map-tiles down dev dev-api dev-www dev-app dev-docs dev-sudo migrate migration seed seed-missing generate generate-check \
+.PHONY: help setup install up typesetter routing geocoder map-tiles down dev dev-api dev-www dev-app dev-docs dev-sudo migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 
 ## help: list the targets
@@ -26,11 +26,16 @@ help:
 
 ## setup: everything from a fresh clone to `make dev`: the dependencies, the database, its migrations, the seeded
 ## accounts
-setup: install up seed-missing
+setup: install up typesetter seed-missing
 
 ## install: install the web workspace's dependencies, exactly as locked
 install:
 	pnpm install --frozen-lockfile
+
+## typesetter: put the typesetter documents are rendered with (Typst and its fonts, pinned) in bin/typesetter, once
+## (scripts/typesetter.sh); make dev and the Go tests fill it themselves
+typesetter:
+	@bash scripts/typesetter.sh
 
 ## up: start local Postgres, its pooler (PgBouncer), Mailpit, RustFS and stripe-mock (compose.yml) and wait until
 ## they're ready
@@ -64,7 +69,7 @@ dev:
 # defaults, such as the assistant's key. Only the targets that need them read it, never the tests.
 LOAD_ENV := set -a; if [ -f .env ]; then . ./.env; fi; set +a
 
-dev-api: migrate
+dev-api: migrate typesetter
 	@$(LOAD_ENV); APP_ENV=local go run ./cmd/harbinger serve
 
 dev-www:
@@ -129,15 +134,15 @@ test: test-go test-web test-scripts
 
 # -shuffle=on runs each package's tests in a new order every time, so one that leans on another having run first fails
 # here, not by chance later. A failure prints its seed: -shuffle=<seed> runs that order again.
-test-go:
+test-go: typesetter
 	go test -shuffle=on ./...
 
 # The race detector needs cgo: run it on Linux (CI does), not on Windows.
-test-race:
+test-race: typesetter
 	go test -race -shuffle=on ./...
 
 ## test-split: the platform's tests again, every service in a process of its own behind the API's forwarding
-test-split:
+test-split: typesetter
 	HARBINGER_TEST_REMOTE=all go test -shuffle=on -count=1 ./cmd/harbinger
 
 ## eval-ai: score the onboarding interview's recommendations against the configured model, from the AI_* settings

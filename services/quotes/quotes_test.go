@@ -141,7 +141,7 @@ type api struct {
 	mux     *http.ServeMux
 	svc     *quotes.Service
 	pool    *pgxpool.Pool
-	files   *keptFiles
+	docs    *madeDocuments
 	tenants []uuid.UUID
 	others  *others
 	mu      sync.Mutex
@@ -160,9 +160,9 @@ func newAPI(t *testing.T) *api {
 		agreements: map[uuid.UUID]map[typeid.AgreementID]agreementsclient.NewAgreement{},
 		jobs:       map[uuid.UUID]map[typeid.JobID]fieldserviceclient.JobCreation{},
 		installed:  map[uuid.UUID][]string{}}
-	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now(), pool: pool, files: newKeptFiles()}
+	a := &api{t: t, mux: http.NewServeMux(), others: o, now: time.Now(), pool: pool, docs: newMadeDocuments()}
 	a.svc = quotes.New(pool).Using(o, contactLookup{o}, o, agreementMaker{o}, jobMaker{o}, o, o).
-		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithFiles(a.files).
+		WithSites(config.Sites{App: "https://app.example.test"}).WithClock(a.clock).WithDocuments(a.docs).
 		WithLocator(locator(t))
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
 	return a

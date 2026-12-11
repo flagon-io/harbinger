@@ -2,71 +2,193 @@ package quotes
 
 import (
 	"bytes"
-	_ "embed"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
-	"errors"
-	"html/template"
+	"encoding/json/v2"
+	"image/png"
 	"math/big"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/recurrence"
+	documentsclient "github.com/flagon-io/harbinger/services/documents/client"
 )
 
-// TemplateVersion is the version of the template a quote's document is rendered with: a change to what it shows, or
-// how, is a new version, and each kept document records the one it was rendered with.
-const TemplateVersion = "2026-12-11"
+// TemplateKey is the template a quote's documents are drawn with, as the documents service records it.
+const TemplateKey = "quotes.quote"
 
-// DocumentType is the kept document's type: one HTML file, self-contained (its styles inline, the signature a data
-// URL, no script, and a policy refusing anything from elsewhere), so it reads the same in any browser, offline, years
-// later. Files serves it as a download, never as a page of ours.
-const DocumentType = "text/html"
+// TemplateVersion is the version of the template a quote's documents are drawn with: a change to what they show, or
+// how, is a new version, and each kept document records the one it was drawn with.
+const TemplateVersion = "2026-12-11.2"
 
-//go:embed document.html.tmpl
-var documentSource string
+// DocumentType is the kept documents' type: a PDF, archival and accessible (PDF/A-2a and PDF/UA-1), rendered by the
+// documents service.
+const DocumentType = documentsclient.ContentType
 
-var documentTemplate = template.Must(template.New("quote").Funcs(template.FuncMap{
-	"amount": formatAmount, "rate": formatRate, "quantity": formatQuantity, "per": perLabel,
-	"schedule": scheduleLabel, "local": localLabel, "total": func(t RecurringTotal) string {
-		return formatAmount(money.Amount{Amount: t.Amount, Currency: t.Currency}) + " " + perLabel(t.Per)
-	},
-}).Parse(documentSource))
-
-// signedBlock is what the signed copy adds to the document as it was presented: who accepted it, and when, and the
-// signature they drew.
-type signedBlock struct {
+// signature is what the signed copy adds to the quote as it was shown: who accepted it, when, and the signature they
+// drew, a PNG's data URL.
+type signature struct {
 	Name       string
-	AcceptedAt string
-	Signature  template.URL
+	AcceptedAt time.Time
+	Drawn      string
 }
 
-// rendering is what the template reads: the document as the customer was shown it, and, for the signed copy, the
-// signature.
-type rendering struct {
-	document
-	DocumentSHA256 string
-	Template       string
-	Signed         *signedBlock
+// signedData is the data the signed copy is drawn from: the quote as it was shown, and the signature, the drawn one
+// by its SHA-256 (its bytes are the acceptance's, and in the PDF).
+type signedData struct {
+	Quote     document `json:"quote"`
+	Signature struct {
+		Name        string    `json:"name"`
+		AcceptedAt  time.Time `json:"accepted_at"`
+		DrawnSHA256 string    `json:"drawn_sha256"`
+	} `json:"signature"`
 }
 
-// signaturePattern is a drawn signature as acceptance takes one: a PNG's data URL, nothing else.
-var signaturePattern = regexp.MustCompile(`^data:image/png;base64,[A-Za-z0-9+/=]+$`)
+// letterCountries are the countries whose paper is US Letter: a document for an address anywhere else is on A4.
+var letterCountries = []string{"US", "CA", "MX", "CL", "CO", "VE", "PH", "PR", "GT", "CR", "DO", "SV"}
 
-// render draws d into the document file: as presented, with no signed, or as signed. digest is the SHA-256 of d as
-// JSON, the acceptance's document_sha256, printed on it so the file names the record it renders. The same inputs make
-// the same bytes.
-func render(d document, digest []byte, signed *signedBlock) ([]byte, error) {
-	if signed != nil && !signaturePattern.MatchString(string(signed.Signature)) {
-		return nil, errors.New("quotes: a signature that isn't a PNG's data URL")
+// draw is the quote's document, in the documents service's model, and the data it's drawn from, as JSON: the quote
+// as it was shown (signed nil), or as signed. digest is the SHA-256 of d as JSON, the acceptance's document_sha256,
+// printed on it so the document names the record it draws; as shown, its data is exactly those bytes. The same inputs
+// make the same document.
+func draw(d document, digest []byte, signed *signature, dated time.Time) (documentsclient.Document, []byte, error) {
+	data, err := json.Marshal(d, json.Deterministic(true))
+	if err != nil {
+		return documentsclient.Document{}, nil, err
 	}
-	var b bytes.Buffer
-	err := documentTemplate.Execute(&b, rendering{document: d, DocumentSHA256: hex.EncodeToString(digest),
-		Template: TemplateVersion, Signed: signed})
-	return b.Bytes(), err
+	numbered := "Revision " + strconv.Itoa(int(d.Revision))
+	if d.Number != nil {
+		numbered = *d.Number + ", revision " + strconv.Itoa(int(d.Revision))
+	}
+	paper := documentsclient.PaperA4
+	if d.Address == nil || slices.Contains(letterCountries, d.Address.Country) {
+		paper = documentsclient.PaperLetter
+	}
+	out := documentsclient.Document{Title: d.Title + ", from " + d.From, Language: "en", Date: dated.UTC(),
+		Paper: paper, Footer: "Quote " + numbered + ", from " + d.From}
+	add := func(b ...documentsclient.Block) { out.Blocks = append(out.Blocks, b...) }
+	add(documentsclient.Paragraph(documentsclient.StyleSmall, "A quote from "+d.From),
+		documentsclient.Heading(1, d.Title),
+		documentsclient.Block{Kind: documentsclient.KindFacts, Facts: []documentsclient.Fact{
+			{Label: "Quote", Value: numbered},
+			{Label: "Good until", Value: "The end of " + dateLabel(d.ExpiresOn) + " (" + zoneLabel(d.Zone) + ")"},
+		}},
+		documentsclient.Heading(2, "For"), documentsclient.Paragraph("", d.CustomerName))
+	if a := d.Address; a != nil {
+		add(documentsclient.Paragraph("", addressLabel(*a)))
+	}
+	if d.Message != "" {
+		add(documentsclient.Heading(2, "Message"), documentsclient.Paragraph("", d.Message))
+	}
+	rows := make([][]string, 0, len(d.Lines))
+	for _, l := range d.Lines {
+		item := []string{l.Name}
+		if l.Description != "" {
+			item = append(item, l.Description)
+		}
+		if l.Recurrence != nil {
+			item = append(item, scheduleLabel(*l.Recurrence))
+		} else {
+			item = append(item, "Once")
+		}
+		if l.Initial != nil {
+			item = append(item, "First visit "+localLabel(l.Initial.At.Local)+", "+formatAmount(l.Initial.Price))
+		}
+		amount := formatAmount(l.Amount)
+		if l.Per != nil {
+			amount += " " + perLabel(*l.Per)
+		}
+		rows = append(rows, []string{strings.Join(item, "\n"), formatQuantity(l.Quantity), formatRate(l.UnitPrice),
+			amount})
+	}
+	foot := [][]string{{"Once", "", "", formatAmount(d.Totals.OneTime)}}
+	for _, t := range d.Totals.Recurring {
+		foot = append(foot, []string{"Recurring", "", "",
+			formatAmount(money.Amount{Amount: t.Amount, Currency: t.Currency}) + " " + perLabel(t.Per)})
+	}
+	add(documentsclient.Heading(2, "What it offers"),
+		documentsclient.Block{Kind: documentsclient.KindTable, Columns: []documentsclient.Column{{Label: "Item"},
+			{Label: "Quantity", End: true}, {Label: "Price", End: true}, {Label: "Amount", End: true}},
+			Rows: rows, Foot: foot},
+		documentsclient.Paragraph(documentsclient.StyleSmall, "Totals are before tax."),
+		documentsclient.Heading(2, "What accepting agrees to"),
+		documentsclient.Paragraph("", d.Consent.Text),
+		documentsclient.Paragraph(documentsclient.StyleSmall, "Consent version "+d.Consent.Version))
+	if signed != nil {
+		drawn := sha256.Sum256([]byte(signed.Drawn))
+		add(documentsclient.Heading(2, "Accepted and signed"),
+			documentsclient.Paragraph("", "By "+signed.Name+", at "+
+				signed.AcceptedAt.UTC().Format("2 January 2006, 15:04:05 UTC")))
+		if img, ok := signatureImage(signed.Drawn); ok {
+			add(documentsclient.Block{Kind: documentsclient.KindImage, Image: &documentsclient.Image{PNG: img,
+				Alt: "The signature " + signed.Name + " drew", Width: 60}})
+		} else {
+			// What was drawn isn't a picture any reader can show: it's kept with the acceptance, and named here.
+			add(documentsclient.Paragraph(documentsclient.StyleSmall, "The signature drawn is kept with the "+
+				"acceptance, as it was sent: its data URL's SHA-256 is "+hex.EncodeToString(drawn[:])+"."))
+		}
+		var sd signedData
+		sd.Quote = d
+		sd.Signature.Name, sd.Signature.AcceptedAt = signed.Name, signed.AcceptedAt.UTC()
+		sd.Signature.DrawnSHA256 = hex.EncodeToString(drawn[:])
+		if data, err = json.Marshal(sd, json.Deterministic(true)); err != nil {
+			return documentsclient.Document{}, nil, err
+		}
+	}
+	add(documentsclient.Paragraph(documentsclient.StyleSmall, "The quote as it was shown, as JSON, has the SHA-256 "+
+		hex.EncodeToString(digest)+". Drawn by Harbinger Quotes with template "+TemplateVersion+"."))
+	return out, data, nil
 }
+
+// signatureImage is a drawn signature's PNG, when it's one the documents service draws: a PNG's data URL, decoding
+// as one, of a size it takes.
+func signatureImage(drawn string) ([]byte, bool) {
+	b64, ok := strings.CutPrefix(drawn, "data:image/png;base64,")
+	if !ok {
+		return nil, false
+	}
+	img, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || len(img) > documentsclient.MaxImage {
+		return nil, false
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(img))
+	if err != nil || cfg.Width > 4000 || cfg.Height > 4000 {
+		return nil, false
+	}
+	if _, err := png.Decode(bytes.NewReader(img)); err != nil {
+		return nil, false
+	}
+	return img, true
+}
+
+// addressLabel is an address as it's written on an envelope, a line each.
+func addressLabel(a Address) string {
+	lines := slices.Clone(a.Lines)
+	if a.DependentLocality != "" {
+		lines = append(lines, a.DependentLocality)
+	}
+	city := a.Locality
+	if a.Region != "" {
+		city += ", " + a.Region
+	}
+	city = strings.Join(slices.DeleteFunc([]string{city, a.PostalCode, a.SortingCode}, func(s string) bool { return s == "" }), " ")
+	return strings.Join(append(lines, city, a.Country), "\n")
+}
+
+// dateLabel is a date as people read it: "31 January 2027".
+func dateLabel(s string) string {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return s
+	}
+	return t.Format("2 January 2006")
+}
+
+func zoneLabel(zone string) string { return strings.ReplaceAll(zone, "_", " ") }
 
 // grouped is a run of digits with a comma between each three.
 func grouped(digits string) string {

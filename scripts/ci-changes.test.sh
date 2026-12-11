@@ -45,6 +45,7 @@ expect "an icon generate-check draws" "go a11y app" web/app/app/icon.svg
 expect "the seeded accounts' copy" "go a11y app" web/app/lib/seeded-accounts.json
 expect "the email gallery" "go a11y docs" web/docs/generated/emails/index.json
 expect "the brand's files" "go" brand/harbinger-mark-void.svg
+expect "the typesetter, which the API ships and Go tests with" "go api" scripts/typesetter.sh
 expect "a Go file outside the API's folders" "go" scripts/tool.go
 expect "only what Web checks" "" README.md AGENTS.md LICENSE CODEOWNERS .vscode/settings.json scripts/smoke.sh \
   .deploy/fly/staging/api.fly.toml

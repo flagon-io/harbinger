@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# The API: one static binary on distroless, running as nonroot, with no shell or package manager to exploit. Base
+# The API: one static binary on distroless, running as nonroot, with no shell or package manager to exploit, beside
+# the static typesetter it runs to render documents. Base
 # images are pinned to a minor version (Go) or a release line (distroless), so patches arrive on their own and
 # Dependabot proposes only version changes. Built from the repository's root:
 #
@@ -33,6 +34,14 @@ RUN set -eu; \
     gunzip /out/city.mmdb.gz; \
     mv /out/city.mmdb /out/dbip-city-lite.mmdb
 
+# The typesetter documents are rendered with (services/documents, DOCUMENTS_TYPESETTER): Typst's static (musl) build
+# and the fonts every document is set in, pinned and checked by scripts/typesetter.sh, as every machine's are. The API
+# runs it as a process of its own for each document; being static, it needs nothing distroless doesn't have.
+FROM alpine:3.23 AS typesetter
+RUN apk add --no-cache bash curl tar xz
+COPY scripts/typesetter.sh /typesetter.sh
+RUN OUT=/out/typesetter bash /typesetter.sh
+
 FROM gcr.io/distroless/static-debian13:nonroot
 # The commit it was built from: what every log line's "version" says.
 ARG VERSION=dev
@@ -41,6 +50,7 @@ LABEL org.opencontainers.image.source="https://github.com/flagon-io/harbinger" \
       org.opencontainers.image.revision="${VERSION}"
 COPY --from=build /out/harbinger /harbinger
 COPY --from=geoip /out/dbip-city-lite.mmdb /usr/share/harbinger/geoip/dbip-city-lite.mmdb
+COPY --from=typesetter /out/typesetter /usr/share/harbinger/typesetter
 USER nonroot:nonroot
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD ["/harbinger", "healthcheck"]

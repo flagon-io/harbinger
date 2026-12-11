@@ -5,10 +5,11 @@ description: >-
   its customers sign in to once, documents made from templates, and Harbinger's own electronic signatures.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-10
+reviewed: 2026-12-11
 ---
 
-This is a design: nothing here is built yet. It covers four of the core's capabilities from
+This is a design. Of it, the `documents` service renders documents drawn in our document model into PDFs and keeps them
+([`services/documents`](../../services/documents/README.md)); the rest isn't built yet. It covers four of the core's capabilities from
 [Universal capabilities](../product/universal-capabilities.md): [public forms](../product/universal-capabilities.md#public-forms),
 [the customer portal](../product/universal-capabilities.md#the-customer-portal),
 [people outside the workspace](../product/universal-capabilities.md#people-outside-the-workspace) and
@@ -382,9 +383,11 @@ signed as it is.
 [Universal capabilities](../product/universal-capabilities.md#documents) left open how PDFs are drawn. The choice is an
 embedded typesetter, run in a process of its own:
 
-- **What it is:** an open-source typesetting engine with a permissive license, run as a sidecar command with no
-  network, no file access but its input, and limits on memory and time. `documents` compiles a template and its data to
-  the engine's markup, escaping every value, and the engine writes the PDF.
+- **What it is:** Typst, an open-source typesetter (Apache-2.0), its static build shipped in the API's image and run
+  as a process of its own for each document: no packages, so nothing is fetched, no file but its own directory, no
+  fonts but the pinned ones, an environment with nothing of the API's, a deadline, and its memory capped. The document
+  is data the layout reads, never the engine's markup, so no value needs escaping and none can become markup
+  ([`services/documents`](../../services/documents/README.md#the-typesetter)).
 - **Why not a headless browser:** a browser draws HTML faithfully, but it costs hundreds of megabytes a process, starts
   slowly, and runs a page we'd have to sandbox as hostile. A typesetter starts in milliseconds, is deterministic (the
   same input makes the same bytes, so a document's hash means something), and writes tagged PDFs that meet PDF/UA, so
@@ -392,8 +395,8 @@ embedded typesetter, run in a process of its own:
 - **Why our own model, not raw HTML or the engine's markup:** a template a business writes is data we compile, so it
   can't inject markup, the editor can draw it, and the engine underneath can change without touching a template.
 
-The engine is picked, by name and version, when the first pull request adds it, under the house's rule on
-dependencies: the latest release, at least three days old, and why it earns its place.
+Every document is PDF/A-2a and PDF/UA-1 at once, and the engine's version and the fonts' are pinned together, so the
+same document is the same bytes on every machine.
 
 ### A document
 

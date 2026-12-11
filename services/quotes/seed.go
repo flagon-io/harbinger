@@ -179,7 +179,7 @@ func (sd seeder) seedQuote(ctx context.Context, tx pgx.Tx, q *store.Queries, quo
 	if err != nil {
 		return false, err
 	}
-	// Its documents are kept as an acceptance's are, by the job, once Files keeps anything.
+	// Its documents are kept as an acceptance's are, by the job, once the install renders and keeps documents.
 	if err := sd.s.queueKeep(ctx, tx, sd.ws.ID.UUID(), acceptance); err != nil {
 		return false, err
 	}
