@@ -1,6 +1,5 @@
 "use client";
 
-import { PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -9,7 +8,7 @@ import { newTypeId } from "@harbinger/config/typeid";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
-import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { Label } from "@harbinger/ui/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
@@ -18,10 +17,10 @@ import { Textarea } from "@harbinger/ui/components/ui/textarea";
 
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import {
+  ARRIVAL_WINDOW_MINUTES,
   type Agreement,
   type AgreementDraft,
-  COUNTRIES,
-  MAX_ADDRESS_LINES,
+  JOB_HORIZON_DAYS,
   MONTHS,
   NTHS,
   type Nth,
@@ -43,24 +42,33 @@ import {
   parseRule,
   weekdayName,
 } from "@/lib/agreements";
+import type { Item } from "@/lib/catalog";
+import { type Customer, type Place, addressLine } from "@/lib/customers";
 import { errorFor, formMessage } from "@/lib/forms";
 
 import { type WriteResult, isStale } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
-import { createAgreement, updateAgreement } from "./actions";
+import { createAgreement, customerPlaces, updateAgreement } from "./actions";
 
 const FIELDS = [
   "id",
   "customer",
-  "address",
-  "point",
+  "place_id",
   "service",
   "recurrence",
   "initial",
   "price",
   "starts_on",
   "ends_on",
+  "job_horizon_days",
+  "arrival_window_seconds",
   "notes",
 ];
+
+/** A service's own time per visit, in whole minutes, as the form's field shows it: "" for none. */
+const minutesOf = (seconds: number | null | undefined) => (seconds ? String(Math.round(seconds / 60)) : "");
+
+/** A place as a menu lists it: its label, then its address. */
+const placeLabel = (p: Place) => (p.label ? `${p.label}: ${addressLine(p.address)}` : addressLine(p.address));
 
 const subscribe = () => () => {};
 
@@ -134,21 +142,15 @@ function repeatOf(s: RepeatState, firstDay: string): Repeat {
   };
 }
 
-type Fields = Omit<AgreementDraft, "id" | "repeat" | "customer_id">;
+type Fields = Omit<AgreementDraft, "id" | "repeat">;
 
-function fieldsOf(a: Agreement | undefined, prefillName: string): Fields {
+function fieldsOf(a: Agreement | undefined, customerId: string, places: readonly Place[] | undefined): Fields {
   const [first_day = "", time = ""] = a ? a.recurrence.starts.split("T") : [];
   return {
-    customer_name: a?.customer.name ?? prefillName,
-    country: a?.address.country ?? "US",
-    lines: a?.address.lines.length ? a.address.lines : [""],
-    locality: a?.address.locality ?? "",
-    region: a?.address.region ?? "",
-    postal_code: a?.address.postal_code ?? "",
-    latitude: a?.point ? String(a.point.latitude) : "",
-    longitude: a?.point ? String(a.point.longitude) : "",
-    service_name: a?.service.name ?? "",
-    duration_minutes: a ? String(Math.round(a.service.duration_seconds / 60)) : "45",
+    customer_id: a?.customer.id ?? customerId,
+    place_id: a?.place_id ?? (places?.length === 1 ? places[0].id : ""),
+    service_id: a?.service.id ?? "",
+    duration_minutes: a ? minutesOf(a.service.duration_seconds) : "",
     first_day,
     first_time: time ? time.slice(0, 5) : "09:00",
     zone: a?.recurrence.zone ?? "",
@@ -161,25 +163,31 @@ function fieldsOf(a: Agreement | undefined, prefillName: string): Fields {
     initial_price: "",
     starts_on: a?.starts_on ?? "",
     ends_on: a?.ends_on ?? "",
+    job_horizon_days: String(a?.job_horizon_days ?? JOB_HORIZON_DAYS.default),
+    arrival_window_minutes: a?.arrival_window_seconds ? minutesOf(a.arrival_window_seconds) : "",
     notes: a?.notes ?? "",
   };
 }
 
-// An agreement's form, to make one or change one: who it's for and where (an address in its country's shape, and its
-// point if it's known), what's done at a visit and how long it takes, how often (a picker that builds the recurrence's
-// rule: every so many weeks on chosen days, or months on the nth weekday or a day of the month, only in some months if
-// it's seasonal; or the rule written out), the first regular visit's day and time in its zone, the price and what it's
-// the price of, a first visit apart from the rest at its own time and price, when it starts and ends, and notes.
-// Made as an offline client makes it: the agreement's ID made here (a TypeID over a UUIDv7) and an Idempotency-Key,
-// both kept for a retry of the same thing, so a double submit makes one agreement. Changing one sends only what's
-// different (a merge patch) with If-Match, the version shown: when it's changed since, the person is told and the page
-// is reloaded under the form, so a second save makes the change to the latest.
+// An agreement's form, to make one or change one: who it's for (one of Customers' customers) and where (one of that
+// customer's places, whose address is copied), which of the catalog's services is done at each visit and how long a
+// visit takes (the service's own time unless it says), how often (a picker that builds the recurrence's rule: every so
+// many weeks on chosen days, or months on the nth weekday or a day of the month, only in some months if it's seasonal;
+// or the rule written out), the first regular visit's day and time in its zone, the price and what it's the price of,
+// a first visit apart from the rest at its own time and price, how far ahead each occurrence becomes a job in Field
+// service and the arrival window promised, when it starts and ends, and notes. Made as an offline client makes it:
+// the agreement's ID made here (a TypeID over a UUIDv7) and an Idempotency-Key, both kept for a retry of the same
+// thing, so a double submit makes one agreement. Changing one sends only what's different (a merge patch) with
+// If-Match, the version shown: when it's changed since, the person is told and the page is reloaded under the form,
+// so a second save makes the change to the latest.
 export function AgreementForm({
   slug,
   workspaceId,
   agreement,
-  customerId,
-  customerName = "",
+  customerId = "",
+  customers,
+  places: initialPlaces,
+  services,
   currencies,
 }: {
   slug: string;
@@ -188,17 +196,22 @@ export function AgreementForm({
   agreement?: Agreement;
   /** a new agreement's customer, Customers', when the page was opened from one */
   customerId?: string;
-  customerName?: string;
+  /** who it can be for: the workspace's customers */
+  customers: readonly Pick<Customer, "id" | "name">[];
+  /** the places of the customer it's for, when it's known as the page is drawn */
+  places?: readonly Place[];
+  /** what can be done: the catalog's active services */
+  services: readonly Item[];
   currencies: readonly { code: string; name: string }[];
 }) {
   const router = useRouter();
-  const [fields, setFields] = useState<Fields>(() => fieldsOf(agreement, customerName));
+  const [fields, setFields] = useState<Fields>(() => fieldsOf(agreement, customerId, initialPlaces));
+  const [places, setPlaces] = useState<readonly Place[] | undefined>(initialPlaces);
   const [repeat, setRepeat] = useState<RepeatState>(() => repeatState(agreement?.recurrence.rule));
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<WriteResult>();
   const id = useRef<string | null>(null);
   const last = useRef<{ body: string; key: string } | null>(null);
-  const [lineKeys, setLineKeys] = useState(() => fields.lines.map((_, i) => i));
   const form = useRef<HTMLFormElement>(null);
   const failed = result && !result.ok ? result : undefined;
   useFocusFirstInvalid(form, failed);
@@ -222,6 +235,42 @@ export function AgreementForm({
   const rule = buildRule(built);
   const words = rule ? describeRule(rule) : null;
 
+  // The agreement's own customer and service stay choices, named as it has them, when they're past the first 100 or
+  // the service is no longer offered.
+  const customerChoices =
+    agreement && !customers.some((c) => c.id === agreement.customer.id)
+      ? [{ id: agreement.customer.id, name: agreement.customer.name }, ...customers]
+      : customers;
+  const serviceChoices: readonly Pick<Item, "id" | "name" | "duration">[] =
+    agreement?.service.id && !services.some((s) => s.id === agreement.service.id)
+      ? [{ id: agreement.service.id, name: agreement.service.name, duration: null }, ...services]
+      : services;
+  const service = serviceChoices.find((s) => s.id === fields.service_id);
+
+  /** Chooses who it's for, then asks for their places; one place is chosen for them. */
+  async function chooseCustomer(customer: string) {
+    setFields((f) => ({ ...f, customer_id: customer, place_id: "" }));
+    setPlaces(undefined);
+    if (customer === "") {
+      return;
+    }
+    const res = await customerPlaces(workspaceId, customer);
+    if (!res.ok) {
+      setResult(res);
+      return;
+    }
+    setPlaces(res.places);
+    if (res.places.length === 1) {
+      setFields((f) => (f.customer_id === customer ? { ...f, place_id: res.places[0].id } : f));
+    }
+  }
+
+  /** Chooses the service, and a visit's length with it: its own time, empty when it has none. */
+  function chooseService(serviceId: string) {
+    const chosen = serviceChoices.find((s) => s.id === serviceId);
+    setFields((f) => ({ ...f, service_id: serviceId, duration_minutes: minutesOf(chosen?.duration) }));
+  }
+
   function chooseMode(mode: RepeatState["mode"]) {
     const day = isDay(firstDay) ? firstDay : undefined;
     setRepeat((r) => ({
@@ -242,7 +291,6 @@ export function AgreementForm({
       zone,
       first_day: firstDay,
       id: agreement?.id ?? id.current,
-      customer_id: agreement ? (agreement.customer.id ?? undefined) : customerId,
       repeat: built,
     };
     const res = agreementBody(draft);
@@ -288,209 +336,117 @@ export function AgreementForm({
         requestId={failed?.requestId}
       />
 
-      <Part legend="Customer">
-        <FormField
-          id="agreement-customer"
-          label="Customer name"
-          description={
-            customerId && !agreement
-              ? "Linked to the customer's record. The name is kept with the agreement as it stands now."
-              : "Who the visits are for, as their name is written."
-          }
-          error={err("customer.name")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              required
-              maxLength={200}
-              autoComplete="off"
-              value={fields.customer_name}
-              onChange={(e) => set("customer_name", e.target.value)}
-              className="sm:max-w-md"
-            />
-          )}
-        </FormField>
-      </Part>
-
-      <Part legend="Place" description="Where the visits are: the address in its country's shape.">
-        <FormField id="agreement-country" label="Country" error={err("address.country")}>
-          {(control) => (
-            <NativeSelect
-              {...control}
-              autoComplete="country"
-              value={fields.country}
-              onChange={(e) => set("country", e.target.value)}
-              className="sm:max-w-md"
+      <Part legend="Customer" description="Who the visits are for, and where they are: one of the customer's places.">
+        {customerChoices.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            The workspace has no customers yet. Add a customer and one of their places in the Customers app first.
+          </p>
+        ) : (
+          <>
+            <FormField id="agreement-customer" label="Customer" error={err("customer.id") ?? err("customer")}>
+              {(control) => (
+                <NativeSelect
+                  {...control}
+                  required
+                  value={fields.customer_id}
+                  onChange={(e) => chooseCustomer(e.target.value)}
+                  className="w-full sm:max-w-md"
+                >
+                  <NativeSelectOption value="">Choose a customer</NativeSelectOption>
+                  {customerChoices.map((c) => (
+                    <NativeSelectOption key={c.id} value={c.id}>
+                      {c.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </FormField>
+            <FormField
+              id="agreement-place"
+              label="Place"
+              description={
+                fields.customer_id === ""
+                  ? "Choose the customer first."
+                  : places?.length === 0
+                    ? "This customer has no places yet: add one in the Customers app."
+                    : "Its address is kept with the agreement, for each visit."
+              }
+              error={err("place_id")}
             >
-              {COUNTRIES.map((c) => (
-                <NativeSelectOption key={c.code} value={c.code}>
-                  {c.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          )}
-        </FormField>
-        <FieldSet className="gap-3">
-          <FieldLegend variant="label">Address lines</FieldLegend>
-          <ul className="flex flex-col gap-2">
-            {fields.lines.map((line, i) => (
-              <li key={lineKeys[i]} className="flex items-center gap-2 sm:max-w-md">
-                <label htmlFor={`agreement-line-${i}`} className="sr-only">
-                  Address line {i + 1}
-                </label>
-                <Input
-                  id={`agreement-line-${i}`}
-                  required={i === 0}
-                  maxLength={200}
-                  autoComplete={i < 3 ? `address-line${i + 1}` : "off"}
-                  value={line}
-                  onChange={(e) =>
-                    set(
-                      "lines",
-                      fields.lines.map((l, j) => (j === i ? e.target.value : l)),
-                    )
-                  }
-                  aria-invalid={i === 0 && err("address.lines") ? true : undefined}
-                  aria-describedby={i === 0 && err("address.lines") ? "agreement-lines-error" : undefined}
-                  className="min-w-0 flex-1"
-                />
-                {i > 0 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove address line ${i + 1}`}
-                    onClick={() => {
-                      setLineKeys(lineKeys.filter((_, j) => j !== i));
-                      set(
-                        "lines",
-                        fields.lines.filter((_, j) => j !== i),
-                      );
-                    }}
-                  >
-                    <XIcon aria-hidden />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <FieldError id="agreement-lines-error">{err("address.lines")}</FieldError>
-          {fields.lines.length < MAX_ADDRESS_LINES && (
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setLineKeys([...lineKeys, Math.max(-1, ...lineKeys) + 1]);
-                  set("lines", [...fields.lines, ""]);
-                }}
-              >
-                <PlusIcon aria-hidden data-icon="inline-start" />
-                Add a line
-              </Button>
-            </div>
-          )}
-        </FieldSet>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <FormField id="agreement-locality" label="Town or city" error={err("address.locality")}>
-            {(control) => (
-              <Input
-                {...control}
-                maxLength={200}
-                autoComplete="address-level2"
-                value={fields.locality}
-                onChange={(e) => set("locality", e.target.value)}
-              />
-            )}
-          </FormField>
-          <FormField id="agreement-region" label="State, province or region" error={err("address.region")}>
-            {(control) => (
-              <Input
-                {...control}
-                maxLength={200}
-                autoComplete="address-level1"
-                value={fields.region}
-                onChange={(e) => set("region", e.target.value)}
-              />
-            )}
-          </FormField>
-          <FormField id="agreement-postal-code" label="Postal code" error={err("address.postal_code")}>
-            {(control) => (
-              <Input
-                {...control}
-                maxLength={20}
-                autoComplete="postal-code"
-                value={fields.postal_code}
-                onChange={(e) => set("postal_code", e.target.value)}
-              />
-            )}
-          </FormField>
-        </div>
-        <FieldSet className="gap-3">
-          <FieldLegend variant="label">Map point</FieldLegend>
-          <FieldDescription>
-            Optional: the address&apos;s latitude and longitude, for directions to the door.
-          </FieldDescription>
-          <div className="grid gap-4 sm:max-w-md sm:grid-cols-2">
-            <FormField id="agreement-latitude" label="Latitude" error={err("point.latitude")}>
               {(control) => (
-                <Input
+                <NativeSelect
                   {...control}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="39.6837"
-                  value={fields.latitude}
-                  onChange={(e) => set("latitude", e.target.value)}
-                />
+                  required
+                  disabled={!places || places.length === 0}
+                  value={fields.place_id}
+                  onChange={(e) => set("place_id", e.target.value)}
+                  className="w-full sm:max-w-md"
+                >
+                  <NativeSelectOption value="">
+                    {places ? "Choose a place" : fields.customer_id === "" ? "No customer chosen" : "Loading places…"}
+                  </NativeSelectOption>
+                  {places?.map((p) => (
+                    <NativeSelectOption key={p.id} value={p.id}>
+                      {placeLabel(p)}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
               )}
             </FormField>
-            <FormField id="agreement-longitude" label="Longitude" error={err("point.longitude")}>
-              {(control) => (
-                <Input
-                  {...control}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="-75.7497"
-                  value={fields.longitude}
-                  onChange={(e) => set("longitude", e.target.value)}
-                />
-              )}
-            </FormField>
-          </div>
-        </FieldSet>
+          </>
+        )}
       </Part>
 
-      <Part legend="Service" description="What's done at each visit, and how long a visit takes.">
-        <FormField id="agreement-service" label="Service name" error={err("service.name")}>
-          {(control) => (
-            <Input
-              {...control}
-              required
-              maxLength={200}
-              autoComplete="off"
-              value={fields.service_name}
-              onChange={(e) => set("service_name", e.target.value)}
-              className="sm:max-w-md"
-            />
-          )}
-        </FormField>
-        <FormField id="agreement-duration" label="Visit length, in minutes" error={err("service.duration_seconds")}>
-          {(control) => (
-            <Input
-              {...control}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={1440}
-              required
-              value={fields.duration_minutes}
-              onChange={(e) => set("duration_minutes", e.target.value)}
-              className="sm:max-w-40"
-            />
-          )}
-        </FormField>
+      <Part legend="Service" description="What's done at each visit, from the catalog, and how long a visit takes.">
+        {serviceChoices.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            The catalog has no services yet. Add the service you provide to the catalog first.
+          </p>
+        ) : (
+          <>
+            <FormField id="agreement-service" label="Service" error={err("service.id") ?? err("service")}>
+              {(control) => (
+                <NativeSelect
+                  {...control}
+                  required
+                  value={fields.service_id}
+                  onChange={(e) => chooseService(e.target.value)}
+                  className="w-full sm:max-w-md"
+                >
+                  <NativeSelectOption value="">Choose a service</NativeSelectOption>
+                  {serviceChoices.map((s) => (
+                    <NativeSelectOption key={s.id} value={s.id}>
+                      {s.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </FormField>
+            <FormField
+              id="agreement-duration"
+              label="Visit length, in minutes"
+              description={
+                service?.duration
+                  ? `The service takes ${minutesOf(service.duration)} minutes unless you say.`
+                  : "The service has no time of its own: say how long a visit takes."
+              }
+              error={err("service.duration_seconds")}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={1440}
+                  value={fields.duration_minutes}
+                  onChange={(e) => set("duration_minutes", e.target.value)}
+                  className="sm:max-w-40"
+                />
+              )}
+            </FormField>
+          </>
+        )}
       </Part>
 
       <Part legend="How often" description="When the visits fall, from the first regular one on.">
@@ -809,6 +765,51 @@ export function AgreementForm({
           )}
         </Part>
       )}
+
+      <Part
+        legend="Jobs"
+        description="Each visit becomes a job in Field service ahead of its day, to book a technician for it."
+      >
+        <div className="grid gap-4 sm:max-w-md sm:grid-cols-2">
+          <FormField
+            id="agreement-job-horizon"
+            label="Days ahead"
+            description={`How far ahead each job is made: ${JOB_HORIZON_DAYS.min} to ${JOB_HORIZON_DAYS.max} days.`}
+            error={err("job_horizon_days")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={JOB_HORIZON_DAYS.min}
+                max={JOB_HORIZON_DAYS.max}
+                required
+                value={fields.job_horizon_days}
+                onChange={(e) => set("job_horizon_days", e.target.value)}
+              />
+            )}
+          </FormField>
+          <FormField
+            id="agreement-arrival-window"
+            label="Arrival window, in minutes"
+            description="Optional: how long after each visit's time the customer is told to expect the technician."
+            error={err("arrival_window_seconds")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={ARRIVAL_WINDOW_MINUTES.min}
+                max={ARRIVAL_WINDOW_MINUTES.max}
+                value={fields.arrival_window_minutes}
+                onChange={(e) => set("arrival_window_minutes", e.target.value)}
+              />
+            )}
+          </FormField>
+        </div>
+      </Part>
 
       <Part legend="Term" description="When it covers: until it's cancelled unless it ends on a day.">
         <div className="grid gap-4 sm:max-w-md sm:grid-cols-2">

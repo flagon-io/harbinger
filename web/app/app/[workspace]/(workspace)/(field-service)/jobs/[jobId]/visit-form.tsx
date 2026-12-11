@@ -14,7 +14,7 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import { errorFor, formMessage } from "@/lib/forms";
-import { canUnschedule, type Job, MAX_VISIT_MINUTES, visitBody, visitMinutes } from "@/lib/jobs";
+import { canUnschedule, type Job, MAX_VISIT_MINUTES, visitBody, visitEnded, visitMinutes } from "@/lib/jobs";
 import { inputLocal } from "@/lib/schedule";
 
 import { scheduleVisit, unscheduleVisit } from "../actions";
@@ -50,8 +50,11 @@ export function VisitForm({
   const form = useRef<HTMLFormElement>(null);
   const failed = result && !result.ok ? result : undefined;
   useFocusFirstInvalid(form, failed);
-  const zone = technicians.find((t) => t.id === technician)?.zone ?? job.visit?.start_at.zone ?? "UTC";
-  const booked = job.visit !== null;
+  // The visit under way, with its time: what moving it starts from. One that ended leaves a new one to book.
+  const current = job.visit && !visitEnded(job.visit.status) ? job.visit : null;
+  const zone = technicians.find((t) => t.id === technician)?.zone ?? current?.start_at?.zone ?? "UTC";
+  const booked = current?.start_at != null;
+  const minutes = current ? visitMinutes(current) : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,7 +133,7 @@ export function VisitForm({
               type="datetime-local"
               required
               step={900}
-              defaultValue={job.visit ? inputLocal(job.visit.start_at.local) : defaultStart}
+              defaultValue={current?.start_at ? inputLocal(current.start_at.local) : defaultStart}
             />
           )}
         </FormField>
@@ -149,7 +152,7 @@ export function VisitForm({
               min={5}
               max={MAX_VISIT_MINUTES}
               step={1}
-              defaultValue={job.visit ? String(visitMinutes(job.visit)) : ""}
+              defaultValue={minutes === null ? "" : String(minutes)}
             />
           )}
         </FormField>

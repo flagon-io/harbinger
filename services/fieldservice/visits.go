@@ -239,7 +239,7 @@ func (s *Service) schedule(ctx context.Context, id uuid.UUID, pre httpapi.Precon
 		if vp.Status == VisitHeld {
 			vp.Status = VisitScheduled
 		}
-		if _, err := s.setVisit(ctx, tx, r, cur, vp); err != nil {
+		if err := s.setVisit(ctx, tx, r, cur, vp); err != nil {
 			return err
 		}
 		status := r.Status
@@ -296,7 +296,7 @@ func (s *Service) unscheduleJob(ctx context.Context, in *writeJobInput) (*struct
 		if v != nil && (v.ResourceID != nil || v.BookingID != nil) {
 			p := visitParams(*v)
 			p.ResourceID, p.BookingID, p.RoutePosition, p.Status = nil, nil, nil, VisitScheduled
-			if _, err := s.setVisit(ctx, tx, r, *v, p); err != nil {
+			if err := s.setVisit(ctx, tx, r, *v, p); err != nil {
 				return err
 			}
 		}
@@ -369,7 +369,7 @@ func (s *Service) endOpenVisit(ctx context.Context, tx pgx.Tx, job store.Fieldse
 	case VisitCancelled, VisitNotCompleted:
 		p.StatusReason = reason
 	}
-	_, err = s.setVisit(ctx, tx, job, *v, p)
+	err = s.setVisit(ctx, tx, job, *v, p)
 	return err
 }
 

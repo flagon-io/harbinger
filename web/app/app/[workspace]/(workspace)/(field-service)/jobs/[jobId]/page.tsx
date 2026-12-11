@@ -111,8 +111,9 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
           <p className="text-sm">
             {job.visit ? (
               <>
-                {job.technician?.name || "A deleted technician"}, {visitWhen(job.visit, "en-US")} (
-                {job.visit.start_at.zone.replaceAll("_", " ")})
+                {job.technician ? job.technician.name || "A deleted technician" : "Nobody assigned yet"},{" "}
+                {visitWhen(job.visit, "en-US")}
+                {job.visit.start_at && <> ({job.visit.start_at.zone.replaceAll("_", " ")})</>}
               </>
             ) : job.technician ? (
               <>Assigned to {job.technician.name || "a deleted technician"}, with no visit booked.</>

@@ -186,7 +186,7 @@ func jobsOf(ctx context.Context, q *store.Queries, visits []store.FieldserviceVi
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := q.ListJobs(ctx, store.ListJobsParams{Statuses: []string{}, Ids: ids, RowLimit: int32(len(ids))})
+	rows, err := q.ListJobs(ctx, store.ListJobsParams{Statuses: []string{}, Ids: ids, RowLimit: int32(len(ids))}) //nolint:gosec // a page's jobs, at most its limit
 	for _, r := range rows {
 		out[r.ID] = r
 	}

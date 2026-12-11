@@ -3,21 +3,36 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api } from "@/lib/api";
-import type { Agreement, AgreementBody, Visit } from "@/lib/agreements";
+import type { Agreement, AgreementBody } from "@/lib/agreements";
+import type { Place } from "@/lib/customers";
 
-import { agreementsPath, visitsPath } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
+import { agreementsPath, placesOf } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
 import {
   type WriteResult,
   writeFailure,
   writeHeaders,
 } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
 
-// A workspace's agreements' changes: making one, changing it, pausing, resuming and cancelling it, deleting it, and
-// giving its visits to members. Every member may; the page is drawn again from the API once something changes. Each
-// write is made as an offline client makes it: a new agreement with the ID the browser made, every write with an
-// Idempotency-Key, and every change with If-Match, the version the page showed, so a change to what's changed since
-// is refused (412), never made over it.
+// A workspace's agreements' changes: making one, changing it, pausing, resuming and cancelling it, and deleting it;
+// and the places of the customer its form chooses. Every member may; the page is drawn again from the API once
+// something changes. Each write is made as an offline client makes it: a new agreement with the ID the browser made,
+// every write with an Idempotency-Key, and every change with If-Match, the version the page showed, so a change to
+// what's changed since is refused (412), never made over it. Who does each occurrence's visit is booked on its job, in
+// Field service.
+
+/** A customer's places, the first 100, for an agreement's form to offer once the customer's chosen. */
+export async function customerPlaces(
+  workspaceId: string,
+  customerId: string,
+): Promise<{ ok: true; places: Place[] } | (ActionResult & { ok: false })> {
+  const res = await placesOf(workspaceId, customerId);
+  if (!res.ok) {
+    return failure(res);
+  }
+  return { ok: true, places: res.data };
+}
 
 /** Makes an agreement from the body the form built, with the browser's ID and key, then goes to its page. */
 export async function createAgreement(
@@ -75,7 +90,7 @@ export async function changeAgreementStatus(
   return { ok: true };
 }
 
-/** Deletes an agreement made in error, and its visits not yet done; back to the list. */
+/** Deletes an agreement made in error, and its occurrences still owed; back to the list. */
 export async function deleteAgreement(
   slug: string,
   workspaceId: string,
@@ -92,24 +107,4 @@ export async function deleteAgreement(
     return writeFailure(res);
   }
   redirect(`/${slug}/agreements`);
-}
-
-/** Gives a visit to a member, or to nobody (null), against the version shown. */
-export async function assignVisit(
-  workspaceId: string,
-  visitId: string,
-  version: number,
-  technicianId: string | null,
-): Promise<WriteResult> {
-  const res = await api<Visit>(
-    "PATCH",
-    visitsPath(workspaceId, visitId),
-    { technician_id: technicianId },
-    writeHeaders(undefined, version),
-  );
-  if (!res.ok) {
-    return writeFailure(res);
-  }
-  refresh();
-  return { ok: true };
 }

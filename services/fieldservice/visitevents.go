@@ -169,7 +169,7 @@ func (s *Service) recordVisitEvent(ctx context.Context, in *recordVisitEventInpu
 				p.StatusReason = &b.Reason
 				p.CompletedAt = &at
 			}
-			if _, err := s.setVisit(ctx, tx, job, v, p); err != nil {
+			if err := s.setVisit(ctx, tx, job, v, p); err != nil {
 				return err
 			}
 			if move.work != "" && job.Status != move.work && !closed(job.Status) {

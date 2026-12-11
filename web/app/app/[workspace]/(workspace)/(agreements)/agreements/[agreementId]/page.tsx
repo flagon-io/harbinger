@@ -1,4 +1,4 @@
-import { CalendarCheckIcon, CalendarClockIcon, HistoryIcon, PencilIcon } from "lucide-react";
+import { CalendarCheckIcon, CalendarClockIcon, CalendarXIcon, HistoryIcon, PencilIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -14,8 +14,9 @@ import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-r
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import {
+  type Agreement,
   type HistoryEntry,
-  type Visit,
+  type Occurrence,
   addressLines,
   describeRule,
   durationLabel,
@@ -24,10 +25,10 @@ import {
   formatMoney,
   formatPrice,
   historyLabel,
-  visitOpen,
+  occurrenceOwed,
+  reasonLabel,
 } from "@/lib/agreements";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
-import { displayName } from "@/lib/account";
 import { signedOut } from "@/lib/result";
 
 import {
@@ -39,15 +40,17 @@ import {
 import { RecordHeader } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/record-header";
 import {
   AgreementStatusBadge,
-  VisitStatusBadge,
+  OccurrenceStatusBadge,
 } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/status-badge";
-import { historySection, summarySection, upcomingSection } from "../agreements-sections";
+import { historySection, occurrencesSection, summarySection } from "../agreements-sections";
 import { DeleteAgreement } from "./delete-agreement";
 import { StatusActions } from "./status-actions";
-import { VisitAssign } from "./visit-assign";
 
-/** How many of its visits still to come the page lists. */
-const UPCOMING = 10;
+/** How many of its visits the page lists. */
+const SHOWN = 10;
+
+/** How far back the page lists visits that have ended: two weeks. */
+const RECENT = 14 * 24 * 60 * 60 * 1000;
 
 // The agreement at /<slug>/agreements/<id>, once for the title and once for the page. Another workspace's, or one
 // that's deleted, is the workspace's 404.
@@ -67,9 +70,18 @@ export async function generateMetadata({
   return { title: res?.ok ? `${res.data.customer.name}: ${res.data.service.name}` : "Agreement" };
 }
 
-// One of the workspace's agreements: what it promises (who, where, what, how often, at what price, for how long),
-// its visits still to come and who's to do each, and what happened to it. Every member sees it and may change it:
-// pause, resume or cancel it, change it, give its visits to people, or delete one made in error.
+/** How far ahead its jobs are made, and the arrival window it promises, in a line. */
+function jobsLine(a: Agreement): string {
+  const ahead = `Made ${a.job_horizon_days} days ahead in Field service`;
+  return a.arrival_window_seconds
+    ? `${ahead}, with a ${durationLabel(a.arrival_window_seconds)} arrival window`
+    : `${ahead}, with no arrival window`;
+}
+
+// One of the workspace's agreements: what it promises (who, where, what, how often, at what price, for how long, and
+// how its jobs are made), its visits (occurrences) still owed and lately ended, each with where it stands and its job
+// in Field service, and what happened to it. Every member sees it and may change it: pause, resume or cancel it,
+// change it, or delete one made in error. Who does a visit is booked on its job.
 export default async function AgreementPage({ params }: PageProps<"/[workspace]/agreements/[agreementId]">) {
   const { workspace: slug, agreementId } = await params;
   const { workspace, res } = await agreementOf(slug, agreementId);
@@ -92,17 +104,14 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
   }
   const a = res.data;
   const workspaceId = workspace.data.id;
-  const [visits, history, members, now] = await Promise.all([
-    api<Visit[]>("GET", `${agreementsPath(workspaceId, a.id, "visits")}?limit=100`),
+  const [occurrences, history, members, now] = await Promise.all([
+    api<Occurrence[]>("GET", `${agreementsPath(workspaceId, a.id, "occurrences")}?limit=100`),
     api<HistoryEntry[]>("GET", `${agreementsPath(workspaceId, a.id, "events")}?limit=25`),
     memberMap(workspaceId),
     requestTime(),
   ]);
-  const choices = [...members.values()].map((m) => ({ id: m.id, name: displayName(m.name, m.email) }));
-  const open = visits.ok
-    ? visits.data.filter(
-        (v) => visitOpen(v.status) && (v.status === "in_progress" || Date.parse(v.scheduled_at) >= now - 12 * 3600_000),
-      )
+  const shown = occurrences.ok
+    ? occurrences.data.filter((o) => occurrenceOwed(o.status) || Date.parse(o.due_at) >= now - RECENT)
     : [];
   const words = describeRule(a.recurrence.rule);
 
@@ -134,7 +143,16 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
         <SettingsSection {...summarySection}>
           <FactList
             facts={[
-              ["Customer", a.customer.id ? <>{a.customer.name} · linked to its customer record</> : a.customer.name],
+              [
+                "Customer",
+                <Link
+                  key="customer"
+                  href={`/${slug}/customers/${a.customer.id}`}
+                  className="underline-offset-4 hover:underline"
+                >
+                  {a.customer.name}
+                </Link>,
+              ],
               [
                 "Address",
                 <span key="address" className="whitespace-pre-line">
@@ -155,6 +173,7 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
                 "First visit apart",
                 a.initial ? `${formatLocal(a.initial.at.local)}, ${formatMoney(a.initial.price)}` : "None",
               ],
+              ["Jobs", jobsLine(a)],
               [
                 "Term",
                 `From ${formatDay(a.starts_on)} ${a.ends_on ? `to ${formatDay(a.ends_on)}` : "until cancelled"}`,
@@ -174,71 +193,72 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
             ]}
           />
         </SettingsSection>
-        {visits.ok ? (
-          <SettingsSection {...upcomingSection}>
-            {open.length === 0 ? (
+        {occurrences.ok ? (
+          <SettingsSection {...occurrencesSection}>
+            {shown.length === 0 ? (
               <Empty className="border">
                 <EmptyHeader>
-                  <EmptyTitle>No visits planned</EmptyTitle>
+                  <EmptyTitle>No visits promised</EmptyTitle>
                   <EmptyDescription>
                     {a.status === "active"
-                      ? `Visits are planned ${a.horizon_days} days ahead. None of this agreement's falls in that time yet.`
+                      ? `Visits are promised ${a.horizon_days} days ahead. None of this agreement's falls in that time yet.`
                       : a.status === "paused"
-                        ? "None is planned while it's paused. Resume it to plan its visits again."
-                        : "It's cancelled: no more visits are planned."}
+                        ? "None is promised while it's paused. Resume it to promise its visits again."
+                        : "It's cancelled: no more visits are promised."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
               <>
-                <SettingsList label="Upcoming visits">
-                  {open.slice(0, UPCOMING).map((v) => {
-                    const titleId = `visit-${v.id}-title`;
-                    return (
-                      <ListRow
-                        key={v.id}
-                        icon={v.status === "in_progress" ? <CalendarCheckIcon /> : <CalendarClockIcon />}
-                        title={
-                          <>
-                            <span id={titleId} className="min-w-0 wrap-break-word">
-                              {formatLocal(v.scheduled.local)}
-                            </span>
-                            <VisitStatusBadge status={v.status} />
-                            {v.kind === "initial" && <Badge variant="outline">First visit</Badge>}
-                          </>
-                        }
-                        description={
-                          <>
-                            {durationLabel(v.duration_seconds)}
-                            {v.price && <> · {formatMoney(v.price)}</>} · {memberName(members, v.technician_id)}
-                          </>
-                        }
-                        actions={
-                          v.status === "scheduled" && (
-                            <VisitAssign
-                              workspaceId={workspaceId}
-                              visitId={v.id}
-                              version={v.version}
-                              technicianId={v.technician_id}
-                              members={choices}
-                              labelledBy={titleId}
-                            />
-                          )
-                        }
-                      />
-                    );
-                  })}
+                <SettingsList label="Visits">
+                  {shown.slice(0, SHOWN).map((o) => (
+                    <ListRow
+                      key={o.id}
+                      icon={
+                        o.status === "completed" ? (
+                          <CalendarCheckIcon />
+                        ) : occurrenceOwed(o.status) ? (
+                          <CalendarClockIcon />
+                        ) : (
+                          <CalendarXIcon />
+                        )
+                      }
+                      title={
+                        <>
+                          <span className="min-w-0 wrap-break-word">{formatLocal(o.due.local)}</span>
+                          <OccurrenceStatusBadge status={o.status} />
+                          {o.kind === "initial" && <Badge variant="outline">First visit</Badge>}
+                        </>
+                      }
+                      description={
+                        <>
+                          {durationLabel(o.duration_seconds)}
+                          {o.price && <> · {formatMoney(o.price)}</>}
+                          {o.status_reason && <> · {reasonLabel(o.status_reason)}</>}
+                        </>
+                      }
+                      actions={
+                        o.job_id && (
+                          <Link
+                            href={`/${slug}/jobs/${o.job_id}`}
+                            className={buttonVariants({ variant: "outline", size: "sm" })}
+                            aria-label={`The job for the visit on ${formatLocal(o.due.local)}`}
+                          >
+                            Job
+                          </Link>
+                        )
+                      }
+                    />
+                  ))}
                 </SettingsList>
-                {open.length > UPCOMING && (
-                  <p className="text-sm text-muted-foreground">
-                    And {open.length - UPCOMING} more planned after these.
-                  </p>
+                {shown.length > SHOWN && (
+                  <p className="text-sm text-muted-foreground">And {shown.length - SHOWN} more after these.</p>
                 )}
               </>
             )}
           </SettingsSection>
         ) : (
-          <LoadError title="Its visits can't be loaded just now" requestId={visits.requestId} />
+          <LoadError title="Its visits can't be loaded just now" requestId={occurrences.requestId} />
         )}
         {history.ok ? (
           <SettingsSection {...historySection}>

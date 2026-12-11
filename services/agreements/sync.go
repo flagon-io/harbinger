@@ -230,7 +230,7 @@ var skipReasons = []string{"customer_declined", "customer_asked"}
 // longer owed (a missed one excepted, when its visit was completed after all).
 func settled(r store.AgreementsVisit, st fieldserviceclient.OccurrenceJobState) (string, *string) {
 	completed := st.Visit != nil && st.Visit.Status == "completed"
-	if r.DeletedAt != nil || (!slices.Contains(owed, r.Status) && !(r.Status == "missed" && completed)) {
+	if r.DeletedAt != nil || (!slices.Contains(owed, r.Status) && (r.Status != "missed" || !completed)) {
 		return r.Status, r.StatusReason
 	}
 	if st.JobID == nil || st.Refused != "" {

@@ -180,17 +180,6 @@ func checkRule(r *recurrence.Rule) error {
 	return nil
 }
 
-func checkAddress(a *AgreementAddress) error {
-	a.Country = strings.ToUpper(strings.TrimSpace(a.Country))
-	for i := range a.Lines {
-		a.Lines[i] = strings.Join(strings.Fields(a.Lines[i]), " ")
-	}
-	if len(a.Lines) == 0 || a.Lines[0] == "" {
-		return invalid("body.address.lines", "has the street line first")
-	}
-	return nil
-}
-
 func (s *Service) createAgreement(ctx context.Context, in *createAgreementInput) (*createdAgreementOutput, error) {
 	tenant, _ := tenancy.FromContext(ctx)
 	b := in.Body

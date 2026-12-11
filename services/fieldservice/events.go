@@ -15,15 +15,14 @@ import (
 // describes: a visit given a technician, and each of the three ways a visit ends. Agreements follows them, to keep
 // the state of the occurrence a job does; seeding writes its rows directly and records none.
 
-// setVisit writes a visit as p leaves it, in tx, and records what changed of it: given a technician, or ended. It
-// answers the visit as written.
+// setVisit writes a visit as p leaves it, in tx, and records what changed of it: given a technician, or ended.
 func (s *Service) setVisit(ctx context.Context, tx pgx.Tx, job store.FieldserviceJob, before store.FieldserviceVisit,
-	p store.UpdateVisitParams) (store.FieldserviceVisit, error) {
+	p store.UpdateVisitParams) error {
 	after, err := store.New(tx).UpdateVisit(ctx, p)
 	if err != nil {
-		return after, err
+		return err
 	}
-	return after, s.visitChanged(ctx, tx, job, &before, after)
+	return s.visitChanged(ctx, tx, job, &before, after)
 }
 
 // visitChanged records the event a visit's change is, if it's one: before is nil for a visit just made.

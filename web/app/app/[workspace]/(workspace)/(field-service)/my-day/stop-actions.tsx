@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ImageIcon, NotebookPenIcon, PlayIcon, SkipForwardIcon } from "lucide-react";
+import { BanIcon, CarFrontIcon, CheckIcon, ImageIcon, MapPinCheckIcon, NotebookPenIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
 import { newTypeId } from "@harbinger/config/typeid";
@@ -16,22 +16,23 @@ import {
 } from "@harbinger/ui/components/ui/dialog";
 import { Field, FieldError } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
+import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
+import { errorFor, formMessage } from "@/lib/forms";
 import {
+  ON_SITE_REASONS,
   type VisitEventBody,
   type VisitEventKind,
-  type VisitStatus,
   recordedAt,
+  stopActions,
   visitEventBody,
-  visitOpen,
-} from "@/lib/agreements";
-import { errorFor, formMessage } from "@/lib/forms";
+} from "@/lib/visits";
 
-import type { WriteResult } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
 import { recordVisitEvent } from "./actions";
 import { SignaturePad } from "./signature-pad";
 
@@ -50,7 +51,9 @@ function locate(): Promise<GeolocationPosition | null> {
   });
 }
 
-type Inputs = { note?: string; signedBy?: string; signature?: string };
+type Inputs = { reason?: string; note?: string; signedBy?: string; signature?: string };
+
+type Recorder = (kind: VisitEventKind, inputs: Inputs) => Promise<ActionResult>;
 
 /**
  * Records events at one visit as the phone app will: each made here, once, with its own ID (a visitevent_ TypeID),
@@ -58,16 +61,15 @@ type Inputs = { note?: string; signedBy?: string; signature?: string };
  * after a lost answer, a double tap) sends that same event, so it's recorded once. Changing what's sent makes a new
  * one.
  */
-function useRecorder(workspaceId: string, visitId: string) {
+function useRecorder(workspaceId: string, visitId: string): Recorder {
   const op = useRef<{ fingerprint: string; body: VisitEventBody; key: string } | null>(null);
-  return async function record(kind: VisitEventKind, inputs: Inputs): Promise<WriteResult> {
+  return async function record(kind, inputs) {
     const fingerprint = JSON.stringify([kind, inputs]);
     if (!op.current || op.current.fingerprint !== fingerprint) {
-      const at = new Date();
       const built = visitEventBody({
         id: newTypeId("visitevent"),
         kind,
-        recorded: recordedAt(at, await locate()),
+        recorded: recordedAt(new Date(), await locate()),
         ...inputs,
       });
       if (!built.ok) {
@@ -83,9 +85,24 @@ function useRecorder(workspaceId: string, visitId: string) {
   };
 }
 
-// What a technician does at a stop, phone-first: big buttons, one tap to start, and a dialog each to complete it (notes,
-// the customer's signature and name), skip it (why) or add a note. A visit not yet started is started or skipped; one
-// under way is completed or skipped; either takes a note, as does one that's done. Photos wait for a files service.
+/** What a one-tap button records, and what it says. */
+const TAP: Record<"en_route" | "arrived", { label: string; icon: ReactNode; done: (c: string) => string }> = {
+  en_route: {
+    label: "On my way",
+    icon: <CarFrontIcon aria-hidden data-icon="inline-start" />,
+    done: (c) => `On your way to ${c}`,
+  },
+  arrived: {
+    label: "Arrived",
+    icon: <MapPinCheckIcon aria-hidden data-icon="inline-start" />,
+    done: (c) => `Arrived at ${c}`,
+  },
+};
+
+// What a technician does at a stop, phone-first: big buttons, one tap each for on my way and arrived, and a dialog each
+// to complete it (notes, the customer's signature and name), say it couldn't be done (why, and a note) or add a note.
+// What's offered follows where the visit stands (stopActions): on my way until it's begun, arrived until they're there,
+// complete or not completed until it's ended; a note always. Photos wait for a files service.
 //
 // Recording an application at a stop (a product, its amount and rate, the area and target, the weather) belongs here,
 // once application records land: a "Record an application" dialog posting to /application-records with the visit's
@@ -98,33 +115,44 @@ export function StopActions({
 }: {
   workspaceId: string;
   visitId: string;
-  status: VisitStatus;
+  status: string;
   customer: string;
 }) {
   const record = useRecorder(workspaceId, visitId);
-  const [starting, setStarting] = useState(false);
-  const open = visitOpen(status);
+  const [tapping, setTapping] = useState<"en_route" | "arrived" | null>(null);
+  const actions = stopActions(status);
+  // The next step stands out: arriving once they're on the way, completing once they're there.
+  const next = actions.includes("en_route") ? "en_route" : actions.includes("arrived") ? "arrived" : "completed";
 
-  async function start() {
-    setStarting(true);
-    const res = await record("started", {});
-    setStarting(false);
+  async function tap(kind: "en_route" | "arrived") {
+    setTapping(kind);
+    const res = await record(kind, {});
+    setTapping(null);
     toast.add(
       res.ok
-        ? { title: `Started at ${customer}`, type: "success" }
-        : { title: "It wasn't started", description: res.message, type: "error" },
+        ? { title: TAP[kind].done(customer), type: "success" }
+        : { title: "Nothing was recorded", description: res.message, type: "error" },
     );
   }
 
   return (
     <div className="flex flex-wrap gap-2">
-      {status === "scheduled" && (
-        <Button size="lg" onClick={start} disabled={starting} className="flex-1 sm:flex-none">
-          {starting ? <Spinner aria-hidden /> : <PlayIcon aria-hidden data-icon="inline-start" />}
-          Start
-        </Button>
-      )}
-      {status === "in_progress" && (
+      {(["en_route", "arrived"] as const)
+        .filter((kind) => actions.includes(kind))
+        .map((kind) => (
+          <Button
+            key={kind}
+            size="lg"
+            variant={next === kind ? "default" : "outline"}
+            onClick={() => tap(kind)}
+            disabled={tapping !== null}
+            className="flex-1 sm:flex-none"
+          >
+            {tapping === kind ? <Spinner aria-hidden /> : TAP[kind].icon}
+            {TAP[kind].label}
+          </Button>
+        ))}
+      {actions.includes("completed") && (
         <EventDialog
           kind="completed"
           record={record}
@@ -135,18 +163,18 @@ export function StopActions({
               Complete
             </>
           }
-          primary
+          primary={next === "completed"}
         />
       )}
-      {open && (
+      {actions.includes("not_completed") && (
         <EventDialog
-          kind="skipped"
+          kind="not_completed"
           record={record}
           customer={customer}
           trigger={
             <>
-              <SkipForwardIcon aria-hidden data-icon="inline-start" />
-              Skip
+              <BanIcon aria-hidden data-icon="inline-start" />
+              Couldn&apos;t do it
             </>
           }
         />
@@ -166,8 +194,10 @@ export function StopActions({
   );
 }
 
+type DialogKind = "completed" | "not_completed" | "note";
+
 const DIALOG: Record<
-  Exclude<VisitEventKind, "started">,
+  DialogKind,
   { title: (c: string) => string; description: string; note: string; submit: string; done: string; required: boolean }
 > = {
   completed: {
@@ -178,13 +208,13 @@ const DIALOG: Record<
     done: "The visit is completed",
     required: false,
   },
-  skipped: {
-    title: (c) => `Skip the visit at ${c}`,
-    description: "It's marked skipped, with why, for whoever plans the next one.",
-    note: "Why it's skipped",
-    submit: "Skip visit",
-    done: "The visit is skipped",
-    required: true,
+  not_completed: {
+    title: (c) => `The visit at ${c} couldn't be done`,
+    description: "Say why, for whoever books the next visit.",
+    note: "Anything else",
+    submit: "Record it",
+    done: "The visit is recorded as not completed",
+    required: false,
   },
   note: {
     title: (c) => `Add a note at ${c}`,
@@ -203,8 +233,8 @@ function EventDialog({
   trigger,
   primary = false,
 }: {
-  kind: Exclude<VisitEventKind, "started">;
-  record: (kind: VisitEventKind, inputs: Inputs) => Promise<WriteResult>;
+  kind: DialogKind;
+  record: Recorder;
   customer: string;
   trigger: ReactNode;
   primary?: boolean;
@@ -212,7 +242,7 @@ function EventDialog({
   const words = DIALOG[kind];
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<WriteResult>();
+  const [result, setResult] = useState<ActionResult>();
   const [signature, setSignature] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -224,6 +254,9 @@ function EventDialog({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const inputs: Inputs = { note: String(data.get("note") ?? "") };
+    if (kind === "not_completed") {
+      inputs.reason = String(data.get("reason") ?? "");
+    }
     if (kind === "completed") {
       inputs.signedBy = String(data.get("signed_by") ?? "");
       inputs.signature = signature;
@@ -263,9 +296,33 @@ function EventDialog({
             </DialogHeader>
             <FailedAlert
               title="Nothing was recorded"
-              message={failed && formMessage(failed, ["note", "signed_by", "signature", "kind", "recorded"])}
+              message={failed && formMessage(failed, ["reason", "note", "signed_by", "signature", "kind", "recorded"])}
               requestId={failed?.requestId}
             />
+            {kind === "not_completed" && (
+              <FormField id={`${id}-reason`} label="Why" error={errorFor(failed?.errors, "reason")}>
+                {(control) => (
+                  <NativeSelect
+                    {...control}
+                    name="reason"
+                    required
+                    defaultValue=""
+                    className="w-full"
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
+                    autoFocus
+                  >
+                    <NativeSelectOption value="" disabled>
+                      Choose why
+                    </NativeSelectOption>
+                    {ON_SITE_REASONS.map((r) => (
+                      <NativeSelectOption key={r.value} value={r.value}>
+                        {r.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </FormField>
+            )}
             <FormField
               id={`${id}-note`}
               label={words.note}
@@ -280,7 +337,7 @@ function EventDialog({
                   maxLength={5000}
                   rows={3}
                   // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
-                  autoFocus
+                  autoFocus={kind !== "not_completed"}
                 />
               )}
             </FormField>

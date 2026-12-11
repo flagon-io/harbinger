@@ -35,14 +35,11 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "workspace",
     entries: [{ id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } }],
   },
-  // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
+  // Service done again and again: the agreements that promise it.
   {
     id: "service",
     label: "Service",
-    entries: [
-      { id: "agreements", label: "Agreements", icon: ScrollTextIcon, to: { path: "agreements" } },
-      { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
-    ],
+    entries: [{ id: "agreements", label: "Agreements", icon: ScrollTextIcon, to: { path: "agreements" } }],
   },
   // Everyone the business deals with: the people and organizations it talks to, and the customers it bills.
   {
@@ -74,7 +71,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     ],
   },
   // The Field service app's own, listed where it's installed: its jobs, the work done for customers at their places,
-  // and its dispatch board, the technicians' day to put the jobs on.
+  // its dispatch board, the technicians' day to put the jobs on, and the signed-in member's own day of visits.
   {
     id: "field-service",
     label: "Field service",
@@ -82,6 +79,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
       { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },
+      { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
     ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.

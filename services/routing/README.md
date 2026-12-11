@@ -25,7 +25,8 @@ Shift bounds are minutes after midnight in the plan's zone, so a day that change
 ## Its seams
 
 - **Field service.** Routing reads a day through `client.PlanningVisits` and books it through `client.AssignVisits`,
-  never Field service's tables. A visit is named by its job (a job has one visit); a stop carries the job's version,
+  never Field service's tables. A stop names its job (Field service's planning visits carry the visit too, which
+  routing doesn't send back yet); it carries the job's version,
   which the assignment sends back so a job changed since is never overwritten. With `FIELDSERVICE_URL` set it calls
   Field service's process.
 - **Scheduling.** Who's on the road, their hours, skills (a license's only while it's valid) and home come from

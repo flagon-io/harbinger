@@ -94,8 +94,8 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 			}
 			if _, err := q.SeedVisit(ctx, store.SeedVisitParams{ID: j.Visit.UUID(), JobID: j.ID.UUID(),
 				Status: status, StartLocal: &wall, Zone: new(seed.DemoZone), StartsAt: &at,
-				DurationSeconds: new(int32(j.Duration)), ResourceID: params.ResourceID, BookingID: params.BookingID,
-				Reset: reset}); err != nil {
+				DurationSeconds: new(int32(j.Duration)), //nolint:gosec // a demo job's length, in seconds
+				ResourceID:      params.ResourceID, BookingID: params.BookingID, Reset: reset}); err != nil {
 				return fmt.Errorf("%s's visit: %w", j.ID, err)
 			}
 		}

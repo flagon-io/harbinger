@@ -204,7 +204,8 @@ func (s *Service) occurrenceJob(ctx context.Context, tx pgx.Tx, it fieldservicec
 		renew := exists && (job.DeletedAt != nil || job.Status == StatusCancelled || untouched)
 		if !exists {
 			made, err := q.InsertOccurrenceJob(ctx, content)
-			if errors.Is(err, pgx.ErrNoRows) {
+			switch {
+			case errors.Is(err, pgx.ErrNoRows):
 				// Made a moment ago, by a call beside this one: made over as this says, if nobody's touched it.
 				job, err = q.LockOccurrenceJob(ctx, new(it.OccurrenceID.UUID()))
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -218,11 +219,10 @@ func (s *Service) occurrenceJob(ctx context.Context, tx pgx.Tx, it fieldservicec
 				if visit, err = openVisit(ctx, q, job.ID); err != nil {
 					return st, err
 				}
-				exists = true
 				renew = job.Status == StatusNew && (visit == nil || visit.ResourceID == nil)
-			} else if err != nil {
+			case err != nil:
 				return st, err
-			} else {
+			default:
 				job = made
 				if err := q.RecordStatus(ctx, store.RecordStatusParams{JobID: job.ID, ToStatus: StatusNew}); err != nil {
 					return st, err
