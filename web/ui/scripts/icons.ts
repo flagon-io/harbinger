@@ -7,7 +7,7 @@
 // reads no SVG; the home screen's icon for iOS (app/apple-icon.png); and the manifest's icons (public/icons/). The API
 // serves the same three, and its MCP page embeds the same favicon, from internal/brand; brand/ keeps the app icon and the
 // favicon as files to download. The emails'
-// wordmark (www's public/brand/email) is brand/'s lockup on its own ground, drawn the same way.
+// wordmark (www's and the app's public/brand/email) is brand/'s lockup on the email's card, drawn the same way.
 //
 // PNGs are rendered by next/og, the renderer the sites already ship (Satori and resvg, in WebAssembly), so the same
 // shapes come out byte for byte the same on every machine.
@@ -30,18 +30,31 @@ async function png(document: string, width: number, height = width): Promise<Buf
 }
 
 /**
+ * The emails' wordmark in each scheme, as the product's header sets it: the mark in the brand's green (--mark: Acid's
+ * deep shade in light, Acid in dark), the name in the text's color, on the email's card (internal/mail's email.tmpl,
+ * whose test checks the ground is the card's color there).
+ */
+const emailWordmarkColors = {
+  light: { ground: pageColors.light, name: "#0a0a0a", mark: palette.acidDeep },
+  dark: { ground: "#171717", name: "#fafafa", mark: palette.acid },
+} as const;
+
+/**
  * The emails' wordmark (internal/mail, wordmark, which shows it at 226 by 40): brand/'s lockup, as wide as the image
  * less a margin of four pixels either side and centered on its height, on a ground of its own so it reads whatever a
- * client does to the colors around it: void on the light page's ground, bone on void. Drawn at scale times that size.
+ * client does to the colors around it: the light card's or the dark one's. Drawn at scale times that size.
  */
-function emailWordmark(color: "void" | "bone", scale: number): Promise<Buffer> {
-  const lockup = readFileSync(new URL(`brand/harbinger-lockup-${color}.svg`, repo), "utf8");
-  const [, box, body] = /viewBox="([^"]+)".*?<\/title>(.*)<\/svg>/s.exec(lockup)!;
+function emailWordmark(scheme: keyof typeof emailWordmarkColors, scale: number): Promise<Buffer> {
+  const lockup = readFileSync(new URL("brand/harbinger-lockup-void.svg", repo), "utf8");
+  const [, box, drawn] = /viewBox="([^"]+)".*?<\/title>(.*)<\/svg>/s.exec(lockup)!;
+  const { ground, name, mark } = emailWordmarkColors[scheme];
+  // The lockup's first path is the mark, the second the name.
+  let path = 0;
+  const body = drawn.replace(/fill="[^"]+"/g, () => `fill="${path++ === 0 ? mark : name}"`);
   const [minX, minY, w, h] = box.split(" ").map(Number);
   const [width, height, margin] = [226 * scale, 40 * scale, 4 * scale];
   const fit = (width - 2 * margin) / w;
   const top = (height - h * fit) / 2;
-  const ground = color === "void" ? pageColors.light : palette.void;
   const document =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">` +
     `<rect width="${width}" height="${height}" fill="${ground}"/>` +
@@ -91,11 +104,16 @@ const files: Record<string, () => string | Promise<Buffer>> = {
   "internal/brand/favicon.svg": () => favicon(),
   "internal/brand/favicon.ico": faviconIco,
   "internal/brand/apple-touch-icon.png": appPng(180, "square"),
-  "web/www/public/brand/email/wordmark-void-on-bone.png": () => emailWordmark("void", 1),
-  "web/www/public/brand/email/wordmark-void-on-bone@2x.png": () => emailWordmark("void", 2),
-  "web/www/public/brand/email/wordmark-bone-on-void.png": () => emailWordmark("bone", 1),
-  "web/www/public/brand/email/wordmark-bone-on-void@2x.png": () => emailWordmark("bone", 2),
+  "web/www/public/brand/email/wordmark-light.png": () => emailWordmark("light", 1),
+  "web/www/public/brand/email/wordmark-dark.png": () => emailWordmark("dark", 1),
 };
+// The ones the emails name, which www and the app both serve, so an install without a site still shows them.
+for (const app of ["www", "app"]) {
+  Object.assign(files, {
+    [`web/${app}/public/brand/email/wordmark-light@2x.png`]: () => emailWordmark("light", 2),
+    [`web/${app}/public/brand/email/wordmark-dark@2x.png`]: () => emailWordmark("dark", 2),
+  });
+}
 for (const app of ["www", "app", "docs"]) {
   Object.assign(files, {
     [`web/${app}/app/icon.svg`]: () => favicon(),

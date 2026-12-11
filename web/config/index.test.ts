@@ -127,7 +127,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/opengraph-image",
     "/.well-known/security.txt",
     "/icons/192.png",
-    "/brand/email/wordmark-void-on-bone@2x.png",
+    "/brand/email/wordmark-light@2x.png",
   ]) {
     assert.equal(comingSoonRedirect(path), null, `${path} is the site's own, coming soon or not`);
   }
