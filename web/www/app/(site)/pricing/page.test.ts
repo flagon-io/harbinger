@@ -74,7 +74,7 @@ test("the hero says the whole model: free up to a ceiling, or the minimum in usa
 test("the hero's card is both plans, side by side, each by its heading and with its own way to start", () => {
   const hero = html.slice(0, html.indexOf('id="plans"'));
   const list = hero.slice(hero.indexOf('aria-label="The two plans"'));
-  const columns = list.split(/<li\b[^>]*not-first:border-t/).slice(1);
+  const columns = list.split(/<div data-slot="card"/).slice(1);
   assert.equal(columns.length, plans_.length);
   columns.forEach((column, i) => {
     const plan = plans_[i];
@@ -219,8 +219,8 @@ test("Enterprise has its own call to talk to us", () => {
   assert.match(section("enterprise"), /<a\b[^>]*href="\/contact"[^>]*>Talk to us about Enterprise<\/a>/);
 });
 
-test("the streak is drawn once, and hidden from assistive technology", () => {
-  const streaks = html.match(/<div\b[^>]*class="[^"]*(?<![\w-])streak\b[^"]*"[^>]*>/g) ?? [];
-  assert.equal(streaks.length, 1);
-  assert.match(streaks[0], /aria-hidden="true"/);
+test("the page is drawn in shadcn's type: no display face, no capitals, no streak or band", () => {
+  assert.doesNotMatch(html, /\b(type-display|font-display|leading-display|band-field|streak|uppercase)\b/);
+  assert.equal(html.match(/<h1\b/g)?.length, 1);
+  assert.match(html, /<h1 class="[^"]*\bfont-semibold\b[^"]*\btracking-tight\b[^"]*">/);
 });
