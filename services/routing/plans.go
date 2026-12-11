@@ -342,7 +342,14 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpapi.IDTaken()
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		p, err := toPlan(saved)
+		if err != nil {
+			return err
+		}
+		return s.recordPlan(ctx, tx, p)
 	})
 	if err != nil {
 		return nil, err

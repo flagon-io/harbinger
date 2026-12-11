@@ -8,7 +8,8 @@ owner: "@syntaqx"
 reviewed: 2026-12-10
 ---
 
-This is a design: nothing here is built yet. It's [reporting](../product/universal-capabilities.md#reporting) from
+This is a design, and its first step is built: the operators' daily reports and dashboards
+([what's built](#whats-built)). It's [reporting](../product/universal-capabilities.md#reporting) from
 Universal capabilities, which decided three things this page keeps: metrics are governed definitions, analytics embed
 in the portal, and every number keeps the permissions of the records under it, row by row. Every rule in
 [AGENTS.md](../../AGENTS.md) applies; this page says how a number is asked for, worked out and shown, and why.
@@ -35,6 +36,26 @@ in the portal, and every number keeps the permissions of the records under it, r
 8. **Postgres first, for both steps,** with the owner's aggregates bounded and run on a replica when there is one; a
    column-oriented engine earns its place only on the measured triggers below
    ([when an analytics store earns its place](#when-an-analytics-store-earns-its-place)).
+
+## What's built
+
+The `reporting` service ([its README](../../services/reporting/README.md)) is a store, built before the step-one
+aggregates. It's the part of [the reporting store](#the-reporting-store) the operators' daily numbers need:
+
+- **Read models from events.** Agreements, Field service, Routing and Application records publish snapshots of what
+  they write. Reporting follows each log into tables of its own, kept by `subject_version`, so replaying a log changes
+  nothing.
+- **Reports as versioned definitions.** Production, completion, route efficiency, agreements, customers and churn, and
+  products applied. Each measure says what it counts and on which clock, and each answer and CSV row carries its
+  definition's version. Receivables and payments are defined, and answer 409 until Invoicing and Payments exist.
+- **Dashboards.** Every workspace has a default dashboard, which its owners and admins change. A member's own
+  dashboards are theirs alone. Each card is a report's measure over a range, and dashboards take offline-ready writes.
+- **Every day, week or month of a window** is in a series, an empty one with zeros.
+
+These numbers aren't yet the design's in several ways, each listed in
+[Open work](open-work.md#reporting-the-rest). Reports are fixed in code, not metrics a workspace defines. They count
+every record, with no viewer's record policy. A job's day is its UTC date, not the workspace's. Money is in one
+currency. `as_of` is when an answer was computed, not its oldest cursor.
 
 ## What it waits on
 

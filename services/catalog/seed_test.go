@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/catalog"
 )
 
@@ -24,7 +25,15 @@ func TestSeed(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
 		t.Fatalf("%d %s: %v", rec.Code, rec.Body, err)
 	}
-	if len(items) != len(seed.DemoItems) {
-		t.Errorf("seeded %d items, want %d: %s", len(items), len(seed.DemoItems), rec.Body)
+	// The Demo workspace is shared with the other packages' tests, which seed its regulated products beside these:
+	// each of these is there once, whatever else is.
+	seen := map[typeid.ItemID]int{}
+	for _, it := range items {
+		seen[it.ID]++
+	}
+	for _, want := range seed.DemoItems {
+		if seen[want.ID] != 1 {
+			t.Errorf("%s seeded %d times, want once: %s", want.Name, seen[want.ID], rec.Body)
+		}
 	}
 }
