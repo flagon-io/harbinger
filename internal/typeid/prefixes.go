@@ -73,6 +73,8 @@ type (
 	jurisdiction  struct{}
 	territory     struct{}
 	routePlan     struct{}
+	file          struct{}
+	fileVersion   struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -142,6 +144,8 @@ func (visitEvent) prefix() string    { return "visitevent" }
 func (compGrant) prefix() string     { return "compgrant" }
 func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
+func (file) prefix() string          { return "file" }
+func (fileVersion) prefix() string   { return "filever" }
 
 // The ID types, one for each kind.
 type (
@@ -279,6 +283,10 @@ type (
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
 	RoutePlanID = ID[routePlan]
+	// FileID is an ID starting file_.
+	FileID = ID[file]
+	// FileVersionID is an ID starting filever_.
+	FileVersionID = ID[fileVersion]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -356,4 +364,6 @@ var Types = []Type{
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
+	{"file", "A workspace's file, attached to records: its name, and the versions of its bytes in the private bucket."},
+	{"filever", "One version of a file: the bytes uploaded once, checked, and kept as they arrived."},
 }

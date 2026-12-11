@@ -23,6 +23,7 @@ import { contactsById, memberMap, recordAt, recordPath } from "@/app/[workspace]
 import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
 import { RecordHeader } from "@/app/[workspace]/(workspace)/_crm/record-header";
+import { RecordFiles } from "@/app/[workspace]/(workspace)/_files/record-files";
 import { deleteCustomer, removePlace, removeRole } from "../actions";
 import { dealsSection, detailsSection, placesSection, rolesSection } from "../customers-sections";
 import { PlaceDialog } from "./place-dialog";
@@ -285,6 +286,10 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
         ) : (
           deals.status !== 404 && <LoadError title="Its deals can't be loaded just now" requestId={deals.requestId} />
         )}
+        <RecordFiles
+          record={{ workspaceId, object: "customers.customer", recordId: customer.id }}
+          name={customer.name}
+        />
         <DeleteRecord
           noun="customer"
           name={customer.name}

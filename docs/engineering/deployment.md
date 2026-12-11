@@ -624,6 +624,21 @@ uploading or setting one; every other operation runs, and `avatar_url` is null. 
 storage for good. It still fails closed for what's configured: once either credential is set, every storage setting is
 required, and a missing one stops it from starting.
 
+#### The files' bucket
+
+The files attached to records (`services/files`) are kept in a second bucket, one per environment
+(`harbinger-staging-files`, `harbinger-production-files`; locally `harbinger-files` in `compose.yml`'s RustFS), and
+nothing in it is ever public: the browser uploads by a presigned `PUT` and reads by a presigned `GET` that lasts five
+minutes. The API reads it from `FILES_AWS_ENDPOINT_URL_S3`, `FILES_BUCKET_NAME`, `FILES_AWS_REGION`,
+`FILES_AWS_ACCESS_KEY_ID` and `FILES_AWS_SECRET_ACCESS_KEY`, and scans uploads as `FILES_SCANNER` says (`none`, or
+`clamd://host:port`). Make it as the avatars' (`fly storage create --name harbinger-staging-files`, without
+`--public`), but on an app of its own or by hand, then set its settings on the API under the `FILES_` names, and give
+it the same CORS rule as the avatars' bucket. It needs no ACLs. Its endpoint is the same as the avatars' bucket's, so
+the app's `connect-src` already allows the uploads.
+
+Like the avatars, files are optional and fail closed: with neither files credential set the API starts, says at INFO
+that files are off, and answers 503 to every file operation; once either is set, every files setting is required.
+
 #### Moving files to their own domain
 
 User files are to move to a domain of their own (`harbingerusercontent.dev`, `harbingerusercontent.com`), apart from

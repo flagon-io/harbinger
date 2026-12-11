@@ -8,6 +8,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { RecordFiles } from "@/app/[workspace]/(workspace)/_files/record-files";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { catalogPath, type Item } from "@/lib/catalog";
 import {
@@ -136,6 +137,7 @@ export default async function JobPage({ params }: PageProps<"/[workspace]/jobs/[
         <SettingsSection {...linesSection}>
           <JobLines key={job.version} workspaceId={workspaceId} job={job} items={items?.ok ? items.data : []} />
         </SettingsSection>
+        <RecordFiles record={{ workspaceId, object: "fieldservice.job", recordId: job.id }} name={job.summary} />
         <SettingsSection {...placeSection}>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
             <dt className="text-muted-foreground">Customer</dt>

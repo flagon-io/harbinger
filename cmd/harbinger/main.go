@@ -106,6 +106,7 @@ import (
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/fieldservice"
+	filesservice "github.com/flagon-io/harbinger/services/files"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/objects"
@@ -152,7 +153,9 @@ type platform struct {
 	routing *routing.Service
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
 	fieldservice *fieldservice.Service
-	limits       *ratelimit.Limiter
+	// files keeps the files attached to any record, in the private bucket.
+	files  *filesservice.Service
+	limits *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -237,6 +240,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
+		files:  filesservice.New(ps.of("files")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
@@ -289,6 +293,7 @@ func (p platform) wire() {
 	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
 	p.connectors.WithMembers(p.tenantsClient)
 	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
+	p.files.WithObjects(p.objectsClient, p.recordsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient})
@@ -325,12 +330,13 @@ var calls = map[string][]string{
 	"records":      {"objects", "tenants"},
 	"routing":      {"agreements"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
+	"files":        {"objects", "records"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice}
+		p.catalog, p.scheduling, p.fieldservice, p.files}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -492,7 +498,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
 		"sales": p.sales.Internal(), "objects": p.objects.Internal(), "records": p.records.Internal(),
 		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
-		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal()}
+		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(),
+		"files": p.files.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -1170,6 +1177,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	filesBucket, scanner, err := loadFiles(ctx, log, getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	// Error tracking (PostHog): required outside local and test, as a project's key or "off".
 	tracker, err := errortracking.FromEnv(getenv, cfg.Env, cfg.Version, log)
 	if err != nil {
@@ -1220,6 +1231,9 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.ai.WithModels(routes).WithLayout(layout)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
+	// Workspaces' files are kept in a private bucket of their own, never the public one: without it, their uploads
+	// and links answer 503.
+	p.files.WithBucket(filesBucket).WithScanner(scanner)
 	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and
 	// tells the API's public address when a connected calendar changes.
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
@@ -1235,6 +1249,31 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
 		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider))
 	return run(ctx, log, cfg, sel, in, p, tracker)
+}
+
+// loadFiles reads the private bucket workspaces' files are kept in (FILES_*), and what scans them (FILES_SCANNER).
+// Without the bucket's credentials, files are off and say so once; with them, every setting is required and checked,
+// failing closed, the scanner too: none is a choice an install makes, never a default outside local.
+func loadFiles(ctx context.Context, log *slog.Logger, getenv func(string) string,
+	env config.Env) (*storage.Bucket, filesservice.Scanner, error) {
+	bucket, err := storage.FilesFromEnv(getenv, env)
+	if errors.Is(err, storage.ErrFilesNotConfigured) {
+		log.InfoContext(ctx, "files are off: no private bucket is configured (FILES_AWS_ACCESS_KEY_ID and "+
+			"FILES_AWS_SECRET_ACCESS_KEY are not set), so their uploads and links answer 503")
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	setting, err := config.LocalDefault(getenv, env, "FILES_SCANNER", "none")
+	if err != nil {
+		return nil, nil, err
+	}
+	scanner, err := filesservice.ParseScanner(setting)
+	if err != nil {
+		return nil, nil, err
+	}
+	return bucket, scanner, nil
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside

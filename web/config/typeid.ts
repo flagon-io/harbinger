@@ -22,6 +22,7 @@ export const idPrefixes = {
   deal: "deal",
   delivery: "delivery",
   export: "export",
+  file: "file",
   import: "import",
   invitation: "invite",
   job: "job",

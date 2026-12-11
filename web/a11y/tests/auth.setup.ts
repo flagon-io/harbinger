@@ -154,6 +154,14 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newJob.getByLabel("Summary").fill("Accessibility review");
   await newJob.getByRole("button", { name: "Add job" }).click();
   await page.waitForURL((url) => /^\/[^/]+\/jobs\/job_[0-9a-z]{26}$/.test(url.pathname));
+  // Its files list one: a photo started through the API, as the page's Take a photo would, waiting for its bytes,
+  // which the run's store never takes (playwright.config.ts). The customer's files stay empty.
+  const jobId = new URL(page.url()).pathname.split("/").pop();
+  await asMember("POST", `/workspaces/${workspaceId}/objects/fieldservice.job/records/${jobId}/attachments`, {
+    name: "Before the work.jpg",
+    content_type: "image/jpeg",
+    size: 2048,
+  });
 
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.
