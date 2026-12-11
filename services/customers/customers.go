@@ -39,6 +39,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -47,6 +48,7 @@ import (
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/customers/internal/store"
+	placesclient "github.com/flagon-io/harbinger/services/places/client"
 )
 
 // Name is the service's name and its schema's.
@@ -60,11 +62,17 @@ type Contacts interface {
 	Lookup(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]contactsclient.Contact, error)
 }
 
+// Places is how the service finds a place's address, and its stored point, in Places: Places' client.
+type Places interface {
+	Resolve(ctx context.Context, workspace uuid.UUID, a placesclient.Entered, by *uuid.UUID) (placesclient.Address, error)
+}
+
 // Service is the customers service.
 type Service struct {
 	pool     *pgxpool.Pool
 	keys     *idempotency.Keys
 	contacts Contacts
+	places   Places
 }
 
 // New returns the service, querying through pool as the app role.
@@ -72,6 +80,11 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempo
 
 // WithContacts hands the service Contacts' client, which it checks the contacts customers name through.
 func (s *Service) WithContacts(c Contacts) *Service { s.contacts = c; return s }
+
+// WithPlaces hands the service Places' client, which each place's address resolves through: the place then names
+// its address there, and takes its point from it, or from a person's entrance pin within the address's radius.
+// Without it, a place keeps the point it's given, as entered.
+func (s *Service) WithPlaces(p Places) *Service { s.places = p; return s }
 
 // Objects implements service.Objects: the customer, so files and a record's life attach to customers by reference.
 func (s *Service) Objects() (string, []fields.Object) {
@@ -171,10 +184,12 @@ func (s *Service) Register(api huma.API) {
 		OperationID: "create-place", Method: http.MethodPost, Path: places, DefaultStatus: http.StatusCreated,
 		Summary: "Add a place to a customer",
 		Description: "Adds a place where work happens for the customer: a `label`, an `address` (the country, " +
-			"ISO 3166-1 alpha-2, and at least one line are required; the rest as the country uses them), its " +
-			"`point` on the map (`{\"latitude\": 39.7447, \"longitude\": -75.5466}`, to six decimals) and `notes`, " +
-			"such as how to get in. Send `id`, a place TypeID you made (UUIDv7), to create it offline. " +
-			"Send an `Idempotency-Key` to retry safely.",
+			"ISO 3166-1 alpha-2, and at least one line are required; the rest as the country uses them), an " +
+			"entrance `point` on the map (`{\"latitude\": 39.7447, \"longitude\": -75.5466}`, to six decimals) and " +
+			"`notes`, such as how to get in. The address is found or added in the workspace's addresses, and the " +
+			"place takes its point from there, with its precision, source and zone; a `point` sent is a person's " +
+			"pin, and must be within the address's pin radius of its point (422 otherwise). Send `id`, a place " +
+			"TypeID you made (UUIDv7), to create it offline. Send an `Idempotency-Key` to retry safely.",
 	}), s.createPlace)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-places", Method: http.MethodGet, Path: places,
@@ -196,7 +211,9 @@ func (s *Service) Register(api huma.API) {
 		OperationID: "update-place", Method: http.MethodPatch, Path: place,
 		Summary: "Update a customer's place",
 		Description: "Changes the place's `label`, `address` (replaced whole when sent), `point` or `notes`, as a merge " +
-			"patch. Send `If-Match` to refuse (412) if it changed since. Send an `Idempotency-Key` to retry safely.",
+			"patch. A new address without a `point` moves the place to the address's point; a `point` is a person's " +
+			"pin, within the address's pin radius, and null puts it back on the address's point. Send `If-Match` to " +
+			"refuse (412) if it changed since. Send an `Idempotency-Key` to retry safely.",
 	}), s.updatePlace)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "delete-place", Method: http.MethodDelete, Path: place, DefaultStatus: http.StatusNoContent,
@@ -298,14 +315,19 @@ type Place struct {
 	CustomerID typeid.CustomerID `json:"customer_id" doc:"The customer it's for."`
 	Label      string            `json:"label" doc:"What the customer calls it." example:"Main office"`
 	Address    Address           `json:"address" doc:"Where it is."`
-	Point      *GeoPoint         `json:"point" doc:"Where it is on the map; null when that isn't known."`
-	Notes      *string           `json:"notes" nullable:"true" doc:"Notes for whoever goes there, or null." example:"Ring at the side door."`
-	Version    int32             `json:"version" doc:"Bumped by each change; also the ETag, for If-Match." example:"1"`
-	CreatedAt  time.Time         `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt  time.Time         `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
-	CreatedBy  *typeid.UserID    `json:"created_by" nullable:"true" doc:"Who added it, or null when no person did."`
-	UpdatedBy  *typeid.UserID    `json:"updated_by" nullable:"true" doc:"Who last changed it, or null when no person did."`
-	DeletedAt  *time.Time        `json:"deleted_at" nullable:"true" doc:"When it was removed, in UTC: set only in the changes feed's tombstones." example:"2026-12-09T10:00:00Z"`
+	Point      *GeoPoint         `json:"point" doc:"Where to go on the map: a person's entrance pin, or its address's point; null when that isn't known."`
+	// Where the point came from, from Places (docs/engineering/places.md).
+	AddressID      *typeid.AddressID `json:"address_id" nullable:"true" doc:"The workspace's address it's at, in Places; null until its address is resolved there."`
+	PointPrecision *string           `json:"point_precision" nullable:"true" enum:"rooftop,parcel,street,locality,postal_code" doc:"How good the point is, or null when that isn't known." example:"rooftop"`
+	PointSource    *string           `json:"point_source" nullable:"true" doc:"Where the point came from: person_pin for a person's pin, sample for a seeded one, or the geocoder's key; null when that isn't known." example:"nominatim"`
+	Zone           *string           `json:"zone" nullable:"true" doc:"The IANA time zone at the point, or null." example:"America/New_York"`
+	Notes          *string           `json:"notes" nullable:"true" doc:"Notes for whoever goes there, or null." example:"Ring at the side door."`
+	Version        int32             `json:"version" doc:"Bumped by each change; also the ETag, for If-Match." example:"1"`
+	CreatedAt      time.Time         `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt      time.Time         `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	CreatedBy      *typeid.UserID    `json:"created_by" nullable:"true" doc:"Who added it, or null when no person did."`
+	UpdatedBy      *typeid.UserID    `json:"updated_by" nullable:"true" doc:"Who last changed it, or null when no person did."`
+	DeletedAt      *time.Time        `json:"deleted_at" nullable:"true" doc:"When it was removed, in UTC: set only in the changes feed's tombstones." example:"2026-12-09T10:00:00Z"`
 }
 
 // CustomerRole is a contact's role on a customer.
@@ -754,6 +776,67 @@ func liveCustomer(ctx context.Context, q *store.Queries, id typeid.CustomerID) e
 	return err
 }
 
+// located is where a place is: the address it's at in Places, and its point, with how good it is, where it came
+// from, and the zone there. Every field is nil where it isn't known.
+type located struct {
+	address           *uuid.UUID
+	lng, lat          *float64
+	precision, source *string
+	zone              *string
+}
+
+// locate is where a place at a, with pin, a person's entrance pin or nil, is: a resolved in Places, the place on the
+// pin when it's within the address's pin radius (422 at field otherwise), or on the address's point. Without Places,
+// it's the pin as entered.
+func (s *Service) locate(ctx context.Context, tenant uuid.UUID, a Address, pin *GeoPoint, field string) (located, error) {
+	var out located
+	lng, lat, err := checkPoint(pin, field)
+	if err != nil {
+		return out, err
+	}
+	if lng != nil {
+		out.lng, out.lat, out.source = lng, lat, new(geo.PersonPin)
+	}
+	if s.places == nil {
+		return out, nil
+	}
+	s0 := func(v *string) string {
+		if v == nil {
+			return ""
+		}
+		return *v
+	}
+	addr, err := s.places.Resolve(ctx, tenant, placesclient.Entered{Country: a.Country, Lines: a.Lines,
+		DependentLocality: s0(a.DependentLocality), Locality: s0(a.Locality), Region: s0(a.Region),
+		PostalCode: s0(a.PostalCode), SortingCode: s0(a.SortingCode)}, actor(ctx))
+	if errors.Is(err, placesclient.ErrInvalid) {
+		return out, httpapi.Invalid("body.address", "isn't an address Places takes: check its lines and levels")
+	}
+	if err != nil {
+		return out, err
+	}
+	out.address = new(addr.ID.UUID())
+	if addr.Zone != "" {
+		out.zone = new(addr.Zone)
+	}
+	if lng != nil {
+		if err := addr.CheckPin(geo.Point{Latitude: *lat, Longitude: *lng}); errors.Is(err, placesclient.ErrPinTooFar) {
+			return out, httpapi.Invalid(field, "is too far from the address's point: put it within "+
+				strconv.FormatFloat(addr.PinRadius, 'f', 0, 64)+" metres of it, or correct the address")
+		} else if err != nil {
+			return out, httpapi.Invalid(field, err.Error())
+		}
+		out.precision = new(string(geo.Rooftop))
+		return out, nil
+	}
+	if addr.Point != nil {
+		x, y := sixDecimals(addr.Point.Longitude), sixDecimals(addr.Point.Latitude)
+		out.lng, out.lat = &x, &y
+		out.precision, out.source = new(string(addr.Precision)), new(addr.Source)
+	}
+	return out, nil
+}
+
 func (s *Service) createPlace(ctx context.Context, in *createPlaceInput) (*placeOutput, error) {
 	tenant, _ := tenancy.FromContext(ctx)
 	b := in.Body
@@ -768,11 +851,19 @@ func (s *Service) createPlace(ctx context.Context, in *createPlaceInput) (*place
 	if err != nil {
 		return nil, err
 	}
-	lng, lat, err := checkPoint(b.Point, "body.point")
-	if err != nil {
+	if _, _, err := checkPoint(b.Point, "body.point"); err != nil {
 		return nil, err
 	}
 	digest, err := httpapi.CreateDigest(b)
+	if err != nil {
+		return nil, err
+	}
+	// The address resolves in Places before the place is written, for a customer that's there: a retry finds the
+	// same address by its match key.
+	if err := s.read(ctx, func(q *store.Queries) error { return liveCustomer(ctx, q, in.CustomerID) }); err != nil {
+		return nil, err
+	}
+	at, err := s.locate(ctx, tenant, addr, b.Point, "body.point")
 	if err != nil {
 		return nil, err
 	}
@@ -785,8 +876,9 @@ func (s *Service) createPlace(ctx context.Context, in *createPlaceInput) (*place
 		row, err = q.CreatePlace(ctx, store.CreatePlaceParams{ID: id, CustomerID: in.CustomerID.UUID(),
 			Label: strings.TrimSpace(b.Label), Country: addr.Country, Lines: addr.Lines,
 			DependentLocality: addr.DependentLocality, Locality: addr.Locality, Region: addr.Region,
-			PostalCode: addr.PostalCode, SortingCode: addr.SortingCode, Notes: trimmed(b.Notes), Longitude: lng,
-			Latitude: lat, CreateDigest: digest, CreatedBy: actor(ctx)})
+			PostalCode: addr.PostalCode, SortingCode: addr.SortingCode, Notes: trimmed(b.Notes), Longitude: at.lng,
+			Latitude: at.lat, AddressID: at.address, PointPrecision: at.precision, PointSource: at.source,
+			Zone: at.zone, CreateDigest: digest, CreatedBy: actor(ctx)})
 		if errors.Is(err, pgx.ErrNoRows) {
 			existing, err := q.GetPlace(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!bytes.Equal(existing.CreateDigest, digest) ||
@@ -887,10 +979,10 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 	if b.Label.Sent && b.Label.Null {
 		return nil, httpapi.Invalid("body.label", "can't be cleared")
 	}
-	lng, lat, err := checkPoint(patchValue(b.Point), "body.point")
-	if err != nil {
+	if _, _, err := checkPoint(patchValue(b.Point), "body.point"); err != nil {
 		return nil, err
 	}
+	tenant, _ := tenancy.FromContext(ctx)
 	var saved store.CustomersPlace
 	err = s.write(ctx, func(q *store.Queries) error {
 		row, err := thePlace(q.LockPlace(ctx, in.PlaceID.UUID()))(in.CustomerID)
@@ -903,7 +995,8 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 		p := store.SavePlaceParams{ID: row.ID, Label: row.Label, Country: row.Country, Lines: row.Lines,
 			DependentLocality: row.DependentLocality, Locality: row.Locality, Region: row.Region,
 			PostalCode: row.PostalCode, SortingCode: row.SortingCode, Notes: row.Notes, Longitude: row.Longitude,
-			Latitude: row.Latitude, UpdatedBy: actor(ctx)}
+			Latitude: row.Latitude, AddressID: row.AddressID, PointPrecision: row.PointPrecision,
+			PointSource: row.PointSource, Zone: row.Zone, UpdatedBy: actor(ctx)}
 		if b.Label.Set() {
 			p.Label = strings.TrimSpace(b.Label.Value)
 		}
@@ -918,8 +1011,8 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 		if b.Notes.Sent {
 			p.Notes = trimmed(patchValue(b.Notes))
 		}
-		if b.Point.Sent {
-			p.Longitude, p.Latitude = lng, lat
+		if err := s.relocate(ctx, tenant, row, &p, b.Address != nil, b.Point); err != nil {
+			return err
 		}
 		saved, err = q.SavePlace(ctx, p)
 		return err
@@ -929,6 +1022,31 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 	}
 	out := toPlace(saved)
 	return &placeOutput{Status: http.StatusOK, ETag: httpapi.VersionTag(out.Version), Body: out}, nil
+}
+
+// relocate moves p, the place row was, to where its address (moved when moved) and point say: a point sent is a
+// person's pin, null puts it back on the address's point, and a new address without one moves it to the address's
+// point, unless it's the same address in Places and the place was on a person's pin, which it keeps. Without Places,
+// only a point sent moves it.
+func (s *Service) relocate(ctx context.Context, tenant uuid.UUID, row store.CustomersPlace, p *store.SavePlaceParams,
+	moved bool, point httpapi.Patch[GeoPoint]) error {
+	if !point.Sent && (!moved || s.places == nil) {
+		return nil
+	}
+	a := Address{Country: p.Country, Lines: p.Lines, DependentLocality: p.DependentLocality, Locality: p.Locality,
+		Region: p.Region, PostalCode: p.PostalCode, SortingCode: p.SortingCode}
+	at, err := s.locate(ctx, tenant, a, patchValue(point), "body.point")
+	if err != nil {
+		return err
+	}
+	if !point.Sent && row.PointSource != nil && *row.PointSource == geo.PersonPin && row.AddressID != nil &&
+		at.address != nil && *at.address == *row.AddressID {
+		// The same address, written another way: the person's pin stays.
+		at.lng, at.lat, at.precision, at.source = row.Longitude, row.Latitude, row.PointPrecision, row.PointSource
+	}
+	p.Longitude, p.Latitude, p.AddressID, p.PointPrecision, p.PointSource, p.Zone =
+		at.lng, at.lat, at.address, at.precision, at.source, at.zone
+	return nil
 }
 
 func (s *Service) deletePlace(ctx context.Context, in *deletePlaceInput) (*struct{}, error) {
@@ -1114,8 +1232,16 @@ func toPlace(r store.CustomersPlace) Place {
 	return Place{ID: typeid.PlaceID(r.ID), CustomerID: typeid.CustomerID(r.CustomerID), Label: r.Label,
 		Address: Address{Country: r.Country, Lines: r.Lines, DependentLocality: r.DependentLocality,
 			Locality: r.Locality, Region: r.Region, PostalCode: r.PostalCode, SortingCode: r.SortingCode},
-		Point: toPoint(r.Longitude, r.Latitude), Notes: r.Notes, Version: r.Version, CreatedAt: r.CreatedAt.UTC(),
+		Point: toPoint(r.Longitude, r.Latitude), AddressID: addressID(r.AddressID), PointPrecision: r.PointPrecision,
+		PointSource: r.PointSource, Zone: r.Zone, Notes: r.Notes, Version: r.Version, CreatedAt: r.CreatedAt.UTC(),
 		UpdatedAt: r.UpdatedAt.UTC(), CreatedBy: userID(r.CreatedBy), UpdatedBy: userID(r.UpdatedBy), DeletedAt: deletedAt(r.DeletedAt)}
+}
+
+func addressID(id *uuid.UUID) *typeid.AddressID {
+	if id == nil {
+		return nil
+	}
+	return new(typeid.AddressID(*id))
 }
 
 func toRole(r store.CustomersRole) CustomerRole {
@@ -1283,9 +1409,11 @@ func clientPlace(p store.CustomersPlace) customersclient.Place {
 	out := customersclient.Place{ID: typeid.PlaceID(p.ID), Customer: typeid.CustomerID(p.CustomerID), Label: p.Label,
 		Notes: s(p.Notes), Deleted: p.DeletedAt.Valid, Address: customersclient.Address{Country: p.Country,
 			Lines: p.Lines, DependentLocality: s(p.DependentLocality), Locality: s(p.Locality), Region: s(p.Region),
-			PostalCode: s(p.PostalCode), SortingCode: s(p.SortingCode)}}
+			PostalCode: s(p.PostalCode), SortingCode: s(p.SortingCode)},
+		AddressID: addressID(p.AddressID), Zone: s(p.Zone)}
 	if p.Longitude != nil && p.Latitude != nil {
 		out.Point = &customersclient.Point{Longitude: *p.Longitude, Latitude: *p.Latitude}
+		out.Precision, out.Source = s(p.PointPrecision), s(p.PointSource)
 	}
 	return out
 }

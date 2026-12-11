@@ -129,6 +129,10 @@ const (
 	// and status (services/fieldservice).
 	JobsRead  = "jobs:read"
 	JobsWrite = "jobs:write"
+	// AddressesRead and AddressesWrite are a workspace's addresses, each one place with its stored point, and the
+	// suggestions while typing one (services/places).
+	AddressesRead  = "addresses:read"
+	AddressesWrite = "addresses:write"
 	// TagsRead and TagsWrite are a workspace's tags and the records they're applied to (services/records), TasksRead
 	// and TasksWrite its tasks (services/tasks), CommentsRead and CommentsWrite the comments on its records and
 	// TimelineRead their timelines (services/activity): a record's life (docs/engineering/records-life.md).
@@ -264,6 +268,10 @@ var catalog = []Scope{
 		"jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ApplicationRecordsWrite, Description: "Make and correct a workspace's application records, and add, " +
 		"change and remove its jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: AddressesRead, Description: "Read a workspace's addresses, with their points on the map, find those in " +
+		"an area, and get suggestions while typing one.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: AddressesWrite, Description: "Add a workspace's addresses, and pin or confirm where they are.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: TagsRead, Description: "Read a workspace's tags and which of its records each is on.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: TagsWrite, Description: "Make, change and delete a workspace's tags, and apply them to records and take " +

@@ -129,8 +129,9 @@ func (s *Service) Register(api huma.API) {
 		Description: "Whether the workspace's members have the assistant (the workspace's own switch, which its " +
 			"owners turn off, and whether it's available now, which also needs the installation to have a model " +
 			"provider), and the model its metered AI work runs on: its owners' choice, or its plan's default, with " +
-			"the choices the installation offers. Setup and help conversations run on the installation's own " +
-			"model, the same for every workspace. Any member may read it.",
+			"the choices the installation offers. The onboarding interview runs on the installation's setup " +
+			"model, the same for every workspace; the assistant's conversations on the workspace's, each keeping " +
+			"the model it started on. Any member may read it.",
 	}, s.getPolicy)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-ai-policy", Method: http.MethodPut, Path: policyPath, Tags: tags,
@@ -164,8 +165,8 @@ type Policy struct {
 type ModelPolicy struct {
 	Choice      string        `json:"choice" doc:"The owners' choice for the workspace's metered AI work: a role (fast, standard or deep), a model as provider:id, or empty for the plan's default." example:"standard"`
 	DefaultRole string        `json:"default_role" enum:"fast,standard,deep" doc:"The role the workspace's plan defaults to, which metered AI work runs on while the choice is empty." example:"fast"`
-	Effective   ModelInfo     `json:"effective" doc:"The model the workspace's metered AI work runs on now."`
-	Setup       ModelInfo     `json:"setup" doc:"The model setup and help conversations run on: the installation's, the same for every workspace, free to it."`
+	Effective   ModelInfo     `json:"effective" doc:"The model the workspace's AI work runs on now: a new assistant conversation starts on it, and keeps it."`
+	Setup       ModelInfo     `json:"setup" doc:"The model the onboarding interview runs on: the installation's, the same for every workspace, free to it."`
 	Options     []ModelOption `json:"options" nullable:"false" doc:"What the owners may choose: each role, then each model the installation offers."`
 }
 

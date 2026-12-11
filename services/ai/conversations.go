@@ -205,13 +205,16 @@ func (s *Service) createConversation(ctx context.Context, in *createConversation
 	if purpose == purposeOnboarding && !a.manages() {
 		return nil, huma.Error403Forbidden("The onboarding interview is for the workspace's owners and admins.")
 	}
+	// The model it keeps for its whole life (docs/engineering/assistant.md#models-for-setup-and-for-work), chosen as it
+	// starts.
+	model := s.startingRoute(ctx, a, purpose).model.Ref().String()
 	var c store.AiConversation
 	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
 		c, err = store.New(tx).CreateConversation(ctx, store.CreateConversationParams{UserID: a.user,
-			Purpose: purpose})
+			Purpose: purpose, Model: model})
 		return err
 	})
 	if err != nil {

@@ -74,10 +74,11 @@ as the foundation lands, each additive:
 - **Search** through the core's search rather than each list's `q`; **tags** through the core's tags, left out until
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
-  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
-  `places`' addresses, with their point (only entered or seeded now) and zone from there, and their unit, entrance
-  pin, handoff, instructions and encrypted gate code, captured in four steps, as
-  [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
+  and an authority; parties (payer, served at); nesting; billing details and tax IDs. A place's unit, kind,
+  building, handoff, instructions and encrypted gate code, and the address book as capture's first step, as
+  [the time, place and money design](time-place-money.md#one-address-many-uses) has it. A place already names its
+  `places` address and takes its point, precision, source and zone from there ([places](places.md)); what's left of
+  that move is in [Places, the rest](#places-the-rest).
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
   `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
@@ -336,6 +337,32 @@ events. Still to come:
 
 **Waits on:** receivables and payments wait on Invoicing and Payments, actual drive time on the field app's clock
 events, and time zones on the workspace's settings. Backfill can start now.
+
+### Places, the rest
+
+[Places](places.md) keeps each address once, with its stored point, and Customers' places name it. Still to come:
+
+- **Customers' contract step.** A place keeps its own copy of the address and point beside `address_id`. Once every
+  place has one (a job resolving those made before, or saved while Places wasn't wired, and seeded ones), readers
+  take the address and point from Places through its client or changes feed, and a later migration drops the copied
+  columns. A place's point is copied when it's saved: one whose address Places places later (the seed geocode timed
+  out) keeps none until it's saved again, or until it follows Places' changes feed.
+- **The map.** The capture's confirm step takes the entrance pin as two coordinates; a map to drop it on, centred on
+  the seed point, with the radius drawn, takes their place (`PinFields` in the web app's `_places/address-capture.tsx`)
+  and needs a map tile provider behind a connector, as routing's map does.
+- **Validation and deliverability.** `deliverability` is a column nothing fills: a `Validator` provider contract and
+  its feedback, as [the design](time-place-money.md#geocoding-behind-a-provider) has it, with `needs_review`'s changed
+  parts shown to the person.
+- **Another provider.** Nominatim is the one adapter. A commercial geocoder plugs in behind `geo.Geocoder` with its
+  retention (`Keep`), through a connector, and metering of its calls, once there's one.
+- **A Nominatim app in each environment.** `GEOCODER_URL` is `none` in staging and production: a Fly app on Flycast,
+  as routing's, with the region's import in its image or on a volume.
+- **Events.** Places' changes reach other services through its changes feed and client today; an
+  `address.placed` event joins the event spine with each service's own events.
+- **PostGIS for areas.** The B-tree box index answers radius and polygon searches today; areas, their membership and
+  previews over many polygons move to PostGIS when they're built.
+
+**Waits on:** the map needs a tile provider; validation needs a provider; the contract step can start now.
 
 ## Platform
 

@@ -71,6 +71,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
+	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
@@ -116,6 +117,8 @@ import (
 	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/objects"
 	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
+	"github.com/flagon-io/harbinger/services/places"
+	placesclient "github.com/flagon-io/harbinger/services/places/client"
 	"github.com/flagon-io/harbinger/services/records"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/reporting"
@@ -161,6 +164,8 @@ type platform struct {
 	records    *records.Service
 	// applicationRecords keeps regulated application records, a core record type.
 	applicationRecords *applicationrecords.Service
+	// places is the core's addresses: each place once in a workspace, with its stored point, precision and source.
+	places *places.Service
 	// routing is the Routing app: territories, and days planned into each technician's route.
 	routing *routing.Service
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
@@ -192,6 +197,8 @@ type platform struct {
 	// contactsClient is how Customers (and the apps on it) reach Contacts; customersClient how apps reach Customers.
 	contactsClient  *contactsclient.Client
 	customersClient *customersclient.Client
+	// placesClient is how Customers (and every service keeping an address) reaches Places, the same way.
+	placesClient *placesclient.Client
 	// direct are the hosted services' databases straight to Postgres, by pool, for LISTEN alone (loadDirects): empty
 	// where nothing listens.
 	direct directs
@@ -269,7 +276,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		objects: objects.New(ps.of("objects")), records: records.New(ps.of("records")),
 		applicationRecords: applicationrecords.New(ps.of(applicationrecords.Name)),
 		routing:            routing.New(ps.of("routing")), fieldservice: fieldservice.New(ps.of("fieldservice")),
-		tasks: tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
+		places: places.New(ps.of("places")),
+		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
 		files: filesservice.New(ps.of("files")), reporting: reporting.New(ps.of(reporting.Name)),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
@@ -288,6 +296,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(p.parts["contacts"])
 	p.customersClient = customersclient.New(p.parts["customers"])
+	p.placesClient = placesclient.New(rpc.InProcess("places", p.places.Internal(), keys))
 	p.objectsClient = objectsclient.New(rpc.InProcess("objects", p.objects.Internal(), keys))
 	p.recordsClient = recordsclient.New(rpc.InProcess("records", p.records.Internal(), keys))
 	p.declareObjects()
@@ -324,7 +333,7 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
-	p.customers.WithContacts(p.contactsClient)
+	p.customers.WithContacts(p.contactsClient).WithPlaces(p.placesClient)
 	p.messaging.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
@@ -369,7 +378,7 @@ var calls = map[string][]string{
 	"apps":         {"tenants", "identity"},
 	"tenants":      {"identity", "apps", "billing"},
 	"billing":      {"tenants"},
-	"customers":    {"contacts"},
+	"customers":    {"contacts", "places"},
 	"messaging":    {"contacts"},
 	"sales":        {"contacts", "customers"},
 	"ai":           {"tenants", "apps", "identity"},
@@ -388,7 +397,7 @@ var calls = map[string][]string{
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
-		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.reporting}
+		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.reporting}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -549,6 +558,9 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["customers"] != "" {
 		p.customersClient = customersclient.New(p.parts["customers"])
 	}
+	if u := in.URLs["places"]; u != "" {
+		p.placesClient = placesclient.New(rpc.Remote("places", u, p.keys.Signer))
+	}
 	if u := in.URLs["objects"]; u != "" {
 		p.objectsClient = objectsclient.New(rpc.Remote("objects", u, p.keys.Signer))
 	}
@@ -597,7 +609,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"connectors": p.connectors.Internal(), "agreements": p.agreements.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling": p.scheduling.Internal(), "fieldservice": p.fieldservice.Internal(), "files": p.files.Internal(),
 		"tasks": p.tasks.Internal(), "activity": p.activity.Internal(), "messaging": p.messaging.Internal(),
-		"routing": p.routing.Internal(), applicationrecords.Name: p.applicationRecords.Internal()}
+		"routing": p.routing.Internal(), applicationrecords.Name: p.applicationRecords.Internal(),
+		"places": p.places.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -1268,6 +1281,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// The geocoder Places places addresses with: required outside local, none included, so addresses are never left
+	// without points because nobody said.
+	geocoder, err := geo.LoadConfig(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	log := logger(cfg)
 	setDefault(log)
 	// Each role's model, and the fallback, checked against the model registry: one that isn't there, or is retired,
@@ -1366,6 +1385,9 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
 		WithRedirectURI(cfg.Sites.AppURL("/connections/callback")).WithNotifications(cfg.PublicURL)
 	p.routing.WithSolver(solver.Solver(nil), solver.Engine())
+	if g := geocoder.Geocoder(nil); g != nil {
+		p.places.WithGeocoder(g)
+	}
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)
@@ -1374,7 +1396,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
-		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider))
+		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind())
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
 

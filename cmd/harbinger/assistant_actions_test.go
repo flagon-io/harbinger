@@ -340,3 +340,45 @@ func TestAssistantBriefs(t *testing.T) {
 		t.Errorf("the member's briefing lacks the requests every member sees: %s", member.Content)
 	}
 }
+
+// A conversation keeps one model through every step of a turn, the action's and after it
+// (docs/engineering/assistant.md#models-for-setup-and-for-work): the workspace's own, which each workspace's owners
+// choose for theirs alone.
+func TestAssistantActsOnItsConversationsModel(t *testing.T) {
+	t.Parallel()
+	w := newActionsWorld(t,
+		ai.Call("", "call_1", "find_actions", `{"query":"list the teams"}`),
+		ai.Call("", "call_2", "call_action", `{"name":"list-workspace-teams","arguments":"{}","summary":""}`),
+		ai.Say("You have no teams yet."),
+		ai.Say("Hello, Globex."),
+	)
+	globexPolicy := "/workspaces/" + w.globex.ID.String() + "/ai-policy"
+	if rec := w.a.do(w.bob.Token, http.MethodPut, globexPolicy, `{"model_choice":"deep"}`); rec.Code != http.StatusOK {
+		t.Fatalf("Globex choosing deep: %d %s", rec.Code, rec.Body)
+	}
+	effective := func(p person, ws seed.Workspace) string {
+		var policy ai.Policy
+		decodeJSON(t, w.a.do(p.Token, http.MethodGet, "/workspaces/"+ws.ID.String()+"/ai-policy", ""), &policy)
+		_, id, _ := strings.Cut(policy.Model.Effective.ID, ":")
+		return id
+	}
+	acmeModel, globexModel := effective(w.alice, w.acme), effective(w.bob, w.globex)
+	if acmeModel == globexModel {
+		t.Fatalf("both workspaces on %s", acmeModel)
+	}
+
+	w.ask(t, w.alice, w.acme, "What teams do we have?")
+	w.ask(t, w.bob, w.globex, "Hi")
+	reqs := w.script.Requests()
+	if len(reqs) != 4 {
+		t.Fatalf("%d requests", len(reqs))
+	}
+	for i, r := range reqs[:3] {
+		if r.Model != acmeModel {
+			t.Errorf("Acme's step %d asked %s, want the workspace's %s", i, r.Model, acmeModel)
+		}
+	}
+	if reqs[3].Model != globexModel {
+		t.Errorf("Globex's conversation asked %s, want its owners' choice %s", reqs[3].Model, globexModel)
+	}
+}

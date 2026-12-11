@@ -77,6 +77,7 @@ type (
 	entry         struct{}
 	territory     struct{}
 	routePlan     struct{}
+	address       struct{}
 	file          struct{}
 	fileVersion   struct{}
 	sender        struct{}
@@ -129,6 +130,7 @@ func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
 func (territory) prefix() string     { return "territory" }
 func (routePlan) prefix() string     { return "routeplan" }
+func (address) prefix() string       { return "addr" }
 func (sender) prefix() string        { return "sender" }
 func (msgTemplate) prefix() string   { return "msgtemplate" }
 func (outMessage) prefix() string    { return "outmsg" }
@@ -309,6 +311,8 @@ type (
 	TerritoryID = ID[territory]
 	// RoutePlanID is an ID starting routeplan_.
 	RoutePlanID = ID[routePlan]
+	// AddressID is an ID starting addr_.
+	AddressID = ID[address]
 	// FileID is an ID starting file_.
 	FileID = ID[file]
 	// FileVersionID is an ID starting filever_.
@@ -376,6 +380,7 @@ var Types = []Type{
 	{"deal", "A deal in a sales pipeline."},
 	{"territory", "A territory: an area technicians work on given weekdays."},
 	{"routeplan", "A route plan: a day of visits ordered into each technician route."},
+	{"addr", "An address: one place in a workspace, by its match key, with its stored point, precision and source."},
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},

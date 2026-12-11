@@ -87,13 +87,13 @@ async function AI({ slug }: { slug: Promise<string> }) {
   );
 }
 
-/** The models the workspace runs on now: setup and help's, and its metered work's. */
+/** The models the workspace runs on now: the setup interview's, and Ask's and its metered work's. */
 function Models({ model }: { model: ModelPolicy }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-      <dt className="text-muted-foreground">Setup and help</dt>
+      <dt className="text-muted-foreground">Setup interview</dt>
       <dd>{model.setup.name}, the same for every workspace, and not billed</dd>
-      <dt className="text-muted-foreground">Metered AI work</dt>
+      <dt className="text-muted-foreground">Ask and metered AI work</dt>
       <dd>
         {model.effective.name}
         {model.effective.status === "deprecated" &&
