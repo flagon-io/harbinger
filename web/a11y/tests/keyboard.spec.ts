@@ -127,7 +127,7 @@ test.describe("signed out", () => {
       await visit(page, `${origins.www}/pricing`);
       const header = page.locator("header");
       for (const control of [
-        header.getByRole("link", { name: "Harbinger home" }),
+        header.getByRole("link", { name: "Harbinger", exact: true }),
         header.getByRole("link", { name: "Sign up" }),
         header.getByRole("button", { name: "Menu" }),
       ]) {

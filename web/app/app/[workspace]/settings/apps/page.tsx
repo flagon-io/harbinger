@@ -6,7 +6,7 @@ import { ForAppManagers } from "@/app/_apps/workspace-apps";
 import { MembersOnly } from "@/app/[workspace]/members-only";
 import { appsBase } from "@/lib/apps";
 
-export const metadata: Metadata = { title: "Registered apps" };
+export const metadata: Metadata = { title: "Apps" };
 
 // The apps the workspace has registered (GET /workspaces/{id}/apps), the newest first, a page at a time, for its owners
 // and admins: each with its own page. Registering one is /<slug>/settings/apps/new.

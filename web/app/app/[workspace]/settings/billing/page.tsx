@@ -18,7 +18,7 @@ import { BillingHeader, planFacts } from "./billing-header";
 import { Month } from "./month";
 import { PaymentMethods } from "./payment-methods";
 
-export const metadata: Metadata = { title: "Billing" };
+export const metadata: Metadata = { title: "Billing and plans" };
 
 // A workspace's plan, what it allows, and, for its owners, a complimentary grant's kind and end, the card it's paid
 // with and the month so far. Where the install doesn't bill, the workspace has no plan, and its owners see what the

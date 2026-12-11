@@ -4,7 +4,14 @@ import Link from "next/link";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 
 import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
@@ -56,6 +63,9 @@ export default async function TeamsPage({ params, searchParams }: PageProps<"/[w
           {res.data.length === 0 && !page ? (
             <Empty className="border">
               <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <UsersRoundIcon aria-hidden />
+                </EmptyMedia>
                 <EmptyTitle>{filter ? "No team matches" : "No teams yet"}</EmptyTitle>
                 <EmptyDescription>
                   {filter
@@ -65,6 +75,11 @@ export default async function TeamsPage({ params, searchParams }: PageProps<"/[w
                       : "When the owners or admins make one, it's listed here."}
                 </EmptyDescription>
               </EmptyHeader>
+              {!filter && creates && (
+                <EmptyContent>
+                  <NewTeamDialog slug={slug} workspaceId={id} />
+                </EmptyContent>
+              )}
             </Empty>
           ) : (
             <SettingsList label="Teams">

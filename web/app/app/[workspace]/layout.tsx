@@ -66,7 +66,7 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
             </Suspense>
           }
         />
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <WorkspaceHeader
             workspace={
               <Suspense fallback={<Skeleton className="h-4 w-32" />}>

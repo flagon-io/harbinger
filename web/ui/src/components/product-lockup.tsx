@@ -15,13 +15,13 @@ type ProductLockupProps = Omit<useRender.ComponentProps<"span">, "children"> & {
 };
 
 // Measured, as Wordmark's are, in cap heights of the wordmark's face (CSS's cap unit), so they follow whatever face
-// --font-wordmark names. The mark is the full lockup's height; the slash is spaced evenly between it and the name, by
-// eye (brand.ts says how).
+// --font-wordmark names. The mark and the name are the full lockup's, mark, gap and all; the slash is spaced evenly
+// between the name and the product's (brand.ts says how).
 const markHeight = `${lockup.markHeight}cap`;
 const markWidth = (lockup.markHeight * mark.width) / mark.height;
+const gap = `${markWidth * lockup.gap}cap`;
 const slashStyle = {
-  marginInlineStart: `${markWidth * (productLockup.space - productLockup.nudge)}cap`,
-  marginInlineEnd: `${markWidth * (productLockup.space + productLockup.nudge)}cap`,
+  marginInline: `${markWidth * productLockup.space}cap`,
   transform: `translateY(-${productLockup.lift}cap)`,
 };
 
@@ -31,14 +31,14 @@ export function productLabel(product: string) {
 }
 
 /**
- * A product of Harbinger's own, such as the docs: the mark, a slash, then the product's name, on one baseline. The mark
- * and the name are sized as the full lockup's mark and word are, so the name sits on the mark's baseline and, being as
- * tall in capitals, on its middle. The slash is muted (the text's color at half strength, so it's quieter on any
- * ground), spaced evenly, unselectable (copying the header gives "Docs", never "/ Docs") and hidden from assistive
- * technology. The mark is in the text's color unless markColor says otherwise.
+ * A product of Harbinger's own, such as the docs: Harbinger's lockup (the mark and the name, written in full, as the
+ * brand always is), a slash, then the product's name, on one baseline. The product's name is set as Harbinger's is, in
+ * the wordmark's capitals. The slash is muted (the text's color at half strength, so it's quieter on any ground),
+ * spaced evenly, unselectable and hidden from assistive technology, so copying the header gives "Harbinger Docs",
+ * never "Harbinger / Docs". The mark is in the text's color unless markColor says otherwise.
  *
  * Rendered as something to name, such as a link home (render={<Link href="/" />}) or a dialog's title, that element is
- * labelled "Harbinger Docs" and the mark is hidden inside it. As a plain span, the mark says "Harbinger" itself.
+ * labelled "Harbinger Docs". The mark is always hidden: the name beside it says "Harbinger".
  */
 export function ProductLockup({ product, size, markColor, render, className, style, ...props }: ProductLockupProps) {
   const named = render !== undefined;
@@ -55,7 +55,8 @@ export function ProductLockup({ product, size, markColor, render, className, sty
         "aria-label": named ? productLabel(product) : undefined,
         children: (
           <>
-            <LogoMark size={markHeight} title={named ? "" : "Harbinger"} style={{ color: markColor }} />
+            <LogoMark size={markHeight} title="" style={{ marginInlineEnd: gap, color: markColor }} />
+            Harbinger
             <span
               aria-hidden
               data-slot="product-lockup-slash"
@@ -63,6 +64,9 @@ export function ProductLockup({ product, size, markColor, render, className, sty
               style={slashStyle}
             >
               /
+            </span>
+            <span data-slot="product-lockup-space" className="sr-only">
+              {" "}
             </span>
             {product}
           </>

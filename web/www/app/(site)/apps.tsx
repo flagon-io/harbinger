@@ -20,6 +20,7 @@ import Link from "next/link";
 
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { StatusBadge, type Tone } from "@harbinger/ui/components/status-badge";
+import { Badge } from "@harbinger/ui/components/ui/badge";
 import {
   Card,
   CardAction,
@@ -77,10 +78,16 @@ export function AreaGrid() {
                     </CardTitle>
                     <CardDescription className="text-pretty">{area.summary}</CardDescription>
                   </CardHeader>
-                  <CardContent className="mt-auto font-mono text-xs/relaxed text-muted-foreground">
-                    {appsIn(area.slug)
-                      .map((m) => m.name)
-                      .join(" · ")}
+                  <CardContent className="mt-auto">
+                    <ul aria-label={`${area.name} apps`} className="flex flex-wrap gap-1.5">
+                      {appsIn(area.slug).map((m) => (
+                        <li key={m.slug}>
+                          <Badge variant="outline" className="text-muted-foreground">
+                            {m.name}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
                   </CardContent>
                 </Card>
               </Link>
