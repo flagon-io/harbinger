@@ -40,12 +40,14 @@ func (s *Service) Components() []migrate.Source {
 	return []migrate.Source{jobs.Migrations(Name), export.LedgerMigrations(Name)}
 }
 
-// Background implements service.Background: the service's job runner, until ctx ends.
+// Background implements service.Background: the service's job runner, until ctx ends: models' lifecycles, and usage
+// recorded in billing's ledger (billing.go).
 func (s *Service) Background(ctx context.Context) error { return s.runner().Run(ctx) }
 
 func (s *Service) runner() *jobs.Runner {
 	r := jobs.NewRunner(queue, s.pool, jobs.NewPacer(s.pool), slog.Default())
-	r.Register(jobs.Kind{Name: lifecycleKind, Handler: s.lifecycleJob, Lease: time.Minute})
+	r.Register(jobs.Kind{Name: lifecycleKind, Handler: s.lifecycleJob, Lease: time.Minute},
+		jobs.Kind{Name: billingKind, Handler: s.billJob, Concurrency: 4, Lease: time.Minute})
 	return r
 }
 

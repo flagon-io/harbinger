@@ -33,6 +33,8 @@ var ErrUsage = errors.New("billing: not usage")
 var Counting = map[string]string{
 	"requests": "API and MCP requests acting in the workspace, by a token or an app. The app's own requests, in " +
 		"someone's browser, aren't counted.",
+	"ai": "The model cost of the assistant's work in the workspace, at the providers' published prices. Setup and " +
+		"help are free, and never counted.",
 }
 
 // Waiting is why a meter with no recorder yet reads zero, by its ID.
@@ -44,8 +46,6 @@ var Waiting = map[string]string{
 	"envelopes": "Not counted yet: signing isn't built yet.",
 	"email": "Not counted yet: nothing sends notification email yet. Account email (sign-in codes, invitations, " +
 		"security notices) is free, and never counted.",
-	"ai": "Not counted yet: the assistant's metered work doesn't report here yet. What the workspace's AI " +
-		"costs this month is on its AI settings page.",
 }
 
 // Record records usage in workspace's ledger: quantity of meter, in its raw measure, at at, by the recorder's

@@ -385,7 +385,8 @@ func (p platform) wire() {
 	p.files.WithObjects(p.objectsClient, p.recordsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
-	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient})
+	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient}).
+		WithBilling(p.billingClient)
 	// A workspace's export is every part's, in this order (the archive's folders); the security log's, the
 	// platform's own, the exports service reads itself.
 	parts := make([]export.Part, 0, len(exportParts))
@@ -459,7 +460,7 @@ var calls = map[string][]string{
 	"customers":    {"contacts", "places"},
 	"messaging":    {"contacts"},
 	"sales":        {"contacts", "customers"},
-	"ai":           {"tenants", "apps", "identity"},
+	"ai":           {"tenants", "apps", "identity", "billing"},
 	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
 	"webhooks":     producing,
 	"connectors":   {"tenants"},

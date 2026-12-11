@@ -18,7 +18,7 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
   workspace whose owners changed its policy (without one, the assistant is on, on the plan's default model);
   `ai.conversations` and `ai.messages`, each conversation its person's alone, which every query holds to by naming
   them, and keeping the model it started on; `ai.usage`, what each model call used, on which provider and model, with
-  which prompt version, and whether it was priced;
+  which prompt version, whether it was priced, and when billing's ledger recorded it;
   `ai.proposals`, the changes a tool proposed, each decided once by its person; `ai.limits`, the limits on asking; and
   `ai.idempotency_keys`. One table is global: `ai.monthly_costs`, each workspace's calls and cost a month, metered and
   not, kept by triggers on `ai.usage` as calls are recorded or deleted, the aggregate the operators' ranking reads, and
@@ -39,10 +39,13 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
   kind versioned by a hash of its instructions and tools; who's asking is the context kept with each of the person's
   messages, as data, and an assistant conversation's first message carries what setup decided.
 - **Its limits** (`limits.go`): `MessagesPerPerson` an hour and `MessagesPerWorkspace` a day; past either, 429.
-- **Its job** (`lifecycle.go`): daily, in each workspace whose owners chose a model, the model's lifecycle: its owners
-  told once it's deprecated, and the workspace moved to its plan's default once it's retired.
+- **Its jobs**: daily, in each workspace whose owners chose a model, the model's lifecycle (`lifecycle.go`): its owners
+  told once it's deprecated, and the workspace moved to its plan's default once it's retired; and each metered, priced
+  call's cost recorded in billing's ledger (`billing.go`), under the `ai` meter, by a job a trigger on `ai.usage`
+  queues with the call, retried until billing answers, then the call marked billed (`billed_at`).
 - **What it calls**: the tenants service, through its client, for what's set up in a workspace (`Setups`), the
-  workspace's entitlements, its owners, and its name for the operators (`Workspaces`); the apps service, through its client, for the official
+  workspace's entitlements, its owners, and its name for the operators (`Workspaces`); the billing service, through
+  its client, to record the workspace's AI usage in its ledger (`Billing`); the apps service, through its client, for the official
   catalog, its recommendation, and the workspace's setup plan, read and saved as the person (`SetupPlans`); and the
   identity service, to email the owners (`Teller`).
 - **What changes** it records to the security log: `workspace.assistant.turned_on` and `.turned_off`,

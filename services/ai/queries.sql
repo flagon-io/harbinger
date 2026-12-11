@@ -67,6 +67,16 @@ INSERT INTO ai.usage (user_id, conversation_id, provider, model, prompt_version,
 VALUES (@user_id, @conversation_id, @provider, @model, @prompt_version, @input_tokens, @output_tokens,
         @cache_read_tokens, @cache_write_tokens, @cost_micros, @priced, @metered);
 
+-- Billing a call (billing.go): read and marked in the workspace, by the call's ID.
+
+-- name: UsageToBill :one
+-- A call queued for billing, as it is now: gone once its workspace's purge removed it.
+SELECT id, cost_micros, created_at, billed_at FROM ai.usage WHERE id = @id;
+
+-- name: MarkUsageBilled :exec
+-- Billing's ledger recorded the call: once.
+UPDATE ai.usage SET billed_at = now() WHERE id = @id AND billed_at IS NULL;
+
 -- name: SetModelChoice :one
 -- The owners' choice of model for the workspace's metered AI work; a new choice is one they've not been told about.
 INSERT INTO ai.policies (model_choice, updated_by) VALUES (@model_choice, @updated_by)

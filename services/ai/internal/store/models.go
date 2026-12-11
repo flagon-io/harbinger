@@ -99,4 +99,5 @@ type AiUsage struct {
 	Provider         string
 	Priced           bool
 	PromptVersion    string
+	BilledAt         *time.Time
 }

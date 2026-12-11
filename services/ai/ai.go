@@ -51,6 +51,7 @@ type Service struct {
 	layout    mail.Layout
 	keys      *idempotency.Keys
 	actions   Actions
+	billing   Billing
 }
 
 // Workspaces is what the service asks tenants about a workspace: its entitlements (its plan's default model role,
