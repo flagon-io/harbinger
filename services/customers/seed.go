@@ -12,9 +12,18 @@ import (
 	"github.com/flagon-io/harbinger/services/customers/internal/store"
 )
 
-// Seeder returns the seed.Seeder that makes a seeded workspace's customers (seed.DemoCustomers), each held by the
-// person Contacts seeds for it (seed.Customer.ContactID), billed in US dollars, with its one place, labelled Home, at
-// its address and point. Their IDs are the seed's, fixed: the apps that serve these customers name them. It writes in
+// kindOf is the kind of contact holding c, which a customer records too: an organization for a business, a person
+// otherwise.
+func kindOf(c seed.Customer) string {
+	if c.Organization {
+		return contactsclient.KindOrganization
+	}
+	return contactsclient.KindPerson
+}
+
+// Seeder returns the seed.Seeder that makes a seeded workspace's customers, each held by the contact Contacts seeds
+// for it (seed.Customer.ContactID), a person or an organization as it is, billed in US dollars, with its one place,
+// a person's Home or a business's Office (seed.Customer.Labels), at its address and point. Their IDs are the seed's, fixed: the apps that serve these customers name them. It writes in
 // the workspace's tenant, its own tables only, after Contacts has seeded the holders.
 func (s *Service) Seeder(ws seed.Workspace, customers []seed.Customer) seed.Seeder {
 	return seeder{s: s, ws: ws, customers: customers}
@@ -34,13 +43,14 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 		q := store.New(tx)
 		for _, c := range sd.customers {
 			if _, err := q.SeedCustomer(ctx, store.SeedCustomerParams{ID: c.ID.UUID(), ContactID: c.ContactID().UUID(),
-				Kind: contactsclient.KindPerson, Name: c.Name, Currency: new("USD"), CreateDigest: seed.Digest(c.ID),
+				Kind: kindOf(c), Name: c.Name, Currency: new("USD"), CreateDigest: seed.Digest(c.ID),
 				Reset: reset}); err != nil {
 				return fmt.Errorf("%s: %w", c.ID, err)
 			}
 			p := c.Place
+			_, _, label := c.Labels()
 			if _, err := q.SeedPlace(ctx, store.SeedPlaceParams{ID: p.ID.UUID(), CustomerID: c.ID.UUID(),
-				Label: "Home", Country: p.Country, Lines: p.Lines, Locality: &p.Locality, Region: &p.Region,
+				Label: label, Country: p.Country, Lines: p.Lines, Locality: &p.Locality, Region: &p.Region,
 				PostalCode: &p.PostalCode, Longitude: new(sixDecimals(p.Point.Longitude)), Latitude: new(sixDecimals(p.Point.Latitude)),
 				CreateDigest: seed.Digest(p.ID), Reset: reset}); err != nil {
 				return fmt.Errorf("%s: %w", p.ID, err)

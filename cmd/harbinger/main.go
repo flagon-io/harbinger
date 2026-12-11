@@ -902,17 +902,22 @@ func logger(cfg config.Config) *slog.Logger {
 // runSeed makes the seeded accounts and apps (internal/seed) in this environment's database, as the app role, under
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
-// Harbinger's workspace and of the demo's, or invites them (seed.Owners), logging how many, never who; and installs
-// Harbinger's own apps on the seeded workspaces seed.Installs names, as their owners would.
+// Harbinger's workspace and of the demo's: with SEED_WORKSPACE_OWNER_PASSWORD, as seeded accounts with that password
+// (seed.OwnerAccounts), so a database reset from nothing has them again; without it, their own accounts, or an
+// invitation for those who have none yet (seed.Owners). It logs how many, never who. And it installs Harbinger's own
+// apps on the seeded workspaces seed.Installs names, as their owners would.
 //
 // The seeds, in order, each a plain name and what it's for:
 //
 //   - accounts: the seeded people to sign in as, one for each situation worth trying (seed.Accounts), and their
 //     workspaces.
-//   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names.
+//   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names: seeded
+//     accounts among the rest with SEED_WORKSPACE_OWNER_PASSWORD, else found or invited here.
 //   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps).
 //   - installs: Harbinger's own apps on the seeded workspaces that have them (seed.Installs), installed as their
-//     owners would: Pipeline on Northwind and on the demo.
+//     owners would: Pipeline on Northwind, on Harbinger's own and on the demo, and Field service on the demo.
+//   - harbinger: Harbinger's own workspace as a working software company has it (seed.HarbingerCustomers, its
+//     catalog, pipeline and deals): businesses at their offices, what it sells, and deals at every stage.
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
 //     records from each app's own seeder after.
 //   - demo catalog: what the demo sells, four services and three products in US dollars (seed.DemoItems).
@@ -951,6 +956,16 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	if err != nil {
 		return err
 	}
+	// With a password for them, the real owners are seeded accounts like any other, owners where the seed says, and
+	// nobody is left to invite.
+	ownerAccounts, err := seed.OwnerAccounts(getenv, env)
+	if err != nil {
+		return err
+	}
+	if len(ownerAccounts) > 0 {
+		emails = nil
+	}
+	everyone := append(seed.Everyone(), ownerAccounts...)
 	ps, err := openPools(ctx, getenv, env, names(), true, database.Open)
 	if err != nil {
 		return err
@@ -961,8 +976,13 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	// The demo's jobs, around today: the same for Scheduling's visits and for Field service's jobs.
 	now := time.Now()
 	jobs := func() []seed.Job { return seed.DemoJobs(now) }
-	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
-		p.apps.Installs(seed.Installs), p.objects.Seeder(), p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
+	if err := seed.Run(ctx, env, mode, everyone, p.identity, owners, p.apps.Seeder(seed.Apps),
+		p.apps.Installs(seed.Installs), p.objects.Seeder(),
+		p.contacts.Seeder(seed.Harbinger, seed.HarbingerCustomers),
+		p.customers.Seeder(seed.Harbinger, seed.HarbingerCustomers),
+		p.sales.Seeder(seed.Harbinger, seed.HarbingerPipeline, seed.HarbingerDeals, seed.HarbingerSalesLead.ID),
+		p.catalog.Seeder(seed.Harbinger, seed.HarbingerItems),
+		p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
 		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
 		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID),
 		p.catalog.Seeder(seed.Demo, seed.DemoItems), p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
@@ -974,8 +994,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		version = "dev"
 	}
 	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Everyone()), "apps", len(seed.Apps),
-			"owners", owners.Owners, "owners_invited", owners.Invited)
+		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(everyone), "apps", len(seed.Apps),
+			"owners", owners.Owners+len(ownerAccounts), "owners_invited", owners.Invited)
 	return nil
 }
 
@@ -989,7 +1009,7 @@ func release(ctx context.Context, getenv func(string) string) error {
 	// changes: it would stop the API starting anyway.
 	if env, err := config.LoadEnv(getenv); err != nil {
 		return err
-	} else if _, err := seed.LoadOwners(getenv, env); err != nil {
+	} else if _, err := seed.OwnerAccounts(getenv, env); err != nil {
 		return err
 	}
 	if err := runMigrate(ctx, getenv); err != nil {
@@ -1023,7 +1043,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	// Seeding reads SEED_WORKSPACE_OWNERS, not serving; but set where nothing is seeded, or set wrong, it stops the API
 	// here, at its start, rather than at a seeding nobody watches.
-	if _, err := seed.LoadOwners(getenv, cfg.Env); err != nil {
+	if _, err := seed.OwnerAccounts(getenv, cfg.Env); err != nil {
 		return err
 	}
 	// What this process runs, and where everything else does: it must reach each service it doesn't host. An app's

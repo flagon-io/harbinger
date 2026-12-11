@@ -20,6 +20,15 @@ func (c Customer) ContactID() typeid.ContactID {
 	return typeid.ContactID(id)
 }
 
+// Labels are what its email, phone and place are labelled: a business's at work, at its office; a person's at home,
+// their phone their mobile.
+func (c Customer) Labels() (email, phone, place string) {
+	if c.Organization {
+		return "work", "work", "Office"
+	}
+	return "home", "mobile", "Home"
+}
+
 // E164 is the customer's phone as contacts keep it: E.164, "+13025550101".
 func (c Customer) E164() string {
 	return strings.NewReplacer(" ", "", "-", "").Replace(c.Phone)

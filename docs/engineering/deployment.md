@@ -190,15 +190,16 @@ run anywhere but local, test and staging.
 
 Each seed has a plain name and one purpose (`runSeed` in [`cmd/harbinger`](../../cmd/harbinger/main.go) lists them):
 
-| Seed          | What it's for                                                                                                                               |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| accounts      | The seeded people to sign in as, one for each situation worth trying, and their workspaces                                                  |
-| owners        | The Harbinger workspace's and the demo's real owners, the people `SEED_WORKSPACE_OWNERS` names                                              |
-| apps          | Harbinger's own app and a developer's, installed and asked for, and Harbinger's apps the seeded workspaces have (Field service on the demo) |
-| demo          | A sample recurring home-services company, for walkthroughs ([`demo.go`](../../internal/seed/demo.go))                                       |
-| demo catalog  | What the demo sells: four services and three products, in US dollars ([`demo_work.go`](../../internal/seed/demo_work.go))                   |
-| demo schedule | The demo's four technicians, bookable weekdays 8:00 to 17:00 in Delaware's zone, and their jobs' visits                                     |
-| demo jobs     | A week of jobs around the day it's seeded: done, under way and scheduled, three a day for each technician, and six new ones to dispatch     |
+| Seed          | What it's for                                                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| accounts      | The seeded people to sign in as, one for each situation worth trying, and their workspaces                                                                                                        |
+| owners        | The Harbinger workspace's and the demo's real owners, the people `SEED_WORKSPACE_OWNERS` names                                                                                                    |
+| harbinger     | Harbinger's own workspace as a working software company: its team, fifteen businesses at their offices, its catalog, and a pipeline of deals ([`harbinger.go`](../../internal/seed/harbinger.go)) |
+| apps          | Harbinger's own app and a developer's, installed and asked for, and Harbinger's apps the seeded workspaces have (Field service on the demo)                                                       |
+| demo          | A sample recurring home-services company, for walkthroughs ([`demo.go`](../../internal/seed/demo.go))                                                                                             |
+| demo catalog  | What the demo sells: four services and three products, in US dollars ([`demo_work.go`](../../internal/seed/demo_work.go))                                                                         |
+| demo schedule | The demo's four technicians, bookable weekdays 8:00 to 17:00 in Delaware's zone, and their jobs' visits                                                                                           |
+| demo jobs     | A week of jobs around the day it's seeded: done, under way and scheduled, three a day for each technician, and six new ones to dispatch                                                           |
 
 The demo is its own workspace, **Demo: recurring home services (sample data)** (`demo-home-services`), marked as
 sample data (the workspace's `sample_data`, which only seeding sets), so the app shows a "Sample data" badge beside
@@ -216,15 +217,24 @@ seeded app's slug is fixed the same way, and an app registered on staging with o
 
 ### Real owners
 
-The people working on Harbinger sign in to staging as themselves, with their own accounts, as owners of the seeded
-Harbinger workspace. `SEED_WORKSPACE_OWNERS` lists their addresses, comma-separated (`ada@example.com,grace@example.com`),
-set on staging's API app (never committed: they're personal data):
+The people working on Harbinger sign in to staging as themselves, as owners of the seeded Harbinger workspace and the
+demo. `SEED_WORKSPACE_OWNERS` lists their addresses, bare or with a name, comma-separated
+(`ada@example.com,Grace Hopper <grace@example.com>`), set on staging's API app (never committed: they're personal
+data).
+
+With `SEED_WORKSPACE_OWNER_PASSWORD` set too, a secret, the seed makes their accounts itself, as it makes every
+seeded account: their name (the entry's, or the address's local part), their address verified, that password, and
+owners of both workspaces. Staging's database can then be reset from nothing and they sign in again at once, the
+password kept in a password manager. Each account's ID is made from its address. A reset puts the account back as
+written, its password and name too, signing it out, and takes it out of any workspace it made, as for every seeded
+account. An account someone made by signing up with one of the addresses is another account, and stops seeding there:
+reset the database, or sign up with another address. They're never offered on the sign-in page's menu.
 
 ```sh
-fly secrets set --app harbinger-staging-api SEED_WORKSPACE_OWNERS="ada@example.com,grace@example.com"
+fly secrets set --app harbinger-staging-api SEED_WORKSPACE_OWNERS="Ada Lovelace <ada@example.com>" SEED_WORKSPACE_OWNER_PASSWORD="..."
 ```
 
-Every seeding, the release's and Seed staging's, missing and reset alike, then:
+Without the password, every seeding, the release's and Seed staging's, missing and reset alike:
 
 - makes the account that has verified one of those addresses an owner of Harbinger's workspace and of the demo's, whatever role it had
   there, and a reset keeps it one. The account itself is theirs: seeding never makes it, never sets its password, name,
@@ -235,9 +245,9 @@ Every seeding, the release's and Seed staging's, missing and reset alike, then:
 
 Setting it redeploys the app, whose release seeds what's missing, so the owners are in once it's up. Logs count them
 (`owners`, `owners_invited`), never naming anyone. Taking an address out of the setting leaves its person where they
-are until the next reset, which takes them out of the workspace as it does everyone the seed doesn't name. The setting belongs where seeding runs: set in production, or with an entry that isn't one bare
-address, repeats one, or is a seeded account's, the API and the release refuse to start, the error naming the entry's
-position, never its value.
+are until the next reset, which takes them out of the workspace as it does everyone the seed doesn't name. Both settings belong where seeding runs: either set in production, an entry that isn't an
+address, repeats one, or is a seeded account's, or a password with nobody named, and the API and the release refuse
+to start, the error naming the entry's position, never its value.
 
 ## The smoke tests
 
