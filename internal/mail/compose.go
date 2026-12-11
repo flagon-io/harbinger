@@ -118,7 +118,7 @@ func (l Layout) URL(path string) string { return l.app + path }
 func (l Layout) site(path string) string { return l.home + path }
 
 // logo is the wordmark's two PNGs, each on its own ground so it reads whatever a client does to the colors around it:
-// void on bone for a light client, bone on void for a dark one. Drawn at 2x, shown at Width by Height.
+// the light card's for a light client, the dark card's for a dark one. Drawn at 2x, shown at Width by Height.
 type logo struct {
 	Light, Dark   string
 	Width, Height int
@@ -129,8 +129,8 @@ type logo struct {
 // the docs gallery's assets are keyed by the same names) and the size it's shown at. A new wordmark changes these and
 // nothing else.
 var wordmark = logo{
-	Light:  "/brand/email/wordmark-void-on-bone@2x.png",
-	Dark:   "/brand/email/wordmark-bone-on-void@2x.png",
+	Light:  "/brand/email/wordmark-light@2x.png",
+	Dark:   "/brand/email/wordmark-dark@2x.png",
 	Width:  226,
 	Height: 40,
 }
