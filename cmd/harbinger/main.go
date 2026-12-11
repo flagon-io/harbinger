@@ -109,6 +109,9 @@ import (
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
+	"github.com/flagon-io/harbinger/services/documents"
+	documentsclient "github.com/flagon-io/harbinger/services/documents/client"
+	"github.com/flagon-io/harbinger/services/documents/typeset"
 	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
@@ -186,6 +189,8 @@ type platform struct {
 	invoicing *invoicing.Service
 	// quotes is the Quotes app, installable as Field service is: accepting a quote makes agreements and jobs.
 	quotes *quotes.Service
+	// documents renders documents from templates and their data into PDFs, kept in Files write-once.
+	documents *documents.Service
 	// tasks and activity are a record's life, with records' tags (docs/engineering/records-life.md): tasks, and
 	// comments and the timeline, on a record of any object.
 	tasks    *tasks.Service
@@ -244,8 +249,10 @@ type platform struct {
 	// the tasks service's events, the same way.
 	salesClient *salesclient.Client
 	tasksClient *tasksclient.Client
-	// filesClient is how Quotes keeps an acceptance's documents, write-once, the same way.
+	// filesClient is how documents keeps each document's PDF, write-once, the same way.
 	filesClient *filesclient.Client
+	// documentsClient is how Quotes renders an acceptance's documents, the same way.
+	documentsClient *documentsclient.Client
 	// quotesClient is how webhooks follow the quotes' events, the same way.
 	quotesClient *quotesclient.Client
 	// messagingClient is how apps and workflows send messages, the same way.
@@ -312,7 +319,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
 		files: filesservice.New(ps.of("files")), workflows: workflowsservice.New(ps.of(workflowsservice.Name)),
 		quotes: quotes.New(ps.of(quotes.Name)), reporting: reporting.New(ps.of(reporting.Name)),
-		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		documents: documents.New(ps.of(documents.Name)),
+		limits:    ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -342,6 +350,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.salesClient = salesclient.New(p.parts["sales"])
 	p.tasksClient = tasksclient.New(rpc.InProcess("tasks", p.tasks.Internal(), keys))
 	p.filesClient = filesclient.New(rpc.InProcess("files", p.files.Internal(), keys))
+	p.documentsClient = documentsclient.New(rpc.InProcess(documents.Name, p.documents.Internal(), keys))
 	p.quotesClient = quotesclient.New(rpc.InProcess("quotes", p.quotes.Internal(), keys))
 	p.messagingClient = messagingclient.New(rpc.InProcess("messaging", p.messaging.Internal(), keys))
 	p.routingClient = routingclient.New(rpc.InProcess("routing", p.routing.Internal(), keys))
@@ -381,7 +390,8 @@ func (p platform) wire() {
 	p.payments.WithCustomers(p.customersClient)
 	p.invoicing.Using(p.customersClient, p.catalogClient, p.paymentsClient, p.fieldserviceClient, p.agreementsClient)
 	p.quotes.Using(p.customersClient, p.contactsClient, p.catalogClient, p.agreementsClient, p.fieldserviceClient,
-		p.appsClient, p.tenantsClient).WithFiles(p.filesClient)
+		p.appsClient, p.tenantsClient).WithDocuments(p.documentsClient)
+	p.documents.WithFiles(p.filesClient)
 	p.files.WithObjects(p.objectsClient, p.recordsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
@@ -473,8 +483,9 @@ var calls = map[string][]string{
 	"tasks":        {"tenants", "customers", "contacts", "sales", "fieldservice", "records"},
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
+	"documents":    {"files"},
 	"workflows":    producing,
-	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants", "files"},
+	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants", "documents"},
 	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
 
@@ -482,7 +493,7 @@ func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
 		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.payments,
-		p.invoicing, p.workflows, p.reporting, p.quotes}
+		p.invoicing, p.workflows, p.reporting, p.quotes, p.documents}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -682,6 +693,9 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["quotes"]; u != "" {
 		p.quotesClient = quotesclient.New(rpc.Remote("quotes", u, p.keys.Signer))
 	}
+	if u := in.URLs[documents.Name]; u != "" {
+		p.documentsClient = documentsclient.New(rpc.Remote(documents.Name, u, p.keys.Signer))
+	}
 	if u := in.URLs["messaging"]; u != "" {
 		p.messagingClient = messagingclient.New(rpc.Remote("messaging", u, p.keys.Signer))
 	}
@@ -711,7 +725,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"tasks": p.tasks.Internal(), "activity": p.activity.Internal(), "messaging": p.messaging.Internal(),
 		"routing": p.routing.Internal(), applicationrecords.Name: p.applicationRecords.Internal(),
 		"places": p.places.Internal(), "quotes": p.quotes.Internal(), "payments": p.payments.Internal(),
-		"invoicing": p.invoicing.Internal()}
+		"invoicing": p.invoicing.Internal(), documents.Name: p.documents.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -1464,6 +1478,20 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		defer func() { _ = geoipDB.Close() }()
 		locator, geoipKind = geoipDB, geoipDB.Type()
 	}
+	// The typesetter documents are rendered with: required outside local, none included, and opened here, so one
+	// that isn't there, or is pinned to another version, stops the API rather than setting other bytes.
+	typesetConfig, err := typeset.LoadConfig(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	typesetter, err := typesetConfig.Open(typesetSlots)
+	if err != nil {
+		return err
+	}
+	typesetKind := "none"
+	if typesetter != nil {
+		typesetKind = typeset.Renderer
+	}
 	log := logger(cfg)
 	setDefault(log)
 	// Each role's model, and the fallback, checked against the model registry: one that isn't there, or is retired,
@@ -1559,6 +1587,9 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// Workspaces' files are kept in a private bucket of their own, never the public one: without it, their uploads
 	// and links answer 503.
 	p.files.WithBucket(filesBucket).WithScanner(scanner)
+	// Without a typesetter, rendering answers that it can't yet, and what waits on a document (an accepted quote's)
+	// waits.
+	p.documents.WithTypesetter(typesetter)
 	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and
 	// tells the API's public address when a connected calendar changes.
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
@@ -1579,9 +1610,13 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
 		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider), "geocoder", geocoder.Kind(),
-		"geoip", geoipKind)
+		"geoip", geoipKind, "typesetter", typesetKind)
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
+
+// typesetSlots is how many documents a machine sets at once: each is a process of its own, of up to a few hundred MB
+// for a long one, and past these a render waits its turn.
+const typesetSlots = 2
 
 // loadFiles reads the private bucket workspaces' files are kept in (FILES_*), and what scans them (FILES_SCANNER).
 // Without the bucket's credentials, files are off and say so once; with them, every setting is required and checked,

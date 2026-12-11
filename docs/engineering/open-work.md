@@ -859,8 +859,10 @@ only as long as the audit history (90 days included, longer when a workspace pay
 ### Signatures: ours, or a provider's
 
 A quote is signed in our own ceremony, and its evidence is kept: consent to electronic records as its own record,
-given before the acceptance relying on it, and the quote as shown and as signed, rendered and kept in Files write-once,
-each with its hash ([Quotes](../../services/quotes/README.md#the-documents-kept)). What's left:
+given before the acceptance relying on it, and the quote as shown and as signed, rendered by the documents service into
+archival, accessible PDFs and kept in Files write-once, each with its hash
+([Quotes](../../services/quotes/README.md#the-documents-kept), [documents](../../services/documents/README.md)).
+What's left:
 
 - **A provider instead of our ceremony.** A workspace connects an e-signature provider, per document type: the
   provider runs the signing, completion is confirmed from its API or a verified webhook, never the browser's
@@ -869,11 +871,14 @@ each with its hash ([Quotes](../../services/quotes/README.md#the-documents-kept)
   way the evidence is the same list. The contract a provider implements is the documents service's
   ([the provider seam](forms-portal-documents.md#the-provider-seam)), and its connection a connector's: the
   providers are listed among the planned connectors, under signatures, with a Test like every connection's.
-- **A PDF, sealed.** The kept documents are self-contained HTML pages. A tagged, archival PDF, sealed by the
-  install's key, comes with the documents service's renderer ([rendering](forms-portal-documents.md#rendering)), and
-  then the quote's documents are made through it.
+- **The PDF, sealed.** The kept documents are PDF/A-2a and PDF/UA-1, with their hashes recorded. Sealing the signed
+  copy with the install's document-sealing key and a trusted timestamp, so any PDF reader shows it hasn't changed,
+  is the documents service's next piece ([the completed document](forms-portal-documents.md#the-completed-document)).
+- **Envelopes, then the provider contract.** The contract a provider implements is in terms of envelopes (documents
+  sent for signature to recipients, with an audit trail), which the documents service doesn't have yet: envelopes and
+  our own signing on them come first, then the contract as a connector kind, with our own ceremony as its default.
 - **A standing consent.** Each acceptance records the consent it relied on. A standing consent per customer, which
   later electronic notices rely on, and recording its withdrawal, are the consent ledger's.
 - **Delivering the signed copy** to the customer's own address, through Messaging, once Quotes sends mail.
 
-**Waits on:** the documents service, for the provider contract and the renderer; the consent ledger.
+**Waits on:** the documents service's envelopes, for the provider contract, and its sealing; the consent ledger.

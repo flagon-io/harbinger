@@ -15,7 +15,7 @@ installed too. Hosted by the API (`cmd/harbinger`).
 | Sending, revising and voiding               | [`send.go`](send.go)                                                             |
 | The link: the customer's view and answer    | [`public.go`](public.go)                                                         |
 | Making the agreements and the job           | [`fulfil.go`](fulfil.go)                                                         |
-| The documents kept, as shown and as signed  | [`keep.go`](keep.go), [`document.go`](document.go) and its template              |
+| The documents kept, as shown and as signed  | [`keep.go`](keep.go), drawn by [`document.go`](document.go)                      |
 | Its events, for webhooks and other services | [`client`](client/client.go)                                                     |
 | The demo's quotes                           | [`seed.go`](seed.go), from [`internal/seed`](../../internal/seed/demo_quotes.go) |
 | Tables, under forced row-level security     | [`migrations/`](migrations/)                                                     |
@@ -79,18 +79,22 @@ A change to the text is a new `ConsentVersion`.
 
 ## The documents kept
 
-Accepting queues `quotes.keep`, with the IDs its two files take, so a retry keeps the same files. The job renders the
-quote as its customer saw it, from the quote itself (a sent quote can't change) and the consent record's text, and
-keeps nothing unless that document, as JSON, hashes to the acceptance's `document_sha256`. It renders two files with
-one template (`TemplateVersion`): the quote **as shown**, before signing, and the **signed** copy, the same with the
-name, the server's time and the drawn signature. Each is kept in Files through its client (`filesclient.Keep`),
-write-once, attached to the quote (`quotes.quote`) and to its customer (`customers.customer`, so it's among the
-customer's files), and its file and SHA-256 recorded on the acceptance (`quotes.documents`, written once): the
-acceptance's `documents`, null until they're kept. An install keeping no files leaves them waiting, tried each hour.
+Accepting queues `quotes.keep`, with the IDs its two documents take (each its file's too), so a retry keeps the same
+documents. The job draws the quote as its customer saw it, from the quote itself (a sent quote can't change) and the
+consent record's text, and keeps nothing unless that document, as JSON, hashes to the acceptance's `document_sha256`.
+It draws two documents with one template ([`document.go`](document.go), `quotes.quote` at `TemplateVersion`), in the
+documents service's model: the quote **as shown**, before signing, whose data is exactly the JSON the acceptance's
+hash is of, and the **signed** copy, the same with the name, the server's time and the drawn signature. The
+[documents service](../documents/README.md) renders each through its client (`documentsclient.Render`) into a PDF,
+archival and accessible (PDF/A-2a and PDF/UA-1) and deterministic, and keeps it in Files write-once, attached to the
+quote (`quotes.quote`) and to its customer (`customers.customer`, so it's among the customer's files), recording the
+template, the data and its hash beside it. Each document's file and SHA-256 are recorded on the acceptance
+(`quotes.documents`, written once): the acceptance's `documents`, null until they're kept. An install that can't
+render or keep documents yet leaves them waiting, tried each hour.
 
-Each is one self-contained HTML page, deterministic (the same inputs make the same bytes): its styles inline, the
-signature a data URL, no script, and a policy refusing anything from elsewhere, so it reads the same in any browser,
-offline, years later, in every script a name may be written in. Files serves it as a download, never as a page of ours.
+The drawn signature is in the signed copy as a picture, described for a screen reader; one that isn't a PNG a reader
+can show is named instead by its data URL's SHA-256, beside the acceptance that keeps it as it was sent. Every value is
+set as text, never read as markup.
 
 ## What accepting makes
 
@@ -116,8 +120,9 @@ quote makes nothing: there's no customer yet, and a recurring line needs a place
 - **Sending mail.** Quotes doesn't deliver the link yet: `deliveries` keeps the address it's going to and answers
   `delivered: false`, and the seller hands the link over. Delivering it, and the signed copy after acceptance, is
   Messaging's, through its client, once Quotes calls it.
-- **A PDF.** The documents kept are HTML pages; a tagged, archival PDF of the same, sealed, comes with the documents
-  service's renderer ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
+- **A seal.** The documents kept are PDFs with their hashes recorded; sealing the signed copy with the install's key
+  and a trusted timestamp, so any reader shows it hasn't changed, comes with the documents service's sealing
+  ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
 - **An e-signature provider.** Signing is our own ceremony; a workspace connecting a provider instead comes with the
   provider contract
   ([open work](../../docs/engineering/open-work.md#signatures-ours-or-a-providers)).
