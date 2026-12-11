@@ -2,7 +2,7 @@
 // its address: every view is a URL, its search and filters in the query, so a result can be linked to. Kept free of
 // Next.js so node --test runs it as it is.
 
-import type { AppKind } from "./apps.ts";
+import type { AppKind, Progress } from "./apps.ts";
 
 /** One of the install's categories, with how many published listings are in it. */
 export type ListingCategory = { slug: string; name: string; summary: string; listings: number };
@@ -28,7 +28,7 @@ export type Listing = {
   published_at: string;
   /** its installation in this workspace, or null */
   installation_id: string | null;
-  progress: "" | "in-development" | "planned";
+  progress: "" | Progress;
   adds: { records: string[]; pages: string[]; tools: string[]; extensions: string[] };
 };
 

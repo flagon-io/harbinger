@@ -56,8 +56,9 @@ func (s *Service) installedAppsEndpoint(w http.ResponseWriter, r *http.Request) 
 	_ = json.MarshalWrite(w, appsclient.InstalledAppsList{Apps: apps})
 }
 
-// InstalledApps is the apps workspace has on, by slug, sorted: every foundation app, and its active installations of
-// active apps. A suspended installation, or an app its owner deleted or the operator suspended, isn't on.
+// InstalledApps is the apps workspace has on, by slug, sorted: every foundation app past planned (FoundationAppsOn),
+// and its active installations of active apps, an app installed before it went back to planned among them. A
+// suspended installation, or an app its owner deleted or the operator suspended, isn't on.
 func (s *Service) InstalledApps(ctx context.Context, workspace uuid.UUID) ([]string, error) {
 	var on []string
 	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
@@ -67,7 +68,7 @@ func (s *Service) InstalledApps(ctx context.Context, workspace uuid.UUID) ([]str
 	if err != nil {
 		return nil, err
 	}
-	on = append(on, FoundationApps()...)
+	on = append(on, FoundationAppsOn()...)
 	slices.Sort(on)
 	return slices.Compact(on), nil
 }
