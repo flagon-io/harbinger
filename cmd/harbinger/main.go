@@ -92,6 +92,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/activity"
+	activityclient "github.com/flagon-io/harbinger/services/activity/client"
 	"github.com/flagon-io/harbinger/services/agreements"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
@@ -260,6 +261,8 @@ type platform struct {
 	// the same way.
 	routingClient            *routingclient.Client
 	applicationRecordsClient *applicationrecordsclient.Client
+	// activityClient is how workflows and webhooks follow activity's events, the same way.
+	activityClient *activityclient.Client
 	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
 	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
@@ -353,6 +356,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.routingClient = routingclient.New(rpc.InProcess("routing", p.routing.Internal(), keys))
 	p.applicationRecordsClient = applicationrecordsclient.New(rpc.InProcess(applicationrecords.Name,
 		p.applicationRecords.Internal(), keys))
+	p.activityClient = activityclient.New(rpc.InProcess(activity.Name, p.activity.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -409,17 +413,45 @@ func (p platform) wire() {
 		FieldService: p.fieldserviceClient.Events(), Routing: p.routingClient.Events(),
 		ApplicationRecords: p.applicationRecordsClient.Events()}).
 		WithNames(reportingNames(p.identityClient, p.schedulingClient))
-	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
-		webhooks.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
-		webhooks.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()},
-		webhooks.Producer{Source: p.paymentsClient.Events(), Types: paymentsclient.EventTypes()},
-		webhooks.Producer{Source: p.invoicingClient.Events(), Types: invoicingclient.EventTypes()},
-		webhooks.Producer{Source: p.quotesClient.Events(), Types: quotesclient.EventTypes()})
-	p.workflows.WithProducers(
-		workflowsservice.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()},
-		workflowsservice.Producer{Source: p.tasksClient.Events(), Types: tasksclient.EventTypes()},
-		workflowsservice.Producer{Source: p.messagingClient.Events(), Types: messagingclient.EventTypes()})
+	var hooks []webhooks.Producer
+	var triggers []workflowsservice.Producer
+	for _, pr := range p.producers() {
+		hooks = append(hooks, webhooks.Producer{Source: pr.Source, Types: pr.Types})
+		triggers = append(triggers, workflowsservice.Producer{Source: pr.Source, Types: pr.Types})
+	}
+	p.webhooks.WithProducers(hooks...)
+	p.workflows.WithProducers(triggers...)
 	p.tenants.WithPurgers(purged(p.services())...)
+}
+
+// producing are the services whose public events anything may follow: every one of them, so a workflow can start, and
+// a webhook be sent, on whatever happens anywhere, and a service's new event is a trigger the day it ships. A service
+// that records public events is listed here; TestEveryProducerIsFollowed fails otherwise.
+var producing = []string{"activity", "agreements", "applicationrecords", "fieldservice", "files", "invoicing",
+	"messaging", "payments", "quotes", "routing", "tasks", "tenants"}
+
+// producer is one of producing: its log, through its client, and the types it declares.
+type producer struct {
+	Source events.Source
+	Types  []events.Declaration
+}
+
+// producers are producing's logs and types, in its order, each through its client: in process, or at its URL.
+func (p platform) producers() []producer {
+	return []producer{
+		{p.activityClient.Events(), activityclient.EventTypes()},
+		{p.agreementsClient.Events(), agreementsclient.EventTypes()},
+		{p.applicationRecordsClient.Events(), applicationrecordsclient.EventTypes()},
+		{p.fieldserviceClient.Events(), fieldserviceclient.EventTypes()},
+		{p.filesClient.Events(), filesclient.EventTypes()},
+		{p.invoicingClient.Events(), invoicingclient.EventTypes()},
+		{p.messagingClient.Events(), messagingclient.EventTypes()},
+		{p.paymentsClient.Events(), paymentsclient.EventTypes()},
+		{p.quotesClient.Events(), quotesclient.EventTypes()},
+		{p.routingClient.Events(), routingclient.EventTypes()},
+		{p.tasksClient.Events(), tasksclient.EventTypes()},
+		{p.tenantsClient.Events(), tenantsclient.EventTypes()},
+	}
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
@@ -439,7 +471,7 @@ var calls = map[string][]string{
 	"sales":        {"contacts", "customers"},
 	"ai":           {"tenants", "apps", "identity"},
 	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"webhooks":     {"tenants", "tasks", "messaging", "quotes"},
+	"webhooks":     producing,
 	"connectors":   {"tenants"},
 	"records":      {"objects", "tenants", "customers", "contacts", "sales", "fieldservice"},
 	"routing":      {"fieldservice", "scheduling"},
@@ -451,7 +483,7 @@ var calls = map[string][]string{
 	"activity":     {"tenants", "tasks", "customers", "contacts", "sales", "fieldservice", "records"},
 	"files":        {"objects", "records"},
 	"documents":    {"files"},
-	"workflows":    {"tenants", "tasks", "messaging"},
+	"workflows":    producing,
 	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants", "documents"},
 	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
 }
@@ -672,6 +704,9 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs[applicationrecords.Name]; u != "" {
 		p.applicationRecordsClient = applicationrecordsclient.New(rpc.Remote(applicationrecords.Name, u,
 			p.keys.Signer))
+	}
+	if u := in.URLs[activity.Name]; u != "" {
+		p.activityClient = activityclient.New(rpc.Remote(activity.Name, u, p.keys.Signer))
 	}
 	p.wire()
 	return p
@@ -1127,6 +1162,8 @@ func logger(cfg config.Config) *slog.Logger {
 //     jobs' visits.
 //   - demo jobs: a week of jobs around the day it's seeded (seed.DemoJobs), done, under way and scheduled, three a day
 //     for each technician, and six new ones for the dispatch board.
+//   - demo photos: what the technicians photographed on the last working day's visits (seed.DemoPhotos), drawn by the
+//     seed, kept in the private bucket and attached to their jobs: none where files are off, with no bucket.
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
@@ -1190,6 +1227,17 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
+	version := getenv("VERSION")
+	if version == "" {
+		version = "dev"
+	}
+	log := logger(config.Config{Env: env, Version: version})
+	// The demo's photos go in the private bucket files keep their bytes in, where this install has one.
+	filesBucket, _, err := loadFiles(ctx, log, getenv, env)
+	if err != nil {
+		return err
+	}
+	p.files.WithBucket(filesBucket)
 	// The demo's payment provider is the test provider, where this install offers it: its webhook's secret is sealed
 	// with the install's keys (ENCRYPTION_KEY), which the API opens it with.
 	paying, err := config.LoadPayments(getenv, env)
@@ -1220,6 +1268,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		p.catalog.Seeder(seed.Demo, seed.DemoItems, seed.DemoRegulatedItems...),
 		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
 		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.files.Seeder(seed.Demo, func() []seed.Photo { return seed.DemoPhotos(jobs()) }),
 		p.applicationRecords.Seeder(seed.Demo, seed.DemoJurisdictions,
 			func() []seed.Application { return seed.DemoApplications(jobs()) }),
 		p.messaging.Seeder(seed.Demo, seed.DemoSenders, seed.DemoTemplates,
@@ -1240,13 +1289,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	if err := p.catchUpReports(ctx); err != nil {
 		return err
 	}
-	version := getenv("VERSION")
-	if version == "" {
-		version = "dev"
-	}
-	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(everyone), "apps", len(seed.Apps),
-			"owners", owners.Owners+len(ownerAccounts), "owners_invited", owners.Invited)
+	log.InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(everyone), "apps", len(seed.Apps),
+		"owners", owners.Owners+len(ownerAccounts), "owners_invited", owners.Invited)
 	return nil
 }
 
