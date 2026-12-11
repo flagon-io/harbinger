@@ -1,10 +1,11 @@
-package automation
+package workflows
 
 import (
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"time"
 	"uuid"
@@ -15,10 +16,10 @@ import (
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	"github.com/flagon-io/harbinger/services/automation/internal/store"
+	"github.com/flagon-io/harbinger/services/workflows/internal/store"
 )
 
-// A run's actions run in order as one job (automation.run), keyed by the run, so a run never has two actions going
+// A run's actions run in order as one job (workflows.run), keyed by the run, so a run never has two actions going
 // at once. For each, the job reads the run and the definition it pinned, takes the action outside any transaction,
 // then records its attempt and moves the run on in one, conditional on the run still being where it left it. A
 // machine that stops mid-action loses its lease, the job runs again, and the action's idempotency key, the run's and
@@ -32,6 +33,8 @@ const (
 	runRetrying  = "retrying"
 	runSucceeded = "succeeded"
 	runFailed    = "failed"
+	// runStopped is a run its chain of workflows stopped before it acted: a loop, or past MaxDepth (follow.go).
+	runStopped = "stopped"
 )
 
 // The states of a workflow.
@@ -96,8 +99,9 @@ func (s *Service) runJob(ctx context.Context, j jobs.Job) error {
 // ended (or isn't there), or how long to wait before trying the action again.
 func (s *Service) step(ctx context.Context, tenant, id uuid.UUID) (time.Duration, error) {
 	var (
-		r     store.AutomationRun
+		r     store.WorkflowsRun
 		def   Definition
+		owner uuid.UUID
 		tries int32
 	)
 	err := database.InTenant(ctx, s.pool, tenant, func(tx pgx.Tx) error {
@@ -106,6 +110,11 @@ func (s *Service) step(ctx context.Context, tenant, id uuid.UUID) (time.Duration
 		if r, err = q.GetRun(ctx, id); err != nil {
 			return err
 		}
+		w, err := q.GetWorkflow(ctx, r.WorkflowID)
+		if err != nil {
+			return err
+		}
+		owner = w.OwnerID
 		v, err := q.GetWorkflowVersion(ctx, store.GetWorkflowVersionParams{WorkflowID: r.WorkflowID,
 			Version: r.WorkflowVersion})
 		if err != nil {
@@ -130,7 +139,7 @@ func (s *Service) step(ctx context.Context, tenant, id uuid.UUID) (time.Duration
 	if err != nil {
 		return 0, err
 	}
-	if r.Status == runSucceeded || r.Status == runFailed {
+	if r.Status == runSucceeded || r.Status == runFailed || r.Status == runStopped {
 		return 0, nil
 	}
 	if int(r.Position) >= len(def.Actions) {
@@ -155,8 +164,12 @@ func (s *Service) step(ctx context.Context, tenant, id uuid.UUID) (time.Duration
 	if !ok {
 		err = failed("%s can't be taken here: its service isn't reachable", a.Type)
 	} else {
+		// The run acts as its workflow, owned by its owner now, carrying the chain that led to it, itself last: what the
+		// events its changes cause carry, so no workflow in it starts on them again.
+		chain := append(slices.Clone(r.Causation), r.WorkflowID)
 		out, err = kind.do(ctx, s, call{Workspace: typeid.WorkspaceID(tenant), Workflow: typeid.WorkflowID(r.WorkflowID),
-			Run: typeid.WorkflowRunID(r.ID), Key: stepKey(r.ID, r.Position), Input: input, Document: doc})
+			Owner: owner, Run: typeid.WorkflowRunID(r.ID), Chain: chain, Key: stepKey(r.ID, r.Position), Input: input,
+			Document: doc})
 	}
 	attempt := tries + 1
 	var wait time.Duration = -1
@@ -201,18 +214,18 @@ func (s *Service) step(ctx context.Context, tenant, id uuid.UUID) (time.Duration
 
 // errMoved is a run that isn't where its job left it: retried by hand, or settled by another attempt. Nothing this
 // attempt did is recorded; the job that has it now carries on.
-var errMoved = errors.New("automation: the run moved")
+var errMoved = errors.New("workflows: the run moved")
 
 // settle records what an action did in the run's transaction, locking the run, as long as it's still at the same
 // action and not ended.
-func (s *Service) settle(ctx context.Context, tenant uuid.UUID, r store.AutomationRun, fn func(*store.Queries) error) error {
+func (s *Service) settle(ctx context.Context, tenant uuid.UUID, r store.WorkflowsRun, fn func(*store.Queries) error) error {
 	return database.InTenant(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		cur, err := q.LockRun(ctx, r.ID)
 		if err != nil {
 			return err
 		}
-		if cur.Position != r.Position || cur.Status == runSucceeded || cur.Status == runFailed {
+		if cur.Position != r.Position || cur.Status == runSucceeded || cur.Status == runFailed || cur.Status == runStopped {
 			return errMoved
 		}
 		return fn(q)

@@ -1,5 +1,5 @@
 // A workspace's workflows and their runs, as the API answers them (GET /workspaces/{id}/workflows, /workflow-runs and
-// what a form can offer, /automation-triggers and /automation-actions), and what their pages work out from them: a
+// what a form can offer, /workflow-triggers and /workflow-actions), and what their pages work out from them: a
 // trigger in words, a run's state as a badge's tone, and a definition from what the form holds. Kept free of Next.js
 // so node --test runs it as it is.
 
@@ -12,6 +12,8 @@ export type Trigger = {
   offset_days?: number;
   time_of_day?: string;
   zone?: string;
+  /** Whether it starts on what other workflows changed too: off, it follows people's changes alone. */
+  from_workflows?: boolean;
 };
 
 export type Condition = { field: string; op: Op; value?: unknown };
@@ -24,6 +26,8 @@ export type Workflow = {
   name: string;
   description: string;
   status: "active" | "paused";
+  /** The member it acts for: it does no more than they may, and stops when they leave. */
+  owner_id: string;
   trigger: Trigger;
   conditions: Condition[];
   actions: Action[];
@@ -33,7 +37,7 @@ export type Workflow = {
   updated_at: string;
 };
 
-export type RunStatus = "queued" | "running" | "retrying" | "succeeded" | "failed";
+export type RunStatus = "queued" | "running" | "retrying" | "succeeded" | "failed" | "stopped";
 
 /** One run of a workflow: the event or date that started it, and how it went. */
 export type Run = {
@@ -43,6 +47,8 @@ export type Run = {
   event_type: string;
   subject: string;
   status: RunStatus;
+  /** The workflows whose changes started it, oldest first: empty when a person's did. */
+  caused_by: string[];
   error: string;
   created_at: string;
   finished_at: string | null;
@@ -128,6 +134,8 @@ export function runTone(status: RunStatus | Step["status"]): "live" | "settled" 
       return "settled";
     case "failed":
       return "failed";
+    case "stopped":
+      return "settled";
     case "running":
       return "live";
     default:
@@ -137,9 +145,14 @@ export function runTone(status: RunStatus | Step["status"]): "live" | "settled" 
 
 /** A run's state, in words. */
 export function runLabel(status: RunStatus | Step["status"]): string {
-  return { queued: "Queued", running: "Running", retrying: "Retrying", succeeded: "Succeeded", failed: "Failed" }[
-    status
-  ];
+  return {
+    queued: "Queued",
+    running: "Running",
+    retrying: "Retrying",
+    succeeded: "Succeeded",
+    failed: "Failed",
+    stopped: "Stopped",
+  }[status];
 }
 
 /** A condition's value as the API takes it, from what was typed: a number, true or false, or text; a list for in. */
@@ -186,6 +199,7 @@ export type Draft = {
   direction: "before" | "after";
   timeOfDay: string;
   zone: string;
+  fromWorkflows: boolean;
   conditions: { field: string; op: Op; value: string }[];
   actions: Action[];
 };
@@ -203,6 +217,9 @@ export function definitionFrom(d: Draft) {
     if (d.zone.trim()) {
       trigger.zone = d.zone.trim();
     }
+  }
+  if (d.fromWorkflows) {
+    trigger.from_workflows = true;
   }
   return {
     name: d.name.trim(),

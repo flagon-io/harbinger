@@ -87,8 +87,10 @@ LIMIT @row_limit;
 
 -- name: AddEntry :exec
 -- An entry from an event; the same event again adds nothing.
-INSERT INTO activity.entries (id, event_id, type, actor_id, object_key, record_id, data, occurred_at)
-VALUES (@id, @event_id, @type, sqlc.narg(actor_id), @object_key, @record_id, @data, @occurred_at)
+INSERT INTO activity.entries (id, event_id, type, actor_id, actor_workflow_id, actor_workflow_run_id,
+  actor_workflow_owner_id, object_key, record_id, data, occurred_at)
+VALUES (@id, @event_id, @type, sqlc.narg(actor_id), sqlc.narg(actor_workflow_id), sqlc.narg(actor_workflow_run_id),
+  sqlc.narg(actor_workflow_owner_id), @object_key, @record_id, @data, @occurred_at)
 ON CONFLICT (tenant_id, event_id) DO NOTHING;
 
 -- name: EntriesByID :many

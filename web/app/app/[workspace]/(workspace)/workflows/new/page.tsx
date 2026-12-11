@@ -14,7 +14,7 @@ import { NewWorkflowForm } from "./new-workflow-form";
 export const metadata: Metadata = { title: "New workflow" };
 
 // Making a workflow, for the workspace's owners and admins: anyone else is 404, as the list offers them no way here.
-// What it can follow and do are the API's (GET .../automation-triggers and .../automation-actions), so the form
+// What it can follow and do are the API's (GET .../workflow-triggers and .../workflow-actions), so the form
 // offers nothing a save would refuse.
 export default async function NewWorkflowPage({ params }: PageProps<"/[workspace]/workflows/new">) {
   const { workspace: slug } = await params;
@@ -27,8 +27,8 @@ export default async function NewWorkflowPage({ params }: PageProps<"/[workspace
     notFound();
   }
   const [triggers, actions] = await Promise.all([
-    api<TriggerType[]>("GET", `/workspaces/${id}/automation-triggers?limit=100`),
-    api<ActionType[]>("GET", `/workspaces/${id}/automation-actions?limit=100`),
+    api<TriggerType[]>("GET", `/workspaces/${id}/workflow-triggers?limit=100`),
+    api<ActionType[]>("GET", `/workspaces/${id}/workflow-actions?limit=100`),
   ]);
   if (signedOut(triggers) || signedOut(actions)) {
     return toSignIn();

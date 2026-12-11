@@ -13,7 +13,7 @@ import (
 )
 
 const addTrigger = `-- name: AddTrigger :exec
-INSERT INTO automation.triggers (event_type, workflow_id) VALUES ($1, $2)
+INSERT INTO workflows.triggers (event_type, workflow_id) VALUES ($1, $2)
 ON CONFLICT DO NOTHING
 `
 
@@ -28,7 +28,7 @@ func (q *Queries) AddTrigger(ctx context.Context, arg AddTriggerParams) error {
 }
 
 const clearTimers = `-- name: ClearTimers :exec
-DELETE FROM automation.date_timers WHERE workflow_id = $1
+DELETE FROM workflows.date_timers WHERE workflow_id = $1
 `
 
 func (q *Queries) ClearTimers(ctx context.Context, workflowID uuid.UUID) error {
@@ -37,7 +37,7 @@ func (q *Queries) ClearTimers(ctx context.Context, workflowID uuid.UUID) error {
 }
 
 const clearTriggers = `-- name: ClearTriggers :exec
-DELETE FROM automation.triggers WHERE workflow_id = $1
+DELETE FROM workflows.triggers WHERE workflow_id = $1
 `
 
 func (q *Queries) ClearTriggers(ctx context.Context, workflowID uuid.UUID) error {
@@ -46,7 +46,7 @@ func (q *Queries) ClearTriggers(ctx context.Context, workflowID uuid.UUID) error
 }
 
 const countWorkflows = `-- name: CountWorkflows :one
-SELECT count(*) FROM automation.workflows WHERE deleted_at IS NULL
+SELECT count(*) FROM workflows.workflows WHERE deleted_at IS NULL
 `
 
 func (q *Queries) CountWorkflows(ctx context.Context) (int64, error) {
@@ -57,8 +57,8 @@ func (q *Queries) CountWorkflows(ctx context.Context) (int64, error) {
 }
 
 const deleteOldRuns = `-- name: DeleteOldRuns :execrows
-DELETE FROM automation.runs WHERE id IN (
-  SELECT r.id FROM automation.runs r WHERE r.finished_at < $1 ORDER BY r.finished_at LIMIT 500
+DELETE FROM workflows.runs WHERE id IN (
+  SELECT r.id FROM workflows.runs r WHERE r.finished_at < $1 ORDER BY r.finished_at LIMIT 500
 )
 `
 
@@ -72,7 +72,7 @@ func (q *Queries) DeleteOldRuns(ctx context.Context, before *time.Time) (int64, 
 }
 
 const deleteTimer = `-- name: DeleteTimer :exec
-DELETE FROM automation.date_timers WHERE workflow_id = $1 AND subject_id = $2
+DELETE FROM workflows.date_timers WHERE workflow_id = $1 AND subject_id = $2
 `
 
 type DeleteTimerParams struct {
@@ -86,10 +86,10 @@ func (q *Queries) DeleteTimer(ctx context.Context, arg DeleteTimerParams) error 
 }
 
 const deleteWorkflow = `-- name: DeleteWorkflow :one
-UPDATE automation.workflows SET deleted_at = now(), status = 'paused', updated_by = $1,
+UPDATE workflows.workflows SET deleted_at = now(), status = 'paused', updated_by = $1,
   version = version + 1
 WHERE id = $2 AND deleted_at IS NULL
-RETURNING tenant_id, id, name, description, status, definition, definition_version, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact
+RETURNING tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact
 `
 
 type DeleteWorkflowParams struct {
@@ -97,9 +97,9 @@ type DeleteWorkflowParams struct {
 	ID        uuid.UUID
 }
 
-func (q *Queries) DeleteWorkflow(ctx context.Context, arg DeleteWorkflowParams) (AutomationWorkflow, error) {
+func (q *Queries) DeleteWorkflow(ctx context.Context, arg DeleteWorkflowParams) (WorkflowsWorkflow, error) {
 	row := q.db.QueryRow(ctx, deleteWorkflow, arg.UpdatedBy, arg.ID)
-	var i AutomationWorkflow
+	var i WorkflowsWorkflow
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -108,6 +108,7 @@ func (q *Queries) DeleteWorkflow(ctx context.Context, arg DeleteWorkflowParams) 
 		&i.Status,
 		&i.Definition,
 		&i.DefinitionVersion,
+		&i.OwnerID,
 		&i.CreatedBy,
 		&i.UpdatedBy,
 		&i.Version,
@@ -120,12 +121,12 @@ func (q *Queries) DeleteWorkflow(ctx context.Context, arg DeleteWorkflowParams) 
 }
 
 const getRun = `-- name: GetRun :one
-SELECT tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, status, position, error, created_at, updated_at, finished_at FROM automation.runs WHERE id = $1
+SELECT tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, causation, status, position, error, created_at, updated_at, finished_at FROM workflows.runs WHERE id = $1
 `
 
-func (q *Queries) GetRun(ctx context.Context, id uuid.UUID) (AutomationRun, error) {
+func (q *Queries) GetRun(ctx context.Context, id uuid.UUID) (WorkflowsRun, error) {
 	row := q.db.QueryRow(ctx, getRun, id)
-	var i AutomationRun
+	var i WorkflowsRun
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -137,6 +138,7 @@ func (q *Queries) GetRun(ctx context.Context, id uuid.UUID) (AutomationRun, erro
 		&i.Subject,
 		&i.SubjectID,
 		&i.Document,
+		&i.Causation,
 		&i.Status,
 		&i.Position,
 		&i.Error,
@@ -148,7 +150,7 @@ func (q *Queries) GetRun(ctx context.Context, id uuid.UUID) (AutomationRun, erro
 }
 
 const getStep = `-- name: GetStep :one
-SELECT tenant_id, run_id, position, id, action, status, attempts, input, output, error, next_attempt_at, started_at, finished_at FROM automation.run_steps WHERE run_id = $1 AND position = $2
+SELECT tenant_id, run_id, position, id, action, status, attempts, input, output, error, next_attempt_at, started_at, finished_at FROM workflows.run_steps WHERE run_id = $1 AND position = $2
 `
 
 type GetStepParams struct {
@@ -156,9 +158,9 @@ type GetStepParams struct {
 	Position int32
 }
 
-func (q *Queries) GetStep(ctx context.Context, arg GetStepParams) (AutomationRunStep, error) {
+func (q *Queries) GetStep(ctx context.Context, arg GetStepParams) (WorkflowsRunStep, error) {
 	row := q.db.QueryRow(ctx, getStep, arg.RunID, arg.Position)
-	var i AutomationRunStep
+	var i WorkflowsRunStep
 	err := row.Scan(
 		&i.TenantID,
 		&i.RunID,
@@ -178,7 +180,7 @@ func (q *Queries) GetStep(ctx context.Context, arg GetStepParams) (AutomationRun
 }
 
 const getTimer = `-- name: GetTimer :one
-SELECT tenant_id, workflow_id, subject_id, subject, fires_at, event_id, event_type, document, updated_at FROM automation.date_timers WHERE workflow_id = $1 AND subject_id = $2
+SELECT tenant_id, workflow_id, subject_id, subject, fires_at, event_id, event_type, document, causation, updated_at FROM workflows.date_timers WHERE workflow_id = $1 AND subject_id = $2
 `
 
 type GetTimerParams struct {
@@ -186,9 +188,9 @@ type GetTimerParams struct {
 	SubjectID  uuid.UUID
 }
 
-func (q *Queries) GetTimer(ctx context.Context, arg GetTimerParams) (AutomationDateTimer, error) {
+func (q *Queries) GetTimer(ctx context.Context, arg GetTimerParams) (WorkflowsDateTimer, error) {
 	row := q.db.QueryRow(ctx, getTimer, arg.WorkflowID, arg.SubjectID)
-	var i AutomationDateTimer
+	var i WorkflowsDateTimer
 	err := row.Scan(
 		&i.TenantID,
 		&i.WorkflowID,
@@ -198,18 +200,19 @@ func (q *Queries) GetTimer(ctx context.Context, arg GetTimerParams) (AutomationD
 		&i.EventID,
 		&i.EventType,
 		&i.Document,
+		&i.Causation,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-SELECT tenant_id, id, name, description, status, definition, definition_version, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM automation.workflows WHERE id = $1
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows WHERE id = $1
 `
 
-func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (AutomationWorkflow, error) {
+func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (WorkflowsWorkflow, error) {
 	row := q.db.QueryRow(ctx, getWorkflow, id)
-	var i AutomationWorkflow
+	var i WorkflowsWorkflow
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -218,6 +221,7 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (AutomationWork
 		&i.Status,
 		&i.Definition,
 		&i.DefinitionVersion,
+		&i.OwnerID,
 		&i.CreatedBy,
 		&i.UpdatedBy,
 		&i.Version,
@@ -230,7 +234,7 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (AutomationWork
 }
 
 const getWorkflowVersion = `-- name: GetWorkflowVersion :one
-SELECT tenant_id, workflow_id, version, definition, created_by, created_at FROM automation.workflow_versions WHERE workflow_id = $1 AND version = $2
+SELECT tenant_id, workflow_id, version, definition, created_by, created_at FROM workflows.workflow_versions WHERE workflow_id = $1 AND version = $2
 `
 
 type GetWorkflowVersionParams struct {
@@ -238,9 +242,9 @@ type GetWorkflowVersionParams struct {
 	Version    int32
 }
 
-func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersionParams) (AutomationWorkflowVersion, error) {
+func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersionParams) (WorkflowsWorkflowVersion, error) {
 	row := q.db.QueryRow(ctx, getWorkflowVersion, arg.WorkflowID, arg.Version)
-	var i AutomationWorkflowVersion
+	var i WorkflowsWorkflowVersion
 	err := row.Scan(
 		&i.TenantID,
 		&i.WorkflowID,
@@ -253,12 +257,12 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 }
 
 const insertRun = `-- name: InsertRun :one
-INSERT INTO automation.runs (workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id,
-  document)
+INSERT INTO workflows.runs (workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id,
+  document, causation)
 VALUES ($1, $2, $3, $4,
-  $5, $6, $7, $8)
+  $5, $6, $7, $8, $9::uuid[])
 ON CONFLICT (tenant_id, workflow_id, trigger_key) DO NOTHING
-RETURNING tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, status, position, error, created_at, updated_at, finished_at
+RETURNING tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, causation, status, position, error, created_at, updated_at, finished_at
 `
 
 type InsertRunParams struct {
@@ -270,10 +274,11 @@ type InsertRunParams struct {
 	Subject         string
 	SubjectID       uuid.UUID
 	Document        []byte
+	Causation       []uuid.UUID
 }
 
 // A run once per workflow and what started it: a second start of the same is nothing (no rows).
-func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (AutomationRun, error) {
+func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (WorkflowsRun, error) {
 	row := q.db.QueryRow(ctx, insertRun,
 		arg.WorkflowID,
 		arg.WorkflowVersion,
@@ -283,8 +288,9 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Automatio
 		arg.Subject,
 		arg.SubjectID,
 		arg.Document,
+		arg.Causation,
 	)
-	var i AutomationRun
+	var i WorkflowsRun
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -296,6 +302,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Automatio
 		&i.Subject,
 		&i.SubjectID,
 		&i.Document,
+		&i.Causation,
 		&i.Status,
 		&i.Position,
 		&i.Error,
@@ -306,10 +313,53 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Automatio
 	return i, err
 }
 
+const insertStoppedRun = `-- name: InsertStoppedRun :execrows
+INSERT INTO workflows.runs (workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id,
+  document, causation, status, error, finished_at)
+VALUES ($1, $2, $3, $4,
+  $5, $6, $7, $8, $9::uuid[],
+  'stopped', $10, now())
+ON CONFLICT (tenant_id, workflow_id, trigger_key) DO NOTHING
+`
+
+type InsertStoppedRunParams struct {
+	WorkflowID      uuid.UUID
+	WorkflowVersion int32
+	TriggerKey      string
+	EventID         *uuid.UUID
+	EventType       string
+	Subject         string
+	SubjectID       uuid.UUID
+	Document        []byte
+	Causation       []uuid.UUID
+	Error           *string
+}
+
+// A run that won't act: its workflow is in its causation already (a loop), or the chain is at its depth. Kept,
+// stopped, with why, once per workflow and what started it.
+func (q *Queries) InsertStoppedRun(ctx context.Context, arg InsertStoppedRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertStoppedRun,
+		arg.WorkflowID,
+		arg.WorkflowVersion,
+		arg.TriggerKey,
+		arg.EventID,
+		arg.EventType,
+		arg.Subject,
+		arg.SubjectID,
+		arg.Document,
+		arg.Causation,
+		arg.Error,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertWorkflow = `-- name: InsertWorkflow :one
-INSERT INTO automation.workflows (id, name, description, status, definition, created_by, updated_by)
+INSERT INTO workflows.workflows (id, name, description, status, definition, owner_id, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5,
-  $6, $6)
+  $6, $6, $6)
 ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id
 `
@@ -320,7 +370,7 @@ type InsertWorkflowParams struct {
 	Description string
 	Status      string
 	Definition  []byte
-	CreatedBy   *uuid.UUID
+	OwnerID     uuid.UUID
 }
 
 // A create with a client's ID that's already there makes nothing: the caller reads the one it made (GetWorkflow).
@@ -331,7 +381,7 @@ func (q *Queries) InsertWorkflow(ctx context.Context, arg InsertWorkflowParams) 
 		arg.Description,
 		arg.Status,
 		arg.Definition,
-		arg.CreatedBy,
+		arg.OwnerID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -339,7 +389,7 @@ func (q *Queries) InsertWorkflow(ctx context.Context, arg InsertWorkflowParams) 
 }
 
 const insertWorkflowVersion = `-- name: InsertWorkflowVersion :exec
-INSERT INTO automation.workflow_versions (workflow_id, version, definition, created_by)
+INSERT INTO workflows.workflow_versions (workflow_id, version, definition, created_by)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, workflow_id, version) DO NOTHING
 `
@@ -362,7 +412,7 @@ func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowV
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, status, position, error, created_at, updated_at, finished_at FROM automation.runs
+SELECT tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, causation, status, position, error, created_at, updated_at, finished_at FROM workflows.runs
 WHERE ($1::uuid IS NULL OR workflow_id = $1::uuid)
   AND ($2::text IS NULL OR status = $2::text)
   AND ($3::uuid IS NULL OR id < $3::uuid)
@@ -378,7 +428,7 @@ type ListRunsParams struct {
 }
 
 // Newest first, a page at a time, narrowed to a workflow and a status.
-func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]AutomationRun, error) {
+func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]WorkflowsRun, error) {
 	rows, err := q.db.Query(ctx, listRuns,
 		arg.WorkflowID,
 		arg.Status,
@@ -389,9 +439,9 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Automatio
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AutomationRun
+	var items []WorkflowsRun
 	for rows.Next() {
-		var i AutomationRun
+		var i WorkflowsRun
 		if err := rows.Scan(
 			&i.TenantID,
 			&i.ID,
@@ -403,6 +453,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Automatio
 			&i.Subject,
 			&i.SubjectID,
 			&i.Document,
+			&i.Causation,
 			&i.Status,
 			&i.Position,
 			&i.Error,
@@ -421,7 +472,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Automatio
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT tenant_id, id, name, description, status, definition, definition_version, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM automation.workflows
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows
 WHERE deleted_at IS NULL
   AND ($1::text IS NULL OR status = $1::text)
   AND ($2::uuid IS NULL OR id < $2::uuid)
@@ -436,15 +487,15 @@ type ListWorkflowsParams struct {
 }
 
 // Newest first, a page at a time, narrowed to a status.
-func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([]AutomationWorkflow, error) {
+func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([]WorkflowsWorkflow, error) {
 	rows, err := q.db.Query(ctx, listWorkflows, arg.Status, arg.After, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AutomationWorkflow
+	var items []WorkflowsWorkflow
 	for rows.Next() {
-		var i AutomationWorkflow
+		var i WorkflowsWorkflow
 		if err := rows.Scan(
 			&i.TenantID,
 			&i.ID,
@@ -453,6 +504,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 			&i.Status,
 			&i.Definition,
 			&i.DefinitionVersion,
+			&i.OwnerID,
 			&i.CreatedBy,
 			&i.UpdatedBy,
 			&i.Version,
@@ -472,12 +524,12 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 }
 
 const lockRun = `-- name: LockRun :one
-SELECT tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, status, position, error, created_at, updated_at, finished_at FROM automation.runs WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, causation, status, position, error, created_at, updated_at, finished_at FROM workflows.runs WHERE id = $1 FOR UPDATE
 `
 
-func (q *Queries) LockRun(ctx context.Context, id uuid.UUID) (AutomationRun, error) {
+func (q *Queries) LockRun(ctx context.Context, id uuid.UUID) (WorkflowsRun, error) {
 	row := q.db.QueryRow(ctx, lockRun, id)
-	var i AutomationRun
+	var i WorkflowsRun
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -489,6 +541,7 @@ func (q *Queries) LockRun(ctx context.Context, id uuid.UUID) (AutomationRun, err
 		&i.Subject,
 		&i.SubjectID,
 		&i.Document,
+		&i.Causation,
 		&i.Status,
 		&i.Position,
 		&i.Error,
@@ -500,12 +553,12 @@ func (q *Queries) LockRun(ctx context.Context, id uuid.UUID) (AutomationRun, err
 }
 
 const lockWorkflow = `-- name: LockWorkflow :one
-SELECT tenant_id, id, name, description, status, definition, definition_version, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM automation.workflows WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
-func (q *Queries) LockWorkflow(ctx context.Context, id uuid.UUID) (AutomationWorkflow, error) {
+func (q *Queries) LockWorkflow(ctx context.Context, id uuid.UUID) (WorkflowsWorkflow, error) {
 	row := q.db.QueryRow(ctx, lockWorkflow, id)
-	var i AutomationWorkflow
+	var i WorkflowsWorkflow
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -514,6 +567,7 @@ func (q *Queries) LockWorkflow(ctx context.Context, id uuid.UUID) (AutomationWor
 		&i.Status,
 		&i.Definition,
 		&i.DefinitionVersion,
+		&i.OwnerID,
 		&i.CreatedBy,
 		&i.UpdatedBy,
 		&i.Version,
@@ -526,7 +580,7 @@ func (q *Queries) LockWorkflow(ctx context.Context, id uuid.UUID) (AutomationWor
 }
 
 const recentRuns = `-- name: RecentRuns :one
-SELECT count(*) FROM automation.runs
+SELECT count(*) FROM workflows.runs
 WHERE workflow_id = $1 AND subject_id = $2 AND created_at > $3
 `
 
@@ -545,18 +599,18 @@ func (q *Queries) RecentRuns(ctx context.Context, arg RecentRunsParams) (int64, 
 }
 
 const runSteps = `-- name: RunSteps :many
-SELECT tenant_id, run_id, position, id, action, status, attempts, input, output, error, next_attempt_at, started_at, finished_at FROM automation.run_steps WHERE run_id = $1 ORDER BY position
+SELECT tenant_id, run_id, position, id, action, status, attempts, input, output, error, next_attempt_at, started_at, finished_at FROM workflows.run_steps WHERE run_id = $1 ORDER BY position
 `
 
-func (q *Queries) RunSteps(ctx context.Context, runID uuid.UUID) ([]AutomationRunStep, error) {
+func (q *Queries) RunSteps(ctx context.Context, runID uuid.UUID) ([]WorkflowsRunStep, error) {
 	rows, err := q.db.Query(ctx, runSteps, runID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AutomationRunStep
+	var items []WorkflowsRunStep
 	for rows.Next() {
-		var i AutomationRunStep
+		var i WorkflowsRunStep
 		if err := rows.Scan(
 			&i.TenantID,
 			&i.RunID,
@@ -583,14 +637,14 @@ func (q *Queries) RunSteps(ctx context.Context, runID uuid.UUID) ([]AutomationRu
 }
 
 const seedWorkflow = `-- name: SeedWorkflow :exec
-INSERT INTO automation.workflows AS w (id, name, description, status, definition)
-VALUES ($1, $2, $3, 'active', $4)
+INSERT INTO workflows.workflows AS w (id, name, description, status, definition, owner_id)
+VALUES ($1, $2, $3, 'active', $4, $5)
 ON CONFLICT (tenant_id, id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-  status = 'active', definition = EXCLUDED.definition, deleted_at = NULL,
+  status = 'active', definition = EXCLUDED.definition, owner_id = EXCLUDED.owner_id, deleted_at = NULL,
   definition_version = CASE WHEN w.definition = EXCLUDED.definition THEN w.definition_version
     ELSE w.definition_version + 1 END,
   version = w.version + 1
-WHERE $5::boolean
+WHERE $6::boolean
 `
 
 type SeedWorkflowParams struct {
@@ -598,26 +652,29 @@ type SeedWorkflowParams struct {
 	Name        string
 	Description string
 	Definition  []byte
+	OwnerID     uuid.UUID
 	Reset       bool
 }
 
-// A seeded workflow, at its fixed ID: made when missing; with reset, put back as written, out of the trash.
+// A seeded workflow, at its fixed ID, owned by owner_id: made when missing; with reset, put back as written, out of
+// the trash. Its version is written beside it (InsertWorkflowVersion), and its triggers indexed.
 func (q *Queries) SeedWorkflow(ctx context.Context, arg SeedWorkflowParams) error {
 	_, err := q.db.Exec(ctx, seedWorkflow,
 		arg.ID,
 		arg.Name,
 		arg.Description,
 		arg.Definition,
+		arg.OwnerID,
 		arg.Reset,
 	)
 	return err
 }
 
 const setRun = `-- name: SetRun :one
-UPDATE automation.runs SET status = $1, position = $2, error = $3,
+UPDATE workflows.runs SET status = $1, position = $2, error = $3,
   finished_at = CASE WHEN $1::text IN ('succeeded', 'failed') THEN now() END, updated_at = now()
 WHERE id = $4
-RETURNING tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, status, position, error, created_at, updated_at, finished_at
+RETURNING tenant_id, id, workflow_id, workflow_version, trigger_key, event_id, event_type, subject, subject_id, document, causation, status, position, error, created_at, updated_at, finished_at
 `
 
 type SetRunParams struct {
@@ -627,14 +684,14 @@ type SetRunParams struct {
 	ID       uuid.UUID
 }
 
-func (q *Queries) SetRun(ctx context.Context, arg SetRunParams) (AutomationRun, error) {
+func (q *Queries) SetRun(ctx context.Context, arg SetRunParams) (WorkflowsRun, error) {
 	row := q.db.QueryRow(ctx, setRun,
 		arg.Status,
 		arg.Position,
 		arg.Error,
 		arg.ID,
 	)
-	var i AutomationRun
+	var i WorkflowsRun
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -646,6 +703,7 @@ func (q *Queries) SetRun(ctx context.Context, arg SetRunParams) (AutomationRun, 
 		&i.Subject,
 		&i.SubjectID,
 		&i.Document,
+		&i.Causation,
 		&i.Status,
 		&i.Position,
 		&i.Error,
@@ -657,15 +715,16 @@ func (q *Queries) SetRun(ctx context.Context, arg SetRunParams) (AutomationRun, 
 }
 
 const touchTimerDocument = `-- name: TouchTimerDocument :execrows
-UPDATE automation.date_timers SET event_id = $1, event_type = $2,
-  document = $3, updated_at = now()
-WHERE workflow_id = $4 AND subject_id = $5
+UPDATE workflows.date_timers SET event_id = $1, event_type = $2,
+  document = $3, causation = $4::uuid[], updated_at = now()
+WHERE workflow_id = $5 AND subject_id = $6
 `
 
 type TouchTimerDocumentParams struct {
 	EventID    uuid.UUID
 	EventType  string
 	Document   []byte
+	Causation  []uuid.UUID
 	WorkflowID uuid.UUID
 	SubjectID  uuid.UUID
 }
@@ -677,6 +736,7 @@ func (q *Queries) TouchTimerDocument(ctx context.Context, arg TouchTimerDocument
 		arg.EventID,
 		arg.EventType,
 		arg.Document,
+		arg.Causation,
 		arg.WorkflowID,
 		arg.SubjectID,
 	)
@@ -687,22 +747,22 @@ func (q *Queries) TouchTimerDocument(ctx context.Context, arg TouchTimerDocument
 }
 
 const triggeredBy = `-- name: TriggeredBy :many
-SELECT w.tenant_id, w.id, w.name, w.description, w.status, w.definition, w.definition_version, w.created_by, w.updated_by, w.version, w.created_at, w.updated_at, w.deleted_at, w.changed_xact FROM automation.triggers t
-JOIN automation.workflows w ON w.tenant_id = t.tenant_id AND w.id = t.workflow_id
+SELECT w.tenant_id, w.id, w.name, w.description, w.status, w.definition, w.definition_version, w.owner_id, w.created_by, w.updated_by, w.version, w.created_at, w.updated_at, w.deleted_at, w.changed_xact FROM workflows.triggers t
+JOIN workflows.workflows w ON w.tenant_id = t.tenant_id AND w.id = t.workflow_id
 WHERE t.event_type = $1 AND w.deleted_at IS NULL
 ORDER BY w.id
 `
 
 // The live workflows an event type starts runs of, or moves timers of.
-func (q *Queries) TriggeredBy(ctx context.Context, eventType string) ([]AutomationWorkflow, error) {
+func (q *Queries) TriggeredBy(ctx context.Context, eventType string) ([]WorkflowsWorkflow, error) {
 	rows, err := q.db.Query(ctx, triggeredBy, eventType)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AutomationWorkflow
+	var items []WorkflowsWorkflow
 	for rows.Next() {
-		var i AutomationWorkflow
+		var i WorkflowsWorkflow
 		if err := rows.Scan(
 			&i.TenantID,
 			&i.ID,
@@ -711,6 +771,7 @@ func (q *Queries) TriggeredBy(ctx context.Context, eventType string) ([]Automati
 			&i.Status,
 			&i.Definition,
 			&i.DefinitionVersion,
+			&i.OwnerID,
 			&i.CreatedBy,
 			&i.UpdatedBy,
 			&i.Version,
@@ -730,12 +791,12 @@ func (q *Queries) TriggeredBy(ctx context.Context, eventType string) ([]Automati
 }
 
 const updateWorkflow = `-- name: UpdateWorkflow :one
-UPDATE automation.workflows SET
+UPDATE workflows.workflows SET
   name = $1, description = $2, status = $3,
   definition = $4, definition_version = $5,
-  updated_by = $6, version = version + 1
-WHERE id = $7
-RETURNING tenant_id, id, name, description, status, definition, definition_version, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact
+  owner_id = $6, updated_by = $7, version = version + 1
+WHERE id = $8
+RETURNING tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact
 `
 
 type UpdateWorkflowParams struct {
@@ -744,21 +805,23 @@ type UpdateWorkflowParams struct {
 	Status            string
 	Definition        []byte
 	DefinitionVersion int32
+	OwnerID           uuid.UUID
 	UpdatedBy         *uuid.UUID
 	ID                uuid.UUID
 }
 
-func (q *Queries) UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) (AutomationWorkflow, error) {
+func (q *Queries) UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) (WorkflowsWorkflow, error) {
 	row := q.db.QueryRow(ctx, updateWorkflow,
 		arg.Name,
 		arg.Description,
 		arg.Status,
 		arg.Definition,
 		arg.DefinitionVersion,
+		arg.OwnerID,
 		arg.UpdatedBy,
 		arg.ID,
 	)
-	var i AutomationWorkflow
+	var i WorkflowsWorkflow
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
@@ -767,6 +830,7 @@ func (q *Queries) UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) 
 		&i.Status,
 		&i.Definition,
 		&i.DefinitionVersion,
+		&i.OwnerID,
 		&i.CreatedBy,
 		&i.UpdatedBy,
 		&i.Version,
@@ -779,7 +843,7 @@ func (q *Queries) UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) 
 }
 
 const upsertStep = `-- name: UpsertStep :one
-INSERT INTO automation.run_steps (run_id, position, action, status, attempts, input, output, error, next_attempt_at,
+INSERT INTO workflows.run_steps (run_id, position, action, status, attempts, input, output, error, next_attempt_at,
   finished_at)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9,
@@ -803,7 +867,7 @@ type UpsertStepParams struct {
 }
 
 // An action's attempt, as it went: the step is made on its first attempt and updated on each after.
-func (q *Queries) UpsertStep(ctx context.Context, arg UpsertStepParams) (AutomationRunStep, error) {
+func (q *Queries) UpsertStep(ctx context.Context, arg UpsertStepParams) (WorkflowsRunStep, error) {
 	row := q.db.QueryRow(ctx, upsertStep,
 		arg.RunID,
 		arg.Position,
@@ -815,7 +879,7 @@ func (q *Queries) UpsertStep(ctx context.Context, arg UpsertStepParams) (Automat
 		arg.Error,
 		arg.NextAttemptAt,
 	)
-	var i AutomationRunStep
+	var i WorkflowsRunStep
 	err := row.Scan(
 		&i.TenantID,
 		&i.RunID,
@@ -835,12 +899,14 @@ func (q *Queries) UpsertStep(ctx context.Context, arg UpsertStepParams) (Automat
 }
 
 const upsertTimer = `-- name: UpsertTimer :one
-INSERT INTO automation.date_timers (workflow_id, subject_id, subject, fires_at, event_id, event_type, document)
+INSERT INTO workflows.date_timers (workflow_id, subject_id, subject, fires_at, event_id, event_type, document,
+  causation)
 VALUES ($1, $2, $3, $4, $5,
-  $6, $7)
+  $6, $7, $8::uuid[])
 ON CONFLICT (tenant_id, workflow_id, subject_id) DO UPDATE SET fires_at = EXCLUDED.fires_at,
-  event_id = EXCLUDED.event_id, event_type = EXCLUDED.event_type, document = EXCLUDED.document, updated_at = now()
-RETURNING tenant_id, workflow_id, subject_id, subject, fires_at, event_id, event_type, document, updated_at
+  event_id = EXCLUDED.event_id, event_type = EXCLUDED.event_type, document = EXCLUDED.document,
+  causation = EXCLUDED.causation, updated_at = now()
+RETURNING tenant_id, workflow_id, subject_id, subject, fires_at, event_id, event_type, document, causation, updated_at
 `
 
 type UpsertTimerParams struct {
@@ -851,10 +917,11 @@ type UpsertTimerParams struct {
 	EventID    uuid.UUID
 	EventType  string
 	Document   []byte
+	Causation  []uuid.UUID
 }
 
 // A record's timer, set to fire at fires_at with the event's document; returned as it now stands.
-func (q *Queries) UpsertTimer(ctx context.Context, arg UpsertTimerParams) (AutomationDateTimer, error) {
+func (q *Queries) UpsertTimer(ctx context.Context, arg UpsertTimerParams) (WorkflowsDateTimer, error) {
 	row := q.db.QueryRow(ctx, upsertTimer,
 		arg.WorkflowID,
 		arg.SubjectID,
@@ -863,8 +930,9 @@ func (q *Queries) UpsertTimer(ctx context.Context, arg UpsertTimerParams) (Autom
 		arg.EventID,
 		arg.EventType,
 		arg.Document,
+		arg.Causation,
 	)
-	var i AutomationDateTimer
+	var i WorkflowsDateTimer
 	err := row.Scan(
 		&i.TenantID,
 		&i.WorkflowID,
@@ -874,13 +942,14 @@ func (q *Queries) UpsertTimer(ctx context.Context, arg UpsertTimerParams) (Autom
 		&i.EventID,
 		&i.EventType,
 		&i.Document,
+		&i.Causation,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const workflowChanges = `-- name: WorkflowChanges :many
-SELECT tenant_id, id, name, description, status, definition, definition_version, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM automation.workflows
+SELECT tenant_id, id, name, description, status, definition, definition_version, owner_id, created_by, updated_by, version, created_at, updated_at, deleted_at, changed_xact FROM workflows.workflows
 WHERE (changed_xact, id) > ($1::text::xid8, $2::uuid)
   AND changed_xact < pg_snapshot_xmin(pg_current_snapshot())
 ORDER BY changed_xact, id
@@ -895,15 +964,15 @@ type WorkflowChangesParams struct {
 
 // What changed after the cursor, tombstones included, in commit order, never past the oldest transaction still
 // running: one committing late can't land behind a cursor already handed out.
-func (q *Queries) WorkflowChanges(ctx context.Context, arg WorkflowChangesParams) ([]AutomationWorkflow, error) {
+func (q *Queries) WorkflowChanges(ctx context.Context, arg WorkflowChangesParams) ([]WorkflowsWorkflow, error) {
 	rows, err := q.db.Query(ctx, workflowChanges, arg.Xact, arg.ID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AutomationWorkflow
+	var items []WorkflowsWorkflow
 	for rows.Next() {
-		var i AutomationWorkflow
+		var i WorkflowsWorkflow
 		if err := rows.Scan(
 			&i.TenantID,
 			&i.ID,
@@ -912,6 +981,7 @@ func (q *Queries) WorkflowChanges(ctx context.Context, arg WorkflowChangesParams
 			&i.Status,
 			&i.Definition,
 			&i.DefinitionVersion,
+			&i.OwnerID,
 			&i.CreatedBy,
 			&i.UpdatedBy,
 			&i.Version,

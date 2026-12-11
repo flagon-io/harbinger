@@ -377,7 +377,9 @@ change's own transaction, so the change and its entries are written together, or
 Each entry holds who acted, the IDs of what they acted on, and any details that say what changed: never an address or
 a name. Who acted is a person
 (`actor_user_id`), or, when the workspace's own access token did it, that token (`actor_workspace_access_token_id`),
-with no person; tenants names it for the log's readers (`POST /access-token-names`, through its client). Someone
+with no person; tenants names it for the log's readers (`POST /access-token-names`, through its client). When a
+workflow did it, it's the workflow, its run and its owner (`actor_workflow_id`, `actor_workflow_run_id`,
+`actor_workflow_owner_id`), no person as who acted, and the owner named beside it. Someone
 leaving or being removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
 apps logs as `oauth.authorization.workspace_removed`.
 

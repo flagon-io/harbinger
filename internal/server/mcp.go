@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // registerMCP serves the MCP server (internal/mcp) at cfg.MCPPublicURL: POST to it is the endpoint, GET the landing
@@ -121,6 +123,25 @@ func (h *Handler) Actions() []mcp.Tool {
 func (h *Handler) Act(ctx context.Context, p auth.Principal, t mcp.Tool, r *http.Request) mcp.Response {
 	p.Via = auth.ViaAssistant
 	return h.dispatch(ctx, p, t.Name, r)
+}
+
+// ErrNotAWorkflow is acting as a workflow with a principal that isn't one (auth.Principal.AsWorkflow).
+var ErrNotAWorkflow = errors.New("server: the principal isn't a workflow acting")
+
+// AsWorkflow serves a workflow's action through the API's router, edge included, as p, a workflow acting
+// (auth.Principal.AsWorkflow), with no token: the edge takes it for any operation a workspace's own token may call
+// (auth.Workspace), with p's scopes, and a role no more than its owner's in the workspace now, then checks it as any
+// request, and what the operation records names the workflow, its owner and its run as who did it.
+func (h *Handler) AsWorkflow(ctx context.Context, p auth.Principal, r *http.Request) (mcp.Response, error) {
+	if !p.AsWorkflow() || p.Via != "" || p.Resource != "" {
+		return mcp.Response{}, ErrNotAWorkflow
+	}
+	start := time.Now()
+	r = r.WithContext(context.WithValue(ctx, dispatchedKey{}, p))
+	rec := &capture{header: http.Header{}, status: http.StatusOK}
+	h.mux.ServeHTTP(rec, r)
+	h.logRequest(r, rec.status, start, "workflow_run_id", typeid.WorkflowRunID(p.Workflow.Run).String())
+	return mcp.Response{Status: rec.status, Header: rec.header, Body: rec.body.Bytes()}, nil
 }
 
 // capture keeps a response whole.

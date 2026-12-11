@@ -72,9 +72,9 @@ const (
 	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
 	RoutesRead  = "routes:read"
 	RoutesWrite = "routes:write"
-	// AutomationRead and AutomationWrite are a workspace's workflows and their runs (services/automation).
-	AutomationRead  = "automation:read"
-	AutomationWrite = "automation:write"
+	// WorkflowsRead and WorkflowsWrite are a workspace's workflows and their runs (services/workflows).
+	WorkflowsRead  = "workflows:read"
+	WorkflowsWrite = "workflows:write"
 	// SecurityEventsRead reads a workspace's security log (internal/securitylog).
 	SecurityEventsRead = "security-events:read"
 	WebhooksRead       = "webhooks:read"
@@ -267,9 +267,9 @@ var catalog = []Scope{
 		"them.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: FilesWrite, Description: "Upload files, attach them to a workspace's records and detach them, rename " +
 		"them and delete them.", Level: LevelWorkspace, Kinds: workspaceTokens},
-	{Name: AutomationRead, Description: "Read a workspace's workflows, what each does and when, and their runs.",
+	{Name: WorkflowsRead, Description: "Read a workspace's workflows, what each does and when, and their runs.",
 		Level: LevelWorkspace, Kinds: tokens},
-	{Name: AutomationWrite, Description: "Make, change, pause and delete a workspace's workflows, and retry their " +
+	{Name: WorkflowsWrite, Description: "Make, change, pause and delete a workspace's workflows, and retry their " +
 		"failed runs, if your role manages them.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ReportsRead, Description: "Read a workspace's reports, export them as CSV, and read its default " +
 		"dashboard and your own, with their cards' numbers.", Level: LevelWorkspace, Kinds: tokens},

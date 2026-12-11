@@ -9,6 +9,7 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import { cn } from "@harbinger/ui/lib/utils";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
@@ -46,7 +47,7 @@ export default async function RunPage({ params }: PageProps<"/[workspace]/workfl
   const run = res.data;
   const [flow, catalog] = await Promise.all([
     api<Workflow>("GET", `/workspaces/${id}/workflows/${run.workflow_id}`),
-    api<ActionType[]>("GET", `/workspaces/${id}/automation-actions?limit=100`),
+    api<ActionType[]>("GET", `/workspaces/${id}/workflow-actions?limit=100`),
   ]);
   const title = (type: string) => (catalog.ok ? catalog.data.find((a) => a.name === type)?.title : undefined) ?? type;
   return (
@@ -64,11 +65,22 @@ export default async function RunPage({ params }: PageProps<"/[workspace]/workfl
           <span>
             Started by <code className="font-mono text-xs">{run.event_type}</code> on{" "}
             <LocalTime value={run.created_at} withTime />
+            {run.caused_by.length > 0 && (
+              <>
+                , from{" "}
+                {run.caused_by.length === 1
+                  ? "a workflow's change"
+                  : `a chain of ${run.caused_by.length} workflows' changes`}
+              </>
+            )}
           </span>
         </p>
       </PageHeader>
       {run.error && (
-        <p role="status" className="mb-6 text-sm text-destructive">
+        <p
+          role="status"
+          className={cn("mb-6 text-sm", run.status === "stopped" ? "text-muted-foreground" : "text-destructive")}
+        >
           {run.error}
         </p>
       )}
