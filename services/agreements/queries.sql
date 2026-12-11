@@ -175,3 +175,20 @@ SELECT * FROM agreements.visit_events WHERE id = sqlc.arg(id);
 SELECT * FROM agreements.visit_events
 WHERE visit_id = sqlc.arg(visit_id) AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
 ORDER BY id LIMIT sqlc.arg(row_limit);
+
+-- name: AgreementsWrittenHere :many
+-- The agreements this transaction wrote, for the events it records about them: none when it has written nothing.
+SELECT * FROM agreements.agreements
+WHERE changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY id;
+
+-- name: VisitsWrittenHere :many
+-- The visits this transaction wrote, with their agreement's customer and, for one skipped, why: for the events it
+-- records about them.
+SELECT sqlc.embed(v), a.customer_id AS agreement_customer_id,
+  COALESCE((SELECT e.note FROM agreements.visit_events e WHERE e.visit_id = v.id AND e.kind = 'skipped'
+   ORDER BY e.id DESC LIMIT 1), '')::text AS skip_reason
+FROM agreements.visits v
+JOIN agreements.agreements a ON a.id = v.agreement_id
+WHERE v.changed_xact = pg_current_xact_id_if_assigned()
+ORDER BY v.id;

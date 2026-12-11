@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
 )
@@ -28,11 +28,25 @@ type seeder struct {
 	jobs      func() []seed.Job
 }
 
+// visitEnd is when a seeded job's visit ends, or none for one not scheduled.
+func visitEnd(j seed.Job) *time.Time {
+	loc, err := time.LoadLocation(seed.DemoZone)
+	if err != nil || j.Start == "" {
+		return nil
+	}
+	start, err := time.ParseInLocation("2006-01-02T15:04:05", j.Start, loc)
+	if err != nil {
+		return nil
+	}
+	end := start.Add(time.Duration(j.Duration) * time.Second).UTC()
+	return &end
+}
+
 // Seed implements seed.Seeder. seed.Missing makes each job that doesn't exist yet and leaves one that does as it is;
 // seed.Reset puts each back as written, its lines and status included, out of the trash.
 func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) error {
 	reset := mode == seed.Reset
-	err := database.InTenant(ctx, sd.s.pool, sd.ws.ID.UUID(), func(tx pgx.Tx) error {
+	err := sd.s.inWorkspace(ctx, sd.ws.ID.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		for _, j := range sd.jobs() {
 			p := j.Customer.Place
@@ -71,11 +85,17 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 					return fmt.Errorf("%s: %w", l.ID, err)
 				}
 			}
-			if err := q.RecordStatus(ctx, store.RecordStatusParams{JobID: j.ID.UUID(), ToStatus: j.Status}); err != nil {
+			status := store.RecordStatusParams{JobID: j.ID.UUID(), ToStatus: j.Status}
+			if j.Status == "done" {
+				// Done when its visit ended, as a technician's device would say, so what was done falls on its day.
+				status.RecordedAt = visitEnd(j)
+			}
+			if err := q.RecordStatus(ctx, status); err != nil {
 				return err
 			}
 		}
-		return nil
+		// Jobs seeded before the field service had events are told of once, so what follows them counts them.
+		return sd.s.publishUnpublished(ctx, tx)
 	})
 	if err != nil {
 		return fmt.Errorf("seeding %s's jobs: %w", sd.ws.Slug, err)

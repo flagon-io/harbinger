@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -32,7 +33,8 @@ type api struct {
 // newAPI serves Routing alone.
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: routing.Name, FS: routing.New(nil).Migrations()})
+	pool := databasetest.Open(t, events.Migrations(routing.Name),
+		migrate.Source{Schema: routing.Name, FS: routing.New(nil).Migrations()})
 	svc := routing.New(pool)
 	mux := http.NewServeMux()
 	h := httpapi.New(mux, "", config.Sites{})

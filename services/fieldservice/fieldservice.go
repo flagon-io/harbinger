@@ -27,7 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
-	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -83,10 +83,14 @@ type Service struct {
 	customers  Customers
 	catalog    Catalog
 	scheduling Scheduling
+	events     *events.Log
 }
 
 // New returns the service, querying through pool as the app role. Its clients come with Using.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempotency.New(pool, Name)} }
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, keys: idempotency.New(pool, Name),
+		events: events.NewLog(pool, Name, fieldserviceclient.EventTypes()...)}
+}
 
 // Using gives the service the clients of the services it calls.
 func (s *Service) Using(customers Customers, catalog Catalog, scheduling Scheduling) *Service {
@@ -130,7 +134,7 @@ func (s *Service) inTenant(ctx context.Context, fn func(pgx.Tx) error) error {
 	if !ok {
 		return huma.Error401Unauthorized("Sign in to continue.")
 	}
-	return database.InTenant(ctx, s.pool, t, fn)
+	return s.inWorkspace(ctx, t, fn)
 }
 
 func (s *Service) run(ctx context.Context, fn func(*store.Queries) error) error {

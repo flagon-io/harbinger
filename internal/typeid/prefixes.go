@@ -87,6 +87,7 @@ type (
 	msgTemplate   struct{}
 	outMessage    struct{}
 	consent       struct{}
+	dashboard     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -170,6 +171,7 @@ func (fileVersion) prefix() string   { return "filever" }
 func (workflow) prefix() string      { return "workflow" }
 func (workflowRun) prefix() string   { return "workflowrun" }
 func (runStep) prefix() string       { return "runstep" }
+func (dashboard) prefix() string     { return "dash" }
 
 // The ID types, one for each kind.
 type (
@@ -335,6 +337,8 @@ type (
 	OutboundMessageID = ID[outMessage]
 	// ConsentID is an ID starting consent_.
 	ConsentID = ID[consent]
+	// DashboardID is an ID starting dash_.
+	DashboardID = ID[dashboard]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -426,4 +430,5 @@ var Types = []Type{
 	{"msgtemplate", "A message template: a message written once, for a purpose, sent many times."},
 	{"outmsg", "A message a workspace sent, or will send, to one address: an email or a text."},
 	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
+	{"dash", "A dashboard: the workspace's default, or a member's own set of report cards."},
 }
