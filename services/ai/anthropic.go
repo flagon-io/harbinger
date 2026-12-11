@@ -46,7 +46,7 @@ func (*Anthropic) Name() string { return "anthropic" }
 // says.
 func (*Anthropic) Supports() models.Capabilities {
 	return models.Capabilities{Streaming: true, StrictTools: true, Thinking: models.Adaptive, Effort: true,
-		PromptCaching: true, ServerFallback: true}
+		PromptCaching: true, ServerFallback: true, SystemMessages: true}
 }
 
 // Converse implements Provider.
@@ -116,7 +116,8 @@ func anthropicParams(req Request) (anthropic.BetaMessageNewParams, error) {
 	case models.NoThinking: // the model answers straight away
 	}
 	if caps.Effort {
-		// Setup and help are conversation, not hard reasoning: medium holds their quality at a fraction of high's cost.
+		// One level for every route, setup's and the workspace's own work alike. Chosen for setup and help, which are
+		// conversation, not hard reasoning; not yet measured per route (docs/engineering/assistant.md#capabilities).
 		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium}
 	}
 	if caps.ServerFallback {
@@ -125,14 +126,11 @@ func anthropicParams(req Request) (anthropic.BetaMessageNewParams, error) {
 		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
 	}
 	if caps.PromptCaching {
-		// The instructions and tools, the same for every request of a kind, are cached; what's true of this request
-		// comes after them, so it never breaks the cache. The conversation's own prefix is cached too, at its last
-		// block, so each turn reads the turns before it.
+		// The instructions and tools, the same for every request of a conversation, are cached, and so is the
+		// conversation's own prefix, at its last block, so each turn reads the turns before it. What's true of each of
+		// the person's messages is in the conversation, after them, so nothing before it ever changes.
 		params.System[0].CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
 		params.CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
-	}
-	if req.Context != "" {
-		params.System = append(params.System, anthropic.BetaTextBlockParam{Text: req.Context})
 	}
 	for _, t := range req.Tools {
 		props := t.Schema["properties"]
@@ -154,30 +152,32 @@ func anthropicParams(req Request) (anthropic.BetaMessageNewParams, error) {
 		params.Tools = append(params.Tools, anthropic.BetaToolUnionParam{OfTool: &tool})
 	}
 	for _, m := range req.Messages {
-		p, err := anthropicMessage(m)
+		ps, err := anthropicMessages(m, caps.SystemMessages)
 		if err != nil {
 			return params, err
 		}
-		params.Messages = append(params.Messages, p)
+		params.Messages = append(params.Messages, ps...)
 	}
 	return params, nil
 }
 
-// anthropicMessage is one message as the API takes it: an assistant turn of its own as it was (its thinking included,
-// which the model needs back whole), anything else built from its blocks.
-func anthropicMessage(m Message) (anthropic.BetaMessageParam, error) {
+// anthropicMessages is one message as the API takes it: an assistant turn of its own as it was (its thinking
+// included, which the model needs back whole), anything else built from its blocks. The context the service sent with
+// a person's message follows it, as a system message where the model takes one, and otherwise after their words.
+func anthropicMessages(m Message, systemMessages bool) ([]anthropic.BetaMessageParam, error) {
 	if m.Role == RoleAssistant && m.Raw != nil && m.Raw.Provider == "anthropic" {
 		var p anthropic.BetaAssistantMessageParam
 		param.SetJSON(m.Raw.Value, &p)
-		return anthropic.BetaMessageParam{OfAssistant: &p}, nil
+		return []anthropic.BetaMessageParam{{OfAssistant: &p}}, nil
 	}
+	said, rest := contextOf(m.Blocks)
 	var blocks []anthropic.BetaContentBlockParamUnion
-	for _, b := range m.Blocks {
+	for _, b := range rest {
 		switch {
 		case b.ToolCall != nil:
 			var input any
 			if err := json.Unmarshal(b.ToolCall.Input, &input); err != nil {
-				return anthropic.BetaMessageParam{}, fmt.Errorf("ai: a stored tool call's input: %w", err)
+				return nil, fmt.Errorf("ai: a stored tool call's input: %w", err)
 			}
 			blocks = append(blocks, anthropic.NewBetaToolUseBlock(b.ToolCall.ID, input, b.ToolCall.Name))
 		case b.ToolResult != nil:
@@ -188,9 +188,19 @@ func anthropicMessage(m Message) (anthropic.BetaMessageParam, error) {
 		}
 	}
 	if m.Role == RoleAssistant {
-		return anthropic.BetaMessageParam{OfAssistant: &anthropic.BetaAssistantMessageParam{Content: blocks}}, nil
+		return []anthropic.BetaMessageParam{{OfAssistant: &anthropic.BetaAssistantMessageParam{Content: blocks}}},
+			nil
 	}
-	return anthropic.NewBetaUserMessage(blocks...), nil
+	switch {
+	case said == "":
+	case systemMessages:
+		return []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(blocks...), {OfSystem: &anthropic.BetaSystemMessageParam{
+			Content: []anthropic.BetaSystemMessageParamContentUnion{{OfText: &anthropic.BetaTextBlockParam{Text: said}}},
+		}}}, nil
+	default:
+		blocks = append(blocks, anthropic.NewBetaTextBlock(said))
+	}
+	return []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(blocks...)}, nil
 }
 
 // anthropicTurn is the API's reply as a Turn: its text and tool calls, why it stopped, what it used, and the reply as

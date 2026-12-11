@@ -72,6 +72,9 @@ type Capabilities struct {
 	PromptCaching bool `json:"prompt_caching"`
 	// ServerFallback is the provider running a declined request again on another model, in the same call.
 	ServerFallback bool `json:"server_fallback"`
+	// SystemMessages is the model taking a system message partway through a conversation, after a person's message:
+	// how what's true of each message is given to it. Without it, that goes in the person's message, after their words.
+	SystemMessages bool `json:"system_messages"`
 }
 
 // Intersect is what a model with c supports through a provider whose protocol supports p: each feature both have.
@@ -79,7 +82,8 @@ type Capabilities struct {
 func (c Capabilities) Intersect(p Capabilities) Capabilities {
 	out := Capabilities{Streaming: c.Streaming && p.Streaming, StrictTools: c.StrictTools && p.StrictTools,
 		Effort: c.Effort && p.Effort, PromptCaching: c.PromptCaching && p.PromptCaching,
-		ServerFallback: c.ServerFallback && p.ServerFallback, Thinking: c.Thinking}
+		ServerFallback: c.ServerFallback && p.ServerFallback, SystemMessages: c.SystemMessages && p.SystemMessages,
+		Thinking: c.Thinking}
 	if p.Thinking == NoThinking || p.Thinking == "" {
 		out.Thinking = NoThinking
 	}
