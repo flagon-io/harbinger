@@ -12,7 +12,7 @@ export function PickerColumn({ children }: { children: ReactNode }) {
     <div className="flex flex-1 flex-col items-center px-4 pt-6 pb-8 sm:px-6 md:pt-12">
       <div className="flex w-full max-w-xl flex-col gap-6">
         <div className="flex flex-col gap-2 text-center">
-          <h1 className="type-heading text-2xl">{heading.title}</h1>
+          <h1 className="font-semibold tracking-tight text-2xl">{heading.title}</h1>
           <p className="text-sm text-balance text-muted-foreground">{heading.subtitle}</p>
         </div>
         {children}

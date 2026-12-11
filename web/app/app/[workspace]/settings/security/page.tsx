@@ -9,7 +9,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Domain, type Member, requestTime, type SSOConnection, toSignIn, workspaceBySlug } from "@/lib/api";
 import { isVerified } from "@/lib/domains";

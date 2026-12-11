@@ -109,7 +109,7 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <div className="flex flex-col gap-1">
-          <h2 id={id} className="type-heading text-xl">
+          <h2 id={id} className="font-semibold tracking-tight text-xl">
             {title}
           </h2>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
@@ -227,7 +227,7 @@ function Results({
   }
   return (
     <section aria-labelledby="results" className="flex flex-col gap-4">
-      <h2 id="results" className="type-heading text-xl" aria-live="polite">
+      <h2 id="results" className="font-semibold tracking-tight text-xl" aria-live="polite">
         {heading}
       </h2>
       <ListingGrid slug={slug} label={category ? category.name : "Results"} listings={listings} />

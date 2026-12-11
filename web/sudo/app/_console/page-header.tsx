@@ -14,7 +14,7 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="type-heading text-2xl wrap-break-word">{title}</h1>
+        <h1 className="font-semibold tracking-tight text-2xl wrap-break-word">{title}</h1>
         {badges}
       </div>
       {description && <p className="text-sm text-pretty text-muted-foreground">{description}</p>}

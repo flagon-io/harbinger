@@ -36,7 +36,7 @@ export default async function Onboarding({ params, searchParams }: PageProps<"/n
       <div className="flex w-full max-w-xl flex-col gap-6">
         <div className="flex flex-col gap-2 text-center">
           <p className="text-xs font-semibold tracking-widest text-brand uppercase">{workspace.name} is ready</p>
-          <h1 className="type-heading text-2xl">What will you use Harbinger for?</h1>
+          <h1 className="font-semibold tracking-tight text-2xl">What will you use Harbinger for?</h1>
           <p className="text-sm text-balance text-muted-foreground">
             {interview
               ? "Tell Ask about your business, and it suggests what to start with. Or skip this: you can make a plan later."

@@ -12,7 +12,7 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 import { useReaderLocale } from "@/app/_schedule/day-board";
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { errorFor, formMessage } from "@/lib/forms";
 import { formatHours, type Resource, withClosedDate, withoutException } from "@/lib/schedule";
 import { formatDate } from "@/lib/zoned";

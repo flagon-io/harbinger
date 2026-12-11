@@ -6,7 +6,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 export default function SkeletonLoadingRegion() {
   return (
     <LoadingRegion className="flex w-full flex-col gap-2">
-      <h2 className="type-heading text-3xl">Sessions</h2>
+      <h2 className="font-semibold tracking-tight text-3xl">Sessions</h2>
       <SkeletonText className="w-2/3 text-base" />
       <div className="mt-4 flex items-center gap-3">
         <Skeleton className="size-8 rounded-full" />

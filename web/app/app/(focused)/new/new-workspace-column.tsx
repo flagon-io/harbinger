@@ -38,7 +38,7 @@ export function NewWorkspaceColumn({
           <p className="text-xs font-semibold tracking-widest text-brand uppercase">
             {words ? words.eyebrow : <SkeletonText className="mx-auto w-36" />}
           </p>
-          <h1 className="type-heading text-2xl">{words ? words.title : <SkeletonText className="mx-auto w-64" />}</h1>
+          <h1 className="font-semibold tracking-tight text-2xl">{words ? words.title : <SkeletonText className="mx-auto w-64" />}</h1>
           <p className="text-sm text-balance text-muted-foreground">
             {words ? (
               words.subtitle

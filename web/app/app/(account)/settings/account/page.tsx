@@ -10,7 +10,7 @@ import { api, currentUser, toSignIn } from "@/lib/api";
 import { byOutcome, type DeletionCheck, type DeletionWorkspace, outcomeDescription } from "@/lib/account-deletion";
 import { signedOut } from "@/lib/result";
 
-import { ListRow, SettingsList } from "../_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { AccountHeader, deleteSection, exportSection } from "./account-sections";
 import { DeleteAccount } from "./delete-account";

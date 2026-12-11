@@ -1,96 +1,58 @@
-/* Flare, with Acid: Harbinger's brand, as values for every token the design system's structure (globals.css) names.
-   Void and bone, one signal, Acid, in big flat fields; Big Shoulders in capitals for what's loud, Schibsted Grotesk for
-   text, Azeret Mono for code. The docs' Brand section says how it's used.
+/* Flare: Harbinger's brand, as values for every token the design system's structure (globals.css) names. shadcn's
+   neutral palette and shapes, with the brand's green, Acid, as the primary color, the current item's and the mark's.
+   Schibsted Grotesk for text, Azeret Mono for code, and Big Shoulders for the wordmark alone.
 
    A brand is a file here, scoped to its name on <html> (data-brand, from the server: lib/brands), so two can be loaded
    side by side and one previewed without touching the other. Light is the first block; dark, the second, applies on a
    dark <html> and inside any element marked `dark` (a product's mock that's dark whatever the theme), so it sets every
    color again. themes.test.ts fails if either misses a token, and globals.test.ts checks every pairing at WCAG AA: 4.5:1
-   for text, 3:1 for a control's edge, the focus ring and a chart's marks. Each color is written in oklch, rounding to
-   the hex its comment names. */
+   for text, 3:1 for a control's edge, the focus ring and a chart's marks. */
 [data-brand="flare"] {
-  /* The faces lib/fonts loads, each with what stands in until it arrives. The wordmark is the display face. */
+  /* The faces lib/fonts loads, each with what stands in until it arrives. */
   --face-sans: var(--font-flare-sans), ui-sans-serif, system-ui, sans-serif;
-  --face-display: var(--font-flare-display), "Arial Narrow", ui-sans-serif, sans-serif;
-  --face-heading: var(--font-flare-sans), ui-sans-serif, system-ui, sans-serif;
   --face-mono: var(--font-flare-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --face-wordmark: var(--font-flare-display), "Arial Narrow", ui-sans-serif, sans-serif;
-  /* The two kinds of title: display, loud capitals set tight; heading, the text's face at a strong weight. */
-  --display-weight: 800;
-  --display-tracking: 0.005em;
-  --display-case: uppercase;
-  --display-leading: 0.88;
-  --heading-weight: 700;
-  --heading-tracking: -0.015em;
+  /* shadcn's corners: a card or dialog is --radius × 1.4, a field or button × 0.8, a menu's item × 0.6. */
+  --radius: 0.625rem;
 
-  /* The interface's corners, to match the cut buttons: what you type in or read as a label is square, and what holds
-     things (a card, a popover, a dialog, a menu) keeps a small round so a page of them isn't harsh. A card or dialog
-     is --radius × 1.4, about 8 pixels; a popover or menu × 0.8, about 5; an item in a menu × 0.6, about 4. */
-  --radius: 0.375rem;
-  --field-radius: 0;
-  --badge-radius: 0;
-  /* The cut: a button's top-left and bottom-right corners are clipped at 45°, the blade's diagonal, its two sides
-     left straight. Measured in the button's text size, so a smaller button's cut is smaller. The app's cut is slight
-     and its labels in sentence case; the marketing site's (cta) is deeper, its labels in tracked capitals. Where a
-     browser can't shape a corner, a button is square. */
-  --control-radius: 0;
-  --control-shape: 0.45em 0 0.45em 0;
-  --control-corner-shape: bevel;
-  --control-case: none;
-  --control-tracking: normal;
-  --cta-shape: 0.7em 0 0.7em 0;
-  --cta-case: uppercase;
-  --cta-tracking: 0.08em;
-  /* The edge: a call to action sits on a hard, unblurred copy of its shape, offset down and to the left (toward the
-     blade's foot), so it reads as a slab a few pixels thick: about 4 pixels at its size, measured in its text like the
-     cut. The app's buttons have none, so the app stays calm. --cta-edge is the signal's edge (the outlined ones take
-     their outline's color): void under the deep shade in light, Acid's deep shade under Acid in dark. */
-  --cta-offset: 0.3em;
-  --cta-edge: oklch(0.147 0.005 308.09); /* void #0b0a0c */
-  /* The streak: the mark's blade drawn free of the H, a crescent that tapers to a point at its tail, crests and hooks
-     down to the blade's tip at the right, stretched to its box (a mask, filled with the signal). */
-  --streak: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 10 94 40' preserveAspectRatio='none'%3E%3Cpath d='M16 50C44 22 94 -8 108 28C98 14 64 22 16 50Z'/%3E%3C/svg%3E");
-
-  /* Light: bone, white surfaces, void text. */
-  --background: oklch(0.956 0.011 84.58); /* bone #f4f0e8 */
-  --foreground: oklch(0.147 0.005 308.09); /* void #0b0a0c */
-  --card: oklch(1 0 0); /* white */
-  --card-foreground: oklch(0.147 0.005 308.09);
+  /* Light: shadcn's neutral palette, with the brand's green as the primary color. */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.147 0.005 308.09);
-  /* The main button is the signal: in light, Acid's deep shade, #4e7300, with white on it. */
+  --popover-foreground: oklch(0.145 0 0);
+  /* The main button is the brand's green: in light, Acid's deep shade, #4e7300, with white on it. */
   --primary: oklch(0.508 0.134 128.45);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.923 0.014 84.58); /* raised #eae5db */
-  --secondary-foreground: oklch(0.147 0.005 308.09);
-  --muted: oklch(0.923 0.014 84.58);
-  --muted-foreground: oklch(0.489 0.013 71.75); /* #655f58 */
-  --accent: oklch(0.923 0.014 84.58);
-  --accent-foreground: oklch(0.147 0.005 308.09);
-  /* Danger, never the brand: always with a warning icon and a word, never a band. A danger button or badge is solid,
-     with its foreground on it (the rule below); a menu's danger item is its text on its own tint, as shadcn draws it. Deeper (lighter in dark mode) than danger's
-     pure value, since shadcn also draws it at 90% and 80% (an alert's description, an attachment's error). */
-  --destructive: oklch(0.466 0.17 29.05); /* #a41e16 */
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* Danger, a step deeper than shadcn's, so its text stays 4.5:1 at the strengths shadcn draws it (90%, 80%). */
+  --destructive: oklch(0.505 0.213 27.518);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.857 0.018 81.33); /* line #d6cfc3 */
-  /* A control's edge, 3:1 on every surface (#8c857c). The focus ring is drawn at half strength (ring-ring/50), so it's
-     the half-strength ring that reaches 3:1: Acid's deepest shade, #141c00, almost void. */
-  --input: oklch(0.62 0.016 74.34);
-  --ring: oklch(0.211 0.052 123.14);
-  /* A chart's series, each 3:1 on the page and a card: the signal, the agents' ice, ash, verd and the control's edge. */
+  --border: oklch(0.922 0 0);
+  /* A control's edge is 3:1 on every surface, and so is the focus ring at the half strength shadcn draws it
+     (ring-ring/50): both a step darker than shadcn's, which fall under WCAG's 3:1 for a control. */
+  --input: oklch(0.62 0 0);
+  --ring: oklch(0.205 0 0);
+  /* A chart's series, each 3:1 on the page and a card: the brand's green, the agents' blue, grey, green and grey. */
   --chart-1: oklch(0.508 0.134 128.45);
   --chart-2: oklch(0.436 0.135 259.71);
-  --chart-3: oklch(0.489 0.013 71.75);
+  --chart-3: oklch(0.52 0 0);
   --chart-4: oklch(0.4821 0.1136 153.198);
-  --chart-5: oklch(0.62 0.016 74.34);
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.147 0.005 308.09);
+  --chart-5: oklch(0.62 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.508 0.134 128.45);
   --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.923 0.014 84.58);
-  --sidebar-accent-foreground: oklch(0.147 0.005 308.09);
-  --sidebar-border: oklch(0.857 0.018 81.33);
-  --sidebar-ring: oklch(0.211 0.052 123.14);
+  --sidebar-accent: oklch(0.95 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.205 0 0);
 
   /* Ours: the brand's signal, Acid, for what's current or chosen (the page in a sidebar, the tab you're on, the
      heading in a table of contents) and the eyebrow over a title. Never a status: success, warning, the agents and
@@ -100,9 +62,6 @@
   --brand: oklch(0.508 0.134 128.45); /* #4e7300 */
   --brand-foreground: oklch(1 0 0);
   --brand-tint: oklch(0.943 0.056 118.36); /* #e8f2c8 */
-  /* Ours: the band, one solid field of Acid a page, with void text: the same in both themes. */
-  --band: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
-  --band-foreground: oklch(0.147 0.005 308.09);
   /* Ours: the agents' color, Ice, for anything an agent did: as text, or a field with its foreground on it. */
   --agent: oklch(0.436 0.135 259.71); /* #1f4e9a */
   --agent-foreground: oklch(1 0 0);
@@ -114,73 +73,70 @@
   --warning: oklch(0.535 0.115 68); /* #985e07 */
   --warning-foreground: oklch(1 0 0);
   /* Ours: the mark in every header and lockup, the brand's green beside the name in the text's color: Acid's deep
-     shade on bone (Acid itself is about 1.2:1 there), Acid on void. A graphic, so 3:1 on every surface it sits on. */
+     shade in light (Acid itself is about 1.2:1 on white), Acid in dark. A graphic, so 3:1 on every surface it sits on. */
   --mark: oklch(0.508 0.134 128.45); /* #4e7300 */
-  /* Ours: code's colors (lib/syntax), on a code block's ground, the card: void for strings, a step down for the rest
+  /* Ours: code's colors (lib/syntax), on a code block's ground, the card: the text's color for strings, a step down for the rest
      of the text, the quiet text's grey for keys and flags, a quieter one for punctuation and comments, and the signal
      for the keywords and a shell's command, nothing else. Each 4.5:1 on the card (globals.test.ts). */
-  --syntax-string: oklch(0.147 0.005 308.09); /* void #0b0a0c */
-  --syntax-text: oklch(0.33 0.012 70); /* #39342f */
-  --syntax-property: oklch(0.47 0.013 72); /* #5f5953 */
-  --syntax-quiet: oklch(0.55 0.012 72); /* #77716b */
+  --syntax-string: oklch(0.145 0 0);
+  --syntax-text: oklch(0.32 0 0);
+  --syntax-property: oklch(0.45 0 0);
+  --syntax-quiet: oklch(0.53 0 0);
   --syntax-signal: oklch(0.508 0.134 128.45); /* #4e7300 */
 }
 
 [data-brand="flare"],
 [data-brand="flare"] .dark {
   @variant dark {
-    /* Dark: void, char surfaces, bone text. */
-    --background: oklch(0.147 0.005 308.09); /* void #0b0a0c */
-    --foreground: oklch(0.926 0.017 84.59); /* bone #ece6da */
-    --card: oklch(0.199 0.007 314.66); /* char #171518 */
-    --card-foreground: oklch(0.926 0.017 84.59);
-    --popover: oklch(0.199 0.007 314.66);
-    --popover-foreground: oklch(0.926 0.017 84.59);
-    /* The signal itself, Acid #c6ff3d, with void on it. */
+    /* Dark: shadcn's neutral palette, with Acid, the brand's green, as the primary color. */
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    /* Acid #c6ff3d, with near-black on it. */
     --primary: oklch(0.9285 0.2158 125.249);
-    --primary-foreground: oklch(0.147 0.005 308.09);
-    --secondary: oklch(0.249 0.01 312.05); /* raised #232025 */
-    --secondary-foreground: oklch(0.926 0.017 84.59);
-    --muted: oklch(0.249 0.01 312.05);
-    --muted-foreground: oklch(0.693 0.017 73.61); /* ash #a39b91 */
-    --accent: oklch(0.249 0.01 312.05);
-    --accent-foreground: oklch(0.926 0.017 84.59);
-    --destructive: oklch(0.71 0.182 26.23); /* #ff6b62 */
-    --destructive-foreground: oklch(0.147 0.005 308.09);
-    --border: oklch(0.339 0.01 319.45); /* line #3a363b */
-    --input: oklch(0.565 0.017 315.91); /* #7a737d */
+    --primary-foreground: oklch(0.145 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.71 0.182 26.23);
+    --destructive-foreground: oklch(0.145 0 0);
+    --border: oklch(0.275 0 0);
+    --input: oklch(0.556 0 0);
     --ring: oklch(0.9285 0.2158 125.249);
     --chart-1: oklch(0.9285 0.2158 125.249);
     --chart-2: oklch(0.847 0.06 238.56);
-    --chart-3: oklch(0.693 0.017 73.61);
+    --chart-3: oklch(0.708 0 0);
     --chart-4: oklch(0.809 0.116 155.34);
-    --chart-5: oklch(0.565 0.017 315.91);
-    --sidebar: oklch(0.199 0.007 314.66);
-    --sidebar-foreground: oklch(0.926 0.017 84.59);
+    --chart-5: oklch(0.556 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.9285 0.2158 125.249);
-    --sidebar-primary-foreground: oklch(0.147 0.005 308.09);
-    --sidebar-accent: oklch(0.249 0.01 312.05);
-    --sidebar-accent-foreground: oklch(0.926 0.017 84.59);
-    --sidebar-border: oklch(0.339 0.01 319.45);
+    --sidebar-primary-foreground: oklch(0.145 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(0.275 0 0);
     --sidebar-ring: oklch(0.9285 0.2158 125.249);
 
     --brand: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
-    --brand-foreground: oklch(0.147 0.005 308.09);
+    --brand-foreground: oklch(0.145 0 0);
     --brand-tint: oklch(0.273 0.051 121.99); /* #232b0c */
     --agent: oklch(0.847 0.06 238.56); /* ice #a9d3f0 */
-    --agent-foreground: oklch(0.147 0.005 308.09);
+    --agent-foreground: oklch(0.145 0 0);
     --success: oklch(0.809 0.116 155.34); /* verd #7fd7a0 */
-    --success-foreground: oklch(0.147 0.005 308.09);
+    --success-foreground: oklch(0.145 0 0);
     --warning: oklch(0.83 0.145 80); /* amber #f8bc49 */
-    --warning-foreground: oklch(0.147 0.005 308.09);
-    --band: oklch(0.9285 0.2158 125.249);
-    --band-foreground: oklch(0.147 0.005 308.09);
+    --warning-foreground: oklch(0.145 0 0);
     --mark: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
-    --cta-edge: oklch(0.508 0.134 128.45); /* Acid's deep shade #4e7300 */
-    --syntax-string: oklch(0.926 0.017 84.59); /* bone #ece6da */
-    --syntax-text: oklch(0.83 0.015 80); /* #ccc6bd */
-    --syntax-property: oklch(0.693 0.017 73.61); /* ash #a39b91 */
-    --syntax-quiet: oklch(0.615 0.015 74); /* #8a837a */
+    --syntax-string: oklch(0.985 0 0);
+    --syntax-text: oklch(0.87 0 0);
+    --syntax-property: oklch(0.708 0 0);
+    --syntax-quiet: oklch(0.64 0 0);
     --syntax-signal: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
   }
 }

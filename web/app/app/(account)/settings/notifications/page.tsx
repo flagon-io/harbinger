@@ -16,7 +16,7 @@ import {
 } from "@/lib/notifications";
 import { signedOut } from "@/lib/result";
 
-import { ListRow, SettingsList } from "../_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "../_settings/load-error";
 import { CategoryEmail, DefaultAddress, WorkspaceAddress } from "./notification-controls";
 import { addressSection, categoriesSection, NotificationsHeader, workspacesSection } from "./notifications-sections";

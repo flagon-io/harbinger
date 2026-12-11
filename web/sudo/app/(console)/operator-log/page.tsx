@@ -12,7 +12,7 @@ import { api, currentSession, orSignIn } from "@/lib/api";
 import { logFilters, logQuery } from "@/lib/present";
 import type { OperatorEvent } from "@/lib/types";
 
-import { List, ListRow, Pager } from "../../_console/list-row";
+import { SettingsList, ListRow, Pager } from "@harbinger/ui/components/list-row";
 import { PageHeader } from "../../_console/page-header";
 
 export const metadata: Metadata = { title: "Operator log" };
@@ -78,7 +78,7 @@ export default async function OperatorLogPage({ searchParams }: PageProps<"/oper
         {events.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing{kept.size > 0 ? " matches" : " yet"}.</p>
         ) : (
-          <List label="The operator log's entries">
+          <SettingsList label="The operator log's entries">
             {events.map((event) => (
               <ListRow
                 key={event.id}
@@ -121,7 +121,7 @@ export default async function OperatorLogPage({ searchParams }: PageProps<"/oper
                 }
               />
             ))}
-          </List>
+          </SettingsList>
         )}
         <Pager base={base} cursor={filters.cursor || undefined} next={next} />
       </SettingsSection>

@@ -48,7 +48,7 @@ export function NotFound({
           <p className="text-muted-foreground font-mono text-sm font-medium tracking-widest uppercase">404</p>
           <h1
             className={
-              display ? "type-display text-6xl/display text-balance sm:text-8xl" : "type-heading text-3xl text-balance"
+              display ? "type-display text-6xl/display text-balance sm:text-8xl" : "font-semibold tracking-tight text-3xl text-balance"
             }
           >
             {title}

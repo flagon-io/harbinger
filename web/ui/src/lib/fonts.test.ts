@@ -1,6 +1,6 @@
 // The faces and where each may go: Flare's three loaded into the variables its file (themes/flare.css) reads, the
 // structure reading each brand's faces through its tokens, and the loud face kept off the reading surfaces (the docs,
-// the app), whose titles are calm (type-heading).
+// the app), whose titles are calm (font-semibold tracking-tight).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +29,7 @@ test("the two kinds of title are the heading's calm face and the display's capit
     assert.ok(m, `globals.css has no ${name}`);
     return m[1];
   };
-  assert.match(utility("type-heading"), /font-family: var\(--font-heading\);/);
+  assert.match(utility("font-semibold tracking-tight"), /font-family: var\(--\);/);
   assert.match(utility("type-display"), /font-family: var\(--font-display\);/);
   assert.match(utility("type-display"), /text-transform: var\(--display-case\);/);
   for (const face of ["sans", "display", "heading", "mono", "wordmark"]) {

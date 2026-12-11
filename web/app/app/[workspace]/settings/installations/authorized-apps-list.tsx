@@ -2,7 +2,7 @@ import { AppWindowIcon, UserRoundIcon } from "lucide-react";
 
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { VerifiedBadge } from "@/app/(account)/settings/applications/verified-badge";
 import { byApp, memberName, publisher, type WorkspaceAuthorizedApp } from "@/lib/authorized-apps";
 import { lastUsed } from "@/lib/tokens";

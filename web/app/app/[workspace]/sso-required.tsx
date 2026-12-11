@@ -16,7 +16,7 @@ export function SSORequired({ workspace }: { workspace: Workspace }) {
       <div className="flex w-full max-w-xl flex-col items-center gap-6">
         <ShieldCheckIcon aria-hidden className="size-8 text-muted-foreground" />
         <div className="flex flex-col items-center gap-3">
-          <h1 className="type-heading text-3xl text-balance">{workspace.name} requires single sign-on</h1>
+          <h1 className="font-semibold tracking-tight text-3xl text-balance">{workspace.name} requires single sign-on</h1>
           <p className="text-pretty text-muted-foreground">
             Sign in through its identity provider to reach it: once you have, it&apos;s open to you for a day. Your
             other workspaces are as they were.

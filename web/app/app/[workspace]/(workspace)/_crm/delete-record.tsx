@@ -6,7 +6,7 @@ import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 
 // What can't be undone from a record's page: deleting it, asked first. `remove` deletes it and goes on to its list;
 // what went wrong is shown in the dialog, to try again or cancel.

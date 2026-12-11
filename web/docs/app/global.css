@@ -33,7 +33,7 @@ html {
     }
     & h2:not(:where(.not-prose, .not-prose *)) {
       margin-top: 2.5rem;
-      font-family: var(--font-heading);
+      font-family: var(--);
       font-size: 1.5rem;
       font-weight: 700;
       line-height: 2rem;

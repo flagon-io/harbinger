@@ -8,7 +8,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { ScrollingTable } from "@/app/[workspace]/settings/billing/scrolling-table";

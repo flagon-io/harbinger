@@ -18,7 +18,7 @@ export async function OperationSection({ op, api }: { op: Operation; api: string
     <section aria-labelledby={op.id} className="flex flex-col gap-8 border-t py-12">
       <div className="flex min-w-0 flex-col gap-8">
         <header className="flex flex-col gap-3">
-          <h2 id={op.id} className="type-heading text-2xl">
+          <h2 id={op.id} className="font-semibold tracking-tight text-2xl">
             <a href={`#${op.id}`} className="hover:underline hover:decoration-brand hover:underline-offset-4">
               {op.summary}
             </a>

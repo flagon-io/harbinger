@@ -6,7 +6,7 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Installation, type InstallationRequest, managesApps, memberName, type ToolSummary } from "@/lib/apps";

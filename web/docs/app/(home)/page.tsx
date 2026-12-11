@@ -14,7 +14,7 @@ export default function HomePage() {
   return (
     <Columns className="py-16">
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Harbinger Docs</p>
-      <h1 className="mt-2 max-w-measure type-heading text-4xl">The platform a business runs on.</h1>
+      <h1 className="mt-2 max-w-measure font-semibold tracking-tight text-4xl">The platform a business runs on.</h1>
       <p className="mt-4 max-w-measure text-lg text-muted-foreground">
         How to use Harbinger, build on it, and reach all of it from your own code.
       </p>

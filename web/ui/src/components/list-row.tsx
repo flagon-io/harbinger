@@ -2,7 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { buttonVariants } from "./ui/button";
 import {
   Item,
   ItemActions,
@@ -10,12 +10,12 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
-} from "@harbinger/ui/components/ui/item";
+} from "./ui/item";
 
-// A list is one bordered <ul> of these, as the app's settings have them: what the thing is (its icon, its title with badges for its state, a
+// A list is one bordered <ul> of these, wherever a page lists things (settings, the console, an app): what the thing is (its icon, its title with badges for its state, a
 // line about it, and any warning under that), and its actions at the right; on a phone, always under it, so every row
 // of a list is the same shape.
-export function List({ label, children }: { label: string; children: ReactNode }) {
+export function SettingsList({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ul aria-label={label} className="flex flex-col rounded-lg border">
       {children}

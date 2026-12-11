@@ -12,7 +12,7 @@ import { api, currentSession, orSignIn } from "@/lib/api";
 import { SEARCH_MAX_LENGTH, searchTargets } from "@/lib/present";
 import type { PersonResult, WorkspaceResult } from "@/lib/types";
 
-import { List, ListRow } from "../_console/list-row";
+import { SettingsList, ListRow } from "@harbinger/ui/components/list-row";
 import { PageHeader } from "../_console/page-header";
 
 export const metadata: Metadata = { title: "Search" };
@@ -88,7 +88,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/">) {
             {found.people.length === 0 ? (
               <p className="text-sm text-muted-foreground">No one is at that ID or address.</p>
             ) : (
-              <List label="People found">
+              <SettingsList label="People found">
                 {found.people.map((person) => (
                   <ListRow
                     key={person.id}
@@ -112,7 +112,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/">) {
                     }
                   />
                 ))}
-              </List>
+              </SettingsList>
             )}
           </SettingsSection>
           <SettingsSection
@@ -123,7 +123,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/">) {
             {found.workspaces.length === 0 ? (
               <p className="text-sm text-muted-foreground">No workspace has that ID, slug, name or domain.</p>
             ) : (
-              <List label="Workspaces found">
+              <SettingsList label="Workspaces found">
                 {found.workspaces.map((workspace) => (
                   <ListRow
                     key={workspace.id}
@@ -140,7 +140,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/">) {
                     }
                   />
                 ))}
-              </List>
+              </SettingsList>
             )}
           </SettingsSection>
         </>

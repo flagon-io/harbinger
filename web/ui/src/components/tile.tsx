@@ -27,7 +27,7 @@ export function Tile({
     <span
       data-slot="tile"
       data-tile={tone}
-      className={cn("type-heading flex shrink-0 items-center justify-center select-none", sizes[size], className)}
+      className={cn("font-semibold tracking-tight flex shrink-0 items-center justify-center select-none", sizes[size], className)}
       {...props}
     />
   );

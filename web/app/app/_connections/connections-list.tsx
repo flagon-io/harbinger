@@ -24,7 +24,7 @@ import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import {
   type Category,
   type Connection,

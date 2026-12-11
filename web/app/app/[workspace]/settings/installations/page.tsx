@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { Pager } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";

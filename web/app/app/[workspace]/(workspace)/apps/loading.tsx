@@ -24,7 +24,7 @@ export default function Loading() {
           {(["recent", "bundles"] as const).map((id) => (
             <section key={id} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1">
-                <h2 className="type-heading text-xl">{homeSectionWords[id].title}</h2>
+                <h2 className="font-semibold tracking-tight text-xl">{homeSectionWords[id].title}</h2>
                 <p className="text-sm text-muted-foreground">{homeSectionWords[id].description}</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

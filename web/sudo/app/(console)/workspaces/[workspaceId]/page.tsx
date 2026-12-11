@@ -14,7 +14,7 @@ import { grantedBy, grantKindLabel, grantState, planLabel, utcDay } from "@/lib/
 import type { ComplimentaryGrant, Workspace } from "@/lib/types";
 
 import { ActionDialog } from "../../../_console/action-dialog";
-import { List, ListRow, Pager } from "../../../_console/list-row";
+import { SettingsList, ListRow, Pager } from "@harbinger/ui/components/list-row";
 import { PageHeader } from "../../../_console/page-header";
 
 export const metadata: Metadata = { title: "A workspace" };
@@ -86,7 +86,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
         {workspace.owners.length === 0 ? (
           <p className="text-sm text-muted-foreground">None.</p>
         ) : (
-          <List label="Its owners">
+          <SettingsList label="Its owners">
             {workspace.owners.map((owner) => (
               <ListRow
                 key={owner.user_id}
@@ -99,14 +99,14 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
                 description={<code className="font-mono text-xs">{owner.user_id}</code>}
               />
             ))}
-          </List>
+          </SettingsList>
         )}
       </SettingsSection>
       <SettingsSection id="domains" title="Domains" description="The domains it added, and whether each is verified.">
         {workspace.domains.length === 0 ? (
           <p className="text-sm text-muted-foreground">None.</p>
         ) : (
-          <List label="Its domains">
+          <SettingsList label="Its domains">
             {workspace.domains.map((domain) => (
               <ListRow
                 key={domain.domain}
@@ -128,7 +128,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
                 }
               />
             ))}
-          </List>
+          </SettingsList>
         )}
       </SettingsSection>
       {readsGrants && (
@@ -155,7 +155,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
           {grants.length === 0 ? (
             <p className="text-sm text-muted-foreground">{cursor ? "No more grants." : "None, ever."}</p>
           ) : (
-            <List label="Its grants">
+            <SettingsList label="Its grants">
               {grants.map((grant) => {
                 const titleId = `grant-${grant.id}`;
                 const state = grantState(grant, now);
@@ -228,7 +228,7 @@ export default async function WorkspacePage({ params, searchParams }: PageProps<
                   />
                 );
               })}
-            </List>
+            </SettingsList>
           )}
           <Pager base={`/workspaces/${workspace.id}`} cursor={cursor || undefined} next={next} />
         </SettingsSection>

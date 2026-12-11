@@ -14,7 +14,7 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import { type ClientSecret, MAX_CLIENT_SECRETS, type NewClientSecret } from "@/lib/apps";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";

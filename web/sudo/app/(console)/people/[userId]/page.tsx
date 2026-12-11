@@ -14,7 +14,7 @@ import { roleLabel, signInMethod } from "@/lib/present";
 import type { Person, PersonSession } from "@/lib/types";
 
 import { ActionDialog } from "../../../_console/action-dialog";
-import { List, ListRow, Pager } from "../../../_console/list-row";
+import { SettingsList, ListRow, Pager } from "@harbinger/ui/components/list-row";
 import { PageHeader } from "../../../_console/page-header";
 
 export const metadata: Metadata = { title: "A person" };
@@ -95,7 +95,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         {person.emails.length === 0 ? (
           <p className="text-sm text-muted-foreground">None.</p>
         ) : (
-          <List label="Their addresses">
+          <SettingsList label="Their addresses">
             {person.emails.map((email) => (
               <ListRow
                 key={email.id}
@@ -114,7 +114,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
                 description={<code className="font-mono text-xs">{email.id}</code>}
               />
             ))}
-          </List>
+          </SettingsList>
         )}
       </SettingsSection>
       <SettingsSection
@@ -125,7 +125,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         {person.workspaces.length === 0 ? (
           <p className="text-sm text-muted-foreground">They&apos;re in none.</p>
         ) : (
-          <List label="Their workspaces">
+          <SettingsList label="Their workspaces">
             {person.workspaces.map((workspace) => (
               <ListRow
                 key={workspace.id}
@@ -141,7 +141,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
                 description={workspace.slug}
               />
             ))}
-          </List>
+          </SettingsList>
         )}
       </SettingsSection>
       <SettingsSection
@@ -162,7 +162,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         {sessions.length === 0 ? (
           <p className="text-sm text-muted-foreground">{cursor ? "No more sessions." : "They're signed in nowhere."}</p>
         ) : (
-          <List label="Their sessions">
+          <SettingsList label="Their sessions">
             {sessions.map((session) => {
               const titleId = `session-${session.id}`;
               return (
@@ -194,7 +194,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
                 />
               );
             })}
-          </List>
+          </SettingsList>
         )}
         <Pager base={`/people/${person.id}`} cursor={cursor || undefined} next={next} />
       </SettingsSection>

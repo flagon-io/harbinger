@@ -4,14 +4,14 @@ import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { FactList } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { ListRow, SettingsList } from "./list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 
 // The top of a settings page: its title and a line on what it's for, over a rule. The settings layout gives the
 // column; the page gives the rest, starting with this.
 export function SettingsHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-8 flex flex-col gap-2 border-b pb-6">
-      <h1 className="type-heading text-3xl wrap-break-word">{title}</h1>
+      <h1 className="font-semibold tracking-tight text-3xl wrap-break-word">{title}</h1>
       {children && <div className="text-pretty text-muted-foreground">{children}</div>}
     </header>
   );

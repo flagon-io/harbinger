@@ -5,7 +5,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { MAX_PASSKEYS } from "@/lib/passkeys";
 
-import { ListRow, SettingsList } from "../_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { SettingsHeader } from "../_settings/settings-header";
 
 // What the security page says before the API answers, and what's to come, which asks it nothing: written once, for

@@ -48,7 +48,7 @@ export function ErrorState({
         <div className="flex flex-col items-center gap-3">
           <h1
             className={
-              display ? "type-display text-6xl/display text-balance sm:text-7xl" : "type-heading text-3xl text-balance"
+              display ? "type-display text-6xl/display text-balance sm:text-7xl" : "font-semibold tracking-tight text-3xl text-balance"
             }
           >
             {title}

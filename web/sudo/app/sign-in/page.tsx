@@ -32,7 +32,7 @@ export default async function SignInPage() {
         <div className="flex flex-col items-center gap-6 text-center">
           <ProductLockup product="Operators" markColor="var(--mark)" className="text-3xl" />
           <div className="flex flex-col gap-2">
-            <h1 className="type-heading text-2xl">Sign in to the console</h1>
+            <h1 className="font-semibold tracking-tight text-2xl">Sign in to the console</h1>
             <p className="text-sm text-balance text-muted-foreground">
               For this install&apos;s operators, with your passkey or security key.
             </p>

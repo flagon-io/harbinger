@@ -19,7 +19,7 @@ export function RecordHeader({
     <header className="mb-8 flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="min-w-0 type-heading text-3xl wrap-break-word">{title}</h1>
+          <h1 className="min-w-0 font-semibold tracking-tight text-3xl wrap-break-word">{title}</h1>
           {badges}
         </div>
         {children && <div className="text-pretty text-muted-foreground">{children}</div>}

@@ -74,7 +74,7 @@ export function AuthFrame({
             </a>
           )}
           <div className="flex flex-col gap-2">
-            <h1 className="type-heading text-2xl">{title}</h1>
+            <h1 className="font-semibold tracking-tight text-2xl">{title}</h1>
             {subtitle && <p className="text-sm text-balance text-muted-foreground">{subtitle}</p>}
           </div>
         </div>

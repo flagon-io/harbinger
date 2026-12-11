@@ -23,7 +23,7 @@ export default async function ReferenceOverview() {
     <ReferenceShell>
       <div className="mx-auto max-w-measure">
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">API</p>
-        <h1 className="mt-2 type-heading text-4xl">API reference</h1>
+        <h1 className="mt-2 font-semibold tracking-tight text-4xl">API reference</h1>
         <p className="mt-3 max-w-measure text-lg text-muted-foreground">
           {reference?.doc.info.description ? (
             <Inline text={reference.doc.info.description} />
@@ -86,7 +86,7 @@ export default async function ReferenceOverview() {
               {reference.groups.map((group) => (
                 <section key={group.slug} className="flex flex-col rounded-xl border">
                   <div className="border-b p-5">
-                    <h2 className="type-heading text-xl">
+                    <h2 className="font-semibold tracking-tight text-xl">
                       <Link href={`/api/reference/${group.slug}`} className="hover:underline hover:underline-offset-4">
                         {group.name}
                       </Link>
