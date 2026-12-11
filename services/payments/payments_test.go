@@ -250,7 +250,7 @@ func TestMethodsOnFile(t *testing.T) {
 	// The feed shows a change once every transaction older than it has ended, other tests' included: wait for it.
 	var changes []payments.MethodChange
 	gone := false
-	for deadline := time.Now().Add(5 * time.Second); !gone && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(30 * time.Second); !gone && time.Now().Before(deadline); {
 		rec = h.do(a.tenant, http.MethodGet, "/customer-payment-methods/changes", "")
 		h.want(rec, http.StatusOK)
 		changes = decode[[]payments.MethodChange](t, rec)
