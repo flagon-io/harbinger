@@ -149,7 +149,7 @@ export default async function AuthorizedAppPage({ params }: PageProps<"/settings
                         {w.name}
                       </span>
                     }
-                   
+
                     actions={
                       keep.length > 0 && (
                         <RemoveFromApp
@@ -174,7 +174,6 @@ export default async function AuthorizedAppPage({ params }: PageProps<"/settings
                 <ListRow
                   icon={<BuildingIcon />}
                   title={unnamed === 1 ? "1 more workspace" : `${unnamed} more workspaces`}
-                 
                 />
               )}
             </SettingsList>
