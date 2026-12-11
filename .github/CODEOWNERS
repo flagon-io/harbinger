@@ -19,6 +19,14 @@
 /services/sales/
 /web/app/app/*/(workspace)/(pipeline)/
 
+# quotes (Quotes)
+/services/quotes/
+/web/app/app/*/(workspace)/(quotes)/
+/web/app/app/quote/
+/web/app/app/_quote/
+/web/app/lib/quotes.ts
+/web/app/lib/quotes.test.ts
+
 # catalog (Catalog)
 /services/catalog/
 /web/app/app/*/(workspace)/(catalog)/

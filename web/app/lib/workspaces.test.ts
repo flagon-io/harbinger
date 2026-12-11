@@ -34,6 +34,7 @@ test("an address is a workspace's when its first segment is a slug, and not the 
     "/home",
     "/livez",
     "/sso/acme",
+    "/quote/abcdefghijklmnopqrstuvwxyz",
   ]) {
     assert.equal(workspaceAt(path), null, `${path} is the app's own`);
   }

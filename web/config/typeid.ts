@@ -32,6 +32,8 @@ export const idPrefixes = {
   personalAccessToken: "pat",
   pipeline: "pipeline",
   proposal: "prop",
+  quote: "quote",
+  quoteLine: "quoteline",
   resource: "resource",
   scimToken: "scimtoken",
   session: "session",

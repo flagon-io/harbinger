@@ -48,7 +48,7 @@ func TestSeedingInstalls(t *testing.T) {
 		t.Errorf("globex's installations: %+v, want none", theirs)
 	}
 	for _, bad := range []seed.Install{{Workspace: globex, Slug: "contacts"}, {Workspace: globex, Slug: "no-such-app"},
-		{Workspace: globex, Slug: "quotes"},
+		{Workspace: globex, Slug: "forecasting"},
 		{Workspace: seed.Workspace{ID: typeid.WorkspaceID(d.carol), Slug: "nobodys"}, Slug: "pipeline"}} {
 		if err := svc.Installs([]seed.Install{bad}).Seed(t.Context(), seed.Missing, accounts); err == nil {
 			t.Errorf("installing %s on %s: want refused", bad.Slug, bad.Workspace.Slug)

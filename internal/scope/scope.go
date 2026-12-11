@@ -156,6 +156,10 @@ const (
 	MessagesWrite = "messages:write"
 	ConsentsRead  = "consents:read"
 	ConsentsWrite = "consents:write"
+	// QuotesRead and QuotesWrite are a workspace's quotes: their lines, sending them, and how customers answered
+	// (services/quotes).
+	QuotesRead  = "quotes:read"
+	QuotesWrite = "quotes:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -254,6 +258,10 @@ var catalog = []Scope{
 	{Name: JobsRead, Description: "Read a workspace's jobs: their customers, places, lines, technicians and visits.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: JobsWrite, Description: "Create and change a workspace's jobs: their lines, their visits and their status.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: QuotesRead, Description: "Read a workspace's quotes: their customers, lines and totals, and how each was " +
+		"answered, signatures included.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: QuotesWrite, Description: "Make, change, send, revise and void a workspace's quotes.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: FilesRead, Description: "Read the files attached to a workspace's records, and get links to download " +
 		"them.", Level: LevelWorkspace, Kinds: workspaceTokens},

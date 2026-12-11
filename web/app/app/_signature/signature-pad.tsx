@@ -7,17 +7,23 @@ import { Button } from "@harbinger/ui/components/ui/button";
 
 // A signature, drawn with a finger, a stylus or the mouse on a white card, as on paper: dark ink whatever the theme,
 // so the image reads the same wherever it's shown later. Each stroke ends by handing the drawing up as a PNG's data
-// URL (what a completion's signature is); Clear starts again and hands up nothing. The signer's name is typed beside
-// it, so someone who can't draw here can still sign by name.
+// URL (what a visit's completion or a quote's acceptance keeps); Clear starts again and hands up nothing. The signer's
+// name is typed beside it. Until it's signed, its hint says how to sign, and whether a signature is needed.
 export function SignaturePad({
   id,
   labelledBy,
   onChange,
+  hint = "Draw with a finger, a stylus or the mouse. Optional.",
+  errorId,
 }: {
   id: string;
   /** the visible label's id */
   labelledBy: string;
   onChange: (dataUrl: string) => void;
+  /** what the hint says before it's signed */
+  hint?: string;
+  /** the id of what's wrong with it, when something is: said with the hint */
+  errorId?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -63,7 +69,12 @@ export function SignaturePad({
   }
 
   return (
-    <div role="group" aria-labelledby={labelledBy} aria-describedby={`${id}-hint`} className="flex flex-col gap-2">
+    <div
+      role="group"
+      aria-labelledby={labelledBy}
+      aria-describedby={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
+      className="flex flex-col gap-2"
+    >
       <canvas
         ref={canvas}
         id={id}
@@ -100,7 +111,7 @@ export function SignaturePad({
       />
       <div className="flex items-center justify-between gap-2">
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {signed ? "Signed. Clear it to sign again." : "Draw with a finger, a stylus or the mouse. Optional."}
+          {signed ? "Signed. Clear it to sign again." : hint}
         </p>
         <Button type="button" variant="ghost" size="sm" onClick={clear} disabled={!signed}>
           <EraserIcon aria-hidden data-icon="inline-start" />
