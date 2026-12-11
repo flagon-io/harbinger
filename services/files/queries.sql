@@ -148,3 +148,26 @@ RETURNING *;
 INSERT INTO files.attachments (file_id, object_key, record_id, record_prefix, field_key)
 VALUES (@file_id, @object_key, @record_id, @record_prefix, '')
 ON CONFLICT ON CONSTRAINT attachments_pkey DO NOTHING;
+
+-- name: SeedFile :execrows
+-- A seeded file (internal/seed): made if it isn't there; with reset, put back as written, its name, out of the trash.
+-- Never a write-once file, which stays as it was made.
+INSERT INTO files.files (id, name, created_by, updated_by)
+VALUES (@id, @name, sqlc.narg(created_by), sqlc.narg(created_by))
+ON CONFLICT ON CONSTRAINT files_pkey DO UPDATE
+SET name = excluded.name, deleted_at = NULL, updated_by = excluded.updated_by, version = files.files.version + 1,
+    change_xid = pg_current_xact_id(), updated_at = now()
+WHERE sqlc.arg(reset)::boolean AND NOT files.files.write_once;
+
+-- name: SeedVersion :one
+-- A seeded file's first version, made with its bytes, ready as it's made, its scan skipped: the seed drew them. Seeded
+-- again, it's put back as written.
+INSERT INTO files.versions (id, file_id, number, key, size, content_type, found_type, declared_sha256, sha256, state,
+  scan, captured_at, uploaded_by, checked_at)
+VALUES (@id, @file_id, 1, @key, @size, @content_type, @content_type, @sha256, @sha256, 'ready', 'skipped',
+  sqlc.narg(captured_at), sqlc.narg(uploaded_by), now())
+ON CONFLICT ON CONSTRAINT versions_pkey DO UPDATE
+SET key = excluded.key, size = excluded.size, content_type = excluded.content_type, found_type = excluded.found_type,
+    declared_sha256 = excluded.declared_sha256, sha256 = excluded.sha256, state = 'ready', scan = 'skipped',
+    rejected_reason = NULL, captured_at = excluded.captured_at, uploaded_by = excluded.uploaded_by, checked_at = now()
+RETURNING *;

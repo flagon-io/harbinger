@@ -789,6 +789,96 @@ func (q *Queries) ScannedVersion(ctx context.Context, arg ScannedVersionParams) 
 	return i, err
 }
 
+const seedFile = `-- name: SeedFile :execrows
+INSERT INTO files.files (id, name, created_by, updated_by)
+VALUES ($1, $2, $3, $3)
+ON CONFLICT ON CONSTRAINT files_pkey DO UPDATE
+SET name = excluded.name, deleted_at = NULL, updated_by = excluded.updated_by, version = files.files.version + 1,
+    change_xid = pg_current_xact_id(), updated_at = now()
+WHERE $4::boolean AND NOT files.files.write_once
+`
+
+type SeedFileParams struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedBy *uuid.UUID
+	Reset     bool
+}
+
+// A seeded file (internal/seed): made if it isn't there; with reset, put back as written, its name, out of the trash.
+// Never a write-once file, which stays as it was made.
+func (q *Queries) SeedFile(ctx context.Context, arg SeedFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedFile,
+		arg.ID,
+		arg.Name,
+		arg.CreatedBy,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const seedVersion = `-- name: SeedVersion :one
+INSERT INTO files.versions (id, file_id, number, key, size, content_type, found_type, declared_sha256, sha256, state,
+  scan, captured_at, uploaded_by, checked_at)
+VALUES ($1, $2, 1, $3, $4, $5, $5, $6, $6, 'ready', 'skipped',
+  $7, $8, now())
+ON CONFLICT ON CONSTRAINT versions_pkey DO UPDATE
+SET key = excluded.key, size = excluded.size, content_type = excluded.content_type, found_type = excluded.found_type,
+    declared_sha256 = excluded.declared_sha256, sha256 = excluded.sha256, state = 'ready', scan = 'skipped',
+    rejected_reason = NULL, captured_at = excluded.captured_at, uploaded_by = excluded.uploaded_by, checked_at = now()
+RETURNING tenant_id, id, file_id, number, key, size, content_type, found_type, declared_sha256, sha256, state, scan, rejected_reason, captured_at, uploaded_by, created_at, checked_at
+`
+
+type SeedVersionParams struct {
+	ID          uuid.UUID
+	FileID      uuid.UUID
+	Key         string
+	Size        int64
+	ContentType string
+	Sha256      []byte
+	CapturedAt  *time.Time
+	UploadedBy  *uuid.UUID
+}
+
+// A seeded file's first version, made with its bytes, ready as it's made, its scan skipped: the seed drew them. Seeded
+// again, it's put back as written.
+func (q *Queries) SeedVersion(ctx context.Context, arg SeedVersionParams) (FilesVersion, error) {
+	row := q.db.QueryRow(ctx, seedVersion,
+		arg.ID,
+		arg.FileID,
+		arg.Key,
+		arg.Size,
+		arg.ContentType,
+		arg.Sha256,
+		arg.CapturedAt,
+		arg.UploadedBy,
+	)
+	var i FilesVersion
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.FileID,
+		&i.Number,
+		&i.Key,
+		&i.Size,
+		&i.ContentType,
+		&i.FoundType,
+		&i.DeclaredSha256,
+		&i.Sha256,
+		&i.State,
+		&i.Scan,
+		&i.RejectedReason,
+		&i.CapturedAt,
+		&i.UploadedBy,
+		&i.CreatedAt,
+		&i.CheckedAt,
+	)
+	return i, err
+}
+
 const setCurrentVersion = `-- name: SetCurrentVersion :one
 UPDATE files.files
 SET current_version_id = $1, version = version + 1, change_xid = pg_current_xact_id(), updated_at = now()
