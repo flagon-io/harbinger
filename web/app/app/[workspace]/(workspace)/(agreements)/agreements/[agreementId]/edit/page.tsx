@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { currencies } from "@/lib/agreements";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
@@ -38,7 +38,7 @@ export default async function EditAgreementPage({ params }: PageProps<"/[workspa
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Edit agreement" />
+        <PageHeader title="Edit agreement" />
         <LoadError title="This agreement can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -52,9 +52,9 @@ export default async function EditAgreementPage({ params }: PageProps<"/[workspa
     placesOf(workspaceId, res.data.customer.id),
   ]);
   const header = (
-    <SettingsHeader title={`Edit ${res.data.customer.name}'s agreement`}>
+    <PageHeader title={`Edit ${res.data.customer.name}'s agreement`}>
       <p>{editAgreementIntro}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!customers.ok || !services.ok || !places.ok) {
     const failed = !customers.ok ? customers : !services.ok ? services : !places.ok ? places : undefined;

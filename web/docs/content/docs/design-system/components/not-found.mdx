@@ -25,9 +25,9 @@ import { NotFound } from "@harbinger/ui/components/not-found";
 
 A 404 keeps the frame the person was in, so they can carry on from it:
 
-- **The site** (www): inside its header and footer, in the site's own opening (the display face, the streak), with
-  the address asked for and the ways on. The root's `not-found.tsx` draws the site's layout around it, so an address
-  that matches no page answers 404 with the site around it; any other path is the app's, and goes there.
+- **The site** (www): inside its header and footer, in the site's own opening, with the address asked for and the ways
+  on. The root's `not-found.tsx` draws the site's layout around it, so an address that matches no page answers 404
+  with the site around it; any other path is the app's, and goes there.
 - **A workspace** (the app): inside its sidebar and header. A catch-all page, `[workspace]/(workspace)/[...missing]`,
   calls `notFound()`, so an address under the workspace that matches no page renders the group's `not-found.tsx` in
   the workspace's layout. The layout first checks that the person is a member: anyone else gets the app's own 404,
@@ -69,7 +69,6 @@ bytes are sent.
       description: "The list's name, for assistive technology.",
     },
     { name: "showPath", type: "boolean", default: "true", description: "Shows the address that was asked for." },
-    { name: "display", type: "boolean", default: "false", description: "The title in the display face, for the site." },
     {
       name: "landmark",
       type: "boolean",

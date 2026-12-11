@@ -4,6 +4,15 @@ import { FileArchiveIcon, UploadIcon } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
+import { Card, CardContent } from "@harbinger/ui/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
 import { Progress, ProgressLabel, ProgressValue } from "@harbinger/ui/components/ui/progress";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
@@ -145,22 +154,29 @@ export function ImportFlow({
       {phase.step === "uploading" || phase.step === "starting" || phase.step === "checking" ? (
         <Sending phase={phase} onCancel={() => request.current?.abort()} />
       ) : underWay ? null : (
-        <div
-          ref={dropZone}
-          data-over={over || undefined}
-          className="flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-8 text-center data-over:border-primary data-over:bg-muted/50"
-        >
-          <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-foreground">
-            <FileArchiveIcon aria-hidden className="size-5" />
-          </div>
-          {phase.step === "chosen" ? (
-            <>
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium break-all">{phase.file.name}</p>
-                <p className="text-sm text-muted-foreground">
+        <Empty ref={dropZone} data-over={over || undefined} className="border data-over:border-primary">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FileArchiveIcon aria-hidden />
+            </EmptyMedia>
+            {phase.step === "chosen" ? (
+              <>
+                <EmptyTitle className="break-all">{phase.file.name}</EmptyTitle>
+                <EmptyDescription>
                   {formatBytes(phase.file.size)} · checked first, as a dry run: nothing is written until you import it
-                </p>
-              </div>
+                </EmptyDescription>
+              </>
+            ) : (
+              <>
+                <EmptyTitle>Choose an archive to import</EmptyTitle>
+                <EmptyDescription>
+                  A .zip exported from Harbinger, up to 1 GB. Drop it here, or choose it.
+                </EmptyDescription>
+              </>
+            )}
+          </EmptyHeader>
+          <EmptyContent>
+            {phase.step === "chosen" ? (
               <div className="flex flex-wrap justify-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
                   Choose another
@@ -170,21 +186,13 @@ export function ImportFlow({
                   Upload and check
                 </Button>
               </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium">Choose an archive to import</p>
-                <p className="text-sm text-muted-foreground">
-                  A .zip exported from Harbinger, up to 1 GB. Drop it here, or choose it.
-                </p>
-              </div>
+            ) : (
               <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
                 <UploadIcon aria-hidden data-icon="inline-start" />
                 Choose archive
               </Button>
-            </>
-          )}
+            )}
+          </EmptyContent>
           <input
             ref={input}
             type="file"
@@ -194,7 +202,7 @@ export function ImportFlow({
             aria-hidden
             onChange={picked}
           />
-        </div>
+        </Empty>
       )}
       {phase.step !== "uploading" && phase.step !== "starting" && children}
     </div>
@@ -218,28 +226,30 @@ function Sending({
         ? `Uploading ${file.name}`
         : `Starting the check of ${file.name}`;
   return (
-    <div className="flex flex-col gap-3 rounded-lg border p-4" aria-live="polite">
-      <Progress value={phase.step === "starting" ? null : Math.round((loaded / Math.max(file.size, 1)) * 100)}>
-        <ProgressLabel className="min-w-0 truncate">{label}</ProgressLabel>
-        {phase.step !== "starting" && <ProgressValue />}
-      </Progress>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {phase.step === "uploading"
-            ? `${formatBytes(loaded)} of ${formatBytes(file.size)} · keep this page open until it's uploaded`
-            : phase.step === "checking"
-              ? "Uploaded. The dry run is starting: nothing is written."
-              : formatBytes(file.size)}
-        </p>
-        {phase.step === "uploading" ? (
-          <Button variant="outline" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-        ) : (
-          <Spinner aria-hidden />
-        )}
-      </div>
-    </div>
+    <Card aria-live="polite">
+      <CardContent>
+        <Progress value={phase.step === "starting" ? null : Math.round((loaded / Math.max(file.size, 1)) * 100)}>
+          <ProgressLabel className="min-w-0 truncate">{label}</ProgressLabel>
+          {phase.step !== "starting" && <ProgressValue />}
+        </Progress>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {phase.step === "uploading"
+              ? `${formatBytes(loaded)} of ${formatBytes(file.size)} · keep this page open until it's uploaded`
+              : phase.step === "checking"
+                ? "Uploaded. The dry run is starting: nothing is written."
+                : formatBytes(file.size)}
+          </p>
+          {phase.step === "uploading" ? (
+            <Button variant="outline" size="sm" onClick={onCancel}>
+              Cancel
+            </Button>
+          ) : (
+            <Spinner aria-hidden />
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

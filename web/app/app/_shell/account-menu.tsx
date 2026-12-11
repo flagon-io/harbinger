@@ -21,6 +21,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { analytics } from "@harbinger/ui/lib/analytics";
 import { cn } from "@harbinger/ui/lib/utils";
+import { tapSize } from "@harbinger/ui/lib/tap";
 
 import { signOut } from "@/app/actions";
 import { type Account, initials } from "@/lib/account";
@@ -41,7 +42,7 @@ export function AccountButton({ account, docs }: { account: Account; docs: strin
     <DropdownMenu>
       <Identify userId={account.id} />
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" className="rounded-full max-md:size-11" />}
+        render={<Button variant="ghost" size="icon" className={cn("rounded-full", tapSize)} />}
         data-account-menu=""
       >
         {/* Named for what it opens, in its own text: the initials are only its picture. */}
@@ -52,7 +53,7 @@ export function AccountButton({ account, docs }: { account: Account; docs: strin
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-max max-w-80 min-w-64">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center gap-2.5 font-normal">
+          <DropdownMenuLabel className="flex items-center gap-2.5">
             <AccountAvatar account={account} />
             <AccountName account={account} />
           </DropdownMenuLabel>
@@ -92,7 +93,7 @@ export function AccountButton({ account, docs }: { account: Account; docs: strin
 // The account button while who you are streams in: the button's size, so the header never shifts as it arrives.
 export function AccountButtonSkeleton() {
   return (
-    <span aria-hidden data-skeleton="account" className="flex size-9 items-center justify-center max-md:size-11">
+    <span aria-hidden data-skeleton="account" className={cn("flex size-9 items-center justify-center", tapSize)}>
       <Skeleton className="size-8 rounded-full" />
     </span>
   );

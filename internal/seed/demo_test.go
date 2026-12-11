@@ -8,11 +8,11 @@ import (
 	"github.com/flagon-io/harbinger/internal/seed"
 )
 
-// The demo is unmistakably sample data: its workspace says so, its people are made up on example.com with no
+// The demo is unmistakably sample data: its workspace is marked so (the app says it beside your role), its people are made up on example.com with no
 // password, a seeded account owns it, and every place is inside the routing engine's map, each customer its own.
 func TestDemo(t *testing.T) {
 	t.Parallel()
-	if !seed.Demo.SampleData || !strings.Contains(seed.Demo.Name, "sample data") {
+	if !seed.Demo.SampleData || !strings.HasPrefix(seed.Demo.Name, "Demo: ") {
 		t.Errorf("%+v: not labelled sample data", seed.Demo)
 	}
 	for _, a := range seed.Accounts {

@@ -1,17 +1,17 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 
 // The Directory sync page's words, known before the API answers: written once, for the page and its loading.tsx alike.
 export function DirectorySyncHeader() {
   return (
-    <SettingsHeader title="Directory sync">
+    <PageHeader title="Directory sync">
       <p>
         Your identity provider keeps the workspace&apos;s members in step with your directory, by SCIM 2.0: it adds each
         person it provisions, and removes them when they&apos;re deactivated or deleted there. Like every feature,
         it&apos;s free on every plan.
       </p>
-    </SettingsHeader>
+    </PageHeader>
   );
 }
 

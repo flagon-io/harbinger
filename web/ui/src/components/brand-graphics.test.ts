@@ -91,7 +91,7 @@ test("the scythe's snath is a module thick, and the blade leaves it at an elbow,
   const elbow = snathHeading - angle(heelTop, back);
   assert.ok(Math.abs(elbow - scytheMeasures.blade.elbow) < 0.5, `the elbow is ${elbow} degrees`);
   assert.ok(elbow > 63 && elbow <= 90, "opened from the mark's own angle, toward a right angle");
-  // On the streak's diagonal: up and to the right, neither level nor upright.
+  // On a diagonal: up and to the right, neither level nor upright.
   assert.ok(snathHeading > 30 && snathHeading < 75, `the snath rises at ${snathHeading} degrees`);
   assert.equal(scythe.nibs.length, 2, "two grips");
 });

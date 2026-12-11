@@ -40,7 +40,7 @@ export function RecoveryCodesDialog({
 
   return (
     <Dialog open={codes !== undefined} onOpenChange={(open) => !open && onDone()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Save your recovery codes</DialogTitle>
           <DialogDescription>

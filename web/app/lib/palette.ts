@@ -106,9 +106,11 @@ export function trailOf(page: Pick<PalettePage, "label" | "trail">): string {
  */
 export const pageDescriptions: Readonly<Record<string, string>> = {
   "": "What's happening in the workspace, and where to start",
+  tasks: "Your open tasks by when they're due, and your mentions",
   objects: "The kinds of records the workspace keeps, and their fields",
   apps: "Find apps and add them to the workspace",
   agreements: "Service promised again and again, and when it's due",
+  "application-records": "Regulated products applied, and the report to file",
   contacts: "The people and organizations you deal with",
   customers: "Who you do the work for, and bill",
   sales: "Deals on the board, moving from stage to stage",
@@ -124,6 +126,7 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   "settings/profile": "The workspace's name and address",
   "settings/ai": "Whether Ask is on for the workspace",
   "settings/billing": "The workspace's plan and card",
+  "settings/messaging": "The email and texts it sends its contacts, and their templates",
   "settings/webhooks": "Tell other systems when something happens here",
   "settings/integrations": "Connect the systems the workspace uses",
   "settings/security": "How members sign in",

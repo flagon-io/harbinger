@@ -9,7 +9,7 @@ import {
 } from "@/app/(account)/settings/_settings/settings-header";
 
 import { FactsLoading } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/form-skeleton";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/record-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { historySection, occurrencesSection, summarySection } from "../agreements-sections";
 
 // An agreement while it loads: its customer's name (the API's), its line and its buttons, its summary's rows, and its
@@ -18,7 +18,7 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <RecordHeader
+        <PageHeader
           title={<TitleSkeleton />}
           actions={
             <>
@@ -29,7 +29,7 @@ export default function Loading() {
           }
         >
           <SkeletonText className="w-80" />
-        </RecordHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...summarySection}>

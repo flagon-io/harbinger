@@ -4,7 +4,16 @@ import { ArrowRightLeftIcon, CalendarIcon } from "lucide-react";
 import Link from "next/link";
 import { type DragEvent, useState } from "react";
 
+import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Button } from "@harbinger/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +23,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
+import { Empty, EmptyDescription, EmptyHeader } from "@harbinger/ui/components/ui/empty";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import { AccountAvatar } from "@/app/_shell/account-menu";
@@ -99,83 +109,102 @@ export function Board({
               }}
               onDragLeave={() => setOver((o) => (o === stage.key ? undefined : o))}
               onDrop={(e) => drop(e, stage.key)}
-              data-over={over === stage.key || undefined}
-              className="flex w-72 shrink-0 flex-col gap-3 rounded-lg border bg-muted/40 p-3 data-over:border-ring data-over:bg-muted"
+              className="w-72 shrink-0"
             >
-              <div className="flex flex-col gap-0.5">
-                <h2 id={headingId} className="flex items-center justify-between gap-2 type-heading text-sm">
-                  <span className="truncate">{stage.label}</span>
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">{inStage.length}</span>
-                </h2>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {sum.length > 0
-                    ? sum.map((m) => formatMoney(m, "en-US", true)).join(" + ")
-                    : dealCount(inStage.length)}
-                </p>
-              </div>
-              {inStage.length === 0 ? (
-                <p className="rounded-md border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
-                  No deals here
-                </p>
-              ) : (
-                <ul aria-label={`Deals in ${stage.label}`} className="flex flex-col gap-2">
-                  {inStage.map((deal) => (
-                    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dragged with the mouse; its Move menu does the same from the keyboard
-                    <li
-                      key={deal.id}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("text/plain", deal.id);
-                        e.dataTransfer.effectAllowed = "move";
-                        setDragging(deal.id);
-                      }}
-                      onDragEnd={() => {
-                        setDragging(undefined);
-                        setOver(undefined);
-                      }}
-                      data-dragging={dragging === deal.id || undefined}
-                      className="flex cursor-grab flex-col gap-2 rounded-md border bg-card p-3 text-sm shadow-xs data-dragging:opacity-50"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <Link
-                          href={`/${slug}/sales/deals/${deal.id}`}
-                          className="min-w-0 font-medium wrap-break-word underline-offset-4 hover:underline"
+              <Card size="sm" data-over={over === stage.key || undefined} className="h-full data-over:ring-ring">
+                <CardHeader>
+                  <CardTitle>
+                    <h2 id={headingId} className="truncate">
+                      {stage.label}
+                    </h2>
+                  </CardTitle>
+                  <CardDescription>
+                    {sum.length > 0
+                      ? sum.map((m) => formatMoney(m, "en-US", true)).join(" + ")
+                      : dealCount(inStage.length)}
+                  </CardDescription>
+                  <CardAction>
+                    <Badge variant="secondary">{inStage.length}</Badge>
+                  </CardAction>
+                </CardHeader>
+                <CardContent>
+                  {inStage.length === 0 ? (
+                    <Empty className="border">
+                      <EmptyHeader>
+                        <EmptyDescription>No deals here</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : (
+                    <ul aria-label={`Deals in ${stage.label}`} className="flex flex-col gap-2">
+                      {inStage.map((deal) => (
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dragged with the mouse; its Move menu does the same from the keyboard
+                        <li
+                          key={deal.id}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", deal.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setDragging(deal.id);
+                          }}
+                          onDragEnd={() => {
+                            setDragging(undefined);
+                            setOver(undefined);
+                          }}
+                          data-dragging={dragging === deal.id || undefined}
+                          className="cursor-grab data-dragging:opacity-50"
                         >
-                          {deal.name}
-                        </Link>
-                        <MoveMenu pipeline={pipeline} deal={deal} onMove={(stage) => void move(deal, stage)} />
-                      </div>
-                      {deal.customerName && (
-                        <p className="-mt-1 truncate text-xs text-muted-foreground">{deal.customerName}</p>
-                      )}
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-medium tabular-nums">
-                          {deal.value ? (
-                            formatMoney(deal.value, "en-US", true)
-                          ) : (
-                            <span className="text-muted-foreground">No value</span>
-                          )}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          {deal.expected_close_on && (
-                            <span className="flex items-center gap-1 text-muted-foreground">
-                              <CalendarIcon aria-hidden className="size-3" />
-                              <span className="sr-only">Expected to close</span>
-                              {formatDay(deal.expected_close_on)}
-                            </span>
-                          )}
-                          {deal.owner && (
-                            <span title={displayName(deal.owner.name, deal.owner.email)}>
-                              <AccountAvatar account={deal.owner} className="size-5" />
-                              <span className="sr-only">Owned by {displayName(deal.owner.name, deal.owner.email)}</span>
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                          <Card size="sm">
+                            <CardHeader>
+                              <CardTitle className="wrap-break-word">
+                                <Link
+                                  href={`/${slug}/sales/deals/${deal.id}`}
+                                  className="underline-offset-4 hover:underline"
+                                >
+                                  {deal.name}
+                                </Link>
+                              </CardTitle>
+                              {deal.customerName && (
+                                <CardDescription className="truncate">{deal.customerName}</CardDescription>
+                              )}
+                              <CardAction>
+                                <MoveMenu pipeline={pipeline} deal={deal} onMove={(stage) => void move(deal, stage)} />
+                              </CardAction>
+                            </CardHeader>
+                            <CardContent>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium tabular-nums">
+                                  {deal.value ? (
+                                    formatMoney(deal.value, "en-US", true)
+                                  ) : (
+                                    <span className="text-muted-foreground">No value</span>
+                                  )}
+                                </span>
+                                <span className="flex items-center gap-2">
+                                  {deal.expected_close_on && (
+                                    <span className="flex items-center gap-1 text-muted-foreground">
+                                      <CalendarIcon aria-hidden className="size-3" />
+                                      <span className="sr-only">Expected to close</span>
+                                      {formatDay(deal.expected_close_on)}
+                                    </span>
+                                  )}
+                                  {deal.owner && (
+                                    <span title={displayName(deal.owner.name, deal.owner.email)}>
+                                      <AccountAvatar account={deal.owner} className="size-5" />
+                                      <span className="sr-only">
+                                        Owned by {displayName(deal.owner.name, deal.owner.email)}
+                                      </span>
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
             </section>
           );
         })}

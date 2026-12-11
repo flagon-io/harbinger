@@ -1,7 +1,8 @@
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { ButtonSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import { ButtonSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { agreementsIntro, allAgreementsSection } from "./agreements-sections";
 
@@ -11,9 +12,9 @@ export default function Loading() {
   return (
     <SettingsLoading
       header={
-        <SettingsHeader title="Agreements">
+        <PageHeader title="Agreements">
           <p>{agreementsIntro}</p>
-        </SettingsHeader>
+        </PageHeader>
       }
     >
       <SettingsSection {...allAgreementsSection} action={<ButtonSkeleton className="w-36" />}>

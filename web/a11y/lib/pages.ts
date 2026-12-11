@@ -215,6 +215,24 @@ export const productRoutes: Record<string, Say> = {
     from: `/${workspace}/agreements`,
   }),
   "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
+  // The record the member makes through the API as they sign in (auth.setup.ts), with the Download report dialog open
+  // over the list; and the record's page, with the form correcting it open over it: nothing seeds one.
+  "/[workspace]/application-records": [
+    { path: `/${workspace}/application-records`, as: "member" },
+    { path: `/${workspace}/application-records`, as: "member", state: "downloading a report", open: "Download report" },
+  ],
+  "/[workspace]/application-records/[recordId]": [
+    { path: `/${workspace}/application-records/[recordId]`, as: "member", from: `/${workspace}/application-records` },
+    {
+      path: `/${workspace}/application-records/[recordId]`,
+      as: "member",
+      state: "correcting it",
+      from: `/${workspace}/application-records`,
+      open: "Correct",
+    },
+  ],
+  // The member's tasks and mentions in a zone of its own (?tz=), as My day: none yet, as nothing seeds one.
+  "/[workspace]/tasks": visit(`/${workspace}/tasks?tz=UTC`, "member", { heading: /^My tasks$/ }),
   // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
   // nothing seeds them.
   "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),
@@ -227,7 +245,7 @@ export const productRoutes: Record<string, Say> = {
   }),
   "/[workspace]/customers": visit(`/${workspace}/customers`, "member"),
   "/[workspace]/customers/new": visit(`/${workspace}/customers/new`, "member"),
-  // And with the dialog to add a place open over it.
+  // With no files yet; and with the dialog to add a place open over it.
   "/[workspace]/customers/[customerId]": [
     { path: `/${workspace}/customers/[customerId]`, as: "member", from: `/${workspace}/customers` },
     {
@@ -306,7 +324,8 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/jobs`, as: "member" },
     { path: `/${workspace}/jobs`, as: "member", state: "adding a job", open: "New job" },
   ],
-  // The job the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  // The job the member adds as they sign in (auth.setup.ts), with the photo started on it in its files: nothing seeds
+  // one.
   "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
   // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
   "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),
@@ -315,6 +334,13 @@ export const productRoutes: Record<string, Say> = {
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.
   "/[workspace]/settings/export": visit(`/${workspace}/settings/export`, "member"),
   "/[workspace]/settings/webhooks": visit(`/${workspace}/settings/webhooks`, "member"),
+  // Its messaging, for its owner, the member: the sending settings, and no senders or templates yet; and with the
+  // dialogs to add a sender and a template open over it.
+  "/[workspace]/settings/messaging": [
+    { path: `/${workspace}/settings/messaging`, as: "member" },
+    { path: `/${workspace}/settings/messaging`, as: "member", state: "adding a sender", open: "Add sender" },
+    { path: `/${workspace}/settings/messaging`, as: "member", state: "adding a template", open: "Add template" },
+  ],
   // The workspace's integrations, for its owner, the member: none connected, the contacts connectors to connect.
   "/[workspace]/settings/integrations": visit(`/${workspace}/settings/integrations`, "member"),
   "/[workspace]/settings/webhooks/new": visit(`/${workspace}/settings/webhooks/new`, "member"),

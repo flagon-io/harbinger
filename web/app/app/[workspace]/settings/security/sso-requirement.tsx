@@ -13,7 +13,7 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import type { SSOConnection } from "@/lib/api";
 

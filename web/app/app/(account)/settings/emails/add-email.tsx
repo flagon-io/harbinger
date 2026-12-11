@@ -80,7 +80,7 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
         Add an address
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md" finalFocus={() => (handedOn.current ? false : opener.current)}>
+        <DialogContent finalFocus={() => (handedOn.current ? false : opener.current)}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Add an address</DialogTitle>

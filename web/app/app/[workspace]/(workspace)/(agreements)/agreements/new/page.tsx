@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { currencies } from "@/lib/agreements";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
@@ -35,9 +35,9 @@ export default async function NewAgreementPage({ params, searchParams }: PagePro
     return toSignIn();
   }
   const header = (
-    <SettingsHeader title="New agreement">
+    <PageHeader title="New agreement">
       <p>{newAgreementIntro}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   if (!customers.ok || !services.ok) {
     const failed = !customers.ok ? customers : !services.ok ? services : undefined;

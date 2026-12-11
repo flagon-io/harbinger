@@ -11,14 +11,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@h
 import { Input } from "@harbinger/ui/components/ui/input";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
+import type { AppliedAt, ApplicationRecord } from "@/lib/application-records";
 import { api, currentUser, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { formatDuration } from "@/lib/catalog";
-import { addressLine, visitEnded, visitMinutes, visitTimes } from "@/lib/jobs";
+import { type Address, addressLine, visitEnded, visitMinutes, visitTimes } from "@/lib/jobs";
 import { signedOut } from "@/lib/result";
 import { type Resource, resourcesPath } from "@/lib/schedule";
 import { type DayVisit, dayVisitsQuery, reasonLabel, sortStops, visitStatusLabel, visitsPath } from "@/lib/visits";
 import { addDays, dayRange, formatDate, isDate, isZone, todayIn } from "@/lib/zoned";
+
+import { jurisdictionsOf, lastLicense, recordsBy, regulatedProducts } from "@/app/_records/data";
+import { ProductsApplied, type RecordsContext } from "@/app/_records/products-applied-form";
 
 import { MapsLink, ZoneGate } from "./day-parts";
 import { myDayIntro, stopsSection } from "./my-day-sections";
@@ -49,14 +53,15 @@ function statusVariant(status: string): "default" | "secondary" | "outline" | "g
 // their route's order (its position, then the time), each with who, where (and the way there in the device's maps
 // app), what and when, and what they can record there. The day is the one in the address (?day=), today unless it
 // says, in the resource's own zone; one without asks the browser for its zone (?tz=). Built for a phone first: one
-// column, big buttons.
+// column, big buttons. Each stop lists the regulated products the member recorded there that day, and records more
+// (app/_records).
 export default async function MyDayPage({ params, searchParams }: PageProps<"/[workspace]/my-day">) {
   const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
   const tz = typeof sp.tz === "string" && isZone(sp.tz) ? sp.tz : undefined;
   const header = (
-    <SettingsHeader title="My day">
+    <PageHeader title="My day">
       <p>{myDayIntro}</p>
-    </SettingsHeader>
+    </PageHeader>
   );
   const [workspace, user, now] = await Promise.all([workspaceBySlug(slug), currentUser(), requestTime()]);
   if (!workspace.ok || !user) {
@@ -113,14 +118,33 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   const today = todayIn(zone, now);
   const day = typeof sp.day === "string" && isDate(sp.day) ? sp.day : today;
   const range = dayRange(day, zone);
-  const visits = await api<DayVisit[]>(
-    "GET",
-    `${visitsPath(workspaceId)}${dayVisitsQuery({ from: range.from, until: range.to }, resource.id)}`,
-  );
+  const [visits, products, jurisdictions, license, applied] = await Promise.all([
+    api<DayVisit[]>(
+      "GET",
+      `${visitsPath(workspaceId)}${dayVisitsQuery({ from: range.from, until: range.to }, resource.id)}`,
+    ),
+    regulatedProducts(workspaceId),
+    jurisdictionsOf(workspaceId),
+    lastLicense(workspaceId, user.id),
+    recordsBy(workspaceId, user.id, range.from, range.to),
+  ]);
   const base = `/${slug}/my-day`;
   const href = (d: string) => dayHref(base, d === today ? undefined : d, tz);
   const stops = visits.ok ? sortStops(visits.data.filter((v) => v.status !== "cancelled")) : [];
   const done = stops.filter((v) => visitEnded(v.status)).length;
+  const records: RecordsContext = {
+    workspaceId,
+    products,
+    jurisdictions,
+    applicator: { id: user.id, name: user.name ?? user.email },
+    license,
+  };
+  const appliedAt = new Map<string, ApplicationRecord[]>();
+  for (const r of applied) {
+    if (r.visit_id) {
+      appliedAt.set(r.visit_id, [...(appliedAt.get(r.visit_id) ?? []), r]);
+    }
+  }
 
   return (
     <>
@@ -185,7 +209,16 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
             ) : (
               <ol aria-label="Your stops" className="flex flex-col gap-4">
                 {stops.map((v, i) => (
-                  <Stop key={v.id} visit={v} n={i + 1} workspaceId={workspaceId} slug={slug} />
+                  <Stop
+                    key={v.id}
+                    visit={v}
+                    n={i + 1}
+                    workspaceId={workspaceId}
+                    slug={slug}
+                    zone={zone}
+                    records={records}
+                    applied={appliedAt.get(v.id) ?? []}
+                  />
                 ))}
               </ol>
             )}
@@ -198,8 +231,38 @@ export default async function MyDayPage({ params, searchParams }: PageProps<"/[w
   );
 }
 
-/** One stop on the route: its number, when, who, what and where, where it stands, and what can be done there. */
-function Stop({ visit: v, n, workspaceId, slug }: { visit: DayVisit; n: number; workspaceId: string; slug: string }) {
+/** A job's address as an application record keeps it: the same parts, an unset one left out rather than null. */
+function placedAt(a: Address): AppliedAt["place"]["address"] {
+  return {
+    country: a.country,
+    lines: a.lines,
+    ...(a.locality ? { locality: a.locality } : {}),
+    ...(a.region ? { region: a.region } : {}),
+    ...(a.postal_code ? { postal_code: a.postal_code } : {}),
+  };
+}
+
+/**
+ * One stop on the route: its number, when, who, what and where, where it stands, what can be done there, and the
+ * regulated products applied there, oldest first, with the way to record more.
+ */
+function Stop({
+  visit: v,
+  n,
+  workspaceId,
+  slug,
+  zone,
+  records,
+  applied,
+}: {
+  visit: DayVisit;
+  n: number;
+  workspaceId: string;
+  slug: string;
+  zone: string;
+  records: RecordsContext;
+  applied: ApplicationRecord[];
+}) {
   const headingId = `stop-${v.id}`;
   const customer = v.job.customer.name;
   const minutes = visitMinutes(v);
@@ -248,6 +311,18 @@ function Stop({ visit: v, n, workspaceId, slug }: { visit: DayVisit; n: number; 
         </div>
       </div>
       <StopActions workspaceId={workspaceId} visitId={v.id} status={v.status} customer={customer} />
+      <ProductsApplied
+        context={records}
+        at={{
+          visitId: v.id,
+          jobId: v.job.id,
+          customer: { name: customer },
+          place: { address: placedAt(v.job.place.address), point: null },
+          zone,
+        }}
+        label={customer}
+        records={[...applied].reverse()}
+      />
     </li>
   );
 }

@@ -10,9 +10,9 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import {
   type Agreement,
   type HistoryEntry,
@@ -37,7 +37,6 @@ import {
   memberMap,
   memberName,
 } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
-import { RecordHeader } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/record-header";
 import {
   AgreementStatusBadge,
   OccurrenceStatusBadge,
@@ -97,7 +96,7 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Agreement" />
+        <PageHeader title="Agreement" />
         <LoadError title="This agreement can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -117,9 +116,8 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
 
   return (
     <>
-      <RecordHeader
+      <PageHeader
         title={a.customer.name}
-        badges={<AgreementStatusBadge status={a.status} />}
         actions={
           a.status !== "cancelled" && (
             <>
@@ -135,10 +133,13 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
           )
         }
       >
-        <p>
-          {a.service.name} · {words ?? a.recurrence.rule} · {formatPrice(a.price)}
+        <p className="flex flex-wrap items-center gap-2">
+          <AgreementStatusBadge status={a.status} />
+          <span>
+            {a.service.name} · {words ?? a.recurrence.rule} · {formatPrice(a.price)}
+          </span>
         </p>
-      </RecordHeader>
+      </PageHeader>
       <div className="flex flex-col gap-10">
         <SettingsSection {...summarySection}>
           <FactList

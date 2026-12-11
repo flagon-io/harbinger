@@ -1,9 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { cta } from "@harbinger/ui/components/cta";
-
 import {
+  buttonLink,
   Checklist,
   Closer,
   DocsLink,
@@ -51,10 +50,10 @@ export default function Product() {
         lede="Apps for every part of a business, built by us and switched on per workspace, on one core that makes them agree. Turn on what you need today. Extend it when you need more."
         aside={<Switchboard />}
       >
-        <AppLink path="/signup" className={cta()}>
+        <AppLink path="/signup" className={buttonLink()}>
           Get started on Cloud
         </AppLink>
-        <Link href="/pricing" className={cta("secondary")}>
+        <Link href="/pricing" className={buttonLink("outline")}>
           See pricing
         </Link>
       </PageHero>
@@ -111,7 +110,7 @@ export default function Product() {
         ]}
       />
       <Closer title="Start with one app." body="Make a workspace on Cloud in a minute, and switch on what you need.">
-        <AppLink path="/signup" className={cta()}>
+        <AppLink path="/signup" className={buttonLink()}>
           Get started on Cloud
         </AppLink>
       </Closer>

@@ -125,6 +125,30 @@ const (
 	// and status (services/fieldservice).
 	JobsRead  = "jobs:read"
 	JobsWrite = "jobs:write"
+	// AddressesRead and AddressesWrite are a workspace's addresses, each one place with its stored point, and the
+	// suggestions while typing one (services/places).
+	AddressesRead  = "addresses:read"
+	AddressesWrite = "addresses:write"
+	// TagsRead and TagsWrite are a workspace's tags and the records they're applied to (services/records), TasksRead
+	// and TasksWrite its tasks (services/tasks), CommentsRead and CommentsWrite the comments on its records and
+	// TimelineRead their timelines (services/activity): a record's life (docs/engineering/records-life.md).
+	TagsRead      = "tags:read"
+	TagsWrite     = "tags:write"
+	TasksRead     = "tasks:read"
+	TasksWrite    = "tasks:write"
+	CommentsRead  = "comments:read"
+	CommentsWrite = "comments:write"
+	TimelineRead  = "timeline:read"
+	// FilesRead and FilesWrite are the files attached to a workspace's records (services/files).
+	FilesRead  = "files:read"
+	FilesWrite = "files:write"
+	// MessagesRead and MessagesWrite are what a workspace sends the people it deals with, by email and text, and what
+	// it sends them with: its messages, templates, senders and sending settings (services/messaging). ConsentsRead
+	// and ConsentsWrite are its consent ledger: what each address has agreed to receive.
+	MessagesRead  = "messages:read"
+	MessagesWrite = "messages:write"
+	ConsentsRead  = "consents:read"
+	ConsentsWrite = "consents:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -224,6 +248,10 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: JobsWrite, Description: "Create and change a workspace's jobs: their lines, their visits and their status.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: FilesRead, Description: "Read the files attached to a workspace's records, and get links to download " +
+		"them.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: FilesWrite, Description: "Upload files, attach them to a workspace's records and detach them, rename " +
+		"them and delete them.", Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the occurrences they promise and " +
 		"how each went.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, and " +
@@ -232,11 +260,38 @@ var catalog = []Scope{
 		"jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ApplicationRecordsWrite, Description: "Make and correct a workspace's application records, and add, " +
 		"change and remove its jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: AddressesRead, Description: "Read a workspace's addresses, with their points on the map, find those in " +
+		"an area, and get suggestions while typing one.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: AddressesWrite, Description: "Add a workspace's addresses, and pin or confirm where they are.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TagsRead, Description: "Read a workspace's tags and which of its records each is on.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TagsWrite, Description: "Make, change and delete a workspace's tags, and apply them to records and take " +
+		"them off.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TasksRead, Description: "Read a workspace's tasks: who they're for, when they're due and the records " +
+		"they're on.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: TasksWrite, Description: "Make, assign, complete, change and delete a workspace's tasks.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CommentsRead, Description: "Read the comments on a workspace's records, and where you were mentioned.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CommentsWrite, Description: "Comment on a workspace's records, mentioning members and teams, and edit " +
+		"and delete your own comments.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: TimelineRead, Description: "Read a record's timeline: its comments and what happened to it and around it.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: RoutesRead, Description: "Read a workspace's territories and route plans.", Level: LevelWorkspace,
 		Kinds: tokens},
 	{Name: RoutesWrite, Description: "Make, change and delete a workspace's territories, and plan its days' " +
 		"routes, assigning each visit its technician, place in their day and start.", Level: LevelWorkspace,
 		Kinds: tokens},
+	{Name: MessagesRead, Description: "Read the messages a workspace sent and will send, what happened to each, and " +
+		"its templates, senders and sending settings.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: MessagesWrite, Description: "Send messages to a workspace's contacts by email and text, cancel and " +
+		"resend them, and, as an owner or admin, change its templates, senders and sending settings.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ConsentsRead, Description: "Read what each of a workspace's contacts' addresses and numbers has agreed " +
+		"to receive, and the ledger it's kept in.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ConsentsWrite, Description: "Record an address or number agreeing to messages, or taking it back, with " +
+		"how and where.", Level: LevelWorkspace, Kinds: workspaceTokens},
 }
 
 // All is every scope, by name.

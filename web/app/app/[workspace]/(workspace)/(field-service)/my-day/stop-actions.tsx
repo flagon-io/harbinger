@@ -103,10 +103,7 @@ const TAP: Record<"en_route" | "arrived", { label: string; icon: ReactNode; done
 // to complete it (notes, the customer's signature and name), say it couldn't be done (why, and a note) or add a note.
 // What's offered follows where the visit stands (stopActions): on my way until it's begun, arrived until they're there,
 // complete or not completed until it's ended; a note always. Photos wait for a files service.
-//
-// Recording an application at a stop (a product, its amount and rate, the area and target, the weather) belongs here,
-// once application records land: a "Record an application" dialog posting to /application-records with the visit's
-// ID, built the same way as these events (docs/engineering/open-work.md).
+// The regulated products applied at a stop are recorded beside these, by app/_records' form, which the stop draws.
 export function StopActions({
   workspaceId,
   visitId,

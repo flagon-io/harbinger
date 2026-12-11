@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { siteUrl } from "@harbinger/config";
 import { ProductLockup } from "@harbinger/ui/components/product-lockup";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@harbinger/ui/components/ui/card";
 
 import { api, sessionToken } from "@/lib/api";
 import { addPasskeyUrl } from "@/lib/session";
@@ -29,19 +30,21 @@ export default async function SignInPage() {
   return (
     <main id="content" className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
       <div className="flex w-full max-w-sm flex-col gap-6">
-        <div className="flex flex-col items-center gap-6 text-center">
+        <div className="flex justify-center">
           <ProductLockup product="Operators" markColor="var(--mark)" className="text-3xl" />
-          <div className="flex flex-col gap-2">
-            <h1 className="type-heading text-2xl">Sign in to the console</h1>
-            <p className="text-sm text-balance text-muted-foreground">
-              For this install&apos;s operators, with your passkey or security key.
-            </p>
-          </div>
         </div>
-        <div className="rounded-xl border p-5 sm:p-6">
-          <SignInButton addKey={addKey} />
-        </div>
-        <p className="rounded-xl border p-4 text-center text-sm text-pretty text-muted-foreground">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h1>Sign in to the console</h1>
+            </CardTitle>
+            <CardDescription>For this install&apos;s operators, with your passkey or security key.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SignInButton addKey={addKey} />
+          </CardContent>
+        </Card>
+        <p className="text-center text-sm text-pretty text-muted-foreground">
           No passkey yet?{" "}
           <a href={addKey} className="text-primary underline-offset-4 hover:underline">
             Add one in your account&apos;s security settings

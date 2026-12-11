@@ -3,7 +3,7 @@ title: Baselines
 description: The measures, type, color and themes every page starts from.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
 These are the defaults. A page departs from one only with a reason, and the reason goes here.
@@ -25,9 +25,8 @@ Two rows, sticky at the top: the top row holds the name, search and the way into
 sections. **Each row's bottom border runs the full width of the window**, not the container's, so the two rules read
 as one consistent frame at every width. The rows' contents line up with the page's container.
 
-The tabs are the sections: the public ones from the left, the team's (Product, Engineering, Design, Design system) set apart at the
-right.
-The current tab is underlined in the brand's color.
+The tabs are the sections: the public ones from the left, the team's (Product, Engineering, Design, Design system) set
+apart at the right. They're drawn as shadcn's line tabs: the current one underlined in the text's color.
 
 ## The footer
 
@@ -43,30 +42,30 @@ and the fine print sit alike on every site.
 
 ## Type
 
-| Role             | Face              | Size and leading  |
-| ---------------- | ----------------- | ----------------- |
-| Page title       | Schibsted Grotesk | 36px / 40px, bold |
-| Section heading  | Schibsted Grotesk | 24px / 32px, bold |
-| Body             | Schibsted Grotesk | 16px / 1.65       |
-| Navigation, meta | Schibsted Grotesk | 14px / 24px       |
-| Code             | Azeret Mono       | 14px / 24px       |
+| Role             | Face              | Size and leading      |
+| ---------------- | ----------------- | --------------------- |
+| Page title       | Schibsted Grotesk | 36px / 40px, semibold |
+| Section heading  | Schibsted Grotesk | 24px / 32px, semibold |
+| Body             | Schibsted Grotesk | 16px / 1.75           |
+| Navigation, meta | Schibsted Grotesk | 14px / 24px           |
+| Code             | Azeret Mono       | 14px / 24px           |
 
-A reading surface (the docs, the app) is calm: its titles are the text's face at a strong weight (`type-heading`), never
-the display face. Big Shoulders in capitals (`type-display`) is for the marketing site's headlines, the wordmark and the
-MCP page's headline alone. Everything else is in the sans (`font-sans`); code and IDs in the mono (`font-mono`). Over a
-page's title sits its eyebrow: the section's name, small, semibold and uppercase, in the brand's color.
+Every title is the text's face in shadcn's typography, semibold and a little tight (`font-semibold tracking-tight`),
+never in capitals: a reading surface's, and a marketing page's headline too, only larger (`text-4xl`, `lg:text-5xl`).
+Everything is in the sans (`font-sans`); code and IDs in the mono (`font-mono`). Big Shoulders sets the wordmark alone
+(`font-wordmark`). Over a page's title may sit its section's name, small, in `muted-foreground`.
 
 ## Color
 
-shadcn's tokens in the brand's colors, Flare with Acid ([Color](/brand/color)): bone and white in light, void and char
-in dark. The signal (`brand`, and `primary` for the main button) marks what's current or chosen, the page in the
-sidebar, the tab you're on, the heading you're reading, and the eyebrow. It's never a status: the agents' color
-(`agent`), success (`success`) and danger (`destructive`) have their own, and danger always comes with a warning icon
-and a word. The band (`band`) is the one fill that stays Acid in both themes, with void text. Body text is
-`muted-foreground`; titles and the current item are `foreground`.
+shadcn's neutral palette, light and dark, with the brand's green, Acid ([Color](/brand/color)), as the primary
+color: the main button and a link in running text, and the mark in every header (`mark`). It's never a status: the
+agents' color (`agent`), success (`success`), warning (`warning`) and danger (`destructive`) have their own, and danger
+always comes with a warning icon and a word. A status shown as a badge is a
+[StatusBadge](/design-system/components/status-badge). Body text is `foreground`, and what's quieter
+`muted-foreground`.
 
-In the sidebar, the current page is the brand's color on a solid tint of it (`bg-brand-tint`), with the item's corners
-rounded (`rounded-lg`); other pages are `muted-foreground`, and `foreground` on hover.
+What's current (the page in a sidebar, the heading you're reading) is shadcn's: the sidebar's active row, the muted
+surface in the text's color; other pages are `muted-foreground`, and `foreground` on hover.
 
 ## Themes
 
@@ -81,25 +80,10 @@ everything inside reads the dark theme's tokens.
 
 ## Buttons
 
-A button's shape and label are the brand's (`--control-shape`, `--control-case`, `--control-tracking`). Flare's is the
-cut: the top-left and bottom-right corners clipped at 45°, the blade's diagonal, with the sides left straight. It's
-one system at two intensities: in the app a slight cut (0.45em) and labels in sentence case; on the marketing site
-(the `cta` class) a deeper one (0.7em) and labels in tracked capitals. Measured in the button's text size, so a smaller
-button's cut is smaller. It's drawn with CSS's `corner-shape`, so the border and the focus ring follow the cut and
-nothing is clipped; a browser without it draws a square button. In a button group the buttons join square.
-
-The rest of the interface matches it. A field (an input, a textarea, a select, a combobox, a one-time code's slots)
-and a badge take their corners from `--field-radius` and `--badge-radius`, which Flare sets square: what you type in
-or read as a label has the buttons' straight edges. What holds things keeps a small round from `--radius`, so a page
-full of them isn't harsh: Flare's is 0.375rem, about 8 pixels on a card or a dialog, 5 on a popover or a menu and 4
-on a menu's item.
-
-A call to action also stands on an edge (`--cta-offset`, `--cta-edge`): a hard copy of its shape, unblurred, offset
-down and to the left, so it reads as a slab a few pixels thick. Flare's is about 4 pixels, measured in the text like
-the shape: void under the signal in light, Acid's deep shade under it in dark, and an outlined button's own outline
-color. Hovered, the button sinks halfway onto it; pressed, all the way. It's a box-shadow, so it follows the shape,
-takes no space and leaves the focus ring drawn over it. The app's buttons have none: the app stays calm, and a
-toolbar or a table full of slabs would be noise. A brand without an edge sets `--cta-offset` to 0.
+shadcn's, as its CLI writes them: its variants and sizes, its rounded corners from `--radius`, and labels in sentence
+case. The main action is the default variant, in the primary color; the rest are outline, secondary or ghost. A call
+to action on a marketing page is the large size. A control a finger presses is at least 44 pixels on a phone or a
+tablet (`tapHeight`, `tapSize` from `lib/tap`), where shadcn's are 32 to 40.
 
 ## Icons
 
@@ -121,7 +105,7 @@ Both are drawn in the text's color, so they follow the theme. Harbinger's own ma
 
 The tokens' names are the design system's structure; their values are a brand's. Each brand is one file in
 `web/ui/src/themes/`, setting every token for light and dark under its name on `<html>` (`data-brand`): the colors, the
-faces, the two kinds of title, the corners, the marketing site's buttons and its streak. Flare is the one both sites
+faces and the corners. Flare is the one both sites
 wear (`defaultBrand` in `lib/brands`), and the server puts it on `<html>`, as it does the theme, so the first frame
 already wears it. The mark and its lockups are shared by every brand: they're Harbinger's name, so a brand colors and
 sets them, never redraws them.

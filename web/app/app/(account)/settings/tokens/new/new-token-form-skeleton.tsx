@@ -2,6 +2,7 @@
 
 import { FormField } from "@harbinger/ui/components/form-field";
 import { SkeletonText } from "@harbinger/ui/components/loading";
+import { Card } from "@harbinger/ui/components/ui/card";
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
@@ -33,9 +34,9 @@ export function ScopeFieldsSkeleton({
     <FieldSet>
       <FieldLegend variant="label">Scopes</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
-      <div className="flex flex-col divide-y rounded-lg border">
+      <Card size="sm">
         {areas.map((count, area) => (
-          <div key={area} className="py-1.5">
+          <div key={area}>
             {Array.from({ length: count > 1 ? count + 1 : 1 }, (_, i) => {
               const nested = count > 1 && i > 0;
               return (
@@ -54,7 +55,7 @@ export function ScopeFieldsSkeleton({
             })}
           </div>
         ))}
-      </div>
+      </Card>
     </FieldSet>
   );
 }

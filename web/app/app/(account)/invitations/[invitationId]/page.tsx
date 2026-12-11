@@ -5,8 +5,9 @@ import { Suspense } from "react";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { tapHeight } from "@harbinger/ui/lib/tap";
 
-import { AuthFrame, tapHeight } from "@/app/(auth)/_auth/auth-frame";
+import { AuthFrame } from "@/app/(auth)/_auth/auth-frame";
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import { api, currentUser, type MyInvitation, requestTime, toSignIn } from "@/lib/api";
 import { isInvitationId } from "@/lib/invitations";
@@ -40,8 +41,8 @@ function InvitationSkeleton({ inShell }: { inShell: boolean }) {
     <LoadingRegion className="flex flex-1 flex-col">
       <AuthFrame
         inShell={inShell}
-        title={<SkeletonText className="mx-auto w-56" />}
-        subtitle={<SkeletonText className="mx-auto w-48" />}
+        title={<SkeletonText className="w-56" />}
+        subtitle={<SkeletonText className="w-48" />}
       >
         <div className="flex flex-col gap-6">
           <div className="flex items-center gap-3">

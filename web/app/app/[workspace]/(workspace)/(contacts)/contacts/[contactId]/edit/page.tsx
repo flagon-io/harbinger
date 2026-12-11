@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import { PageHeader } from "@harbinger/ui/components/page-header";
 import { toSignIn, workspaceBySlug } from "@/lib/api";
 import type { Contact } from "@/lib/contacts";
 import { contactLine } from "@/lib/contacts";
@@ -34,7 +34,7 @@ export default async function EditContactPage({ params }: PageProps<"/[workspace
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Edit contact" />
+        <PageHeader title="Edit contact" />
         <LoadError title="This contact can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -45,9 +45,9 @@ export default async function EditContactPage({ params }: PageProps<"/[workspace
     : undefined;
   return (
     <>
-      <SettingsHeader title={`Edit ${contact.name}`}>
+      <PageHeader title={`Edit ${contact.name}`}>
         <p>Changes are saved together, when you press Save.</p>
-      </SettingsHeader>
+      </PageHeader>
       <ContactForm
         slug={slug}
         workspaceId={workspaceId}

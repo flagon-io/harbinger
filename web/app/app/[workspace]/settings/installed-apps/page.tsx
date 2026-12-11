@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { StatusBadge } from "@harbinger/ui/components/status-badge";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Installation, type InstallationRequest, managesApps, memberName, type ToolSummary } from "@/lib/apps";
@@ -58,7 +59,7 @@ export default async function InstallationsPage({
                       <>
                         <span>{r.app.name}</span>
                         <Badge variant="outline">{r.kind === "upgrade" ? "Upgrade" : "Install"}</Badge>
-                        {!r.app.verified && <Badge variant="outline">Unverified</Badge>}
+                        {!r.app.verified && <StatusBadge tone="pending">Unverified</StatusBadge>}
                       </>
                     }
                     description={
@@ -114,9 +115,11 @@ export default async function InstallationsPage({
                       <>
                         <span>{i.app.name}</span>
                         <Badge variant="secondary">Version {i.version.version}</Badge>
-                        {i.status === "suspended" && <Badge variant="outline">Suspended</Badge>}
-                        {i.app.status === "deleted" && <Badge variant="destructive">Deleted by its owner</Badge>}
-                        {i.app.status === "suspended" && <Badge variant="destructive">Suspended by Harbinger</Badge>}
+                        {i.status === "suspended" && <StatusBadge tone="settled">Suspended</StatusBadge>}
+                        {i.app.status === "deleted" && <StatusBadge tone="failed">Deleted by its owner</StatusBadge>}
+                        {i.app.status === "suspended" && (
+                          <StatusBadge tone="failed">Suspended by Harbinger</StatusBadge>
+                        )}
                       </>
                     }
                     description={

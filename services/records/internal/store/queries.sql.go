@@ -9,8 +9,43 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
+
+const applyTag = `-- name: ApplyTag :exec
+INSERT INTO records.record_tags (object_key, record_id, tag_id, applied_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT ON CONSTRAINT record_tags_pkey DO NOTHING
+`
+
+type ApplyTagParams struct {
+	ObjectKey string
+	RecordID  uuid.UUID
+	TagID     uuid.UUID
+	AppliedBy *uuid.UUID
+}
+
+// Puts a tag on a record; one already there stays as it was.
+func (q *Queries) ApplyTag(ctx context.Context, arg ApplyTagParams) error {
+	_, err := q.db.Exec(ctx, applyTag,
+		arg.ObjectKey,
+		arg.RecordID,
+		arg.TagID,
+		arg.AppliedBy,
+	)
+	return err
+}
+
+const clearTag = `-- name: ClearTag :exec
+DELETE FROM records.record_tags WHERE tag_id = $1
+`
+
+// Takes a deleted tag off every record it was on.
+func (q *Queries) ClearTag(ctx context.Context, tagID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearTag, tagID)
+	return err
+}
 
 const createRecord = `-- name: CreateRecord :one
 INSERT INTO records.records (id, object, number, fields, change, created_by, updated_by, client_recorded_at)
@@ -58,6 +93,193 @@ func (q *Queries) CreateRecord(ctx context.Context, arg CreateRecordParams) (Rec
 	return i, err
 }
 
+const createTag = `-- name: CreateTag :one
+
+INSERT INTO records.tags (id, name, color, description, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $5)
+ON CONFLICT ON CONSTRAINT tags_pkey DO NOTHING
+RETURNING tenant_id, id, name, color, description, archived, version, change_xid, created_by, updated_by, created_at, updated_at, deleted_at
+`
+
+type CreateTagParams struct {
+	ID          uuid.UUID
+	Name        string
+	Color       string
+	Description string
+	CreatedBy   *uuid.UUID
+}
+
+// Tags (docs/engineering/records-life.md#tags-owners-and-statuses). A deleted tag is a tombstone: every read but the
+// changes feed passes it by.
+// A caller may name the tag's ID (made on a device offline); one already taken writes nothing, and no row comes back.
+func (q *Queries) CreateTag(ctx context.Context, arg CreateTagParams) (RecordsTag, error) {
+	row := q.db.QueryRow(ctx, createTag,
+		arg.ID,
+		arg.Name,
+		arg.Color,
+		arg.Description,
+		arg.CreatedBy,
+	)
+	var i RecordsTag
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Color,
+		&i.Description,
+		&i.Archived,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const deleteTag = `-- name: DeleteTag :execrows
+UPDATE records.tags
+SET deleted_at = now(), version = version + 1, change_xid = pg_current_xact_id(), updated_by = $1,
+    updated_at = now()
+WHERE id = $2 AND deleted_at IS NULL
+`
+
+type DeleteTagParams struct {
+	UpdatedBy *uuid.UUID
+	ID        uuid.UUID
+}
+
+// Leaves a tombstone: the row stays, deleted, for the changes feed to report.
+func (q *Queries) DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTag, arg.UpdatedBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const directoryNames = `-- name: DirectoryNames :many
+SELECT id, display_name FROM records.directory WHERE object = $1 AND id = ANY($2::uuid[]) AND NOT deleted
+`
+
+type DirectoryNamesParams struct {
+	Object string
+	Ids    []uuid.UUID
+}
+
+type DirectoryNamesRow struct {
+	ID          uuid.UUID
+	DisplayName string
+}
+
+// The directory's names of an object's records among ids, out of the trash: for the readable check of a record's life.
+func (q *Queries) DirectoryNames(ctx context.Context, arg DirectoryNamesParams) ([]DirectoryNamesRow, error) {
+	rows, err := q.db.Query(ctx, directoryNames, arg.Object, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DirectoryNamesRow
+	for rows.Next() {
+		var i DirectoryNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTag = `-- name: GetTag :one
+SELECT tenant_id, id, name, color, description, archived, version, change_xid, created_by, updated_by, created_at, updated_at, deleted_at FROM records.tags WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetTag(ctx context.Context, id uuid.UUID) (RecordsTag, error) {
+	row := q.db.QueryRow(ctx, getTag, id)
+	var i RecordsTag
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Color,
+		&i.Description,
+		&i.Archived,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const listTags = `-- name: ListTags :many
+SELECT tenant_id, id, name, color, description, archived, version, change_xid, created_by, updated_by, created_at, updated_at, deleted_at FROM records.tags
+WHERE deleted_at IS NULL
+  AND ($1::boolean IS NULL OR archived = $1::boolean)
+  AND ($2::text IS NULL OR strpos(lower(name), lower($2::text)) > 0)
+  AND ($3::text IS NULL OR (lower(name), id) > ($3::text, $4::uuid))
+ORDER BY lower(name), id
+LIMIT $5
+`
+
+type ListTagsParams struct {
+	Archived  *bool
+	Query     *string
+	AfterName *string
+	AfterID   *uuid.UUID
+	RowLimit  int32
+}
+
+// By name, case aside, then ID: a page starts after the cursor's (name, ID). Filters by whether it's archived and by
+// a piece of its name.
+func (q *Queries) ListTags(ctx context.Context, arg ListTagsParams) ([]RecordsTag, error) {
+	rows, err := q.db.Query(ctx, listTags,
+		arg.Archived,
+		arg.Query,
+		arg.AfterName,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordsTag
+	for rows.Next() {
+		var i RecordsTag
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Color,
+			&i.Description,
+			&i.Archived,
+			&i.Version,
+			&i.ChangeXid,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRecord = `-- name: LockRecord :one
 SELECT tenant_id, id, object, number, fields, version, change, created_at, updated_at, created_by, updated_by, deleted_at, client_recorded_at FROM records.records WHERE object = $1 AND id = $2 FOR UPDATE
 `
@@ -88,6 +310,18 @@ func (q *Queries) LockRecord(ctx context.Context, arg LockRecordParams) (Records
 		&i.ClientRecordedAt,
 	)
 	return i, err
+}
+
+const lockTag = `-- name: LockTag :one
+SELECT version FROM records.tags WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+`
+
+// The tag's version, its row locked for the write that follows.
+func (q *Queries) LockTag(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, lockTag, id)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
 }
 
 const presentRecords = `-- name: PresentRecords :many
@@ -261,6 +495,53 @@ func (q *Queries) RecordChanges(ctx context.Context, arg RecordChangesParams) ([
 	return items, nil
 }
 
+const recordTags = `-- name: RecordTags :many
+SELECT t.tenant_id, t.id, t.name, t.color, t.description, t.archived, t.version, t.change_xid, t.created_by, t.updated_by, t.created_at, t.updated_at, t.deleted_at FROM records.record_tags rt
+JOIN records.tags t ON t.tenant_id = rt.tenant_id AND t.id = rt.tag_id
+WHERE rt.object_key = $1 AND rt.record_id = $2 AND t.deleted_at IS NULL
+ORDER BY lower(t.name), t.id
+`
+
+type RecordTagsParams struct {
+	ObjectKey string
+	RecordID  uuid.UUID
+}
+
+// The tags on a record, by name, case aside.
+func (q *Queries) RecordTags(ctx context.Context, arg RecordTagsParams) ([]RecordsTag, error) {
+	rows, err := q.db.Query(ctx, recordTags, arg.ObjectKey, arg.RecordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordsTag
+	for rows.Next() {
+		var i RecordsTag
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Color,
+			&i.Description,
+			&i.Archived,
+			&i.Version,
+			&i.ChangeXid,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const records = `-- name: Records :many
 SELECT tenant_id, id, object, number, fields, version, change, created_at, updated_at, created_by, updated_by, deleted_at, client_recorded_at FROM records.records
 WHERE object = $1 AND deleted_at IS NULL
@@ -310,6 +591,59 @@ func (q *Queries) Records(ctx context.Context, arg RecordsParams) ([]RecordsReco
 	return items, nil
 }
 
+const recordsTags = `-- name: RecordsTags :many
+SELECT rt.record_id, rt.tag_id FROM records.record_tags rt
+JOIN records.tags t ON t.tenant_id = rt.tenant_id AND t.id = rt.tag_id
+WHERE rt.object_key = $1 AND rt.record_id = ANY($2::uuid[]) AND t.deleted_at IS NULL
+ORDER BY rt.record_id, lower(t.name), t.id
+`
+
+type RecordsTagsParams struct {
+	ObjectKey string
+	RecordIds []uuid.UUID
+}
+
+type RecordsTagsRow struct {
+	RecordID uuid.UUID
+	TagID    uuid.UUID
+}
+
+// The tags on each of some of an object's records, for a list's page.
+func (q *Queries) RecordsTags(ctx context.Context, arg RecordsTagsParams) ([]RecordsTagsRow, error) {
+	rows, err := q.db.Query(ctx, recordsTags, arg.ObjectKey, arg.RecordIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordsTagsRow
+	for rows.Next() {
+		var i RecordsTagsRow
+		if err := rows.Scan(&i.RecordID, &i.TagID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeTag = `-- name: RemoveTag :exec
+DELETE FROM records.record_tags WHERE object_key = $1 AND record_id = $2 AND tag_id = $3
+`
+
+type RemoveTagParams struct {
+	ObjectKey string
+	RecordID  uuid.UUID
+	TagID     uuid.UUID
+}
+
+func (q *Queries) RemoveTag(ctx context.Context, arg RemoveTagParams) error {
+	_, err := q.db.Exec(ctx, removeTag, arg.ObjectKey, arg.RecordID, arg.TagID)
+	return err
+}
+
 const restoreRecord = `-- name: RestoreRecord :one
 UPDATE records.records
 SET deleted_at = NULL, version = version + 1, change = $1, updated_at = now(),
@@ -351,6 +685,106 @@ func (q *Queries) RestoreRecord(ctx context.Context, arg RestoreRecordParams) (R
 		&i.ClientRecordedAt,
 	)
 	return i, err
+}
+
+const tagChanges = `-- name: TagChanges :many
+SELECT tenant_id, id, name, color, description, archived, version, change_xid, created_by, updated_by, created_at, updated_at, deleted_at FROM records.tags
+WHERE change_xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND ($1::xid8 IS NULL OR (change_xid, id) > ($1::xid8, $2::uuid))
+ORDER BY change_xid, id
+LIMIT $3
+`
+
+type TagChangesParams struct {
+	AfterXid pgtype.Uint64
+	AfterID  *uuid.UUID
+	RowLimit int32
+}
+
+// Every tag written since the cursor, deleted ones too, in the order of the transactions that wrote them, and only
+// those older than every transaction still running, so nothing can commit behind the cursor.
+func (q *Queries) TagChanges(ctx context.Context, arg TagChangesParams) ([]RecordsTag, error) {
+	rows, err := q.db.Query(ctx, tagChanges, arg.AfterXid, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordsTag
+	for rows.Next() {
+		var i RecordsTag
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Color,
+			&i.Description,
+			&i.Archived,
+			&i.Version,
+			&i.ChangeXid,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taggedRecords = `-- name: TaggedRecords :many
+SELECT object_key, record_id FROM records.record_tags
+WHERE tag_id = $1
+  AND ($2::text IS NULL OR object_key = $2::text)
+  AND ($3::text IS NULL
+    OR (object_key, record_id) > ($3::text, $4::uuid))
+ORDER BY object_key, record_id
+LIMIT $5
+`
+
+type TaggedRecordsParams struct {
+	TagID       uuid.UUID
+	ObjectKey   *string
+	AfterObject *string
+	AfterID     *uuid.UUID
+	RowLimit    int32
+}
+
+type TaggedRecordsRow struct {
+	ObjectKey string
+	RecordID  uuid.UUID
+}
+
+// The records a tag is on, by object and ID, of one object or every one, a page at a time.
+func (q *Queries) TaggedRecords(ctx context.Context, arg TaggedRecordsParams) ([]TaggedRecordsRow, error) {
+	rows, err := q.db.Query(ctx, taggedRecords,
+		arg.TagID,
+		arg.ObjectKey,
+		arg.AfterObject,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaggedRecordsRow
+	for rows.Next() {
+		var i TaggedRecordsRow
+		if err := rows.Scan(&i.ObjectKey, &i.RecordID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchRecord = `-- name: TouchRecord :one
@@ -480,6 +914,57 @@ func (q *Queries) UpdateRecord(ctx context.Context, arg UpdateRecordParams) (Rec
 		&i.UpdatedBy,
 		&i.DeletedAt,
 		&i.ClientRecordedAt,
+	)
+	return i, err
+}
+
+const updateTag = `-- name: UpdateTag :one
+UPDATE records.tags
+SET name = coalesce($1, name),
+    color = coalesce($2, color),
+    description = coalesce($3, description),
+    archived = coalesce($4, archived),
+    updated_by = $5,
+    version = version + 1,
+    change_xid = pg_current_xact_id(),
+    updated_at = now()
+WHERE id = $6 AND deleted_at IS NULL
+RETURNING tenant_id, id, name, color, description, archived, version, change_xid, created_by, updated_by, created_at, updated_at, deleted_at
+`
+
+type UpdateTagParams struct {
+	Name        *string
+	Color       *string
+	Description *string
+	Archived    *bool
+	UpdatedBy   *uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) UpdateTag(ctx context.Context, arg UpdateTagParams) (RecordsTag, error) {
+	row := q.db.QueryRow(ctx, updateTag,
+		arg.Name,
+		arg.Color,
+		arg.Description,
+		arg.Archived,
+		arg.UpdatedBy,
+		arg.ID,
+	)
+	var i RecordsTag
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Color,
+		&i.Description,
+		&i.Archived,
+		&i.Version,
+		&i.ChangeXid,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
