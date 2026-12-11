@@ -475,6 +475,7 @@ const operatorOnly = {
 /** The operators' console's routes: its sign-in page, and why the rest aren't scanned. */
 export const sudoRoutes: Record<string, Say> = {
   "/": operatorOnly,
+  "/ai-costs": operatorOnly,
   "/operator-log": operatorOnly,
   "/people/[userId]": operatorOnly,
   "/sign-in": visit("/sign-in", "visitor", { heading: /^Sign in to the console$/ }),

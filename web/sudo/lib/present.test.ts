@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  costLabel,
+  costLine,
   grantedBy,
   grantKindLabel,
   grantState,
@@ -75,4 +77,15 @@ test("the operator log's filters: an action and whole days, both ends included, 
   const bad = logFilters({ action: "DROP TABLE", since: "2026-02-30", until: ["nope"] });
   assert.deepEqual(bad, { action: "", since: "", until: "", cursor: "" });
   assert.equal(logQuery(bad), "limit=50");
+});
+
+test("AI cost reads in dollars, finer than a cent below a dollar, with what couldn't be costed", () => {
+  assert.equal(costLabel(0), "$0.00");
+  assert.equal(costLabel(2200), "$0.0022");
+  assert.equal(costLabel(1_234_567_890), "$1,234.57");
+  assert.equal(costLine({ calls: 1, cost_micros: 1_250_000, unpriced_calls: 0 }), "$1.25 · 1 call");
+  assert.equal(
+    costLine({ calls: 3, cost_micros: 0, unpriced_calls: 3 }),
+    "$0.00 · 3 calls, 3 calls with no price, not counted",
+  );
 });

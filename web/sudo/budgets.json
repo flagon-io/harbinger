@@ -2,6 +2,7 @@
   "firstLoadJsGzipKb": {
     "/": 195,
     "/_not-found": 175,
+    "/ai-costs": 195,
     "/operator-log": 195,
     "/people/[userId]": 210,
     "/sign-in": 175,

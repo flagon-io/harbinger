@@ -142,3 +142,39 @@ DELETE FROM ai.policies;
 -- their others' last use, or the epoch for none.
 SELECT coalesce(max(updated_at), 'epoch'::timestamptz)::timestamptz AS last_used FROM ai.conversations
 WHERE user_id = @user_id AND id <> @conversation_id;
+
+-- What the workspace's AI used and cost (usage.go): its own, read in the workspace as every tenant query is.
+
+-- name: UsageByModel :many
+-- The tenant's usage from @since until @until, by provider, model and whether it's metered: costing most first.
+SELECT provider, model, metered, count(*)::bigint AS calls,
+       coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
+       coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+       coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens,
+       coalesce(sum(cost_micros), 0)::bigint AS cost_micros, count(*) FILTER (WHERE NOT priced)::bigint AS unpriced_calls
+FROM ai.usage
+WHERE created_at >= @since AND created_at < @until
+GROUP BY provider, model, metered
+ORDER BY cost_micros DESC, calls DESC, provider, model, metered;
+
+-- name: UsageByDay :many
+-- The tenant's usage from @since until @until, by its day in UTC and whether it's metered.
+SELECT date_trunc('day', created_at AT TIME ZONE 'UTC')::date AS day, metered, count(*)::bigint AS calls,
+       coalesce(sum(cost_micros), 0)::bigint AS cost_micros
+FROM ai.usage
+WHERE created_at >= @since AND created_at < @until
+GROUP BY 1, 2
+ORDER BY 1, 2;
+
+-- The install's AI costs by workspace (usage.go): ai.monthly_costs, the aggregate kept for the operators' console, the
+-- one place the service reads across workspaces.
+
+-- name: MonthlyCosts :many
+-- The month's workspaces, costing most first, a page at a time: those after the cursor's (keyset pagination).
+SELECT * FROM ai.monthly_costs
+WHERE month = @month
+  AND (sqlc.narg(after_cost)::bigint IS NULL
+       OR cost_micros < sqlc.narg(after_cost)::bigint
+       OR (cost_micros = sqlc.narg(after_cost)::bigint AND workspace_id > sqlc.narg(after_workspace)::uuid))
+ORDER BY cost_micros DESC, workspace_id
+LIMIT @row_limit;

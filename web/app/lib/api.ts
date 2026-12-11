@@ -19,6 +19,7 @@ import {
   listingsPath,
   type MarketplaceQuery,
 } from "./marketplace";
+import type { AIUsageMonth } from "./ai-usage";
 import type { AIPolicy } from "./assistant";
 import type { SetupPlan } from "./setup-plan";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
@@ -581,6 +582,11 @@ export const workspaceBySlug = cache(
 
 /** The workspace's AI policy: whether its members have the assistant (lib/assistant.ts). */
 export const aiPolicy = cache((workspaceId: string) => api<AIPolicy>("GET", `/workspaces/${workspaceId}/ai-policy`));
+
+/** What the workspace's AI used and cost this month, for its owners and admins: 403 for anyone else (lib/ai-usage.ts). */
+export const aiUsageMonth = cache((workspaceId: string) =>
+  api<AIUsageMonth>("GET", `/workspaces/${workspaceId}/ai-usage-periods/current`),
+);
 
 /** The workspace's setup plan, or 404 before one's saved (lib/setup-plan.ts). */
 export const setupPlan = cache((workspaceId: string) => api<SetupPlan>("GET", `/workspaces/${workspaceId}/setup-plan`));

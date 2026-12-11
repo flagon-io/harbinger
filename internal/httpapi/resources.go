@@ -103,15 +103,18 @@ var Resources = Registry{
 	{Account, "notification-preferences", "notifications", ""},
 
 	// The operators' console: /operator/...
+	{Operator, "ai-costs", "ai", ""},
 	{Operator, "confirmations", "identity", ""},
 	{Operator, "operator-events", "securitylog", ""},
 	{Operator, "operators", "identity", ""},
 	{Operator, "people", "identity", ""},
 	{Operator, "workspaces", "tenants", ""},
+	{Operator, "workspaces/{workspaceId}/ai-usage-periods", "ai", ""},
 
 	// A workspace: /workspaces/{workspaceId}/...
 	{Workspace, "access-tokens", "tenants", ""},
 	{Workspace, "ai-policy", "ai", ""},
+	{Workspace, "ai-usage-periods", "ai", ""},
 	{Workspace, "apps", "apps", ""},
 	{Workspace, "authorized-apps", "apps", ""},
 	{Workspace, "available-apps", "apps", ""},
