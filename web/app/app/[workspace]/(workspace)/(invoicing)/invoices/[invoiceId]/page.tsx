@@ -8,6 +8,7 @@ import { FactList, SettingsSection } from "@harbinger/ui/components/settings-sec
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
+import { ScrollingTable } from "@/app/[workspace]/settings/billing/scrolling-table";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
@@ -159,39 +160,37 @@ export default async function InvoicePage({ params }: PageProps<"/[workspace]/in
           {inv.lines.length === 0 ? (
             <p className="text-sm text-muted-foreground">No lines.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border">
-              <Table aria-label="Lines">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col">Description</TableHead>
-                    <TableHead scope="col">Quantity</TableHead>
-                    <TableHead scope="col">Unit price</TableHead>
-                    <TableHead scope="col" className="text-right">
-                      Amount
-                    </TableHead>
-                    <TableHead scope="col">Tax rate</TableHead>
-                    <TableHead scope="col" className="text-right">
-                      Tax
-                    </TableHead>
+            <ScrollingTable label="Lines">
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Description</TableHead>
+                  <TableHead scope="col">Quantity</TableHead>
+                  <TableHead scope="col">Unit price</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Amount
+                  </TableHead>
+                  <TableHead scope="col">Tax rate</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Tax
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {inv.lines.map((l) => (
+                  <TableRow key={l.id}>
+                    <TableCell className="max-w-72 font-medium whitespace-normal">{l.description}</TableCell>
+                    <TableCell>{formatQuantity(l.quantity)}</TableCell>
+                    <TableCell>{formatRate(l.unit_price)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatAmount(l.amount)}</TableCell>
+                    <TableCell>
+                      <span className="block">{formatPercent(l.tax_rate)}</span>
+                      <span className="block text-xs text-muted-foreground">{taxReasonLabel(l.tax_reason)}</span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{formatAmount(l.tax)}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {inv.lines.map((l) => (
-                    <TableRow key={l.id}>
-                      <TableCell className="max-w-72 font-medium whitespace-normal">{l.description}</TableCell>
-                      <TableCell>{formatQuantity(l.quantity)}</TableCell>
-                      <TableCell>{formatRate(l.unit_price)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatAmount(l.amount)}</TableCell>
-                      <TableCell>
-                        <span className="block">{formatPercent(l.tax_rate)}</span>
-                        <span className="block text-xs text-muted-foreground">{taxReasonLabel(l.tax_reason)}</span>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatAmount(l.tax)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                ))}
+              </TableBody>
+            </ScrollingTable>
           )}
         </SettingsSection>
         <SettingsSection {...totalsSection}>

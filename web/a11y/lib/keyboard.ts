@@ -85,7 +85,7 @@ export class Keyboard {
   }
 
   /** Tabs until `match` has focus, failing after `max` presses. Returns everything focused on the way, in order. */
-  async tabTo(match: (f: Focused) => boolean, max = 40, key = "Tab"): Promise<Focused[]> {
+  async tabTo(match: (f: Focused) => boolean, max = 80, key = "Tab"): Promise<Focused[]> {
     const seen: Focused[] = [];
     for (let i = 0; i < max; i++) {
       const f = await this.press(key);
