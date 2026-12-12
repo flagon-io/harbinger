@@ -368,7 +368,7 @@ relayed and the age of the oldest, the relay's lag; `Log.Settle` relays until no
 CREATE TABLE <schema>.events (
   position        bigint NOT NULL,
   day             integer NOT NULL,        -- days since the epoch, when it was relayed
-  ring            smallint NOT NULL,       -- day % 32: which of the ring's partitions
+  ring            smallint NOT NULL,       -- day % 8: which of the ring's partitions
   tenant_id       uuid,
   id              uuid NOT NULL,
   type            text NOT NULL,
@@ -382,9 +382,9 @@ CREATE TABLE <schema>.events (
   occurred_at     timestamptz NOT NULL,
   request_id      text NOT NULL,
   traceparent     text,
-  CONSTRAINT events_ring_check CHECK (ring = day % 32)
+  CONSTRAINT events_ring_check CHECK (ring = day % 8)
 ) PARTITION BY LIST (ring);
--- events_00 .. events_31, made once by the migration, each with its policy and:
+-- events_00 .. events_07, made by the migrations, each with its policy and:
 CREATE UNIQUE INDEX events_00_position_key ON <schema>.events_00 (position);
 CREATE INDEX events_00_tenant_id_position_idx ON <schema>.events_00 (tenant_id, position);
 
@@ -393,23 +393,30 @@ CREATE TABLE <schema>.event_horizon (only_row boolean PRIMARY KEY DEFAULT true C
   position bigint NOT NULL, swept_at timestamptz NOT NULL);
 ```
 
-A ring of 32 daily partitions, made once, so the app role never changes a table and no deploy has to make next
-month's. Only the relay writes the log, and nothing changes a row once written. A feed of one object's changes since
-a cursor (an offline client catching up on a record) reads the same log by `subject_id`, with an index on
-`(tenant_id, subject_id, position)` added when the first one ships: nothing in the envelope changes for it.
+A ring of daily partitions (`events.Ring`), made by the migrations, so the app role never changes a table and no
+deploy has to make next week's. The ring is as long as retention needs and no longer: one partition for each of the 7
+days kept and one for today, 8 in all. The partition today writes to last held the day 8 days ago, past retention, so
+the sweep before the day's first write empties it, and a partition only ever holds one day; the events package fails to
+compile with a ring too short for `events.Retention`. Each partition is a table and two indexes in every producer's
+schema, and a read of the log filters on `position`, not on the day, so it plans across every partition: a longer
+ring only adds to the catalog a small database has to keep cached, and to every read's planning. Only the relay writes
+the log, and nothing changes a row once written. A feed of one object's changes since a cursor (an offline client
+catching up on a record) reads the same log by `subject_id`, with an index on `(tenant_id, subject_id, position)`
+added when the first one ships: nothing in the envelope changes for it.
 
 ### Retention and the horizon
 
-The log keeps 7 days (`events.Retention`; at most 30, which the ring allows). Before it writes to a new day, and
-hourly, the relay's replica, in its own transaction, empties each partition whose newest event is past retention: it
-records the newest position it held as the **horizon**, then `TRUNCATE`s it, with a 2-second `lock_timeout`, retried
-by the next batch if a slow reader holds it. The partition a day is about to be written to is always one of them, so a
-partition only ever holds one day. Truncating a partition costs no vacuum and returns its space at once, where
-deleting 7 days of rows a row at a time would cost a day's writes again. The app role is granted nothing for it
-(on Fly it's a Managed Postgres Writer, which no one may grant to): the relay calls the schema's
+The log keeps 7 days (`events.Retention`; a longer retention needs a longer ring, a migration with it). Before it writes
+to a new day, and hourly, the relay's replica, in its own transaction, empties each partition whose newest event is past
+retention: it records the newest position it held as the **horizon**, then `TRUNCATE`s it, with a 2-second
+`lock_timeout`, retried by the next batch if a slow reader holds it. The sweep counts as done only once its transaction
+commits, so a batch that fails after it sweeps again before the next write. The partition a day is about to be written
+to is always one of them, so a partition only ever holds one day. Truncating a partition costs no vacuum and returns its
+space at once, where deleting 7 days of rows a row at a time would cost a day's writes again. The app role is granted
+nothing for it (on Fly it's a Managed Postgres Writer, which no one may grant to): the relay calls the schema's
 `empty_event_partition(ring)`, which runs as the migrations' role (`SECURITY DEFINER`), refuses all but that schema's
-worker and any partition outside the ring, and `TRUNCATE`s it. `TRUNCATE` isn't subject to row-level security, which
-the function's check on its caller, and the boundaries test's on who calls it, make up for.
+worker and any partition outside the ring, and `TRUNCATE`s it. `TRUNCATE` isn't subject to row-level security, which the
+function's check on its caller, and the boundaries test's on who calls it, make up for.
 
 A read after a cursor behind the horizon would skip events that no longer exist, so the feed answers it as gone (410,
 `events.ErrGone`) rather than serving what follows as if nothing were missing. That follower halts until it's rebuilt
@@ -517,17 +524,18 @@ as their API, so they record their events, and Field service's tells once of job
 Each with a test that fails without it, against real Postgres through the pooler in transaction mode
 ([`events_test.go`](../../internal/events/events_test.go) unless named):
 
-| Guarantee                                                                                                                                                                                | Enforced by                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Exactly one append, with its change.** An event is a row in the change's transaction: rolled back, or in a savepoint rolled back, it's gone; a transaction it can't hook records none. | `TestRecordedEventsReachTheLogInTheirWorkspaces`, `TestRecordRefuses`                                            |
-| **Only what's declared,** within its size, about a subject.                                                                                                                              | `TestRecordRefuses`, `TestTheRegistryRefuses`, `TestEveryServicesEventsRegister` (`cmd/harbinger`)               |
-| **A subject's events in commit order,** numbered one after another however many transactions change it at once, each workspace's apart.                                                  | `TestASubjectsEventsAreInCommitOrder`                                                                            |
-| **No skipped event.** One recorded first and committed last is relayed after what committed before it, behind no cursor.                                                                 | `TestNoEventIsSkipped`                                                                                           |
-| **One log order, gap-free,** with replicas relaying at once.                                                                                                                             | `TestTwoRelaysNumberEveryEventOnce`                                                                              |
-| **Each workspace's own.** A workspace's transaction sees and writes only its events and versions; only the service's worker reads across them, and no other service's.                   | `TestEventsAreTheirWorkspaces`                                                                                   |
-| **The same envelope everywhere,** in process and over the network, and a long poll answers as soon as an event is relayed.                                                               | `TestTheFeedServesTheLog`, `TestTheEnvelope`, `TestTenantsRecordsWorkspaceAndMembershipEvents` (`cmd/harbinger`) |
-| **No silent gap.** Past retention a partition is emptied and its newest position becomes the horizon; a read from behind it is gone.                                                     | `TestRetentionEmptiesPastDaysAndReadsBehindAreGone`                                                              |
-| **Safe behind a transaction-mode pooler.** Every setting is the transaction's; the relay's lock is the transaction's; nothing waits with a transaction open.                             | The whole suite through the pooler, `TestNothingATransactionSetsReachesTheNextClient` (`internal/database`)      |
+| Guarantee                                                                                                                                                                                                    | Enforced by                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Exactly one append, with its change.** An event is a row in the change's transaction: rolled back, or in a savepoint rolled back, it's gone; a transaction it can't hook records none.                     | `TestRecordedEventsReachTheLogInTheirWorkspaces`, `TestRecordRefuses`                                            |
+| **Only what's declared,** within its size, about a subject.                                                                                                                                                  | `TestRecordRefuses`, `TestTheRegistryRefuses`, `TestEveryServicesEventsRegister` (`cmd/harbinger`)               |
+| **A subject's events in commit order,** numbered one after another however many transactions change it at once, each workspace's apart.                                                                      | `TestASubjectsEventsAreInCommitOrder`                                                                            |
+| **No skipped event.** One recorded first and committed last is relayed after what committed before it, behind no cursor.                                                                                     | `TestNoEventIsSkipped`                                                                                           |
+| **One log order, gap-free,** with replicas relaying at once.                                                                                                                                                 | `TestTwoRelaysNumberEveryEventOnce`                                                                              |
+| **Each workspace's own.** A workspace's transaction sees and writes only its events and versions; only the service's worker reads across them, and no other service's.                                       | `TestEventsAreTheirWorkspaces`                                                                                   |
+| **The same envelope everywhere,** in process and over the network, and a long poll answers as soon as an event is relayed.                                                                                   | `TestTheFeedServesTheLog`, `TestTheEnvelope`, `TestTenantsRecordsWorkspaceAndMembershipEvents` (`cmd/harbinger`) |
+| **No silent gap.** Past retention a partition is emptied and its newest position becomes the horizon; a read from behind it is gone.                                                                         | `TestRetentionEmptiesPastDaysAndReadsBehindAreGone`                                                              |
+| **A ring sized to retention.** Every day kept has a partition of its own, and today's held only a day past it; a log made with a longer ring is migrated to it keeping every event retained at its position. | `TestTheRingHoldsWhatRetentionKeeps`, `TestTheRingShrinksToRetentionKeepingWhatItKeeps`                          |
+| **Safe behind a transaction-mode pooler.** Every setting is the transaction's; the relay's lock is the transaction's; nothing waits with a transaction open.                                                 | The whole suite through the pooler, `TestNothingATransactionSetsReachesTheNextClient` (`internal/database`)      |
 
 ## Consuming events
 

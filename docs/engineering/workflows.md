@@ -358,7 +358,8 @@ API and MCP tokens use `workflows:read` and `workflows:write`.
 
 Live and finished runs are kept apart because they're used apart: the engine reads only live ones, which a busy
 workspace has thousands of, and history, which it has millions of, is read by people and dropped a day's partition at
-a time, a ring of 32 as [the event log's](events.md#the-log), never deleted row by row.
+a time, a ring of daily partitions as [the event log's](events.md#the-log), as long as the 30 days it keeps need,
+never deleted row by row.
 
 **Each step is a job** (`workflows.step`), keyed by the run, so one run never has two steps executing at once except
 in a `parallel`, whose branches key by run and branch. The job reads the run, runs the step, and in one transaction

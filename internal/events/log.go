@@ -21,10 +21,14 @@ import (
 
 const (
 	// Retention is how long the log keeps an event: a follower further behind than this rebuilds from the producer's
-	// state. At most 30 days, which the ring of 32 daily partitions allows.
+	// state. An event is kept its relay's day and the Retention days after it, so at least Retention, and up to a day
+	// more.
 	Retention = 7 * 24 * time.Hour
-	// Ring is how many daily partitions the log has, made once by its migration.
-	Ring = 32
+	// Ring is how many daily partitions the log has, made by its migrations: one for each day Retention keeps, and
+	// today's. The partition today writes to last held the day Ring days ago, past retention, so the sweep before the
+	// day's first write empties it, and a partition only ever holds one day. Each partition is a table and two indexes
+	// in every producer's schema, which every read of the log plans across: no more than retention needs.
+	Ring = 8
 	// RelayEvery is how soon the relay looks again for committed events after a look that moved some, when no commit
 	// in its process woke it, jittered a fifth either way. Each look in a row that moves none waits twice as long as
 	// the last, up to RelayIdle: a commit in its own process wakes it at once, so only a process that records without
@@ -48,6 +52,12 @@ const (
 	// small database busy doing nothing.
 	heardRecheck = MaxWait
 )
+
+// The ring holds every day Retention keeps and today's: this fails to compile when it doesn't.
+const _ = uint(Ring - retentionDays - 1)
+
+// retentionDays is how many days before today the log keeps.
+const retentionDays = int(Retention / (24 * time.Hour))
 
 // ErrGone is a read from behind the horizon: events after it have been emptied past retention, so reading on would
 // skip them. The follower halts until it's rebuilt.
@@ -189,6 +199,7 @@ func (l *Log) relayLock() string { return l.schema + ".events.relay" }
 func (l *Log) RelayOnce(ctx context.Context) (int, error) {
 	moved := 0
 	var head int64
+	swept := false
 	err := database.AsWorker(ctx, l.pool, l.schema, func(tx pgx.Tx) error {
 		var mine bool
 		var day int
@@ -201,6 +212,7 @@ func (l *Log) RelayOnce(ctx context.Context) (int, error) {
 			if err := l.sweep(ctx, tx, day); err != nil {
 				return err
 			}
+			swept = true
 		}
 		rows, err := tx.Query(ctx, `WITH head AS (SELECT position FROM `+l.head+` FOR UPDATE),
 			moved AS (
@@ -235,6 +247,13 @@ func (l *Log) RelayOnce(ctx context.Context) (int, error) {
 	})
 	if err != nil {
 		return 0, err
+	}
+	if swept {
+		// Only once it's committed: a sweep rolled back with its batch empties nothing, so the next batch sweeps again
+		// before it writes to the day's partition.
+		l.mu.Lock()
+		l.swept = time.Now()
+		l.mu.Unlock()
 	}
 	if moved > 0 {
 		l.announce()
@@ -295,9 +314,9 @@ func (l *Log) sweep(ctx context.Context, tx pgx.Tx, day int) error {
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
 		return err
 	}
-	// Retention is under the ring's length, so the partition today writes to, if it holds anything but today, holds a
-	// day past it.
-	oldest := day - int(Retention/(24*time.Hour))
+	// The ring holds the days retention keeps and today's, so the partition today writes to, if it holds anything but
+	// today, holds a day past it.
+	oldest := day - retentionDays
 	var horizon int64
 	for r := range Ring {
 		part := pgx.Identifier{l.schema, fmt.Sprintf("events_%02d", r)}.Sanitize()
@@ -327,9 +346,6 @@ func (l *Log) sweep(ctx context.Context, tx pgx.Tx, day int) error {
 		}
 		l.log.InfoContext(ctx, "emptied the log past retention", "producer", l.schema, "horizon", horizon)
 	}
-	l.mu.Lock()
-	l.swept = time.Now()
-	l.mu.Unlock()
 	return nil
 }
 

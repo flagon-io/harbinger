@@ -646,10 +646,10 @@ func TestRetentionEmptiesPastDaysAndReadsBehindAreGone(t *testing.T) {
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO events_retention_test.events (position, day, ring, tenant_id, id, type,
 				version, subject, subject_id, subject_version, subjects, actor, data, occurred_at, request_id)
-			SELECT $1 + n, d.day, d.day % 32, $2, uuidv7(), 'test.team.changed', 1, 'team/x', uuidv7(), 1, '{}',
+			SELECT $1 + n, d.day, d.day % $3, $2, uuidv7(), 'test.team.changed', 1, 'team/x', uuidv7(), 1, '{}',
 				'{"kind": "system"}', '{}', now() - interval '10 days', ''
 			FROM generate_series(1, 3) n, (SELECT floor(extract(epoch FROM now()) / 86400)::int - 10 AS day) d`,
-			start, databasetest.NewTenant()); err != nil {
+			start, databasetest.NewTenant(), events.Ring); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE events_retention_test.event_head SET position = $1`, start+3)
@@ -718,7 +718,7 @@ func TestOnlyTheWorkerEmptiesAPartition(t *testing.T) {
 	refused("another schema's worker", "42501", database.AsWorker(ctx, pool, "events_empty_other_test",
 		func(tx pgx.Tx) error { return call(tx, 0) }))
 	refused("a partition outside the ring", "22023", database.AsWorker(ctx, pool, own,
-		func(tx pgx.Tx) error { return call(tx, 32) }))
+		func(tx pgx.Tx) error { return call(tx, events.Ring) }))
 	if err := database.AsWorker(ctx, pool, own, func(tx pgx.Tx) error { return call(tx, 0) }); err != nil {
 		t.Errorf("the schema's worker: %v", err)
 	}

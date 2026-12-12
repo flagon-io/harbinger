@@ -10,8 +10,8 @@
 //     events are numbered, and reach the log, in the order their changes committed.
 //   - The relay (Log.Run) moves committed events into the log, each given its position: dense, gap-free, in the order
 //     they're moved, one replica at a time. Every follower reads one order, and a cursor never skips an event.
-//   - The log keeps Retention, a ring of 32 daily partitions emptied once past it; the newest position emptied is the
-//     horizon, and a read from behind it is ErrGone rather than a silent gap.
+//   - The log keeps Retention, in a ring of daily partitions (Ring) emptied once past it; the newest position emptied
+//     is the horizon, and a read from behind it is ErrGone rather than a silent gap.
 //   - A follower reads the log through the producer's client (Source): in one process the call is handed to the
 //     producer's feed (Log.Feed), split it goes over the network, the same either way.
 package events
