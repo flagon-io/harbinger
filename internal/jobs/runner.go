@@ -118,12 +118,15 @@ func (r *Runner) Run(ctx context.Context) error {
 	for i, k := range r.kinds {
 		slots[i] = make(chan struct{}, k.Concurrency)
 	}
+	// freed wakes the loop when a job finishes, so a kind whose slots were all busy is looked at again at once.
+	freed := make(chan struct{}, 1)
 	wait := r.Poll
 	for r.pacer.Wait(ctx) == nil {
 		full, found := false, false
 		for i, k := range r.kinds {
 			free := cap(slots[i]) - len(slots[i])
 			if free == 0 {
+				found = true // busy, not idle: no backing off
 				continue
 			}
 			jobs, err := r.queue.claim(ctx, r.db, k.Name, free, k.Lease, only)
@@ -138,7 +141,13 @@ func (r *Runner) Run(ctx context.Context) error {
 			for _, j := range jobs {
 				slots[i] <- struct{}{}
 				wg.Go(func() {
-					defer func() { <-slots[i] }()
+					defer func() {
+						<-slots[i]
+						select {
+						case freed <- struct{}{}:
+						default:
+						}
+					}()
 					r.run(work, ctx, k, j)
 				})
 			}
@@ -150,6 +159,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		t := time.NewTimer(jitter(wait))
 		select {
 		case <-ctx.Done():
+			t.Stop()
+		case <-freed:
 			t.Stop()
 		case <-t.C:
 		}
