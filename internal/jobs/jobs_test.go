@@ -136,6 +136,41 @@ func TestTwoRunnersNeverRunTheSameJob(t *testing.T) {
 	}
 }
 
+// A runner whose slots are all busy isn't idle: when a job finishes it takes the next at once, never after the wait
+// it backs off to while its queue is empty.
+func TestABusyRunnerTakesTheNextJobAtOnce(t *testing.T) {
+	t.Parallel()
+	db := open(t)
+	k := kind("busy")
+	const n = 10
+	for i := range n {
+		enqueue(t, db, k, fmt.Sprint(i))
+	}
+	var ran atomic.Int64
+	r := jobs.NewRunner(queue, db, nil, slog.New(slog.DiscardHandler))
+	r.Poll, r.IdlePoll = time.Second, time.Minute
+	r.Report = time.Hour
+	r.Register(jobs.Kind{Name: k, Concurrency: 1, Handler: func(context.Context, jobs.Job) error {
+		ran.Add(1)
+		time.Sleep(50 * time.Millisecond)
+		return nil
+	}})
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	wg.Go(func() { _ = r.Run(ctx) })
+	defer func() { cancel(); wg.Wait() }()
+	// One at a time, each waking the runner as it finishes: well under a second each. Waiting a poll between them
+	// would take n seconds; backing off while busy, minutes.
+	deadline := time.After(5 * time.Second)
+	for r.Counts()[[2]string{k, jobs.Done}] < n {
+		select {
+		case <-deadline:
+			t.Fatalf("ran %d of %d jobs in 5s, one at a time", ran.Load(), n)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 // Each service's queue is its own: a job in one schema is never another's to claim.
 func TestEachServiceHasItsOwnQueue(t *testing.T) {
 	t.Parallel()

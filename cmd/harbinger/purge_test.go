@@ -85,6 +85,7 @@ func TestDeletingAWorkspacePurgesItEverywhere(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
+			purgeDiagnosis(t, a, owed, doomed.ID.UUID())
 			t.Fatalf("purges confirmed by %v, want every one of %v", confirmed, owed)
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -140,4 +141,30 @@ func rowsOf(t *testing.T, schemas []string, workspace uuid.UUID) map[string]int 
 		out[tb.schema+"."+tb.name] = n
 	}
 	return out
+}
+
+// purgeDiagnosis logs, for a purge that never finished, where the workspace's deletion got to: tenants' log, then each
+// service's subscription to it and its purge job.
+func purgeDiagnosis(t *testing.T, a *platformAPI, owed []string, workspace uuid.UUID) {
+	t.Helper()
+	ctx := context.WithoutCancel(t.Context())
+	db := a.p.pools.of("tenants")
+	var head, horizon, outbox, deleted int64
+	err := db.QueryRow(ctx, `SELECT (SELECT position FROM tenants.event_head), (SELECT position FROM tenants.event_horizon),
+		(SELECT count(*) FROM tenants.event_outbox),
+		(SELECT coalesce(max(position), -1) FROM tenants.events WHERE type = 'workspace.deleted' AND tenant_id = $1)`,
+		workspace).Scan(&head, &horizon, &outbox, &deleted)
+	t.Logf("tenants: head %d, horizon %d, outbox %d, the deletion at %d (-1: not in the log) (%v)",
+		head, horizon, outbox, deleted, err)
+	for _, name := range owed {
+		var pos int64
+		var state, by, until, job string
+		err := a.p.pools.of(name).QueryRow(ctx, `SELECT position, state, coalesce(leased_by, ''),
+			coalesce(to_char(leased_until - now(), 'SS.MS'), ''),
+			coalesce((SELECT status || ' attempts ' || attempts FROM `+name+`.jobs
+				WHERE kind = $2 AND key = $3 ORDER BY created_at DESC LIMIT 1), 'none')
+			FROM `+name+`.event_subscriptions WHERE name = $1`,
+			"platform.workspace_purges", purge.Kind, workspace.String()).Scan(&pos, &state, &by, &until, &job)
+		t.Logf("%s: cursor %d %s, leased by %q for %ss, job %s (%v)", name, pos, state, by, until, job, err)
+	}
 }
