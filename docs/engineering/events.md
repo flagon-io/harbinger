@@ -458,7 +458,7 @@ A producer serves its log on its internal handler at `POST /events` (`events.Fee
 replica: a `FeedRequest` (`after`, `types`, `partition`, `partitions`, `limit`, `wait_ms`) in, a `FeedAnswer`
 (`events`, `through`, `head`, `horizon`) out, or 410 behind the horizon. It's a long poll: it answers as soon as an
 event the read wants is there, and otherwise looks again when its process's relay moves events or the listener hears
-another's, and on its own every second, or every 20 seconds while the listener hears the log, up to `wait_ms` (at most 20 seconds), with no transaction open while it waits. `through` is the position the read
+another's, and on its own every second, or every 5 seconds while the listener hears the log, up to `wait_ms` (at most 20 seconds), with no transaction open while it waits. `through` is the position the read
 covered: every event it wants up to there is in the answer, so a follower moves its cursor there even when none was,
 and a follower of a rare type never reads the same stretch twice. A read answers at most 500 events or about 512 KiB.
 
@@ -716,7 +716,7 @@ type Batch struct {
   In one process the client hands it to the producer's handler, as every in-process call is; split, it goes over the
   private network, authenticated as every internal call is. The producer serves it from any replica: a read waits on
   its own process's relay, or on `LISTEN` where it has a direct connection, and otherwise looks again every second.
-  While the listener hears the log, a read looks on its own only every 20 seconds, as a safety net.
+  While the listener hears the log, a read looks on its own only every 5 seconds, as a safety net.
 - **Later, a stream, behind the same interface.** When the internal transport gains streaming (a server stream over
   HTTP/2 or gRPC), the feed can be a long-lived subscription: the follower opens it at its cursor, the producer pushes
   batches as they're relayed, and a dropped stream is reopened at the cursor. Its `Source` reads from the open stream
@@ -815,7 +815,7 @@ holds today ([data](architecture.md#data)) holds for all of this:
   to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
 - **When it drops,** nothing waits on it: waiting feed reads are woken and look again every second, as they do
   without a listener, so events are a second later at worst, or a relay's idle look (up to 5 seconds) for one
-  recorded by a process that doesn't relay. While it hears, they look on their own only every 20 seconds. The listener reconnects with backoff, and every minute it
+  recorded by a process that doesn't relay. While it hears, they look on their own only every 5 seconds. The listener reconnects with backoff, and every minute it
   notifies itself and replaces a connection that doesn't hear it within 5 seconds, so one that silently stopped
   delivering is noticed. Readiness never depends on it.
 - **Timeouts.** Everything here runs within the app role's 5-second `statement_timeout` and 15-second

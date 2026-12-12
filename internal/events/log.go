@@ -50,7 +50,7 @@ const (
 	// heardRecheck is recheck while a listener hears the log: it wakes the read as any process relays, so the look is
 	// only a safety net. Every follower waits like this, a few dozen in one process, so a look a second each kept a
 	// small database busy doing nothing.
-	heardRecheck = MaxWait
+	heardRecheck = 5 * time.Second
 )
 
 // The ring holds every day Retention keeps and today's: this fails to compile when it doesn't.
