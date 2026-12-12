@@ -238,7 +238,7 @@ export function DayBoard({
                     >
                       <span className="w-full truncate font-medium">{block.title}</span>
                       <span className="sr-only">, </span>
-                      <span className="w-full truncate text-muted-foreground">{block.times}</span>
+                      <span className="w-full truncate text-foreground/80">{block.times}</span>
                       <span className="sr-only">, {row.name}</span>
                     </button>
                   ))}
