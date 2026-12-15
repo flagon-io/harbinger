@@ -8,7 +8,7 @@ import type { ApiError } from "./session";
  * being signed out: the session is good, but what was asked needs a recent sign-in (stepUpChallenge).
  */
 export type Result<T> =
-  | { ok: true; status: number; data: T; next?: string }
+  | { ok: true; status: number; data: T; next?: string; total?: string }
   | { ok: false; status: number; error: ApiError; requestId?: string; stepUp?: true };
 
 /**
@@ -72,9 +72,15 @@ export async function settle<T>(call: () => Promise<Response>): Promise<Result<T
   }
   if (res.ok) {
     const next = nextPage(res.headers.get("Link"));
-    return next === undefined
-      ? { ok: true, status: res.status, data: json as T }
-      : { ok: true, status: res.status, data: json as T, next };
+    // A list asked to count (count=true) says how many in Total-Count: a number, or 10000+ past its cap.
+    const total = res.headers.get("Total-Count") ?? undefined;
+    return {
+      ok: true,
+      status: res.status,
+      data: json as T,
+      ...(next === undefined ? {} : { next }),
+      ...(total === undefined ? {} : { total }),
+    };
   }
   const error = isApiError(json) ? json : failed;
   const requestId = res.headers.get("Request-Id") ?? undefined;

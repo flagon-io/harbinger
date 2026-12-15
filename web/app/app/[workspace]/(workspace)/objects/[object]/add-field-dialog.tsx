@@ -29,7 +29,7 @@ import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { addField } from "../actions";
 
-const FIELDS = ["label", "key", "type", "description", "required", "settings"];
+const FIELDS = ["label", "key", "type", "description", "required", "filterable", "settings"];
 
 // Adding a field to an object, for owners and admins: its name, its key (made from its name until it's changed), its
 // type, from those the API lets a field be defined with, and what that type needs (a select's choices, money's
@@ -52,6 +52,7 @@ export function AddFieldDialog({
   const [key, setKey] = useState<string>();
   const [type, setType] = useState(types[0]?.type ?? "text");
   const [required, setRequired] = useState(false);
+  const [filterable, setFilterable] = useState(true);
   const form = useRef<HTMLFormElement>(null);
   const failed = result && !result.ok ? result : undefined;
   useFocusFirstInvalid(form, failed);
@@ -63,6 +64,7 @@ export function AddFieldDialog({
     setKey(undefined);
     setType(types[0]?.type ?? "text");
     setRequired(false);
+    setFilterable(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -216,6 +218,20 @@ export function AddFieldDialog({
                 <FieldDescription>Every new record must have it.</FieldDescription>
               </FieldContent>
             </Field>
+            {chosen?.filterable && (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="field-filterable"
+                  name="filterable"
+                  checked={filterable}
+                  onCheckedChange={(checked) => setFilterable(checked)}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="field-filterable">Filter and sort by it</FieldLabel>
+                  <FieldDescription>Lists and saved views can filter and sort their records by it.</FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
                 Cancel

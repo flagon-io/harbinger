@@ -159,7 +159,8 @@ export type Permission =
   | "manageObjects"
   | "manageAccessTokens"
   | "manageConnections"
-  | "managePayments";
+  | "managePayments"
+  | "shareViews";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -174,6 +175,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "manageAccessTokens",
     "manageConnections",
     "managePayments",
+    "shareViews",
   ],
   admin: [
     "manageMembers",
@@ -184,6 +186,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "manageAccessTokens",
     "manageConnections",
     "managePayments",
+    "shareViews",
   ],
   member: [],
 };

@@ -20,6 +20,19 @@ test("an answer comes back as the API gave it", async () => {
   assert.deepEqual(await settle(async () => json({ id: "u1" }, 200)), { ok: true, status: 200, data: { id: "u1" } });
 });
 
+test("a list's next page and its count come back beside it", async () => {
+  const res = await settle(async () =>
+    json([], 200, { Link: '</workspaces/w/notes?query_id=q&cursor=c>; rel="next"', "Total-Count": "10000+" }),
+  );
+  assert.deepEqual(res, {
+    ok: true,
+    status: 200,
+    data: [],
+    next: "/workspaces/w/notes?query_id=q&cursor=c",
+    total: "10000+",
+  });
+});
+
 test("an error keeps the API's message and fields, and its request ID", async () => {
   const body = { message: "The given data was invalid.", errors: { email: ["is required"] } };
   const res = await settle(async () => json(body, 422, { "Request-Id": "req-1" }));

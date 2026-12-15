@@ -10,6 +10,8 @@ export type FieldType = {
   label: string;
   description: string;
   settings: string[];
+  /** The filter operators a field of it takes (docs/engineering/filters.md#operators-by-field-type). */
+  operators?: string[];
   sortable: boolean;
   filterable: boolean;
   unique: boolean;
@@ -205,6 +207,7 @@ export function fieldBody(form: FormData): Record<string, unknown> {
     type,
     ...(description ? { description } : {}),
     ...(form.get("required") !== null ? { required: true } : {}),
+    ...(form.get("filterable") !== null ? { filterable: true } : {}),
     ...(Object.keys(settings).length > 0 ? { settings } : {}),
   };
 }
