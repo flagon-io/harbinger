@@ -16,6 +16,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/errortracking"
@@ -64,6 +65,7 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
 	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
+	checkPermissions()
 	as := httpapi.ClaimResources(h.api, httpapi.Resources)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
@@ -95,6 +97,7 @@ func NewService(log *slog.Logger, cfg config.Config, services ...service.Service
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge := Edge{Workspaces: servicetoken.Memberships{}, apiMetadata: h.apiMetadata, mcpMetadata: h.mcpMetadata}
 	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
+	checkPermissions()
 	as := httpapi.ClaimResources(h.api, httpapi.Resources)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
@@ -362,4 +365,12 @@ func Run(ctx context.Context, log *slog.Logger, addr string, h Drainer) error {
 		return err
 	}
 	return nil
+}
+
+// checkPermissions refuses to start when a permission conflicts with one nobody declared: every permission an
+// operation may name is declared by now, by each client package as it loads (internal/access).
+func checkPermissions() {
+	if err := access.Check(); err != nil {
+		panic("server: " + err.Error())
+	}
 }

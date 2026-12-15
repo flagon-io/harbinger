@@ -47,7 +47,7 @@ func (s pathService) Register(api huma.API) {
 	op := huma.Operation{OperationID: "get-path", Method: http.MethodGet, Path: s.path, Summary: "Path",
 		Description: "For a test."}
 	if strings.HasPrefix(s.path, string(httpapi.Workspace)) {
-		op.Security = auth.User(scope.WorkspacesRead)
+		op.Security, op.Extensions = auth.User(scope.WorkspacesRead), httpapi.AnyMember()
 	}
 	huma.Register(api, op,
 		func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
