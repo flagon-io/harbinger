@@ -1,7 +1,8 @@
 // Package fields is the one type system every service uses (docs/engineering/objects-and-fields.md): each field
 // type's JSON form on the wire, its stored form, its settings and their checks, validation and normalization, its
-// plain text, its filter operators and how it sorts. A money field, a phone number or a date behaves the same in
-// every app, filter, template, export and event, because each is this package's.
+// plain text, its filter operators, how each compiles to SQL and matches in memory (Field.Condition), and how it
+// sorts. A money field, a phone number or a date behaves the same in every app, filter, template, export and event,
+// because each is this package's.
 //
 // An Object is a kind of record, with its own (built-in) fields and the custom fields a workspace adds; a Field is one
 // definition. Validate checks a request's values against an object's fields and returns their stored forms, which a

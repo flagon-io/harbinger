@@ -8,7 +8,9 @@ owner: "@syntaqx"
 reviewed: 2026-12-10
 ---
 
-This is a design: nothing here is built yet. It's the fourth of
+This is a design, built as far as its [delivery plan](#delivery-plan) says: `internal/filter` parses, checks,
+compiles to SQL and matches a filter, each type's operators are `internal/fields`', and a test proves the SQL and the
+match agree for every operator. No list takes a filter yet. It's the fourth of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [one filter and expression language](../product/universal-capabilities.md#one-filter-and-expression-language), the
 product's decision, with [saved views](../product/universal-capabilities.md#saved-views). Every rule in
@@ -69,8 +71,10 @@ A filter is a **node**: a group or a condition.
 - **Whoever's asking** is an operator, never a value: a member field's `is_me`, a team field's `is_mine` (the
   caller's teams and those below them, [as permissions reaches them](permissions.md#teams)). A shared view that says
   "my open deals" then means each viewer's.
+- **Ranges**: `between` takes `[from, to]`, both included, `from` no greater than `to`.
 - **Relative dates** are operators too: a date's or a date and time's `in_last` and `in_next` take a count and a unit
-  (`day`, `week`, `month`, `quarter`, `year`), evaluated in a time zone (below). A comparison takes `{"today": n}`
+  (`day`, `week`, `month`, `quarter`, `year`), evaluated in a time zone (below), in whole days there: `in_last` from
+  that many units before today through today, `in_next` from today through that many units after it. A comparison takes `{"today": n}`
   where a date would go, `n` days from today (`{"today": 0}` is today), so "overdue" is `lt` `{"today": 0}` and
   stays overdue tomorrow: a value form `internal/fields` resolves for `date` and `datetime`, in the context's time
   zone.
@@ -188,14 +192,18 @@ func Parse(raw jsontext.Value) (Node, error)
 // Check binds a node to an object's definition and the caller's access: each field exists, is filterable, may be
 // read by the caller; each operator is its type's; each value is valid, normalized by the type; is_me, is_mine and
 // {"today": n} resolved for this caller. Every problem, not the first, keyed by its path.
-func Check(n Node, def fields.Definition, a access.Access, ctx Context) (Checked, error)
+func Check(n Node, def fields.Object, a access.Access, ctx Context) (Checked, error)
 
 // SQL compiles a checked filter for the owner's table, its arguments numbered from next.
 func (c Checked) SQL(t fields.Table, next int) (where string, args []any)
 
-// Match evaluates a checked filter against a document, in memory: a workflow's trigger and steps' outputs.
+// Match evaluates a checked filter against a document, in memory: a record's stored values, by field key.
 func (c Checked) Match(d Document) bool
 ```
+
+Each condition is its type's: `Field.Condition` in `internal/fields` reads the operator's value and compiles it, to a
+built-in field's typed column (`fields.Table` names the owner's columns) or to the index table for a custom one, and
+matches it in memory. The filter package joins them.
 
 What makes it safe:
 
@@ -315,7 +323,7 @@ Each is one pull request, with its tests.
 
 1. `docs(engineering): design the filter language and views`: this page.
 2. `feat(filter)`: `internal/filter`: `Parse`, `Check`, `SQL` and `Match`, with each field type's operators declared
-   in `internal/fields`; the agreement test over every operator. With objects and fields' types.
+   in `internal/fields`; the agreement test over every operator. With objects and fields' types. Done.
 3. `feat(filter)`: `filter.List`: the three doors, stored queries, sorting, keyset paging, `count`, the budget, and the
    house rule; the example service's notes listing through it as the reference.
 4. `feat(filter)`: related records and reference paths, within a service and through a client.
