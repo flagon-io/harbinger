@@ -202,7 +202,7 @@ type noteSharesInput struct {
 }
 
 type noteSharesOutput struct {
-	Link string                `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Link string               `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
 	Body []recordaccess.Share `nullable:"false"`
 }
 

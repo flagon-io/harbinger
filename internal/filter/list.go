@@ -199,10 +199,10 @@ func shorthandParams(ctx huma.Context, next func(huma.Context)) {
 type ListInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
-	Sort     string `query:"sort" maxLength:"500" doc:"The fields to sort by, comma-separated, each - for descending: empty values last, the ID breaking ties." example:"-created_at"`
-	Count    bool   `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
-	TimeZone string `query:"time_zone" maxLength:"64" doc:"The IANA time zone dates relative to today are read in: UTC unless given." example:"America/Chicago"`
-	AsOf     string `query:"as_of" format:"date" doc:"The day dated fields' values are read as of: today unless given." example:"2027-01-04"`
+	Sort     string               `query:"sort" maxLength:"500" doc:"The fields to sort by, comma-separated, each - for descending: empty values last, the ID breaking ties." example:"-created_at"`
+	Count    bool                 `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
+	TimeZone string               `query:"time_zone" maxLength:"64" doc:"The IANA time zone dates relative to today are read in: UTC unless given." example:"America/Chicago"`
+	AsOf     string               `query:"as_of" format:"date" doc:"The day dated fields' values are read as of: today unless given." example:"2027-01-04"`
 	QueryID  typeid.StoredQueryID `query:"query_id" doc:"A stored query to run again, from a QUERY's Location: with no other filter or sort."`
 }
 
