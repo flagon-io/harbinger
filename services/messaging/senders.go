@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/messaging/internal/store"
 )
 
@@ -226,7 +227,7 @@ func (s *Service) createSender(ctx context.Context, in *struct {
 	httpapi.InWorkspace
 	Body senderBody
 }) (*senderOutput, error) {
-	if err := manager(ctx); err != nil {
+	if err := manager(ctx, messagingclient.CreateSenders); err != nil {
 		return nil, err
 	}
 	b := in.Body
@@ -372,9 +373,9 @@ func (s *Service) getSender(ctx context.Context, in *senderInput) (*senderOutput
 
 // writeSender runs fn on the sender in the tenant's transaction, the Idempotency-Key claimed, the row locked and its
 // version checked against If-Match.
-func (s *Service) writeSender(ctx context.Context, id uuid.UUID, pre httpapi.Precondition,
-	fn func(q *store.Queries) error) error {
-	if err := manager(ctx); err != nil {
+func (s *Service) writeSender(ctx context.Context, permission string, id uuid.UUID,
+	pre httpapi.Precondition, fn func(q *store.Queries) error) error {
+	if err := manager(ctx, permission); err != nil {
 		return err
 	}
 	want, check, err := pre.Expected()
@@ -427,7 +428,8 @@ func (s *Service) updateSender(ctx context.Context, in *updateSenderInput) (*sen
 		p.Purposes = ps
 	}
 	var row store.MessagingSender
-	err := s.writeSender(ctx, in.SenderID.UUID(), in.Precondition, func(q *store.Queries) error {
+	err := s.writeSender(ctx, messagingclient.EditSenders, in.SenderID.UUID(), in.Precondition, func(
+		q *store.Queries) error {
 		cur, err := q.GetSender(ctx, in.SenderID.UUID())
 		if err != nil {
 			return err
@@ -468,7 +470,8 @@ func (s *Service) updateSender(ctx context.Context, in *updateSenderInput) (*sen
 }
 
 func (s *Service) deleteSender(ctx context.Context, in *writeSenderInput) (*struct{}, error) {
-	err := s.writeSender(ctx, in.SenderID.UUID(), in.Precondition, func(q *store.Queries) error {
+	err := s.writeSender(ctx, messagingclient.DeleteSenders, in.SenderID.UUID(), in.Precondition, func(
+		q *store.Queries) error {
 		_, err := q.DeleteSender(ctx, store.DeleteSenderParams{ID: in.SenderID.UUID(), UpdatedBy: who(ctx)})
 		return err
 	})

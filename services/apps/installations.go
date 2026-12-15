@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -601,7 +602,7 @@ func installation(ctx context.Context, q *store.Queries, id uuid.UUID) (Installa
 
 func (s *Service) createInstallation(ctx context.Context, in *createInstallationInput) (*installationOutput, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	ws, err := workspaceAdmin(ctx, "install apps: ask them instead")
+	ws, err := workspaceAdmin(ctx, appsclient.CreateInstallations, "install apps: ask them instead")
 	if err != nil {
 		return nil, err
 	}
@@ -672,7 +673,7 @@ func (s *Service) getInstallation(ctx context.Context, in *installationInput) (*
 func (s *Service) updateInstallation(ctx context.Context, in *updateInstallationInput) (*installationBodyOutput,
 	error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	ws, err := workspaceAdmin(ctx, "suspend or resume installed apps")
+	ws, err := workspaceAdmin(ctx, appsclient.EditInstallations, "suspend or resume installed apps")
 	if err != nil {
 		return nil, err
 	}
@@ -711,7 +712,7 @@ func (s *Service) updateInstallation(ctx context.Context, in *updateInstallation
 
 func (s *Service) deleteInstallation(ctx context.Context, in *installationInput) (*struct{}, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	ws, err := workspaceAdmin(ctx, "uninstall apps")
+	ws, err := workspaceAdmin(ctx, appsclient.DeleteInstallations, "uninstall apps")
 	if err != nil {
 		return nil, err
 	}
@@ -885,7 +886,7 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 func (s *Service) decideInstallationRequest(ctx context.Context, in *decideRequestInput) (*requestBodyOutput,
 	error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	ws, err := workspaceAdmin(ctx, "answer requests for apps")
+	ws, err := workspaceAdmin(ctx, appsclient.DecideInstallationRequests, "answer requests for apps")
 	if err != nil {
 		return nil, err
 	}

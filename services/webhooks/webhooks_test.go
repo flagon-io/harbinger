@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -178,6 +179,8 @@ func (a *api) doWith(workspace uuid.UUID, role auth.Role, method, path, body str
 	maps.Copy(req.Header, headers)
 	ctx := tenancy.WithTenant(auth.WithUser(req.Context(), a.user), workspace)
 	ctx = auth.WithMembership(ctx, auth.Membership{Workspace: workspace, Role: role})
+	// The access the edge would compile from the membership.
+	ctx = access.WithAccess(ctx, access.Builtin(role))
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req.WithContext(ctx))
 	return rec

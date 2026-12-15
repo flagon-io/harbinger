@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -430,14 +431,15 @@ func toListingRevision(r store.ListingRevisionRow) ListingRevision {
 	return out
 }
 
-// listedApp is the workspace's own app whose listing the request is about, when its caller is an owner or admin
-// there; anything else is errNoApp, as another workspace's app is.
-func (s *Service) listedApp(ctx context.Context, appID typeid.AppID) (registered, uuid.UUID, error) {
+// listedApp is the workspace's own app whose listing the request is about, when its caller holds permission there;
+// anything else is errNoApp, as another workspace's app is.
+func (s *Service) listedApp(ctx context.Context, appID typeid.AppID, permission string) (registered, uuid.UUID,
+	error) {
 	ws, err := inWorkspace(ctx)
 	if err != nil {
 		return registered{}, uuid.Nil(), err
 	}
-	app, err := s.manage(ctx, appID)
+	app, err := s.manage(ctx, appID, permission)
 	if err != nil {
 		return registered{}, uuid.Nil(), err
 	}
@@ -449,7 +451,7 @@ func (s *Service) listedApp(ctx context.Context, appID typeid.AppID) (registered
 
 func (s *Service) listListingRevisions(ctx context.Context, in *listingRevisionsInput) (*listingRevisionsOutput,
 	error) {
-	app, ws, err := s.listedApp(ctx, in.AppID)
+	app, ws, err := s.listedApp(ctx, in.AppID, appsclient.ReadApps)
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +489,7 @@ var errInReview = huma.Error409Conflict("A revision of this listing is in review
 
 func (s *Service) createListingRevision(ctx context.Context, in *createListingRevisionInput) (*listingRevisionOutput,
 	error) {
-	app, ws, err := s.listedApp(ctx, in.AppID)
+	app, ws, err := s.listedApp(ctx, in.AppID, appsclient.SubmitAppListings)
 	if err != nil {
 		return nil, err
 	}

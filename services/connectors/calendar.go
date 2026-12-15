@@ -287,7 +287,7 @@ func (s *Service) listEntries(ctx context.Context, in *entriesInput) (*entriesOu
 	if !in.MemberID.IsZero() {
 		member = in.MemberID.UUID()
 	}
-	if member != user && !manages(m) {
+	if member != user && !manages(ctx) {
 		return nil, errOthersCalendar
 	}
 	start, end, err := s.window(in.StartAt, in.EndAt)
@@ -341,7 +341,7 @@ func (s *Service) entryChanges(ctx context.Context, in *entryChangesInput) (*ent
 		return nil, err
 	}
 	params := store.CalendarEntryChangesParams{AfterXid: strconv.FormatInt(cur.xid, 10), AfterID: cur.id, RowLimit: int32(in.Limit) + 1} //nolint:gosec // at most 500
-	if !manages(m) {
+	if !manages(ctx) {
 		params.OnlyUser = &user
 	}
 	var rows []store.CalendarEntryChangesRow
@@ -390,7 +390,7 @@ func (s *Service) getEntry(ctx context.Context, in *EntryPath) (*entryOutput, er
 		r, err = q.GetCalendarEntry(ctx, in.CalendarEntryID.UUID())
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (r.DeletedAt != nil || (r.UserID != user && !manages(m)))) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (r.DeletedAt != nil || (r.UserID != user && !manages(ctx)))) {
 		return nil, errNoEntry
 	}
 	if err != nil {
@@ -431,7 +431,7 @@ func (s *Service) putEntry(ctx context.Context, in *putEntryInput) (*putEntryOut
 		return nil, err
 	}
 	member := in.Body.MemberID.UUID()
-	if member != user && !manages(m) {
+	if member != user && !manages(ctx) {
 		return nil, errOthersCalendar
 	}
 	if !in.Body.EndAt.After(in.Body.StartAt) {
@@ -459,7 +459,7 @@ func (s *Service) putEntry(ctx context.Context, in *putEntryInput) (*putEntryOut
 			return err
 		case existing.DeletedAt != nil, existing.Source != source || existing.SourceID != sourceID:
 			return errEntryTaken
-		case existing.UserID != user && !manages(m):
+		case existing.UserID != user && !manages(ctx):
 			return errOthersCalendar
 		case !matches(in.IfMatch, existing.Version):
 			return errPrecondition
@@ -520,7 +520,7 @@ func (s *Service) deleteEntry(ctx context.Context, in *deleteEntryInput) (*struc
 		if r.DeletedAt != nil {
 			return nil
 		}
-		if r.UserID != user && !manages(m) {
+		if r.UserID != user && !manages(ctx) {
 			return errOthersCalendar
 		}
 		if !matches(in.IfMatch, r.Version) {

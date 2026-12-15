@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	workflowsclient "github.com/flagon-io/harbinger/services/workflows/client"
 	"github.com/flagon-io/harbinger/services/workflows/internal/store"
 )
 
@@ -192,7 +193,7 @@ func (s *Service) checked(d Definition, at string) ([]byte, error) {
 }
 
 func (s *Service) createWorkflow(ctx context.Context, in *createWorkflowInput) (*createdWorkflowOutput, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, workflowsclient.CreateWorkflows)
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +426,7 @@ func lockForWrite(ctx context.Context, q *store.Queries, id uuid.UUID, m offline
 }
 
 func (s *Service) updateWorkflow(ctx context.Context, in *updateWorkflowInput) (*workflowOutput, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, workflowsclient.EditWorkflows)
 	if err != nil {
 		return nil, err
 	}
@@ -519,7 +520,7 @@ type deleteWorkflowInput struct {
 }
 
 func (s *Service) deleteWorkflow(ctx context.Context, in *deleteWorkflowInput) (*struct{}, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, workflowsclient.DeleteWorkflows)
 	if err != nil {
 		return nil, err
 	}

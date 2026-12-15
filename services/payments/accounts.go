@@ -13,12 +13,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	paymentsclient "github.com/flagon-io/harbinger/services/payments/client"
 	"github.com/flagon-io/harbinger/services/payments/internal/store"
 )
 
@@ -154,13 +156,13 @@ type createAccountInput struct {
 	}
 }
 
-// owner refuses anyone but an owner or admin, and a workspace's own token, which acts as the workspace.
+// owner refuses anyone whose access doesn't manage the payment provider (payments.provider:manage), but not a
+// workspace's own token, which acts as the workspace.
 func owner(ctx context.Context) error {
-	m, ok := auth.MembershipFrom(ctx)
-	if !ok {
+	if _, ok := auth.MembershipFrom(ctx); !ok {
 		return nil // a workspace's own token: its scopes were checked at the edge
 	}
-	if m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
+	if !access.Can(ctx, paymentsclient.ManageProvider) {
 		return huma.Error403Forbidden("Only the workspace's owners and admins manage its payment provider.")
 	}
 	return nil

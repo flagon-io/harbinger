@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -166,6 +167,8 @@ func newMember(workspace uuid.UUID, role auth.Role) member {
 func (m member) context(ctx context.Context) context.Context {
 	ctx = auth.WithUser(ctx, m.user)
 	ctx = auth.WithMembership(ctx, auth.Membership{Workspace: m.workspace, Role: m.role})
+	// The access the edge would compile from the membership.
+	ctx = access.WithAccess(ctx, access.Builtin(m.role))
 	return tenancy.WithTenant(ctx, m.workspace)
 }
 

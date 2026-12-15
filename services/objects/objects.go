@@ -20,12 +20,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
 	"github.com/flagon-io/harbinger/services/objects/internal/store"
 )
 
@@ -85,15 +87,14 @@ func tenant(ctx context.Context) (uuid.UUID, error) {
 	return t, nil
 }
 
-// manager is the request's workspace when the caller may change its configuration: an owner or an admin, or a
-// workspace's token acting as one; and who they are, nil for a workspace's token.
+// manager is the request's workspace when the caller may change its configuration (objects:manage, which a
+// workspace's token holds as an admin); and who they are, nil for a workspace's token.
 func manager(ctx context.Context) (uuid.UUID, *uuid.UUID, error) {
 	t, err := tenant(ctx)
 	if err != nil {
 		return t, nil, err
 	}
-	m, ok := auth.MembershipFrom(ctx)
-	if !ok || (m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin) {
+	if _, ok := auth.MembershipFrom(ctx); !ok || !access.Can(ctx, objectsclient.ManageObjects) {
 		return t, nil, huma.Error403Forbidden("Only the workspace's owners and admins change its objects and fields.")
 	}
 	if u, ok := auth.UserFrom(ctx); ok {

@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	workflowsclient "github.com/flagon-io/harbinger/services/workflows/client"
 	"github.com/flagon-io/harbinger/services/workflows/internal/store"
 )
 
@@ -202,7 +203,7 @@ func (s *Service) getRun(ctx context.Context, in *RunInput) (*runOutput, error) 
 }
 
 func (s *Service) retryRun(ctx context.Context, in *RunInput) (*runOutput, error) {
-	if _, _, err := manager(ctx); err != nil {
+	if _, _, err := manager(ctx, workflowsclient.RetryWorkflowRuns); err != nil {
 		return nil, err
 	}
 	var out RunDetail

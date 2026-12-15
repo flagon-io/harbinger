@@ -102,7 +102,7 @@ func nonNil(s []string) []string {
 // proposeSetupPlan records the plan the person picked as a proposal, once it's one the catalog can have: owners and
 // admins only. It saves nothing.
 func proposeSetupPlan(ctx context.Context, s *Service, c call, input any) (result, show any, err error) {
-	if !c.manages() {
+	if !c.manages {
 		return nil, nil, fmt.Errorf("%w: only the workspace's owners and admins save its setup plan", errToolRole)
 	}
 	if s.plans == nil {
@@ -279,7 +279,7 @@ func (s *Service) savePlan(ctx context.Context, a asker, row store.AiProposal) e
 	if row.Kind != kindSetupPlan || s.plans == nil {
 		return fmt.Errorf("ai: can't carry out a %s proposal", row.Kind)
 	}
-	if !a.manages() {
+	if !a.manages {
 		return errPlanRole
 	}
 	_, err := s.plans.SaveSetupPlan(ctx, a.user, a.workspace, jsontext.Value(row.Payload))

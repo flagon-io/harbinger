@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
@@ -220,14 +221,14 @@ func (s *Service) inTenant(ctx context.Context, fn func(pgx.Tx) error) error {
 	return database.InTenant(ctx, s.pool, t, fn)
 }
 
-// manager is the caller of an operation that changes workflows, refused unless their role in the workspace manages
-// them: owners and admins. Anyone else is 403, since they know the workspace exists.
-func manager(ctx context.Context) (auth.Membership, *uuid.UUID, error) {
+// manager is the caller of an operation that changes workflows, refused unless the request's access holds permission.
+// Anyone else is 403, since they know the workspace exists.
+func manager(ctx context.Context, permission string) (auth.Membership, *uuid.UUID, error) {
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !inWorkspace {
 		return m, nil, huma.Error401Unauthorized("Sign in to continue.")
 	}
-	if m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
+	if !access.Can(ctx, permission) {
 		return m, nil, huma.Error403Forbidden("Only the workspace's owners and admins manage its workflows.")
 	}
 	u, ok := auth.UserFrom(ctx)

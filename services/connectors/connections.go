@@ -217,29 +217,29 @@ func utcp(t *time.Time) *time.Time {
 
 // mayRead says whether the member may see r: a member's own is theirs alone, owners and admins included; the
 // workspace's is its owners' and admins'.
-func mayRead(m auth.Membership, user uuid.UUID, r conn) bool {
+func mayRead(ctx context.Context, user uuid.UUID, r conn) bool {
 	if r.UserID != nil {
 		return *r.UserID == user
 	}
-	return manages(m)
+	return manages(ctx)
 }
 
 // mayAct says whether the member may test, sync, import over or remove r: whoever may see it.
-func mayAct(m auth.Membership, user uuid.UUID, r conn) bool { return mayRead(m, user, r) }
+func mayAct(ctx context.Context, user uuid.UUID, r conn) bool { return mayRead(ctx, user, r) }
 
 // listing is which connections a caller lists, by owner (me, workspace, or empty for both): their own, and the
 // workspace's for its owners and admins.
-func listing(m auth.Membership, user uuid.UUID, owner string) (mine *uuid.UUID, workspace bool, err error) {
+func listing(ctx context.Context, user uuid.UUID, owner string) (mine *uuid.UUID, workspace bool, err error) {
 	switch owner {
 	case "me":
 		return &user, false, nil
 	case "workspace":
-		if !manages(m) {
+		if !manages(ctx) {
 			return nil, false, errManagersOnly
 		}
 		return nil, true, nil
 	}
-	return &user, manages(m), nil
+	return &user, manages(ctx), nil
 }
 
 var (
@@ -266,7 +266,7 @@ func (s *Service) load(ctx context.Context, id uuid.UUID) (auth.Membership, uuid
 		r, err = q.GetConnection(ctx, id)
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (r.DeletedAt != nil || !mayRead(m, user, r))) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (r.DeletedAt != nil || !mayRead(ctx, user, r))) {
 		return m, user, r, errNoConnection
 	}
 	return m, user, r, err
@@ -293,7 +293,7 @@ func (s *Service) listConnections(ctx context.Context, in *listConnectionsInput)
 	if err != nil {
 		return nil, err
 	}
-	mine, workspace, err := listing(m, user, in.Owner)
+	mine, workspace, err := listing(ctx, user, in.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +405,7 @@ func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*req
 		return nil, err
 	}
 	personal := owner == OwnerMember
-	if !personal && !manages(m) {
+	if !personal && !manages(ctx) {
 		return nil, errManagersOnly
 	}
 	returnTo := in.Body.ReturnTo
@@ -433,7 +433,7 @@ func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*req
 			return err
 		case existing.DeletedAt != nil:
 			return errReused
-		case existing.Connector != c.Slug || (existing.UserID != nil) != personal || !mayAct(m, user, existing):
+		case existing.Connector != c.Slug || (existing.UserID != nil) != personal || !mayAct(ctx, user, existing):
 			return errReused
 		}
 		if err := q.ClearExpiredRequests(ctx); err != nil {
@@ -508,7 +508,7 @@ func (s *Service) callback(ctx context.Context, in *callbackInput) (*callbackOut
 		subtle.ConstantTimeCompare(req.BindingHash, digest(in.Body.Binding)) != 1 {
 		return nil, errExpired
 	}
-	if !req.Personal && !manages(m) {
+	if !req.Personal && !manages(ctx) {
 		return nil, errManagersOnly
 	}
 	c, ok := connectorBySlug(req.Connector)
@@ -713,7 +713,7 @@ func (s *Service) deleteConnection(ctx context.Context, in *deleteInput) (*struc
 		if err != nil {
 			return err
 		}
-		if !mayRead(m, user, r) || r.DeletedAt != nil {
+		if !mayRead(ctx, user, r) || r.DeletedAt != nil {
 			gone = true // gone, or another's own, which this caller can't see: as if it weren't there
 			return nil
 		}
@@ -795,7 +795,7 @@ func (s *Service) syncNow(ctx context.Context, in *ConnectionPath) (*syncNowOutp
 	if err != nil {
 		return nil, err
 	}
-	if !mayAct(m, user, r) {
+	if !mayAct(ctx, user, r) {
 		return nil, errNotYours
 	}
 	c, _ := connectorBySlug(r.Connector)

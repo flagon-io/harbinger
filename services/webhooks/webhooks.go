@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
@@ -139,15 +140,15 @@ const (
 var Schedule = []time.Duration{0, 5 * time.Second, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 5 * time.Hour,
 	10 * time.Hour, 10 * time.Hour}
 
-// manager is the caller of a webhook operation, refused unless their role in the workspace manages its webhooks:
-// owners and admins. Anyone else is 403, since they know the workspace exists.
-func manager(ctx context.Context) (auth.Membership, uuid.UUID, error) {
+// manager is the caller of a webhook operation, refused unless the request's access holds permission. Anyone else
+// is 403, since they know the workspace exists.
+func manager(ctx context.Context, permission string) (auth.Membership, uuid.UUID, error) {
 	user, ok := auth.UserFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !ok || !inWorkspace {
 		return m, user, errSignIn
 	}
-	if m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
+	if !access.Can(ctx, permission) {
 		return m, user, huma.Error403Forbidden("Only the workspace's owners and admins manage its webhooks.")
 	}
 	return m, user, nil

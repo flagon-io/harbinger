@@ -25,6 +25,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	webhooksclient "github.com/flagon-io/harbinger/services/webhooks/client"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -279,7 +280,7 @@ func (s *Service) checkEventTypes(field string, types []string) ([]string, error
 }
 
 func (s *Service) listEndpoints(ctx context.Context, in *listEndpointsInput) (*listEndpointsOutput, error) {
-	m, _, err := manager(ctx)
+	m, _, err := manager(ctx, webhooksclient.SeeWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +321,7 @@ func (s *Service) listEndpoints(ctx context.Context, in *listEndpointsInput) (*l
 var errFull = errors.New("webhooks: a workspace's webhooks are at their limit")
 
 func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (*createdEndpointOutput, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, webhooksclient.ManageWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +453,7 @@ func (s *Service) endpoint(ctx context.Context, q *store.Queries, id uuid.UUID) 
 }
 
 func (s *Service) getEndpoint(ctx context.Context, in *WebhookPath) (*webhookOutput, error) {
-	m, _, err := manager(ctx)
+	m, _, err := manager(ctx, webhooksclient.SeeWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -470,7 +471,7 @@ func (s *Service) getEndpoint(ctx context.Context, in *WebhookPath) (*webhookOut
 }
 
 func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (*webhookOutput, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, webhooksclient.ManageWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -549,7 +550,7 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 }
 
 func (s *Service) deleteEndpoint(ctx context.Context, in *deleteEndpointInput) (*struct{}, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, webhooksclient.ManageWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -585,7 +586,7 @@ func (s *Service) deleteEndpoint(ctx context.Context, in *deleteEndpointInput) (
 }
 
 func (s *Service) rotateSecret(ctx context.Context, in *WebhookPath) (*secretOutput, error) {
-	m, user, err := manager(ctx)
+	m, user, err := manager(ctx, webhooksclient.ManageWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -625,7 +626,7 @@ func (s *Service) rotateSecret(ctx context.Context, in *WebhookPath) (*secretOut
 }
 
 func (s *Service) ping(ctx context.Context, in *WebhookPath) (*deliveryOutput, error) {
-	m, _, err := manager(ctx)
+	m, _, err := manager(ctx, webhooksclient.ManageWebhooks)
 	if err != nil {
 		return nil, err
 	}

@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
@@ -186,14 +187,13 @@ func who(ctx context.Context) *uuid.UUID {
 	return nil
 }
 
-// manager refuses a person who isn't one of the workspace's owners or admins: what a workspace sends from, and how,
-// is theirs to change. A workspace's own token acts as the workspace.
-func manager(ctx context.Context) error {
-	m, ok := auth.MembershipFrom(ctx)
-	if !ok {
+// manager refuses a member whose access doesn't hold permission: what a workspace sends from, and how, is for those
+// who may change it. A workspace's own token acts as the workspace.
+func manager(ctx context.Context, permission string) error {
+	if _, ok := auth.MembershipFrom(ctx); !ok {
 		return nil
 	}
-	if m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
+	if !access.Can(ctx, permission) {
 		return huma.Error403Forbidden("Only the workspace's owners and admins change what it sends messages from, " +
 			"and how.")
 	}

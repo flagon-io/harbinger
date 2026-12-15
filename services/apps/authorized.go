@@ -15,12 +15,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // Settings' authorized apps (docs/engineering/apps.md#settings-and-admin-surfaces): a person's grants, which they
@@ -547,18 +549,18 @@ func (s *Service) removeWorkspaceAuthorizedApp(ctx context.Context, in *workspac
 	return nil, nil
 }
 
-// managerOf is who's asking of a workspace's apps: an owner or admin there.
+// managerOf is who's asking of a workspace's apps: someone who manages them there.
 type managerOf struct{ By, Workspace uuid.UUID }
 
-// manager is the caller, an owner or admin of the request's workspace (the edge found the membership), or 403 saying
-// they can't do what.
+// manager is the caller, managing the apps that reach the request's workspace (apps:manage, in the access the edge
+// compiled from the membership it found), or 403 saying they can't do what.
 func manager(ctx context.Context, what string) (managerOf, error) {
 	user, ok := auth.UserFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !ok || !inWorkspace {
 		return managerOf{}, huma.Error401Unauthorized("Sign in to continue.")
 	}
-	if m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
+	if !access.Can(ctx, tenantsclient.ManageApps) {
 		return managerOf{}, huma.Error403Forbidden("Your role in this workspace doesn't let you " + what + ".")
 	}
 	return managerOf{By: user, Workspace: m.Workspace}, nil
