@@ -53,7 +53,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listFieldTypes)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-objects", Method: http.MethodGet, Path: objectsPath, Tags: objectsTag, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "List objects",
 		Description: "Every object the workspace has, by key: its apps' and its own, archived ones included, each " +
 			"with its fields. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there " +
@@ -61,7 +61,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listObjects)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-object", Method: http.MethodPost, Path: objectsPath, Tags: objectsTag, Security: write,
-		Extensions:    httpapi.Tool(),
+		Extensions:    httpapi.Permission("objects:manage", httpapi.Tool()),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create a custom object",
 		Description: "Makes one of the workspace's own objects, `custom.<name>`, with its fields: one revision of " +
@@ -70,21 +70,21 @@ func (s *Service) Register(api huma.API) {
 	}), s.createObject)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-object", Method: http.MethodGet, Path: objectPath, Tags: objectsTag, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "Get an object",
 		Description: "One of the workspace's objects, by key: its fields, its records' JSON Schema, and the " +
 			"revision of the workspace's configuration it's as of. Any other is 404.",
 	}, s.getObject)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-object", Method: http.MethodPatch, Path: objectPath, Tags: objectsTag, Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("objects:manage", httpapi.Tool()),
 		Summary:    "Update a custom object",
 		Description: "Changes one of the workspace's own objects: its labels, description, display field or " +
 			"numbering, as a merge patch. Its key never changes. One revision of the workspace's configuration.",
 	}, s.updateObject)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-object", Method: http.MethodDelete, Path: objectPath, Tags: objectsTag, Security: write,
-		Extensions:    httpapi.Tool(),
+		Extensions:    httpapi.Permission("objects:manage", httpapi.Tool()),
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Archive a custom object",
 		Description: "Archives one of the workspace's own objects: its records are kept, read-only, and it comes " +
@@ -92,7 +92,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.deleteObject)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-object-field", Method: http.MethodPost, Path: fieldsPath, Tags: objectsTag,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("objects:manage", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusCreated,
 		Summary: "Add a field to an object",
 		Description: "Adds one of the workspace's fields to an object that takes them: its own objects, and every " +
@@ -101,7 +101,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.createField)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-object-field", Method: http.MethodPatch, Path: fieldPath, Tags: objectsTag,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("objects:manage", httpapi.Tool()),
 		Security:   write,
 		Summary:    "Update a field",
 		Description: "Changes one of the workspace's fields, as a merge patch: its label, description, position, " +
@@ -110,7 +110,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.updateField)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-object-field", Method: http.MethodDelete, Path: fieldPath, Tags: objectsTag,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("objects:manage", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Archive a field",
 		Description: "Archives one of the workspace's fields: hidden and read-only, its values kept. Archiving one " +
@@ -118,7 +118,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.deleteField)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-configuration-revisions", Method: http.MethodGet, Path: revisionsPath, Tags: configTag,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Security:   read,
 		Summary:    "List configuration revisions",
 		Description: "The revisions of the workspace's configuration, newest first, a page at a time: `limit` of " +
@@ -126,7 +126,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listRevisions)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-configuration-revision", Method: http.MethodPost, Path: revisionsPath, Tags: configTag,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("objects:manage", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusCreated,
 		Summary: "Apply a configuration revision",
 		Description: "Applies one of three, whole or not at all: `changes` (a change set), `definitions` (a set to " +
@@ -137,14 +137,14 @@ func (s *Service) Register(api huma.API) {
 	}), s.createRevision)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-configuration-revision", Method: http.MethodGet, Path: revisionPath, Tags: configTag,
-		Extensions:  httpapi.Tool(),
+		Extensions:  httpapi.AnyMember(httpapi.Tool()),
 		Security:    read,
 		Summary:     "Get a configuration revision",
 		Description: "One revision of the workspace's configuration, with every definition's version it made.",
 	}, s.getRevision)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-configuration-revision-definitions", Method: http.MethodGet,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Path:       revisionPath + "/definitions", Tags: configTag, Security: read,
 		Summary: "Export a configuration revision",
 		Description: "The workspace's whole configuration as of a revision, in the form an import takes: each " +
