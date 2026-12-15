@@ -41,7 +41,7 @@ func (s *Service) Register(api huma.API) {
 	read, write := auth.Workspace(scope.RecordsRead), auth.Workspace(scope.RecordsWrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-object-records", Method: http.MethodGet, Path: recordsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:read", httpapi.Tool()),
 		Summary:    "List records",
 		Description: "A custom object's records out of the trash, newest first, their dated fields as of `as_of` " +
 			"(today unless it says). A page at a time: `limit` of them (25 unless it says, 100 at most), and, when " +
@@ -49,7 +49,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listRecords)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-object-record", Method: http.MethodPost, Path: recordsPath, Tags: tags, Security: write,
-		Extensions:    httpapi.Tool(),
+		Extensions:    httpapi.Permission("records.record:create", httpapi.Tool()),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create a record",
 		Description: "Makes a record of a custom object, its values checked against the object's fields: every " +
@@ -60,14 +60,14 @@ func (s *Service) Register(api huma.API) {
 	}), s.createRecord)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-object-record", Method: http.MethodGet, Path: recordPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:read", httpapi.Tool()),
 		Summary:    "Get a record",
 		Description: "One of a custom object's records, in the trash or not, its dated fields as of `as_of` " +
 			"(today unless it says) as believed at `known_at` (now unless it says).",
 	}, s.getRecord)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-object-record", Method: http.MethodPatch, Path: recordPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:edit", httpapi.Tool()),
 		Summary:    "Update a record",
 		Description: "Changes a record's values, as a merge patch of `fields`: a key with null clears it, one left " +
 			"out is left alone. A dated field changes from `as_of` (today unless it says) to the end of the period " +
@@ -75,7 +75,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.updateRecord)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-object-record", Method: http.MethodDelete, Path: recordPath, Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:delete", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a record",
 		Description: "Moves a record to the trash: out of lists and references' checks, restorable, keeping its " +
@@ -83,14 +83,14 @@ func (s *Service) Register(api huma.API) {
 	}, s.deleteRecord)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-object-record-restoration", Method: http.MethodPost, Path: recordPath + "/restorations",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:delete", httpapi.Tool()),
 		Tags:       tags, Security: write, DefaultStatus: http.StatusCreated,
 		Summary:     "Restore a record",
 		Description: "Brings a record back from the trash. One that isn't in it is 409.",
 	}), s.restoreRecord)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-object-record-field-periods", Method: http.MethodGet, Path: periodsPath, Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:read", httpapi.Tool()),
 		Security:   read,
 		Summary:    "List a dated field's periods",
 		Description: "A dated field's values by period, in order, as believed at `known_at` (now unless it says): " +
@@ -98,7 +98,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listPeriods)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-object-record-field-period", Method: http.MethodPost, Path: periodsPath, Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:edit", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusCreated,
 		Summary: "Change a dated field",
 		Description: "An `update` changes the value from `valid_from` (past, today or future) to the end of the " +

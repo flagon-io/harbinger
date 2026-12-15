@@ -52,7 +52,7 @@ func (s *Service) registerTags(api huma.API) {
 	read, write := auth.Workspace(scope.TagsRead), auth.Workspace(scope.TagsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-tag", Method: http.MethodPost, Path: tagsPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("tags:manage", httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Create a tag",
 		Description: "Adds a tag to the workspace: a name, unique in the workspace case aside (409 when another " +
 			"tag has it), a color from the palette and a description. Send `id` to give it the ID you made for it " +
@@ -61,21 +61,21 @@ func (s *Service) registerTags(api huma.API) {
 	}), s.createTag)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-tags", Method: http.MethodGet, Path: tagsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "List tags",
 		Description: "The workspace's tags, by name, a page at a time. `archived` keeps those archived or not, and " +
 			"`q` those whose name has it, case aside. Reads only; changes nothing.",
 	}, s.listTags)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-tag", Method: http.MethodGet, Path: tagsPath + "/{tagId}", Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "Get a tag",
 		Description: "One of the workspace's tags, with the `version` to send in `If-Match` when changing it. Any " +
 			"other, another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getTag)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-tag", Method: http.MethodPatch, Path: tagsPath + "/{tagId}", Tags: tags, Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("tags:manage", httpapi.Tool()),
 		Summary:    "Change a tag",
 		Description: "Renames, recolors, describes, archives or restores a tag, as a merge patch: only the fields " +
 			"sent change. An archived tag is offered nowhere new and stays on the records it's on. A name another " +
@@ -83,15 +83,16 @@ func (s *Service) registerTags(api huma.API) {
 	}), s.updateTag)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-tag", Method: http.MethodDelete, Path: tagsPath + "/{tagId}", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.Tool(),
-		Summary: "Delete a tag",
+		Security: write, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.Permission("tags:manage", httpapi.Tool()),
+		Summary:    "Delete a tag",
 		Description: "Deletes a tag and takes it off every record it was on; its name is free again. It's " +
 			"idempotent: one already gone, or never there, is 204 too. Send `If-Match` with the version you saw to " +
 			"be refused (412) if it changed since.",
 	}), s.deleteTag)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-tag-changes", Method: http.MethodGet, Path: tagsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the tags",
 		Description: "Every tag made, changed or deleted since the cursor, in the order the changes happened, each " +
 			"once, as it is now: one deleted is its tombstone, with `deleted_at` set. Follow `Link` (rel=\"next\"), " +
@@ -99,7 +100,7 @@ func (s *Service) registerTags(api huma.API) {
 	}, s.tagChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-tagged-records", Method: http.MethodGet, Path: tagsPath + "/{tagId}/records", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "List a tag's records",
 		Description: "The records the tag is on that you may read, of one object (`object`) or every one, each " +
 			"with its name, a page at a time: the records a list filtered by the tag shows. Reads only; changes " +
@@ -107,27 +108,27 @@ func (s *Service) registerTags(api huma.API) {
 	}, s.taggedRecords)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-record-tags", Method: http.MethodGet, Path: recordTagsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "List a record's tags",
 		Description: "The tags on one record, of any object, by name: its flags. A record you may not read, or " +
 			"another workspace's, is 404. Reads only; changes nothing.",
 	}, s.recordTags)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "apply-record-tag", Method: http.MethodPut, Path: recordTagsPath + "/{tagId}", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.Tool(),
+		Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Tag a record",
 		Description: "Puts a tag on a record of any object. It's idempotent: a tag already on it stays as it was. " +
 			"An archived tag is 409. A record you may not read, or a tag that isn't the workspace's, is 404.",
 	}), s.applyTag)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "remove-record-tag", Method: http.MethodDelete, Path: recordTagsPath + "/{tagId}", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.Tool(),
+		Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:     "Untag a record",
 		Description: "Takes a tag off a record. It's idempotent: a tag that isn't on it is 204 too.",
 	}), s.removeTag)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-records-tags", Method: http.MethodGet, Path: recordTagsList, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "Get the tags on some records",
 		Description: "The tags on each of up to 100 of an object's records (`record_id`, repeated), for a list's " +
 			"page: each record you may read, with its tags' IDs by name. Reads only; changes nothing.",
