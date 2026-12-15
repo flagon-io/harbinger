@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mcp"
@@ -63,14 +64,27 @@ func (h *Handler) ListAs(ctx context.Context, object string, workspace uuid.UUID
 	return mcp.Response{Status: rec.status, Header: rec.header, Body: rec.body.Bytes()}, nil
 }
 
-// listPath is the path of object's list operation, from the document: the GET an httpapi.Object names it on.
+// listPath is the path of object's list operation, from the document: the GET an httpapi.Object names it on, or,
+// when none names it, the list of many objects whose pattern takes its namespace (custom.*, filter.Listing's
+// Objects), with object in its path's {objectId}.
 func (h *Handler) listPath(object string) (string, bool) {
+	pattern := fields.Namespace(object) + ".*"
+	many := ""
 	for path, item := range h.api.OpenAPI().Paths {
-		if item.Get != nil && httpapi.ObjectOf(item.Get) == object {
+		if item.Get == nil {
+			continue
+		}
+		switch httpapi.ObjectOf(item.Get) {
+		case object:
 			return path, true
+		case pattern:
+			many = path
 		}
 	}
-	return "", false
+	if many == "" || !fields.ValidObjectKey(object) {
+		return "", false
+	}
+	return strings.Replace(many, "{objectId}", object, 1), true
 }
 
 // listsObject reports whether op is an object's list, its GET or its QUERY: the operations ListAs may reach.

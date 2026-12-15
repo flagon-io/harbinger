@@ -62,7 +62,12 @@ type listChangesInput struct {
 	httpapi.Page
 }
 
-func (s *Service) listChanges(ctx context.Context, in *listChangesInput) (*listRecordsOutput, error) {
+type changesOutput struct {
+	Link string   `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []Record `nullable:"false"`
+}
+
+func (s *Service) listChanges(ctx context.Context, in *listChangesInput) (*changesOutput, error) {
 	t, err := tenant(ctx)
 	if err != nil {
 		return nil, err
@@ -94,7 +99,7 @@ func (s *Service) listChanges(ctx context.Context, in *listChangesInput) (*listR
 	if err != nil {
 		return nil, err
 	}
-	return &listRecordsOutput{Link: link, Body: out}, nil
+	return &changesOutput{Link: link, Body: out}, nil
 }
 
 // BatchWrite is one write of a batch.

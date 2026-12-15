@@ -1,6 +1,7 @@
 package filter
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -37,13 +39,15 @@ var ErrUnreachable = errors.New("filter: an object this list can't reach")
 
 // Related is where another object's records are, for a has or a path through a reference: its definition in the
 // workspace, and either its table in the list's own service (From, Where and Table, as a Listing names its own) or,
-// in another service, IDs, which asks its owner through its client.
+// in another service, IDs, which asks its owner through its client. Permission is the one reading its records:
+// <object>:read when "" (a workspace's custom objects' records share records.record:read).
 type Related struct {
 	Definition Definition
 	From       string
 	Where      string
 	Table      fields.Table
 	IDs        IDs
+	Permission string
 }
 
 // IDs asks another service, as the caller in ctx, for the IDs that answer a related condition (IDsQuery).
@@ -105,9 +109,9 @@ func (b binder) relate(object, path string) (Related, bool) {
 	case r.IDs == nil && r.From == "":
 		b.add(path, "isn't an object this list can reach")
 		return r, false
-	case !b.access.Holds(object + ":" + string(access.Read)):
+	case !b.access.Holds(cmp.Or(r.Permission, object+":"+string(access.Read))):
 		// As a field the caller can't read can't be filtered on: what they can't see can't be asked about.
-		b.add(path, "can't be reached: reading its records takes "+object+":read")
+		b.add(path, "can't be reached: reading its records takes "+cmp.Or(r.Permission, object+":read"))
 		return r, false
 	}
 	return r, true
@@ -371,16 +375,27 @@ func (l Listing[T]) Answer(ctx context.Context, q IDsQuery) ([]uuid.UUID, error)
 	if x.Budget == 0 {
 		x.Budget = Budget
 	}
+	notListed := fields.Problems{{Message: "isn't an object this service lists"}}
+	if l.Objects != "" {
+		y, of, err := x.of(ctx, q.Object)
+		if err != nil {
+			return nil, notListed
+		}
+		x, ctx = y, of
+	}
 	ctx = withAccess(ctx)
 	a, _ := access.FromContext(ctx)
-	object := l.Table.Object
+	object := x.Table.Object
 	switch {
 	case q.Object != object:
-		return nil, fields.Problems{{Message: "isn't an object this service lists"}}
-	case !a.Holds(object + ":" + string(access.Read)):
-		return nil, fields.Problems{{Message: "can't be reached: reading its records takes " + object + ":read"}}
+		return nil, notListed
+	case !a.Holds(x.readPermission()):
+		return nil, fields.Problems{{Message: "can't be reached: reading its records takes " + x.readPermission()}}
 	}
 	d, err := x.definition(ctx)
+	if status, ok := errors.AsType[huma.StatusError](err); ok && status.GetStatus() == http.StatusNotFound {
+		return nil, notListed
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +420,7 @@ func (l Listing[T]) Answer(ctx context.Context, q IDsQuery) ([]uuid.UUID, error)
 		args = append(args, v)
 		return "$" + strconv.Itoa(len(args))
 	}
-	alias := pgx.Identifier{l.Table.Alias}.Sanitize()
+	alias := pgx.Identifier{x.Table.Alias}.Sanitize()
 	sel, join := alias+".id", ""
 	if q.Via != "" {
 		f, ok := d.Object.Field(q.Via)
@@ -417,21 +432,21 @@ func (l Listing[T]) Answer(ctx context.Context, q IDsQuery) ([]uuid.UUID, error)
 			return nil, fields.Problems{{Path: "via", Message: "can't be filtered on: it isn't filterable"}}
 		}
 		if slices.ContainsFunc(d.Object.Fields, func(g fields.Field) bool { return g.Key == f.Key }) {
-			sel = alias + "." + column(l.Table, f.Key)
+			sel = alias + "." + column(x.Table, f.Key)
 		} else {
 			sel = "split_part(l.text_value, '/', 2)::uuid"
-			join = " JOIN " + pgx.Identifier{l.Table.Index, "field_values"}.Sanitize() + " l ON l.tenant_id = " +
+			join = " JOIN " + pgx.Identifier{x.Table.Index, "field_values"}.Sanitize() + " l ON l.tenant_id = " +
 				alias + ".tenant_id AND l.object = " + arg(object) + " AND l.field = " + arg(f.Key) +
 				" AND l.record_id = " + alias + ".id AND starts_with(l.text_value, " + arg(q.Target+"/") + ")"
 		}
 	}
-	where, fargs := c.SQL(l.Table, len(args)+1)
+	where, fargs := c.SQL(x.Table, len(args)+1)
 	args = append(args, fargs...)
-	stmt := "SELECT " + sel + "::text FROM " + l.From + " " + alias + join + " WHERE (" + x.base() + ") AND " + where +
+	stmt := "SELECT " + sel + "::text FROM " + x.From + " " + alias + join + " WHERE (" + x.base() + ") AND " + where +
 		" AND " + sel + " IS NOT NULL GROUP BY 1 HAVING count(*) >= " + arg(strconv.Itoa(max(q.Count, 1))) +
 		"::text::int LIMIT " + strconv.Itoa(MaxRelatedIDs+1)
 	var ids []uuid.UUID
-	err = l.InTenant(ctx, func(tx pgx.Tx) error {
+	err = x.InTenant(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = "+strconv.FormatInt(x.Budget.Milliseconds(),
 			10)); err != nil {
 			return err
@@ -494,7 +509,7 @@ type problem struct {
 }
 
 // ServeIDs serves IDsPath on a service's internal handler, for its objects' lists, by object key (each its
-// Listing's Answer), behind the service token whose assertion is the caller another service's list acts for.
+// Listing's Answer), or, for a list of many objects, by its pattern (custom.*), behind the service token whose assertion is the caller another service's list acts for.
 func ServeIDs(answers map[string]IDs) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q IDsQuery
@@ -503,6 +518,10 @@ func ServeIDs(answers map[string]IDs) http.Handler {
 			return
 		}
 		answer, ok := answers[q.Object]
+		if !ok {
+			// A list of many objects answers for its pattern's (custom.*).
+			answer, ok = answers[fields.Namespace(q.Object)+".*"]
+		}
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return

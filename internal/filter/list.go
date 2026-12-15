@@ -1,6 +1,7 @@
 package filter
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -112,6 +113,79 @@ type Listing[T any] struct {
 	// the request's workspace, and its table when it's this service's, or how to ask its owner when it's another's.
 	// ErrUnreachable for an object the list can't reach; nil when it reaches none.
 	Related func(ctx context.Context, object string) (Related, error)
+	// Objects makes it a list of many objects, each request listing the one its path's {objectId} names (the
+	// records service's, of a workspace's custom objects): the pattern of the objects it's the list of, a namespace's
+	// every one (custom.*), as x-object names it for ListAs and the house rule. ObjectColumn is From's column naming
+	// each record's object. A request's list is then its object's alone: Table's Object is the one the path names,
+	// the base condition takes only its records, Definition reads it with RequestObject (a 404 from Definition is an
+	// object it doesn't list), and its stored queries are its own. Table's Object is left empty.
+	Objects      string
+	ObjectColumn string
+}
+
+type objectKey struct{}
+
+// RequestObject is the object a list of many objects (Listing.Objects) is listing for the request in ctx, as its
+// Definition reads it: "" for a list of one.
+func RequestObject(ctx context.Context) string {
+	o, _ := ctx.Value(objectKey{}).(string)
+	return o
+}
+
+// lister is a Listing, registered.
+type lister[T any] struct {
+	Listing[T]
+}
+
+// errNoObject is a list of many objects asked for one that can't be an object's key.
+var errNoObject = huma.Error404NotFound("There's no such object.")
+
+// of is the list of object, for a list of many (Objects): its table's object, its base condition taking only that
+// object's records, and ctx carrying it (RequestObject). The key is checked as an object's (fields.ValidObjectKey),
+// lowercase letters, digits, underscores and one dot, so it's written into the base condition as a literal that can
+// hold nothing else.
+func (x *lister[T]) of(ctx context.Context, object string) (*lister[T], context.Context, error) {
+	if !fields.ValidObjectKey(object) {
+		return nil, ctx, errNoObject
+	}
+	y := *x
+	y.Table.Object = object
+	cond := pgx.Identifier{x.Table.Alias}.Sanitize() + "." + pgx.Identifier{x.ObjectColumn}.Sanitize() + " = '" +
+		strings.ReplaceAll(object, "'", "''") + "'"
+	if x.Where != "" {
+		cond = "(" + x.Where + ") AND " + cond
+	}
+	y.Where = cond
+	return &y, context.WithValue(ctx, objectKey{}, object), nil
+}
+
+// key is what the list's stored queries and their IDs are kept under: its operation's ID, and, for a list of many
+// objects, the object's key after it, so one object's query is never another's.
+func (x *lister[T]) key() string {
+	if x.Objects != "" {
+		return x.Operation.OperationID + " " + x.Table.Object
+	}
+	return x.Operation.OperationID
+}
+
+// readPermission is the permission reading the list's records: its operation's, or <object>:read when it names none.
+func (x *lister[T]) readPermission() string {
+	if p := httpapi.PermissionOf(&x.Operation); p != "" && p != httpapi.AnyMemberPermission {
+		return p
+	}
+	return x.Table.Object + ":" + string(access.Read)
+}
+
+// ObjectsListInput is a list of many objects' GET: the object its path names, and ListInput.
+type ObjectsListInput struct {
+	ListInput
+	Object string `path:"objectId" maxLength:"81" doc:"The object's key." example:"custom.project"`
+}
+
+// ObjectsQueryInput is a list of many objects' QUERY: the object its path names, and QueryInput.
+type ObjectsQueryInput struct {
+	QueryInput
+	Object string `path:"objectId" maxLength:"81" doc:"The object's key." example:"custom.project"`
 }
 
 // List registers an object's list: its GET at the operation's path, taking the query string's shorthand or a stored
@@ -122,8 +196,12 @@ func List[T any](api huma.API, l Listing[T]) {
 	switch {
 	case l.Definition == nil || l.InTenant == nil || l.Load == nil || l.ID == nil:
 		panic("filter: " + l.Operation.OperationID + " needs Definition, InTenant, Load and ID")
-	case l.From == "" || l.Schema == "" || l.Table.Alias == "" || l.Table.Object == "":
-		panic("filter: " + l.Operation.OperationID + " needs From, Schema, and Table's Alias and Object")
+	case l.From == "" || l.Schema == "" || l.Table.Alias == "" || (l.Table.Object == "") == (l.Objects == ""):
+		panic("filter: " + l.Operation.OperationID + " needs From, Schema, Table's Alias, and Table's Object or Objects")
+	case l.Objects != "" && (l.ObjectColumn == "" || !strings.HasSuffix(l.Objects, ".*") ||
+		!strings.Contains(l.Operation.Path, "{objectId}")):
+		panic("filter: " + l.Operation.OperationID + " lists many objects: it needs ObjectColumn, Objects as " +
+			"namespace.*, and {objectId} in its path")
 	case !strings.HasPrefix(l.Operation.OperationID, "list-") || !strings.HasPrefix(l.Operation.Summary, "List "):
 		panic("filter: " + l.Operation.OperationID + " is a list: its ID starts list- and its summary List")
 	}
@@ -139,10 +217,20 @@ func List[T any](api huma.API, l Listing[T]) {
 
 	get := l.Operation
 	get.Method = http.MethodGet
-	get.Extensions = httpapi.Object(l.Table.Object, get.Extensions)
+	get.Extensions = httpapi.Object(cmp.Or(l.Objects, l.Table.Object), get.Extensions)
 	get.Description = strings.TrimSpace(get.Description + "\n\n" + doors(what))
 	get.Middlewares = append(slices.Clone(get.Middlewares), shorthandParams)
-	huma.Register(api, get, x.list)
+	if l.Objects == "" {
+		huma.Register(api, get, x.list)
+	} else {
+		huma.Register(api, get, func(ctx context.Context, in *ObjectsListInput) (*output[T], error) {
+			y, ctx, err := x.of(ctx, in.Object)
+			if err != nil {
+				return nil, err
+			}
+			return y.list(ctx, &in.ListInput)
+		})
+	}
 
 	query := l.Operation
 	query.Method = httpapi.QueryMethod
@@ -159,7 +247,17 @@ func List[T any](api huma.API, l Listing[T]) {
 	query.Extensions = maps.Clone(l.Operation.Extensions)
 	query.MaxBodyBytes = maxBody
 	query.Middlewares = slices.Clone(l.Operation.Middlewares)
-	httpapi.RegisterQuery(api, query, x.query)
+	if l.Objects == "" {
+		httpapi.RegisterQuery(api, query, x.query)
+		return
+	}
+	httpapi.RegisterQuery(api, query, func(ctx context.Context, in *ObjectsQueryInput) (*output[T], error) {
+		y, ctx, err := x.of(ctx, in.Object)
+		if err != nil {
+			return nil, err
+		}
+		return y.query(ctx, &in.QueryInput)
+	})
 }
 
 // doors is what a list's GET adds to its description: the doors, the shorthand, the sort, paging and the count.
@@ -272,11 +370,6 @@ type output[T any] struct {
 	Body         []T    `nullable:"false"`
 }
 
-// lister is a Listing, registered.
-type lister[T any] struct {
-	Listing[T]
-}
-
 // request is what a door asks of the list, the same whichever door it came by.
 type request struct {
 	// raw is the filter, as JSON; at turns a problem's path in it (or time_zone, as_of) into its location in the
@@ -364,7 +457,7 @@ func (x *lister[T]) stored(ctx context.Context, d Definition, in *ListInput) (*o
 	err := x.InTenant(ctx, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `UPDATE `+pgx.Identifier{x.Schema, "stored_queries"}.Sanitize()+`
 			SET used_at = now() WHERE id = $1 AND operation = $2 AND used_at > now() - $3::interval
-			RETURNING query`, in.QueryID.UUID(), x.Operation.OperationID, storedFor).Scan(&canonical)
+			RETURNING query`, in.QueryID.UUID(), x.key(), storedFor).Scan(&canonical)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, huma.Error404NotFound("There's no such query: it's gone unused for 24 hours, or never was. " +
@@ -477,7 +570,7 @@ func (x *lister[T]) identity(rq request) (uuid.UUID, string, error) {
 		return uuid.UUID{}, "", err
 	}
 	// Name-based, as a version 5 UUID is, by SHA-256 (RFC 9562's version 8, appendix B.2).
-	sum := sha256.Sum256(append([]byte(x.Operation.OperationID+"\n"), canonical...))
+	sum := sha256.Sum256(append([]byte(x.key()+"\n"), canonical...))
 	var id uuid.UUID
 	copy(id[:], sum[:16])
 	id[6] = id[6]&0x0f | 0x80
@@ -489,7 +582,7 @@ func (x *lister[T]) identity(rq request) (uuid.UUID, string, error) {
 func (x *lister[T]) store(ctx context.Context, tx pgx.Tx, id uuid.UUID, canonical string) error {
 	table := pgx.Identifier{x.Schema, "stored_queries"}.Sanitize()
 	if _, err := tx.Exec(ctx, `INSERT INTO `+table+` (id, operation, query) VALUES ($1, $2, $3)
-		ON CONFLICT (tenant_id, id) DO UPDATE SET used_at = now()`, id, x.Operation.OperationID, canonical); err != nil {
+		ON CONFLICT (tenant_id, id) DO UPDATE SET used_at = now()`, id, x.key(), canonical); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE (tenant_id, id) IN (SELECT tenant_id, id FROM `+table+`

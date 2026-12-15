@@ -17,13 +17,10 @@ SELECT * FROM records.records WHERE id = @id;
 -- periods holds the lock, so none interleaves.
 SELECT * FROM records.records WHERE object = @object AND id = @id FOR UPDATE;
 
--- name: Records :many
--- An object's records out of the trash, newest first, a page at a time.
+-- name: RecordsByID :many
+-- Those of an object's records with these IDs, out of the trash: a page of its list (internal/filter), in any order.
 SELECT * FROM records.records
-WHERE object = @object AND deleted_at IS NULL
-  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
-ORDER BY id DESC
-LIMIT @row_limit;
+WHERE object = @object AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
 -- name: UpdateRecord :one
 UPDATE records.records

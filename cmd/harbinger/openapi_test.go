@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/fields"
 	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -72,6 +73,12 @@ func TestOpenAPIHouseRules(t *testing.T) {
 	for _, problem := range objectListProblems(doc, services) {
 		t.Error(problem)
 	}
+	// A workspace's own objects are no service's to declare: the records service's list of many takes each one's.
+	if !slices.ContainsFunc(slices.Collect(maps.Values(doc.Paths)), func(item *huma.PathItem) bool {
+		return item.Get != nil && httpapi.ObjectOf(item.Get) == fields.CustomNamespace+".*"
+	}) {
+		t.Error("custom.*: no list takes a workspace's own objects' filter: the records service's, through filter.List")
+	}
 	names := map[string]bool{}
 	for _, svc := range services {
 		names[svc.Name()] = true
@@ -91,7 +98,8 @@ var listsWithoutFilters = map[string]string{
 
 // objectListProblems: every object a service declares has its list (internal/filter's filter.List): a GET naming
 // the object (httpapi.ObjectExtension) that takes the sort and pages, its path's QUERY taking filter's body, the
-// filter and the sort, and its stored query's GET beside it. The house rule of docs/engineering/filters.md.
+// filter and the sort, and its stored query's GET beside it; and so does every list of many objects (custom.*, the
+// workspace's own objects', whose definitions no service declares). The house rule of docs/engineering/filters.md.
 func objectListProblems(doc *huma.OpenAPI, services []service.Service) []string {
 	var problems []string
 	lists := map[string]string{}
@@ -101,6 +109,25 @@ func objectListProblems(doc *huma.OpenAPI, services []service.Service) []string 
 		}
 	}
 	query := doc.Components.Schemas.Schema(reflect.TypeFor[filter.Query](), true, "")
+	takesFilter := func(path string) {
+		item := doc.Paths[path]
+		if !slices.ContainsFunc(item.Get.Parameters, func(p *huma.Param) bool {
+			return p.In == "query" && p.Name == "sort"
+		}) {
+			problems = append(problems, "GET "+path+": an object's list takes sort")
+		}
+		q := httpapi.QueryOf(item)
+		if q == nil || q.RequestBody == nil || q.RequestBody.Content["application/json"] == nil ||
+			q.RequestBody.Content["application/json"].Schema.Ref != query.Ref {
+			problems = append(problems, path+": an object's list takes QUERY with the filter and sort "+
+				"(filter.Query)")
+		}
+		if !slices.ContainsFunc(item.Get.Parameters, func(p *huma.Param) bool {
+			return p.In == "query" && p.Name == "query_id"
+		}) {
+			problems = append(problems, "GET "+path+": an object's list runs its stored queries (query_id)")
+		}
+	}
 	for _, svc := range services {
 		o, ok := svc.(service.Objects)
 		if !ok {
@@ -120,23 +147,12 @@ func objectListProblems(doc *huma.OpenAPI, services []service.Service) []string 
 				problems = append(problems, obj.Key+": no list takes its filter: register it with filter.List")
 				continue
 			}
-			item := doc.Paths[path]
-			if !slices.ContainsFunc(item.Get.Parameters, func(p *huma.Param) bool {
-				return p.In == "query" && p.Name == "sort"
-			}) {
-				problems = append(problems, "GET "+path+": an object's list takes sort")
-			}
-			q := httpapi.QueryOf(item)
-			if q == nil || q.RequestBody == nil || q.RequestBody.Content["application/json"] == nil ||
-				q.RequestBody.Content["application/json"].Schema.Ref != query.Ref {
-				problems = append(problems, path+": an object's list takes QUERY with the filter and sort "+
-					"(filter.Query)")
-			}
-			if !slices.ContainsFunc(item.Get.Parameters, func(p *huma.Param) bool {
-				return p.In == "query" && p.Name == "query_id"
-			}) {
-				problems = append(problems, "GET "+path+": an object's list runs its stored queries (query_id)")
-			}
+			takesFilter(path)
+		}
+	}
+	for key, path := range lists {
+		if strings.HasSuffix(key, ".*") {
+			takesFilter(path)
 		}
 	}
 	if s := doc.Components.Schemas.SchemaFromRef(query.Ref); s == nil || s.Properties["filter"] == nil ||
