@@ -34,8 +34,9 @@ func (s *Service) registerActions(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-invoice-status-change", Method: http.MethodPost,
 		Path: invoicesPath + "/{invoiceId}/status-changes", Tags: tags, Security: write,
-		DefaultStatus: http.StatusCreated, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
-		Summary: "Issue, void or write off an invoice",
+		DefaultStatus: http.StatusCreated,
+		Extensions:    httpapi.Permission("invoicing.invoice:issue", httpapi.App(App), httpapi.Tool()),
+		Summary:       "Issue, void or write off an invoice",
 		Description: "Moves an invoice on. `open` issues a draft: it's numbered in the workspace's gapless series, " +
 			"its tax worked out again and fixed, its due date set from the workspace's terms unless given, and, " +
 			"when its customer has autopay, their default payment method is charged, retried on a soft decline " +
@@ -45,7 +46,7 @@ func (s *Service) registerActions(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-invoice-payment", Method: http.MethodPost, Path: invoicesPath + "/{invoiceId}/payments",
 		Tags: tags, Security: write, DefaultStatus: http.StatusCreated,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions: httpapi.Permission("invoicing.invoice:record-payment", httpapi.App(App), httpapi.Tool()),
 		Summary:    "Record a payment",
 		Description: "Applies a payment received another way (cash, a check, a transfer) to an open invoice, all " +
 			"of its balance or part: never more. Paid in full, the invoice is paid. Applied payments are never " +
@@ -54,8 +55,8 @@ func (s *Service) registerActions(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-invoice-charge", Method: http.MethodPost, Path: invoicesPath + "/{invoiceId}/charges",
 		Tags: tags, Security: write, DefaultStatus: http.StatusCreated,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.NotTool("takes a customer's money: a person "+
-			"decides it")),
+		Extensions: httpapi.Permission("invoicing.invoice:charge", httpapi.App(App),
+			httpapi.NotTool("takes a customer's money: a person decides it")),
 		Summary: "Charge a payment method on file",
 		Description: "Charges an open invoice's balance to the customer's payment method on file (their default, " +
 			"unless one is named), through the workspace's payment provider. Succeeded, the payment is applied; " +
@@ -65,8 +66,9 @@ func (s *Service) registerActions(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-invoice-credit-note", Method: http.MethodPost,
 		Path: invoicesPath + "/{invoiceId}/credit-notes", Tags: tags, Security: write,
-		DefaultStatus: http.StatusCreated, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
-		Summary: "Credit an invoice",
+		DefaultStatus: http.StatusCreated,
+		Extensions:    httpapi.Permission("invoicing.invoice:credit", httpapi.App(App), httpapi.Tool()),
+		Summary:       "Credit an invoice",
 		Description: "Revises an issued invoice with a credit note, its own record in its own numbered series: " +
 			"each line credited, all or part, with its tax at the invoice's own rate, never more than the " +
 			"invoice's balance. Credited in full, the invoice is paid. Send `id` to give it the ID you made.",
