@@ -49,6 +49,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/recordaccess"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	exampleclient "github.com/flagon-io/harbinger/services/example/client"
@@ -94,8 +95,11 @@ func (s *Service) Objects() (string, []fields.Object) {
 	return exampleclient.App, exampleclient.Objects()
 }
 
-// Components implements service.Components: internal/fields' index table and periods, for notes' custom values.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{fields.Migrations(Name)} }
+// Components implements service.Components: internal/fields' index table and periods, for notes' custom values, and
+// the record level's functions and shares (internal/recordaccess).
+func (s *Service) Components() []migrate.Source {
+	return []migrate.Source{fields.Migrations(Name), recordaccess.Migrations(Name)}
+}
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }
@@ -283,8 +287,13 @@ func (s *Service) createNote(ctx context.Context, in *createNoteInput) (*noteOut
 		if err != nil {
 			return err
 		}
+		// The note is its writer's: the record level reaches it by its owner (docs/engineering/permissions.md).
+		var owner *uuid.UUID
+		if user, ok := auth.UserFrom(ctx); ok && user != uuid.Nil() {
+			owner = &user
+		}
 		note, err := store.New(tx).CreateNote(ctx, store.CreateNoteParams{ID: id, Body: in.Body.Body,
-			CustomFields: raw})
+			CustomFields: raw, OwnerID: owner})
 		if err != nil {
 			return err
 		}

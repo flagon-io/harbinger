@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/jobs"
@@ -177,7 +178,8 @@ func (p *Purger) Purge(ctx context.Context, workspace uuid.UUID) error {
 func (p *Purger) page1(ctx context.Context, workspace uuid.UUID, table string) (int64, error) {
 	name := pgx.Identifier{p.schema, table}.Sanitize()
 	var n int64
-	err := database.InTenant(ctx, p.pool, workspace, func(tx pgx.Tx) error {
+	// A deleted workspace's rows are every one's, past the record level: the system purges them, not a person.
+	err := database.InTenant(access.AsSystem(ctx), p.pool, workspace, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `DELETE FROM `+name+` WHERE ctid = ANY(ARRAY(
 			SELECT ctid FROM `+name+` WHERE tenant_id = $1 LIMIT $2))`, workspace, p.page)
 		n = tag.RowsAffected()

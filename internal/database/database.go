@@ -22,6 +22,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flagon-io/harbinger/internal/access"
 )
 
 // The API reaches Postgres through a connection pooler in transaction mode (PgBouncer, docs/engineering/deployment.md):
@@ -197,12 +199,19 @@ func ensureRoleSettings(ctx context.Context, pool *pgxpool.Pool) (changed bool, 
 // InTenant runs fn in a transaction acting for tenant: app.tenant_id is set for that transaction only (SET LOCAL,
 // never SET, which would stay on the pooled connection for whoever uses it next). fn's error rolls it back; once it
 // commits, the hooks fn added run (OnCommit).
+//
+// In the same statement it sets what the record level reads (access.SettingsFrom): the request's member, the teams
+// whose records they reach, and per action the protected objects at each reach; or the system's, for work run
+// access.AsSystem. Without either, app.reach is empty, and a table with the record level refuses the query.
 func InTenant(ctx context.Context, db Beginner, tenant uuid.UUID, fn func(pgx.Tx) error) error {
 	if tenant == uuid.Nil() {
 		return errors.New("no tenant")
 	}
+	s, _ := access.SettingsFrom(ctx)
 	return inTx(ctx, db, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenant.String())
+		_, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.member_id', $2, true),
+			set_config('app.team_ids', $3, true), set_config('app.reach', $4, true)`,
+			tenant.String(), s.Member, s.Teams, s.Reach)
 		return err
 	}, fn)
 }
@@ -228,6 +237,44 @@ type Beginner interface {
 // Querier runs queries: a pool, a connection or a transaction.
 type Querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// recordPolicies are the policies internal/recordaccess' protect_records makes on a table: one restrictive policy for
+// each command.
+var recordPolicies = []string{"record_read", "record_insert", "record_edit", "record_delete"}
+
+// UnprotectedRecords names each protected object's table (access.ProtectedObjects) in schemas that lacks any of the
+// record level's restrictive policies, or isn't there: harbinger migrate refuses to finish while there's one, as it
+// does for a tenant-owned table without row-level security.
+func UnprotectedRecords(ctx context.Context, q Querier, schemas []string) ([]string, error) {
+	var out []string
+	for _, p := range access.ProtectedObjects() {
+		schema, table, _ := strings.Cut(p.Table, ".")
+		if !slices.Contains(schemas, schema) {
+			continue
+		}
+		rows, err := q.Query(ctx, `
+			SELECT policyname FROM pg_policies
+			WHERE schemaname = $1 AND tablename = $2 AND permissive = 'RESTRICTIVE' AND policyname = ANY ($3)`,
+			schema, table, recordPolicies)
+		if err != nil {
+			return nil, err
+		}
+		found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, err
+		}
+		var missing []string
+		for _, name := range recordPolicies {
+			if !slices.Contains(found, name) {
+				missing = append(missing, name)
+			}
+		}
+		if len(missing) > 0 {
+			out = append(out, fmt.Sprintf("%s (%s): no %s", p.Table, p.Object, strings.Join(missing, ", ")))
+		}
+	}
+	return out, nil
 }
 
 // UnprotectedTables lists the tables in schemas that have a tenant_id column but aren't isolated: row-level security

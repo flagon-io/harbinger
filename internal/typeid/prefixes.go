@@ -15,6 +15,7 @@ type (
 	invite        struct{}
 	team          struct{}
 	role          struct{}
+	share         struct{}
 	domain        struct{}
 	ssoConnection struct{}
 	scimToken     struct{}
@@ -114,6 +115,7 @@ func (workspace) prefix() string     { return "workspace" }
 func (invite) prefix() string        { return "invite" }
 func (team) prefix() string          { return "team" }
 func (role) prefix() string          { return "role" }
+func (share) prefix() string         { return "share" }
 func (domain) prefix() string        { return "domain" }
 func (ssoConnection) prefix() string { return "sso" }
 func (scimToken) prefix() string     { return "scimtoken" }
@@ -223,6 +225,8 @@ type (
 	TeamID = ID[team]
 	// RoleID is an ID starting role_.
 	RoleID = ID[role]
+	// ShareID is an ID starting share_.
+	ShareID = ID[share]
 	// DomainID is an ID starting domain_.
 	DomainID = ID[domain]
 	// SSOConnectionID is an ID starting sso_.
@@ -418,6 +422,7 @@ var Types = []Type{
 	{"invite", "An invitation to a workspace, never its link's token."},
 	{"team", "One of a workspace's teams."},
 	{"role", "One of a workspace's own roles: what it grants its members."},
+	{"share", "A record shared with a member or a team, to read or to edit, beyond what their reach gives them."},
 	{"domain", "One of a workspace's domains."},
 	{"sso", "A workspace's single sign-on connection to its identity provider."},
 	{"scimtoken", "A workspace's directory sync (SCIM) token's record, never the token."},

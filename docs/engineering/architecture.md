@@ -784,6 +784,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `workspace`    | A workspace: a tenant.                                                               |
 | `invite`       | An invitation to a workspace, never its link's token.                                |
 | `team`         | One of a workspace's teams.                                                          |
+| `role`         | One of a workspace's own roles: what it grants its members.                          |
+| `share`        | A record shared with a member or a team, beyond what their reach gives them.         |
 | `domain`       | One of a workspace's domains.                                                        |
 | `sso`          | A workspace's single sign-on connection to its identity provider.                    |
 | `scimtoken`    | A directory sync token's record, never the token.                                    |
