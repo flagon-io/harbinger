@@ -10,3 +10,15 @@ export const detailsSection = {
   id: "team-details",
   title: "Name and address",
 };
+
+export const parentSection = {
+  id: "team-parent",
+  title: "Teams above and in it",
+  description:
+    "Its members hold what every team above it grants. Its records reach the members of those teams, as managers see their teams' work.",
+};
+
+export const permissionsSection = {
+  id: "team-permissions",
+  title: "Permissions",
+};

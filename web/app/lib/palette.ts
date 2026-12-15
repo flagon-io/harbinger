@@ -133,6 +133,7 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   "settings/profile": "The workspace's name and address",
   "settings/ai": "Whether Ask is on for the workspace",
   "settings/billing": "The workspace's plan and card",
+  "settings/roles": "What each role may do in the workspace",
   "settings/messaging": "The email and texts it sends its contacts, and their templates",
   "settings/webhooks": "Tell other systems when something happens here",
   "settings/integrations": "Connect the systems the workspace uses",

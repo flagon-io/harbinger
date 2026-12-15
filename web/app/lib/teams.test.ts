@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { maintains, managesTeams, memberCount, teamFilter, teamRoleLabel, teamsQuery } from "./teams.ts";
+import {
+  MAX_TEAM_DEPTH,
+  maintains,
+  managesTeams,
+  memberCount,
+  parentChoices,
+  teamFilter,
+  teamRoleLabel,
+  teamsAbove,
+  teamsBelow,
+  teamsQuery,
+  teamTree,
+} from "./teams.ts";
 
 test("owners and admins manage every team; members manage none", () => {
   assert.equal(managesTeams("owner"), true);
@@ -45,4 +57,56 @@ test("a page's filter is one value, trimmed, at most 100 characters, or none", (
   assert.equal(teamFilter(["a", "b"]), undefined);
   assert.equal(teamFilter("  design "), "design");
   assert.equal(teamFilter("x".repeat(150))?.length, 100);
+});
+
+const tree = [
+  { id: "sales", name: "Sales", parent_id: null },
+  { id: "west", name: "West", parent_id: "sales" },
+  { id: "east", name: "East", parent_id: "sales" },
+  { id: "east-1", name: "East one", parent_id: "east" },
+  { id: "design", name: "Design", parent_id: null },
+  { id: "orphan", name: "Orphan", parent_id: "elsewhere" },
+];
+
+test("the teams read as a tree, top down, by name at each level", () => {
+  assert.deepEqual(
+    teamTree(tree).map((r) => `${"-".repeat(r.depth)}${r.team.id}`),
+    ["design", "orphan", "sales", "-east", "--east-1", "-west"],
+  );
+});
+
+test("the teams above and below a team", () => {
+  assert.deepEqual(
+    teamsAbove(tree, "east-1").map((t) => t.id),
+    ["sales", "east"],
+  );
+  assert.deepEqual(teamsAbove(tree, "sales"), []);
+  assert.deepEqual(
+    teamsBelow(tree, "sales").map((t) => t.id),
+    ["west", "east", "east-1"],
+  );
+});
+
+test("a team is never offered itself or a team in it as its parent", () => {
+  const allowed = (id: string) =>
+    parentChoices(tree, id)
+      .filter((r) => r.allowed)
+      .map((r) => r.team.id);
+  assert.deepEqual(allowed("east"), ["design", "orphan", "sales", "west"]);
+  assert.deepEqual(allowed("sales"), ["design", "orphan"]);
+});
+
+test("nor a parent that would put a team more than 8 teams deep", () => {
+  // A chain of nine teams, t0 at the top and t8 eight deep, and a team with one team in it.
+  const chain = Array.from({ length: 9 }, (_, i) => ({
+    id: `t${i}`,
+    name: `T${i}`,
+    parent_id: i ? `t${i - 1}` : null,
+  }));
+  const teams = [...chain, { id: "a", name: "A", parent_id: null }, { id: "b", name: "B", parent_id: "a" }];
+  const choices = parentChoices(teams, "a");
+  const ok = (id: string) => choices.find((r) => r.team.id === id)?.allowed;
+  assert.equal(ok("t6"), true, "a at 7, b at 8");
+  assert.equal(ok("t7"), false, "b would be 9 deep");
+  assert.equal(MAX_TEAM_DEPTH, 8);
 });

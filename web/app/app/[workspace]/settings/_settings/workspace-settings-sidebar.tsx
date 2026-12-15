@@ -35,8 +35,8 @@ function useSlug(): string {
 
 // A workspace's settings' pages in its sidebar, in place of the workspace's own (WorkspaceSidebar swaps them, and its
 // top, and keeps its foot), grouped as lib/settings-nav.ts has them. Going to a page calls onNavigate, which closes a
-// phone's sheet. access is the server's, streamed in after General where the install bills (AccessNav), since only
-// the API knows.
+// phone's sheet. access is the server's, streamed in after General (AccessNav): whether it lists Billing and plans
+// beside Roles is the install's to say, which only the API knows.
 export function WorkspaceSettingsNav({
   slug,
   pathname,
@@ -48,7 +48,7 @@ export function WorkspaceSettingsNav({
   onNavigate: () => void;
   access?: ReactNode;
 }) {
-  const [general, ...rest] = workspaceSettingsGroups(slug, { billing: false });
+  const [general, , ...rest] = workspaceSettingsGroups(slug, { billing: false });
   const current = currentSection(workspaceSettingsGroups(slug, { billing: true }), `/${slug}/settings`, pathname);
   return (
     <nav aria-label="Workspace settings">
@@ -59,12 +59,13 @@ export function WorkspaceSettingsNav({
   );
 }
 
-// The Access group, in the sidebar, where the install bills its workspaces: Billing and plans, current on it.
-export function AccessNav() {
+// The Access group, in the sidebar: Billing and plans where the install bills its workspaces, and Roles, current on
+// either.
+export function AccessNav({ billing }: { billing: boolean }) {
   const slug = useSlug();
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
-  const group = accessGroup(slug);
+  const group = accessGroup(slug, { billing });
   return (
     <SettingsGroups
       groups={[group]}
@@ -74,9 +75,8 @@ export function AccessNav() {
   );
 }
 
-// The Access group's place while the API says whether it's listed: its heading and its one row, the size of what
-// replaces them, so the groups under it don't jump down when it arrives. Where the workspace has a plan it always
-// does, so the frame waits in its shape.
+// The Access group's place while the API says what it lists: its heading and two rows, the size of what replaces them
+// where the workspace has a plan, so the groups under it don't jump when it arrives.
 export function AccessNavSkeleton() {
   return (
     <SidebarGroup className="py-1" aria-hidden>
@@ -86,6 +86,10 @@ export function AccessNavSkeleton() {
       <div className={cn("flex h-9 items-center gap-2 px-2", tapHeight)}>
         <Skeleton className="size-4 rounded-md" />
         <Skeleton className="h-4 w-32" />
+      </div>
+      <div className={cn("flex h-9 items-center gap-2 px-2", tapHeight)}>
+        <Skeleton className="size-4 rounded-md" />
+        <Skeleton className="h-4 w-12" />
       </div>
     </SidebarGroup>
   );

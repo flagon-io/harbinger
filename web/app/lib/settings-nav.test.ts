@@ -21,7 +21,7 @@ const shape = (groups: readonly SectionGroup<unknown>[]) =>
 test("a workspace's settings are grouped, in order, as an organization's settings are", () => {
   assert.deepEqual(shape(workspaceSettingsGroups("acme", { billing: true })), [
     ["", ["General", "AI"]],
-    ["Access", ["Billing and plans"]],
+    ["Access", ["Billing and plans", "Roles"]],
     ["Communication", ["Messaging"]],
     ["Automation", ["Webhooks"]],
     ["Integrations", ["Integrations"]],
@@ -33,10 +33,11 @@ test("a workspace's settings are grouped, in order, as an organization's setting
   ]);
 });
 
-test("Access is listed only where the install bills, and is the same group the sidebar streams in", () => {
-  const titles = workspaceSettingsGroups("acme", { billing: false }).map((g) => g.title);
-  assert.ok(!titles.includes("Access"));
-  assert.deepEqual(workspaceSettingsGroups("acme", { billing: true })[1], accessGroup("acme"));
+test("Access lists Billing and plans only where the install bills, and is the same group the sidebar streams in", () => {
+  const access = workspaceSettingsGroups("acme", { billing: false })[1];
+  assert.deepEqual(shape([access]), [["Access", ["Roles"]]]);
+  assert.deepEqual(access, accessGroup("acme", { billing: false }));
+  assert.deepEqual(workspaceSettingsGroups("acme", { billing: true })[1], accessGroup("acme", { billing: true }));
 });
 
 test("a workspace's settings are all under its settings' address, and its people never are", () => {
@@ -46,6 +47,7 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/profile",
     "/acme/settings/ai",
     "/acme/settings/billing",
+    "/acme/settings/roles",
     "/acme/settings/messaging",
     "/acme/settings/webhooks",
     "/acme/settings/integrations",

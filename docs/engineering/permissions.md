@@ -5,7 +5,7 @@ description: >-
   object, record and field levels, and how the edge, the services and Postgres check them, for people, apps and agents.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-10
+reviewed: 2026-12-15
 ---
 
 This is a design, built as far as its [delivery plan](#delivery-plan) says: the catalog and every operation's
@@ -511,7 +511,7 @@ Each is one pull request, with its tests.
    membership: `auth.Membership.TeamGrants` and `Teams` carry them, the service token too, and `access.Compile` widens
    the role's grants by them. A member's access names each grant's team. `workspace.team.grants_changed` and
    `.parent_changed` are in the security log and the events. Done. Left for later: teams are exported and imported
-   without their grants and parent; and the settings pages show neither (step 9).
+   without their grants and parent.
 6. `feat(database)`: the record level: `InTenant` setting the access, `AsSystem`, the migration source with its
    functions, `protect_records` and `record_shares`, share operations, and the `harbinger migrate` check; the example
    service's notes turning it on as the reference. The platform's half is done: `access.ProtectRecords` and
@@ -544,7 +544,20 @@ Each is one pull request, with its tests.
    fetching them would cost every request a call to apps (a service checking an app's permission compiles them
    itself); the listing's custom objects' and restricted fields' permissions; an upgrade adding permissions isn't
    asked about as an upgrade adding scopes is; and minting by the app's signed key, which waits for app keys.
-9. `feat(app)`: the settings pages: roles and their editor, a team's grants and parent, a member's access.
+9. `feat(app)`: the settings pages: roles and their editor, a team's grants and parent, a member's access. A
+   workspace's settings list Roles under Access (`/<slug>/settings/roles`): the built-in roles, shown as they are, and
+   the workspace's own, each made from nothing or from another role, its draft edited a permission at a time and saved,
+   then published, with a recent sign-in, and deleted once nobody holds it. A team's page says which teams are above
+   and in it, and moves it (`parent_id`, the API's 422 on the field); its permissions page sets what it grants, whole,
+   with a recent sign-in, and lists the teams above it, whose grants reach its members too. A member's page
+   (`/<slug>/members/<memberId>`) lists every permission they hold, at its widest reach, with each grant's source: their
+   role, or a team. One editor serves roles and teams: the catalog grouped by object, each permission's reach a select,
+   and the API's refusals on the rows they're about. What a page offers is what the caller holds, as their own access
+   says (`roles:manage`, `teams:manage`); the API refuses the rest. Done. The editor reads
+   `GET /workspaces/{workspaceId}/permissions`, so an installed app's own permissions are granted there too. Left for
+   later: a custom object's permissions and restricted fields' can't be granted from it yet (one already granted is
+   shown and kept); conflicting permissions aren't warned of; there's no operation for one member, so
+   a member's page finds them in the list; and invitations still offer the built-in roles alone.
 
 ## Decided, and when to revisit
 
