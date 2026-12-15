@@ -15,11 +15,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // conversationsPath is where a person's conversations in a workspace are.
@@ -183,7 +185,8 @@ func (s *Service) asking(ctx context.Context) (asker, error) {
 		return asker{}, huma.Error401Unauthorized("Sign in to continue.")
 	}
 	principal, _ := auth.PrincipalFrom(ctx)
-	a := asker{user: user, workspace: m.Workspace, role: m.Role, principal: principal}
+	a := asker{user: user, workspace: m.Workspace, role: m.Role, manages: access.Can(ctx, tenantsclient.ManageApps),
+		principal: principal}
 	p, err := s.policy(ctx)
 	switch {
 	case err != nil:
@@ -202,7 +205,7 @@ func (s *Service) createConversation(ctx context.Context, in *createConversation
 		return nil, err
 	}
 	purpose := cmp.Or(in.Body.Purpose, purposeAssistant)
-	if purpose == purposeOnboarding && !a.manages() {
+	if purpose == purposeOnboarding && !a.manages {
 		return nil, huma.Error403Forbidden("The onboarding interview is for the workspace's owners and admins.")
 	}
 	// The model it keeps for its whole life (docs/engineering/assistant.md#models-for-setup-and-for-work), chosen as it
@@ -268,7 +271,7 @@ func (s *Service) getConversation(ctx context.Context, in *conversationInput) (*
 	if !ok || !signedIn {
 		return nil, huma.Error401Unauthorized("Sign in to continue.")
 	}
-	a := asker{user: user, workspace: m.Workspace, role: m.Role}
+	a := asker{user: user, workspace: m.Workspace, role: m.Role, manages: access.Can(ctx, tenantsclient.ManageApps)}
 	var c store.AiConversation
 	var rows []store.AiMessage
 	var proposals []store.AiProposal

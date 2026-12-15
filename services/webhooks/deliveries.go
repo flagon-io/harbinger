@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	webhooksclient "github.com/flagon-io/harbinger/services/webhooks/client"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -157,7 +158,7 @@ func deliveryPath(workspace, webhook, delivery uuid.UUID) string {
 }
 
 func (s *Service) listDeliveries(ctx context.Context, in *listDeliveriesInput) (*listDeliveriesOutput, error) {
-	m, _, err := manager(ctx)
+	m, _, err := manager(ctx, webhooksclient.SeeWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +211,7 @@ func (s *Service) listDeliveries(ctx context.Context, in *listDeliveriesInput) (
 }
 
 func (s *Service) getDelivery(ctx context.Context, in *DeliveryPath) (*deliveryWithAttemptsOutput, error) {
-	m, _, err := manager(ctx)
+	m, _, err := manager(ctx, webhooksclient.SeeWebhooks)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +245,7 @@ func (s *Service) getDelivery(ctx context.Context, in *DeliveryPath) (*deliveryW
 }
 
 func (s *Service) redeliver(ctx context.Context, in *DeliveryPath) (*deliveryOutput, error) {
-	m, _, err := manager(ctx)
+	m, _, err := manager(ctx, webhooksclient.ManageWebhooks)
 	if err != nil {
 		return nil, err
 	}

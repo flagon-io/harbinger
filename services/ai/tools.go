@@ -34,12 +34,15 @@ type SetupPlans interface {
 	SaveSetupPlan(ctx context.Context, user, workspace uuid.UUID, plan jsontext.Value) (jsontext.Value, error)
 }
 
-// asker is who a turn acts as: the person, their workspace, and their role in it. Every tool acts as them, and
-// answers by their role, whatever the model asks.
+// asker is who a turn acts as: the person, their workspace, their role in it, and whether they manage it. Every tool
+// acts as them, and answers by what they may do, whatever the model asks.
 type asker struct {
 	user      uuid.UUID
 	workspace uuid.UUID
 	role      auth.Role
+	// manages is the person managing the workspace's apps (apps:manage), so its setup: what the request's access
+	// holds, as the edge compiled it.
+	manages bool
 	// principal is who the person's own request proved them to be, by their session: what the assistant's actions
 	// act as (actions.go), with nothing added.
 	principal auth.Principal
@@ -50,9 +53,6 @@ type asker struct {
 	// zero for never.
 	lastSeen time.Time
 }
-
-// manages is the person being one of the workspace's owners or admins: who sets the workspace up.
-func (a asker) manages() bool { return a.role == auth.RoleOwner || a.role == auth.RoleAdmin }
 
 // call is one tool call in a turn: who it acts as, the conversation it's in, and the provider's ID for it.
 type call struct {
@@ -407,7 +407,7 @@ func openSettingsPage(_ context.Context, _ *Service, c call, input any) (result,
 	if !ok {
 		return nil, nil, fmt.Errorf("%w: no such page", errToolInput)
 	}
-	if p.workspace && !c.manages() {
+	if p.workspace && !c.manages {
 		return nil, nil, fmt.Errorf("%w: that page is for the workspace's owners and admins", errToolRole)
 	}
 	return map[string]string{"shown": p.link.Title}, &p.link, nil
@@ -424,7 +424,7 @@ func linkFor(call ToolCall, a asker) *Link {
 		return nil
 	}
 	p, ok := pages[in.Page]
-	if !ok || (p.workspace && !a.manages()) {
+	if !ok || (p.workspace && !a.manages) {
 		return nil
 	}
 	return &p.link

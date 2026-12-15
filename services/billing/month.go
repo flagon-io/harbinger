@@ -10,9 +10,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -305,7 +307,7 @@ func (s *Service) getMonth(ctx context.Context, _ *monthInput) (*monthOutput, er
 	switch {
 	case !ok || !inWorkspace || user == uuid.Nil():
 		return nil, errSignIn
-	case m.Role != auth.RoleOwner:
+	case !access.Can(ctx, billingclient.SeeBilling):
 		return nil, errOwners
 	}
 	month, err := s.MonthFor(ctx, m.Workspace, time.Now())

@@ -111,7 +111,7 @@ func (s *Service) importContacts(ctx context.Context, in *importInput) (*importO
 	if err != nil {
 		return nil, err
 	}
-	if !manages(m) {
+	if !manages(ctx) {
 		return nil, errManagersOnly
 	}
 	c, _ := connectorBySlug(r.Connector)

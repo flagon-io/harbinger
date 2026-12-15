@@ -271,7 +271,7 @@ func importKey(workspace, id uuid.UUID) string {
 }
 
 func (s *Service) createImport(ctx context.Context, in *createImportInput) (*createdImportOutput, error) {
-	p, m, err := owner(ctx)
+	p, m, err := owner(ctx, client.ManageImports)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func (s *Service) importUnderWay(ctx context.Context, workspace uuid.UUID) error
 }
 
 func (s *Service) listImports(ctx context.Context, in *listInput) (*listImportsOutput, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.SeeImports)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +374,7 @@ func (s *Service) findImport(ctx context.Context, workspace uuid.UUID, id typeid
 }
 
 func (s *Service) getImport(ctx context.Context, in *importInput) (*importOutput, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.SeeImports)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +392,7 @@ type resultKey struct {
 }
 
 func (s *Service) listImportResults(ctx context.Context, in *importResultsInput) (*importResultsOutput, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.SeeImports)
 	if err != nil {
 		return nil, err
 	}
@@ -448,7 +448,7 @@ const (
 )
 
 func (s *Service) createImportCheck(ctx context.Context, in *importInput) (*importOutput, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.ManageImports)
 	if err != nil {
 		return nil, err
 	}
@@ -476,7 +476,7 @@ func (s *Service) createImportCheck(ctx context.Context, in *importInput) (*impo
 }
 
 func (s *Service) createImportApplication(ctx context.Context, in *importInput) (*importOutput, error) {
-	p, m, err := owner(ctx)
+	p, m, err := owner(ctx, client.ManageImports)
 	if err != nil {
 		return nil, err
 	}
@@ -535,7 +535,7 @@ func (s *Service) startPhase(ctx context.Context, workspace uuid.UUID, i store.E
 }
 
 func (s *Service) createImportUndo(ctx context.Context, in *importInput) (*importOutput, error) {
-	p, m, err := owner(ctx)
+	p, m, err := owner(ctx, client.ManageImports)
 	if err != nil {
 		return nil, err
 	}
@@ -571,7 +571,7 @@ func (s *Service) createImportUndo(ctx context.Context, in *importInput) (*impor
 }
 
 func (s *Service) deleteImport(ctx context.Context, in *importInput) (*struct{}, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.ManageImports)
 	if err != nil {
 		return nil, err
 	}

@@ -64,7 +64,7 @@ func (s *Service) test(ctx context.Context, in *ConnectionPath) (*testOutput, er
 	if err != nil {
 		return nil, err
 	}
-	if !mayAct(m, user, r) {
+	if !mayAct(ctx, user, r) {
 		if r.UserID != nil {
 			return nil, errNotYours
 		}

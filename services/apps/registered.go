@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -28,6 +29,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -322,22 +324,19 @@ func (r registered) log(ctx context.Context, tx pgx.Tx, e securitylog.Event) err
 	return securitylog.ForWorkspace(ctx, tx, r.workspace(), e)
 }
 
-// administers reports whether a membership's role manages a workspace's apps and installations.
-func administers(role auth.Role) bool { return role == auth.RoleOwner || role == auth.RoleAdmin }
-
 // errNotAdmin is a member asking for what only owners and admins may do: 403, since they know the workspace exists.
 func errNotAdmin(what string) error {
 	return huma.Error403Forbidden("Only the workspace's owners and admins may " + what + ".")
 }
 
-// workspaceAdmin returns the workspace the request acts in, when its caller is an owner or admin there.
-func workspaceAdmin(ctx context.Context, what string) (uuid.UUID, error) {
-	m, ok := auth.MembershipFrom(ctx)
+// workspaceAdmin returns the workspace the request acts in, when its caller holds permission there.
+func workspaceAdmin(ctx context.Context, permission, what string) (uuid.UUID, error) {
+	_, ok := auth.MembershipFrom(ctx)
 	t, inTenant := tenancy.FromContext(ctx)
 	if !ok || !inTenant {
 		return uuid.Nil(), errNoWorkspace
 	}
-	if !administers(m.Role) {
+	if !access.Can(ctx, permission) {
 		return uuid.Nil(), errNotAdmin(what)
 	}
 	return t, nil
@@ -345,8 +344,9 @@ func workspaceAdmin(ctx context.Context, what string) (uuid.UUID, error) {
 
 var errNoWorkspace = huma.Error404NotFound("There's no such workspace.")
 
-// manage returns the app with this ID, if the caller may manage it: an owner or admin of the workspace that owns it. Anyone else, an ID that isn't one, or an app deleted, is errNoApp.
-func (s *Service) manage(ctx context.Context, appID typeid.AppID) (registered, error) {
+// manage returns the app with this ID, if the caller holds permission in the workspace that owns it. Anyone else, an
+// ID that isn't one, or an app deleted, is errNoApp.
+func (s *Service) manage(ctx context.Context, appID typeid.AppID, permission string) (registered, error) {
 	p, _ := auth.PrincipalFrom(ctx)
 	id := appID.UUID()
 	row, err := store.New(s.pool).RegisteredApp(ctx, id)
@@ -356,7 +356,7 @@ func (s *Service) manage(ctx context.Context, appID typeid.AppID) (registered, e
 		return registered{}, err
 	}
 	app := fromRegistered(row)
-	if ok, err := s.administers(ctx, p, app.workspace()); err != nil || !ok {
+	if ok, err := s.administers(ctx, p, app.workspace(), permission); err != nil || !ok {
 		if err == nil {
 			err = errNoApp
 		}
@@ -365,8 +365,12 @@ func (s *Service) manage(ctx context.Context, appID typeid.AppID) (registered, e
 	return app, nil
 }
 
-// administers reports whether p is an owner or admin of the workspace, which their credential reaches.
-func (s *Service) administers(ctx context.Context, p auth.Principal, workspace uuid.UUID) (bool, error) {
+// administers reports whether p holds permission in the workspace, which their credential reaches.
+func (s *Service) administers(ctx context.Context, p auth.Principal, workspace uuid.UUID, permission string) (bool,
+	error) {
+	if m, ok := auth.MembershipFrom(ctx); ok && m.Workspace == workspace {
+		return access.Can(ctx, permission), nil
+	}
 	if s.members == nil {
 		return false, errNoPeople
 	}
@@ -379,11 +383,13 @@ func (s *Service) administers(ctx context.Context, p auth.Principal, workspace u
 	} else if err != nil {
 		return false, err
 	}
-	return administers(m.Role), nil
+	// The request names no workspace (its path is the app's), so the edge compiled no access for this one: compile
+	// the membership's here, as the edge would for a request in it.
+	return access.Builtin(m.Role).Holds(permission), nil
 }
 
 func (s *Service) createWorkspaceApp(ctx context.Context, in *createWorkspaceAppInput) (*appOutput, error) {
-	ws, err := workspaceAdmin(ctx, "register its apps")
+	ws, err := workspaceAdmin(ctx, appsclient.CreateApps, "register its apps")
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +444,7 @@ func (s *Service) createWorkspaceApp(ctx context.Context, in *createWorkspaceApp
 }
 
 func (s *Service) listWorkspaceApps(ctx context.Context, in *listWorkspaceAppsInput) (*appsOutput, error) {
-	ws, err := workspaceAdmin(ctx, "see its apps")
+	ws, err := workspaceAdmin(ctx, appsclient.ReadApps, "see its apps")
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +478,7 @@ func (s *Service) listWorkspaceApps(ctx context.Context, in *listWorkspaceAppsIn
 }
 
 func (s *Service) getApp(ctx context.Context, in *appInput) (*appBodyOutput, error) {
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.ReadApps)
 	if err != nil {
 		return nil, err
 	}
@@ -543,7 +549,7 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 }
 
 func (s *Service) updateApp(ctx context.Context, in *updateAppInput) (*appBodyOutput, error) {
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.CreateApps)
 	if err != nil {
 		return nil, err
 	}
@@ -647,7 +653,7 @@ func (s *Service) updateApp(ctx context.Context, in *updateAppInput) (*appBodyOu
 
 func (s *Service) deleteApp(ctx context.Context, in *appInput) (*struct{}, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.CreateApps)
 	if errors.Is(err, errNoApp) {
 		return nil, nil // as if it never were: idempotent, and telling nobody whose it is
 	} else if err != nil {
@@ -672,7 +678,7 @@ func (s *Service) deleteApp(ctx context.Context, in *appInput) (*struct{}, error
 }
 
 func (s *Service) listVersions(ctx context.Context, in *listVersionsInput) (*versionsOutput, error) {
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.ReadApps)
 	if err != nil {
 		return nil, err
 	}
@@ -721,7 +727,7 @@ func toVersion(v store.AppsAppVersion) (AppVersion, error) {
 
 func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versionOutput, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.CreateApps)
 	if err != nil {
 		return nil, err
 	}

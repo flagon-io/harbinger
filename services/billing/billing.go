@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -177,8 +178,8 @@ var (
 	errNoMethod = huma.Error404NotFound("There's no such payment method on file.")
 )
 
-// owner is the caller and their workspace, when billing is on and they own it.
-func (s *Service) owner(ctx context.Context) (uuid.UUID, auth.Membership, error) {
+// owner is the caller and their workspace, when billing is on and they hold permission there.
+func (s *Service) owner(ctx context.Context, permission string) (uuid.UUID, auth.Membership, error) {
 	if s.provider == nil {
 		return uuid.UUID{}, auth.Membership{}, errOff
 	}
@@ -187,7 +188,7 @@ func (s *Service) owner(ctx context.Context) (uuid.UUID, auth.Membership, error)
 	if !ok || !inWorkspace {
 		return user, m, errSignIn
 	}
-	if m.Role != auth.RoleOwner {
+	if !access.Can(ctx, permission) {
 		return user, m, errOwners
 	}
 	return user, m, nil
@@ -212,7 +213,7 @@ type listPaymentMethodsOutput struct {
 
 func (s *Service) listPaymentMethods(ctx context.Context, in *listPaymentMethodsInput) (*listPaymentMethodsOutput,
 	error) {
-	_, m, err := s.owner(ctx)
+	_, m, err := s.owner(ctx, billingclient.SeeBilling)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +261,7 @@ type setupOutput struct {
 }
 
 func (s *Service) createSetup(ctx context.Context, in *createSetupInput) (*setupOutput, error) {
-	_, m, err := s.owner(ctx)
+	_, m, err := s.owner(ctx, billingclient.ManageBilling)
 	if err != nil {
 		return nil, err
 	}
@@ -318,7 +319,7 @@ type paymentMethodInput struct {
 }
 
 func (s *Service) deletePaymentMethod(ctx context.Context, in *paymentMethodInput) (*struct{}, error) {
-	user, m, err := s.owner(ctx)
+	user, m, err := s.owner(ctx, billingclient.ManageBilling)
 	if err != nil {
 		return nil, err
 	}
