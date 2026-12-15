@@ -122,7 +122,8 @@ func (s *Service) Register(api huma.API) {
 	noStore := httpapi.NoStore()
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-payment-methods", Security: auth.SessionOnly(),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/payment-methods", Tags: tags,
+		Extensions: httpapi.Permission("billing:see"),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/payment-methods", Tags: tags,
 		Middlewares: noStore,
 		Summary:     "List a workspace's payment methods",
 		Description: "The payment method on file, for the workspace's owners: one at most, shown by its brand and its " +
@@ -131,7 +132,8 @@ func (s *Service) Register(api huma.API) {
 	}, s.listPaymentMethods)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-workspace-payment-method-setup", Security: auth.SessionOnly(),
-		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/payment-method-setups", Tags: tags,
+		Extensions: httpapi.Permission("billing:manage"),
+		Method:     http.MethodPost, Path: "/workspaces/{workspaceId}/payment-method-setups", Tags: tags,
 		Middlewares:   noStore,
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Start adding a payment method",
@@ -143,7 +145,8 @@ func (s *Service) Register(api huma.API) {
 	}, s.createSetup)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-payment-method", Security: auth.SessionOnly(),
-		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/payment-methods/{paymentMethodId}", Tags: tags,
+		Extensions: httpapi.Permission("billing:manage"),
+		Method:     http.MethodDelete, Path: "/workspaces/{workspaceId}/payment-methods/{paymentMethodId}", Tags: tags,
 		Middlewares:   noStore,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Remove a workspace's payment method",
