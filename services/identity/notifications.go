@@ -147,7 +147,7 @@ func (s *Service) registerNotifications(api huma.API) {
 			"(`email_id`, 422 for one that isn't) instead of your default. A workspace you're not in is 404. " +
 			"Removing the address later removes the route. Security and account mail never follows it. Answers " +
 			"with your settings.",
-		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
+		Extensions: httpapi.AnyMember(httpapi.NotTool("a person's own account settings, changed in Settings")),
 	}, s.putNotificationRoute)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-current-user-notification-workspace", Security: auth.User(scope.UserWrite),
@@ -157,7 +157,7 @@ func (s *Service) registerNotifications(api huma.API) {
 		Summary:       "Stop routing a workspace's notifications",
 		Description: "Sends notifications about one of your workspaces to your default address again. Idempotent: " +
 			"a workspace with no route is 204 too. A workspace you're not in is 404.",
-		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
+		Extensions: httpapi.AnyMember(httpapi.NotTool("a person's own account settings, changed in Settings")),
 	}, s.deleteNotificationRoute)
 }
 

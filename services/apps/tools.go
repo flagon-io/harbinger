@@ -70,8 +70,9 @@ func (s *Service) WithPoster(p Poster) *Service {
 func (s *Service) registerTools(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "create-tool-call", Method: http.MethodPost, Path: "/workspaces/{workspaceId}/tool-calls",
-		Tags: []string{"Installations"}, Security: auth.User(scope.AppToolsWrite), Extensions: httpapi.AppTools(),
-		Summary: "Call a tool an installed app adds",
+		Tags: []string{"Installations"}, Security: auth.User(scope.AppToolsWrite),
+		Extensions: httpapi.AnyMember(httpapi.AppTools()),
+		Summary:    "Call a tool an installed app adds",
 		Description: "Calls `tool`, named `<app slug>.<tool name>`, one of the tools an app installed on the " +
 			"workspace adds, with `arguments`, as its manifest's `input_schema` says. The token needs " +
 			"`app-tools:write` and the scopes the tool names. Harbinger POSTs the call to the app's URL for the " +

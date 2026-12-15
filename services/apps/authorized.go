@@ -73,7 +73,8 @@ func (s *Service) registerAuthorizedApps(api huma.API) {
 	}, s.revokeAuthorizedApp)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-authorized-apps", Security: auth.SessionOnly(),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}" + authorizedApps, Tags: tags,
+		Extensions: httpapi.Permission("apps:manage"),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}" + authorizedApps, Tags: tags,
 		Summary: "List the apps with access to a workspace",
 		Description: "The apps the workspace's members have authorized to act as them in it, one entry per member " +
 			"and app, by app name: who authorized it (`member`), what it may do (`scopes`), whether it reaches " +
@@ -86,7 +87,8 @@ func (s *Service) registerAuthorizedApps(api huma.API) {
 	}, s.listWorkspaceAuthorizedApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-authorized-app", Security: auth.SessionOnly(),
-		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}" + authorizedApps + "/{authorizedAppId}",
+		Extensions: httpapi.Permission("apps:manage"),
+		Method:     http.MethodDelete, Path: "/workspaces/{workspaceId}" + authorizedApps + "/{authorizedAppId}",
 		Tags: tags, DefaultStatus: http.StatusNoContent,
 		Summary: "Remove an app's access to a workspace",
 		Description: "Takes the workspace from a member's authorization of an app: from the next request on, the " +

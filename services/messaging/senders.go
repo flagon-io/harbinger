@@ -136,7 +136,7 @@ func (s *Service) registerSenders(api huma.API) {
 	read, write := auth.Workspace(scope.MessagesRead), auth.Workspace(scope.MessagesWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-message-sender", Method: http.MethodPost, Path: path, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("messaging.sender:create", httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Add a message sender",
 		Description: "Adds an address the workspace's email comes from, or a number its texts do, for its owners " +
 			"and admins. A number sends through the provider only once its carrier registration is `approved`, " +
@@ -146,20 +146,20 @@ func (s *Service) registerSenders(api huma.API) {
 	}), s.createSender)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-senders", Method: http.MethodGet, Path: path, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("messaging.sender:read", httpapi.Tool()),
 		Summary:    "List message senders",
 		Description: "The workspace's senders, oldest first, a page at a time, `channel` keeping one channel's. " +
 			"Reads only; changes nothing.",
 	}, s.listSenders)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-message-sender", Method: http.MethodGet, Path: path + "/{senderId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.Permission("messaging.sender:read", httpapi.Tool()),
 		Summary:     "Get a message sender",
 		Description: "One of the workspace's senders, by its ID; any other, another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getSender)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-message-sender", Method: http.MethodPatch, Path: path + "/{senderId}", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(),
+		Security: write, Extensions: httpapi.Permission("messaging.sender:edit", httpapi.Tool()),
 		Summary: "Change a message sender",
 		Description: "Changes only the fields sent, as a JSON merge patch, for the workspace's owners and admins: " +
 			"its name, reply-to, purposes and registration, or makes it its channel's default. Its channel and " +
@@ -168,15 +168,16 @@ func (s *Service) registerSenders(api huma.API) {
 	}), s.updateSender)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-message-sender", Method: http.MethodDelete, Path: path + "/{senderId}", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent,
-		Summary: "Remove a message sender",
+		Security: write, Extensions: httpapi.Permission("messaging.sender:delete", httpapi.Tool()),
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Remove a message sender",
 		Description: "Removes a sender, for the workspace's owners and admins: messages already sent from it keep " +
 			"it, and those still waiting to go are blocked when they're due. It's idempotent: one already gone is " +
 			"204 too.",
 	}), s.deleteSender)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-sender-changes", Method: http.MethodGet, Path: path + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.Permission("messaging.sender:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the message senders",
 		Description: "Every sender added, changed or removed since the cursor, each once, as it is now: one removed " +
 			"is its tombstone, with `deleted_at` set. Start with no cursor, then follow `Link` (rel=\"next\"), on " +

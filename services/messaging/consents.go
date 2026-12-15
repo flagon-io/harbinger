@@ -146,7 +146,7 @@ func (s *Service) registerConsents(api huma.API) {
 	read, write := auth.Workspace(scope.ConsentsRead), auth.Workspace(scope.ConsentsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "record-consent", Method: http.MethodPost, Path: path, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("messaging.consent:create", httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Record consent",
 		Description: "Appends an entry to the consent ledger: an address agreeing to (`granted`) or taking back " +
 			"(`revoked`) a channel and purpose of message, how (`method`), where (`source`), and, for a grant, the " +
@@ -157,14 +157,14 @@ func (s *Service) registerConsents(api huma.API) {
 	}), s.recordConsentOp)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-consents", Method: http.MethodGet, Path: path, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("messaging.consent:read", httpapi.Tool()),
 		Summary:    "List the consent ledger",
 		Description: "The ledger's entries, newest first, a page at a time: an address's (`address`), a contact's " +
 			"(`contact_id`), or the workspace's. Reads only; changes nothing.",
 	}, s.listConsents)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-consent-changes", Method: http.MethodGet, Path: path + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.Permission("messaging.consent:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what was added to the consent ledger",
 		Description: "Every entry recorded since the cursor, in the order they were. The ledger is appended " +
 			"alone, so there are no tombstones. Start with no cursor, then follow `Link` (rel=\"next\"), on every " +
@@ -172,7 +172,7 @@ func (s *Service) registerConsents(api huma.API) {
 	}, s.consentChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-consent-states", Method: http.MethodGet, Path: workspacePath("consent-states"),
-		Tags: tags, Security: read, Extensions: httpapi.Tool(),
+		Tags: tags, Security: read, Extensions: httpapi.Permission("messaging.consent:read", httpapi.Tool()),
 		Summary: "Get what an address or contact has agreed to",
 		Description: "For an `address`, or each email address and number of a contact (`contact_id`), what it has " +
 			"agreed to now on its channel, for each purpose: granted, revoked or none on record, and whether it's " +
