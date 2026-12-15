@@ -27,6 +27,9 @@ import { DeleteRecord } from "@/app/[workspace]/(workspace)/_crm/delete-record";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
 import { MessagesTimeline } from "@/app/[workspace]/(workspace)/_crm/messages-timeline";
 import { RecordFiles } from "@/app/[workspace]/(workspace)/_files/record-files";
+import { CustomerAgreements } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/customer-agreements";
+import { CustomerJobs } from "@/app/[workspace]/(workspace)/(field-service)/_jobs/customer-jobs";
+import { CustomerInvoices } from "@/app/[workspace]/(workspace)/(invoicing)/_invoicing/customer-invoices";
 import { deleteCustomer, removePlace, removeRole } from "../actions";
 import { dealsSection, detailsSection, placesSection, rolesSection } from "../customers-sections";
 import { PlaceDialog } from "./place-dialog";
@@ -53,7 +56,8 @@ export async function generateMetadata({
 }
 
 // One of the workspace's customers: who holds it and how it's billed, the places work happens for it, the contacts
-// who act for it in roles, what's being sold to it, and the messages sent to them. Every member sees and changes all
+// who act for it in roles, what's being sold to it, and the messages sent to them; and, from each app the workspace
+// installed, its agreements, jobs and latest invoices, each its own app's section. Every member sees and changes all
 // of it.
 export default async function CustomerPage({ params }: PageProps<"/[workspace]/customers/[customerId]">) {
   const { workspace: slug, customerId } = await params;
@@ -303,6 +307,9 @@ export default async function CustomerPage({ params }: PageProps<"/[workspace]/c
         ) : (
           deals.status !== 404 && <LoadError title="Its deals can't be loaded just now" requestId={deals.requestId} />
         )}
+        <CustomerAgreements slug={slug} workspaceId={workspaceId} customer={customer} />
+        <CustomerJobs slug={slug} workspaceId={workspaceId} customer={customer} />
+        <CustomerInvoices slug={slug} workspaceId={workspaceId} customer={customer} />
         <MessagesTimeline
           workspaceId={workspaceId}
           contactIds={[customer.contact_id, ...(roles.ok ? roles.data.map((r) => r.contact_id) : [])]}

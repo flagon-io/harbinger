@@ -19,9 +19,6 @@ off in the same pull request.
 Found walking the seeded demo workspace end to end on staging. None is broken; each makes the demo read worse than
 the product is.
 
-- **The customer page shows nothing from the apps.** No agreements, jobs or invoices on a customer: it waits on
-  cross-app references (the directory fed by every owner's events, in
-  [The foundation's designs](#the-foundations-designs)).
 - **My day is empty for the owner.** The owner's own resource has no visits seeded, so the page they land on from the
   sidebar is a dead end: seed them a light day, or point an owner without visits at Dispatch.
 - **Jobs list newest first, and none names who does it.** The list sorts by when the job was made and has no
@@ -35,7 +32,7 @@ the product is.
 - **The seed's names and history read as fixtures.** Customer surnames such as Fakely and Mockford; the agreement
   backdated a year has no past visits; application records cover a single day.
 
-**Waits on:** the customer page waits on cross-app references; the rest can start now.
+**Waits on:** nothing: each can start now.
 
 ### The plans' promises
 
