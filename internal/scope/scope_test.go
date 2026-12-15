@@ -40,6 +40,10 @@ func TestCatalog(t *testing.T) {
 		if Holds(credential.WorkspaceAccessToken, s.Name) && s.Level != LevelWorkspace {
 			t.Errorf("%q: a workspace access token holds a %s scope", s.Name, s.Level)
 		}
+		// An installed app acts as itself, with no person behind it either: what a workspace's own token may hold.
+		if Holds(credential.InstallationToken, s.Name) != Holds(credential.WorkspaceAccessToken, s.Name) {
+			t.Errorf("%q: an installation token and a workspace access token differ", s.Name)
+		}
 		if i > 0 && all[i-1].Name > s.Name {
 			t.Errorf("All isn't by name: %q before %q", all[i-1].Name, s.Name)
 		}

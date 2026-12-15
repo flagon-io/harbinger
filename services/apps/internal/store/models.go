@@ -174,6 +174,16 @@ type AppsInstallationRequest struct {
 	Via            string
 }
 
+type AppsInstallationToken struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	InstallationID uuid.UUID
+	TokenHash      []byte
+	Scopes         []string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
 type AppsListing struct {
 	AppID               uuid.UUID
 	State               string

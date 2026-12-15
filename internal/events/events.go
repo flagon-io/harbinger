@@ -205,6 +205,8 @@ func actorFrom(ctx context.Context) Actor {
 	case p.AsWorkflow():
 		return Actor{Kind: ActorWorkflow, ID: p.Workflow.ID, User: p.Workflow.Owner, Run: p.Workflow.Run,
 			Chain: slices.Clone(p.Workflow.Chain)}
+	case p.AsInstallation():
+		return Actor{Kind: ActorInstallation, ID: p.Installation}
 	case p.AsWorkspace():
 		return Actor{Kind: ActorWorkspaceAccessToken, ID: p.CredentialID}
 	case p.App != uuid.Nil():

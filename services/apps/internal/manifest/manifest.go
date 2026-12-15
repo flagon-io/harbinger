@@ -1,9 +1,9 @@
 // Package manifest is an app version's manifest: the one declarative document listing everything the app asks for,
 // from registration through consent and installation (docs/engineering/apps.md#the-manifest).
 //
-// A manifest is JSON, versioned by manifest_version. Version 1 defines every section: oauth, installation, tools,
-// extensions, connect_origins, requires and configuration. Today the identity, the links, oauth, installation, tools,
-// requires and configuration are read; every section is validated, so a manifest written for what comes later needs
+// A manifest is JSON, versioned by manifest_version. Version 1 defines every section: oauth, installation,
+// permissions, tools, extensions, connect_origins, requires and configuration. Today the identity, the links, oauth,
+// installation, permissions, tools, requires and configuration are read; every section is validated, so a manifest written for what comes later needs
 // no new version. A field version 1 doesn't define, a section included, is refused, never ignored.
 package manifest
 
@@ -19,6 +19,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/scope"
 )
@@ -42,9 +43,12 @@ type Manifest struct {
 	TermsURL         string        `json:"terms_url,omitempty"`
 	OAuth            *OAuth        `json:"oauth,omitempty"`
 	Installation     *Installation `json:"installation,omitempty"`
-	Tools            []Tool        `json:"tools,omitempty"`
-	Extensions       []Extension   `json:"extensions,omitempty"`
-	ConnectOrigins   []string      `json:"connect_origins,omitempty"`
+	// Permissions are the app's own (docs/engineering/permissions.md#declaring-permissions): actions of its own, which
+	// a workspace it's installed on grants its members through roles and teams, and which its installation holds.
+	Permissions    []Permission `json:"permissions,omitempty"`
+	Tools          []Tool       `json:"tools,omitempty"`
+	Extensions     []Extension  `json:"extensions,omitempty"`
+	ConnectOrigins []string     `json:"connect_origins,omitempty"`
 	// Requires are the apps it builds on, each installed with it: foundation apps, always there, or the app an add-on
 	// extends. A bundle's are the apps it puts together.
 	Requires []Requirement `json:"requires,omitempty"`
@@ -138,6 +142,39 @@ type Installation struct {
 	Scopes     []ScopeRequest `json:"scopes"`
 	Events     []string       `json:"events,omitempty"`
 	WebhookURL string         `json:"webhook_url,omitempty"`
+}
+
+// Permission is one of the app's own permissions: its name, under the app's slug (<slug>:<action> or
+// <slug>.<resource>:<action>), what it lets someone do, the scope a token needs for it, one of the installation's, and
+// whether the built-in admin and member roles hold it. Owners hold every one. It acts on no object, so it's held at all
+// or not at all.
+type Permission struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Scope       string `json:"scope"`
+	Admins      bool   `json:"admins,omitempty"`
+	Members     bool   `json:"members,omitempty"`
+}
+
+// Access is p as the access package declares a permission (access.Permission): an app's own action, on no object.
+func (p Permission) Access() access.Permission {
+	reach := func(held bool) access.Reach {
+		if held {
+			return access.All
+		}
+		return access.None
+	}
+	return access.Permission{Name: p.Name, Description: p.Description, Scope: p.Scope, Action: access.Custom,
+		Members: reach(p.Members), Admins: reach(p.Admins)}
+}
+
+// AccessPermissions are the manifest's own permissions, as the access package declares them.
+func (m *Manifest) AccessPermissions() []access.Permission {
+	out := make([]access.Permission, 0, len(m.Permissions))
+	for _, p := range m.Permissions {
+		out = append(out, p.Access())
+	}
+	return out
 }
 
 // ScopeRequest is a scope the app asks for, and why, which consent shows.
@@ -350,6 +387,26 @@ func (m *Manifest) Validate(r Registries) error {
 	if (len(m.Tools) > 0 || len(m.Extensions) > 0) && m.Installation == nil {
 		v.add("installation", "is required by tools and extensions: they act within an installation")
 	}
+	if len(m.Permissions) > 0 && m.Installation == nil {
+		v.add("installation", "is required by permissions: they're granted where the app is installed")
+	}
+	if len(m.Permissions) > maxPermissions {
+		v.add("permissions", fmt.Sprintf("may list at most %d", maxPermissions))
+	}
+	for i, p := range m.Permissions {
+		field := fmt.Sprintf("permissions.%d", i)
+		v.text(field+".description", p.Description, 1, 200)
+		declared := p.Access()
+		declared.Description = "-" // checked above, on its own field
+		switch err := access.CheckAppPermission(m.Slug, declared); {
+		case slices.IndexFunc(m.Permissions[:i], func(o Permission) bool { return o.Name == p.Name }) >= 0:
+			v.add(field+".name", "is listed twice")
+		case err != nil:
+			v.add(field+".name", err.Error())
+		case m.Installation != nil && !slices.Contains(installed, p.Scope):
+			v.add(field+".scope", "isn't one of the installation's scopes")
+		}
+	}
 	for i, t := range m.Tools {
 		field := fmt.Sprintf("tools.%d", i)
 		v.id(field+".name", t.Name, slices.IndexFunc(m.Tools, func(o Tool) bool { return o.Name == t.Name }) < i)
@@ -433,6 +490,9 @@ type validator struct {
 }
 
 func (v *validator) add(field, msg string) { v.fields[field] = append(v.fields[field], msg) }
+
+// maxPermissions is the most permissions of its own an app declares.
+const maxPermissions = 50
 
 // Most a listing says: names of what it adds, and tags.
 const (

@@ -111,7 +111,19 @@ the one its operations' tokens need, so a read and a write of one thing are two 
   a description. The OpenAPI document lists each operation's permission (`x-permission`), and the reference shows it.
 
 `GET /permissions` serves the core's catalog; `GET /workspaces/{workspaceId}/permissions` adds the permissions of the
-workspace's custom objects and installed apps, so the role editor shows exactly what can be granted there.
+apps installed and on there, each naming its app (`app`), so the role editor shows what can be granted there. Still to
+come: a custom object's standard actions and its restricted fields' permissions, which live in objects and would cost
+the listing a call to it.
+
+An installable app's manifest declares its permissions in `permissions`: each a name under the app's own slug
+(`<slug>:<action>` or `<slug>.<resource>:<action>`), a description, the scope that bounds it, one of the app's
+installation scopes, and whether the built-in admin and member roles hold it (`admins`, `members`; owners hold all).
+Publishing a version refuses a name that's malformed, outside the app's slug, or in the core's catalog, a duplicate, a
+scope the installation doesn't hold, and more than 50 (`access.CheckAppPermission`). They're registered per
+workspace, not at start: where the app is installed and on, roles and teams may grant them, a member's access holds
+them, and its installation's token holds those whose scope it holds; anywhere else, granting one is 422 as for any
+unknown name. Uninstalled, they're gone from the listing, and a grant of one left on a role no longer compiles into
+anyone's access.
 
 ## Who holds what
 
@@ -357,7 +369,7 @@ whoever it acts as.
 | A personal access token (`hbp_`) | The member's, bounded by its scopes.                                                                                                                                                                                           |
 | An OAuth token (`hba_`)          | The member's, bounded by the token's scopes and its grant's ([what a token may do](apps.md#what-a-token-may-do)); with an installation, by the installation's too.                                                             |
 | A workspace token (`hbw_`)       | The admin role's, bounded by its scopes, never an owner's ([access tokens](workspaces.md#access-tokens)); at `All` reach, since it has no person or team; the record level's `app.user_id` is empty, so `Own` reaches nothing. |
-| An installation token (`hbi_`)   | The permissions its scopes cover, each at `All`: an installed app sees what its scopes allow, all of it, as the product decided. Its app's own declared permissions are held by its installation.                              |
+| An installation token (`hbi_`)   | The permissions its scopes cover, each at `All`, never above the admin role (no owner-only permission); and its app's own declared permissions whose scope it holds. No restricted field: its field level is none.             |
 | An agent                         | Whatever credential it holds: through MCP, an OAuth token's; in the product's assistant, the person's session, further bounded by the workspace's AI policy (the tools it may call without asking).                            |
 | A workflow                       | Its own principal, with the role its publisher gave it, never more than the publisher's own ([who a workflow is](workflows.md#who-a-workflow-is)); at that role's reach, with no person, so `Own` reaches nothing.             |
 
@@ -486,7 +498,8 @@ Each is one pull request, with its tests.
    membership cache, so there's nothing to evict: a version published takes effect on each member's next request.
    Roles' paths name a role by its ID, or a built-in role by its key. Done. Left for later: invitations and directory
    sync give built-in roles alone; roles aren't yet exported and imported with the workspace's definitions;
-   and `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8). Reporting's default
+   and `GET /workspaces/{workspaceId}/permissions` lists installed apps' permissions but not yet custom objects'
+   (step 8). Reporting's default
    dashboard is changed with `reports.dashboard:manage-default`, which owners and admins hold.
 5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events. A team's
    grants are set whole (`PUT .../teams/{teamId}/grants`, asking for a recent sign-in) by someone who holds what it
@@ -522,6 +535,15 @@ Each is one pull request, with its tests.
    catalog the role editor reads (`GET .../permissions`); and a configuration revision's definitions, which still
    name a restricted field to any member, though never its value.
 8. `feat(apps)`: installation tokens' permissions from their scopes, and apps' declared permissions in the manifest.
+   Done: installation tokens (`hbi_`, [installable apps](apps.md#installable-apps)), whose access is
+   `access.Installation`: the permissions their scopes cover at `All`, capped at the admin role's as a workspace
+   token is, with no restricted field (the design is silent on an installation's field level, so it fails closed); a
+   manifest's `permissions`, checked on publishing; `GET /workspaces/{workspaceId}/permissions` with them; and roles,
+   team grants and a member's access taking them in the workspaces where their app is installed. Left for later: a
+   person's own requests at the edge compile without apps' permissions, since nothing at the edge checks one yet and
+   fetching them would cost every request a call to apps (a service checking an app's permission compiles them
+   itself); the listing's custom objects' and restricted fields' permissions; an upgrade adding permissions isn't
+   asked about as an upgrade adding scopes is; and minting by the app's signed key, which waits for app keys.
 9. `feat(app)`: the settings pages: roles and their editor, a team's grants and parent, a member's access.
 
 ## Decided, and when to revisit

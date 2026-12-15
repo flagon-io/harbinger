@@ -190,6 +190,16 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 				"that only a session may do, is 403. It works until it expires or is revoked; one that doesn't is " +
 				"401, on any operation.",
 		},
+		auth.InstallationTokenScheme: {
+			Type: "http", Scheme: "bearer", BearerFormat: "hbi_…",
+			Description: "An installation token, which an app installed on a workspace mints for itself at " +
+				"`POST /oauth/token` (`grant_type=client_credentials`, its client secret by HTTP Basic, and the " +
+				"`installation_id`), sent as `Authorization: Bearer <token>`. It acts as the app itself, not as any " +
+				"person, in the one workspace it's installed on (any other is 404), for an hour, holding the " +
+				"installation's scopes it was minted with. It may do what those scopes' permissions allow, on every " +
+				"record, never a restricted field, and only operations that need no person take it, as a workspace " +
+				"access token. It stops working when the installation is suspended or uninstalled: 401.",
+		},
 		auth.OperatorScheme: {
 			Type: "http", Scheme: "bearer", BearerFormat: "hbo_…",
 			Description: "An operator session's token, from `POST /operator-sessions`, signed in with a passkey at " +

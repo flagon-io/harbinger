@@ -107,7 +107,8 @@ func TestChecksum(t *testing.T) {
 // Every checksummed kind has a prefix of its own, hb and a letter, and a secret made with one is valid with it alone.
 func TestPrefixes(t *testing.T) {
 	t.Parallel()
-	prefixes := []string{TokenPrefix, AccessTokenPrefix, WorkspaceTokenPrefix, RefreshTokenPrefix, CodePrefix}
+	prefixes := []string{TokenPrefix, AccessTokenPrefix, WorkspaceTokenPrefix, InstallationTokenPrefix,
+		RefreshTokenPrefix, CodePrefix}
 	for _, p := range prefixes {
 		if len(p) != 4 || !strings.HasPrefix(p, "hb") || p[3] != '_' {
 			t.Errorf("%q isn't hb, a letter and _", p)
@@ -123,7 +124,9 @@ func TestPrefixes(t *testing.T) {
 		}
 	}
 	if Bearers[TokenPrefix] != PersonalAccessToken || Bearers[AccessTokenPrefix] != OAuthAccessToken ||
-		Bearers[WorkspaceTokenPrefix] != WorkspaceAccessToken || len(Bearers) != 3 {
-		t.Errorf("bearers: %v, want hbp_, hba_ and hbw_ alone: refresh tokens and codes are never bearers", Bearers)
+		Bearers[WorkspaceTokenPrefix] != WorkspaceAccessToken || Bearers[InstallationTokenPrefix] != InstallationToken ||
+		len(Bearers) != 4 {
+		t.Errorf("bearers: %v, want hbp_, hba_, hbw_ and hbi_ alone: refresh tokens and codes are never bearers",
+			Bearers)
 	}
 }

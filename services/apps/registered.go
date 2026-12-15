@@ -136,42 +136,44 @@ type AppVersionRef struct {
 // App is a registered app as its owner sees it: what it asks for as its draft has it, or, with none, as its current
 // version does.
 type App struct {
-	ID                 typeid.AppID       `json:"id" doc:"The app's ID."`
-	Slug               string             `json:"slug" doc:"Its handle: 3 to 40 lowercase letters, digits and single hyphens, unique, and never changed." example:"field-scheduler"`
-	Name               string             `json:"name" doc:"What people see it called." example:"Field Scheduler"`
-	Description        string             `json:"description" doc:"What it does, for everyone who'd use it." example:"Plans visits from your open work."`
-	HomepageURL        string             `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
-	WorkspaceID        typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it."`
-	Visibility         string             `json:"visibility" enum:"private,public" doc:"Where it may be installed: private, only on the workspace that owns it; public, on any workspace." example:"private"`
-	Status             string             `json:"status" enum:"active,suspended" doc:"active, or suspended by the operator: then nobody can use it." example:"active"`
-	Verified           bool               `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	ClientID           string             `json:"client_id" doc:"Its OAuth client's ID, which it sends as client_id." example:"client_01kc54x3swfmn9p7jcbnq7z2my"`
-	RedirectURIs       []string           `json:"redirect_uris" nullable:"false" doc:"Where its OAuth client may be sent back to." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
-	OAuthScopes        []ScopeReason      `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for, acting as them."`
-	InstallationScopes []ScopeReason      `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace it's installed on, acting as itself."`
-	WebhookURL         string             `json:"webhook_url" doc:"Where its installations' events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Requires           []Requirement      `json:"requires" nullable:"false" doc:"The apps it builds on, installed with it: Harbinger's own, by slug."`
-	Tools              []ToolDefinition   `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server where it's installed."`
-	Draft              *AppVersionRef     `json:"draft" doc:"Its draft, when it has changes not yet published; otherwise null."`
-	CurrentVersion     *AppVersionRef     `json:"current_version" doc:"The version published last, what new grants and installations accept; null before the first."`
-	CreatedAt          time.Time          `json:"created_at" doc:"When it was registered, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt          time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
+	ID                 typeid.AppID           `json:"id" doc:"The app's ID."`
+	Slug               string                 `json:"slug" doc:"Its handle: 3 to 40 lowercase letters, digits and single hyphens, unique, and never changed." example:"field-scheduler"`
+	Name               string                 `json:"name" doc:"What people see it called." example:"Field Scheduler"`
+	Description        string                 `json:"description" doc:"What it does, for everyone who'd use it." example:"Plans visits from your open work."`
+	HomepageURL        string                 `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
+	WorkspaceID        typeid.WorkspaceID     `json:"workspace_id" doc:"The workspace that owns it."`
+	Visibility         string                 `json:"visibility" enum:"private,public" doc:"Where it may be installed: private, only on the workspace that owns it; public, on any workspace." example:"private"`
+	Status             string                 `json:"status" enum:"active,suspended" doc:"active, or suspended by the operator: then nobody can use it." example:"active"`
+	Verified           bool                   `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	ClientID           string                 `json:"client_id" doc:"Its OAuth client's ID, which it sends as client_id." example:"client_01kc54x3swfmn9p7jcbnq7z2my"`
+	RedirectURIs       []string               `json:"redirect_uris" nullable:"false" doc:"Where its OAuth client may be sent back to." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
+	OAuthScopes        []ScopeReason          `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for, acting as them."`
+	InstallationScopes []ScopeReason          `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace it's installed on, acting as itself."`
+	WebhookURL         string                 `json:"webhook_url" doc:"Where its installations' events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Requires           []Requirement          `json:"requires" nullable:"false" doc:"The apps it builds on, installed with it: Harbinger's own, by slug."`
+	Tools              []ToolDefinition       `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server where it's installed."`
+	Permissions        []PermissionDefinition `json:"permissions" nullable:"false" doc:"Its own permissions, which a workspace it's installed on grants its members through roles and teams, and its installation holds."`
+	Draft              *AppVersionRef         `json:"draft" doc:"Its draft, when it has changes not yet published; otherwise null."`
+	CurrentVersion     *AppVersionRef         `json:"current_version" doc:"The version published last, what new grants and installations accept; null before the first."`
+	CreatedAt          time.Time              `json:"created_at" doc:"When it was registered, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt          time.Time              `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
 }
 
 // AppVersion is one of an app's versions.
 type AppVersion struct {
-	ID                 typeid.AppVersionID `json:"id" doc:"The version's ID."`
-	Version            string              `json:"version" doc:"Its number, one past the version before it." example:"2"`
-	State              string              `json:"state" enum:"draft,published,retired" doc:"draft, still changing; published, fixed for good." example:"published"`
-	Name               string              `json:"name" doc:"The app's name in it." example:"Field Scheduler"`
-	RedirectURIs       []string            `json:"redirect_uris" nullable:"false" doc:"Its redirect URIs." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
-	OAuthScopes        []ScopeReason       `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for."`
-	InstallationScopes []ScopeReason       `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace."`
-	WebhookURL         string              `json:"webhook_url" doc:"Where events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Requires           []Requirement       `json:"requires" nullable:"false" doc:"The apps it builds on."`
-	Tools              []ToolDefinition    `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server."`
-	CreatedAt          time.Time           `json:"created_at" doc:"When it was drafted, in UTC." example:"2026-12-08T09:30:00Z"`
-	PublishedAt        *time.Time          `json:"published_at" doc:"When it was published, in UTC, or null for a draft." example:"2026-12-08T09:45:00Z"`
+	ID                 typeid.AppVersionID    `json:"id" doc:"The version's ID."`
+	Version            string                 `json:"version" doc:"Its number, one past the version before it." example:"2"`
+	State              string                 `json:"state" enum:"draft,published,retired" doc:"draft, still changing; published, fixed for good." example:"published"`
+	Name               string                 `json:"name" doc:"The app's name in it." example:"Field Scheduler"`
+	RedirectURIs       []string               `json:"redirect_uris" nullable:"false" doc:"Its redirect URIs." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
+	OAuthScopes        []ScopeReason          `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for."`
+	InstallationScopes []ScopeReason          `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace."`
+	WebhookURL         string                 `json:"webhook_url" doc:"Where events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Requires           []Requirement          `json:"requires" nullable:"false" doc:"The apps it builds on."`
+	Tools              []ToolDefinition       `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server."`
+	Permissions        []PermissionDefinition `json:"permissions" nullable:"false" doc:"Its own permissions."`
+	CreatedAt          time.Time              `json:"created_at" doc:"When it was drafted, in UTC." example:"2026-12-08T09:30:00Z"`
+	PublishedAt        *time.Time             `json:"published_at" doc:"When it was published, in UTC, or null for a draft." example:"2026-12-08T09:45:00Z"`
 }
 
 // appFields are what an owner edits of an app: everything its manifest says but its slug and version.
@@ -185,6 +187,18 @@ type appFields struct {
 	WebhookURL         string
 	Requires           []Requirement
 	Tools              []ToolDefinition
+	Permissions        []PermissionDefinition
+}
+
+// PermissionDefinition is one of an app's own permissions (docs/engineering/permissions.md#declaring-permissions), as
+// its manifest's permissions say it: an action of its own, which a workspace it's installed on grants its members
+// through roles and teams, beside the platform's, and which its installation holds when its token holds the scope.
+type PermissionDefinition struct {
+	Name        string `json:"name" minLength:"3" maxLength:"100" doc:"Its name, under the app's slug: <slug>:<action> or <slug>.<resource>:<action>, lowercase. Never one the platform declares." example:"field-scheduler.visit:plan"`
+	Description string `json:"description" minLength:"1" maxLength:"200" doc:"What it lets someone do, for a person choosing a role's permissions." example:"Plan visits for the workspace's crews."`
+	Scope       string `json:"scope" minLength:"1" maxLength:"100" doc:"The scope a token needs for it: one of the app's installation_scopes." example:"routes:write"`
+	Admins      bool   `json:"admins,omitempty" doc:"Whether the built-in admin role holds it. Owners hold every one." example:"true"`
+	Members     bool   `json:"members,omitempty" doc:"Whether the built-in member role holds it." example:"false"`
 }
 
 // ToolDefinition is a tool an app adds to the MCP server, as its manifest's tools say it: Harbinger lists it in the
@@ -206,23 +220,24 @@ type Requirement struct {
 }
 
 type createAppBody struct {
-	Slug               string           `json:"slug" minLength:"3" maxLength:"40" doc:"Its handle: 3 to 40 lowercase letters, digits and single hyphens, unique, and never changed." example:"field-scheduler"`
-	Name               string           `json:"name" minLength:"1" maxLength:"100" doc:"What people see it called, 1 to 100 characters: something they'll recognize and trust." example:"Field Scheduler"`
-	Description        string           `json:"description,omitempty" maxLength:"500" doc:"What it does, up to 500 characters, shown to everyone who'd use it." example:"Plans visits from your open work."`
-	HomepageURL        string           `json:"homepage_url,omitempty" maxLength:"2048" doc:"Its homepage: an https URL." example:"https://scheduler.example.com"`
-	RedirectURIs       []string         `json:"redirect_uris,omitempty" maxItems:"10" doc:"Where its OAuth client may be sent back to, up to 10, each matched exactly: https, or http on 127.0.0.1, [::1] or localhost (any port), with no wildcard or fragment." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
-	OAuthScopes        []ScopeReason    `json:"oauth_scopes,omitempty" maxItems:"50" doc:"What it may ask a person for, each with why: needed with redirect_uris."`
-	InstallationScopes []ScopeReason    `json:"installation_scopes,omitempty" maxItems:"50" doc:"What it asks of a workspace it's installed on, each with why: workspace scopes alone."`
-	WebhookURL         string           `json:"webhook_url,omitempty" maxLength:"2048" doc:"Where its installations' events go: an https URL on a public host. Needs installation_scopes." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Requires           []Requirement    `json:"requires,omitempty" maxItems:"20" doc:"The apps it builds on, each once: Harbinger's own, by slug, with the versions that do. Installing it installs those a workspace doesn't have, and none can be removed while it's installed."`
-	Tools              []ToolDefinition `json:"tools,omitempty" maxItems:"50" doc:"The tools it adds to the MCP server where it's installed: needs installation_scopes. A workspace accepts each whole, so a later version that adds or changes one asks the workspace again."`
-	Visibility         string           `json:"visibility,omitempty" enum:"private,public" default:"private" doc:"Where it may be installed: private (the default), only on the workspace that owns it; public, on any workspace." example:"private"`
+	Slug               string                 `json:"slug" minLength:"3" maxLength:"40" doc:"Its handle: 3 to 40 lowercase letters, digits and single hyphens, unique, and never changed." example:"field-scheduler"`
+	Name               string                 `json:"name" minLength:"1" maxLength:"100" doc:"What people see it called, 1 to 100 characters: something they'll recognize and trust." example:"Field Scheduler"`
+	Description        string                 `json:"description,omitempty" maxLength:"500" doc:"What it does, up to 500 characters, shown to everyone who'd use it." example:"Plans visits from your open work."`
+	HomepageURL        string                 `json:"homepage_url,omitempty" maxLength:"2048" doc:"Its homepage: an https URL." example:"https://scheduler.example.com"`
+	RedirectURIs       []string               `json:"redirect_uris,omitempty" maxItems:"10" doc:"Where its OAuth client may be sent back to, up to 10, each matched exactly: https, or http on 127.0.0.1, [::1] or localhost (any port), with no wildcard or fragment." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
+	OAuthScopes        []ScopeReason          `json:"oauth_scopes,omitempty" maxItems:"50" doc:"What it may ask a person for, each with why: needed with redirect_uris."`
+	InstallationScopes []ScopeReason          `json:"installation_scopes,omitempty" maxItems:"50" doc:"What it asks of a workspace it's installed on, each with why: workspace scopes alone."`
+	WebhookURL         string                 `json:"webhook_url,omitempty" maxLength:"2048" doc:"Where its installations' events go: an https URL on a public host. Needs installation_scopes." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Requires           []Requirement          `json:"requires,omitempty" maxItems:"20" doc:"The apps it builds on, each once: Harbinger's own, by slug, with the versions that do. Installing it installs those a workspace doesn't have, and none can be removed while it's installed."`
+	Tools              []ToolDefinition       `json:"tools,omitempty" maxItems:"50" doc:"The tools it adds to the MCP server where it's installed: needs installation_scopes. A workspace accepts each whole, so a later version that adds or changes one asks the workspace again."`
+	Permissions        []PermissionDefinition `json:"permissions,omitempty" maxItems:"50" doc:"Its own permissions, which a workspace it's installed on may grant its members through roles and teams, and its installation holds: needs installation_scopes."`
+	Visibility         string                 `json:"visibility,omitempty" enum:"private,public" default:"private" doc:"Where it may be installed: private (the default), only on the workspace that owns it; public, on any workspace." example:"private"`
 }
 
 func (b createAppBody) fields() appFields {
 	return appFields{Name: b.Name, Description: b.Description, HomepageURL: b.HomepageURL,
 		RedirectURIs: b.RedirectURIs, OAuthScopes: b.OAuthScopes, InstallationScopes: b.InstallationScopes,
-		WebhookURL: b.WebhookURL, Requires: b.Requires, Tools: b.Tools}
+		WebhookURL: b.WebhookURL, Requires: b.Requires, Tools: b.Tools, Permissions: b.Permissions}
 }
 
 type createWorkspaceAppInput struct {
@@ -252,16 +267,17 @@ type appsOutput struct {
 type updateAppInput struct {
 	AppID typeid.AppID `path:"appId" doc:"The app's ID."`
 	Body  struct {
-		Name               httpapi.Patch[string]           `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"What people see it called, 1 to 100 characters." example:"Field Scheduler"`
-		Description        httpapi.Patch[string]           `json:"description" required:"false" maxLength:"500" doc:"What it does, up to 500 characters; null or empty for none." example:"Plans visits from your open work."`
-		HomepageURL        httpapi.Patch[string]           `json:"homepage_url" required:"false" maxLength:"2048" doc:"Its homepage, an https URL; null or empty for none." example:"https://scheduler.example.com"`
-		RedirectURIs       httpapi.Patch[[]string]         `json:"redirect_uris" required:"false" maxItems:"10" doc:"Its redirect URIs, up to 10, replacing those it has; null or [] for none." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
-		OAuthScopes        httpapi.Patch[[]ScopeReason]    `json:"oauth_scopes" required:"false" maxItems:"50" doc:"What it may ask a person for, replacing what it asks; null or [] for nothing."`
-		InstallationScopes httpapi.Patch[[]ScopeReason]    `json:"installation_scopes" required:"false" maxItems:"50" doc:"What it asks of a workspace, replacing what it asks; null or [] for nothing."`
-		WebhookURL         httpapi.Patch[string]           `json:"webhook_url" required:"false" maxLength:"2048" doc:"Where its installations' events go; null or empty for nowhere." example:"https://scheduler.example.com/harbinger/webhooks"`
-		Requires           httpapi.Patch[[]Requirement]    `json:"requires" required:"false" maxItems:"20" doc:"The apps it builds on, replacing those it requires; null or [] for none."`
-		Tools              httpapi.Patch[[]ToolDefinition] `json:"tools" required:"false" maxItems:"50" doc:"The tools it adds to the MCP server, replacing those it has; null or [] for none."`
-		Visibility         httpapi.Patch[string]           `json:"visibility" required:"false" enum:"private,public" doc:"Where it may be installed, at once: private or public." example:"public"`
+		Name               httpapi.Patch[string]                 `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"What people see it called, 1 to 100 characters." example:"Field Scheduler"`
+		Description        httpapi.Patch[string]                 `json:"description" required:"false" maxLength:"500" doc:"What it does, up to 500 characters; null or empty for none." example:"Plans visits from your open work."`
+		HomepageURL        httpapi.Patch[string]                 `json:"homepage_url" required:"false" maxLength:"2048" doc:"Its homepage, an https URL; null or empty for none." example:"https://scheduler.example.com"`
+		RedirectURIs       httpapi.Patch[[]string]               `json:"redirect_uris" required:"false" maxItems:"10" doc:"Its redirect URIs, up to 10, replacing those it has; null or [] for none." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
+		OAuthScopes        httpapi.Patch[[]ScopeReason]          `json:"oauth_scopes" required:"false" maxItems:"50" doc:"What it may ask a person for, replacing what it asks; null or [] for nothing."`
+		InstallationScopes httpapi.Patch[[]ScopeReason]          `json:"installation_scopes" required:"false" maxItems:"50" doc:"What it asks of a workspace, replacing what it asks; null or [] for nothing."`
+		WebhookURL         httpapi.Patch[string]                 `json:"webhook_url" required:"false" maxLength:"2048" doc:"Where its installations' events go; null or empty for nowhere." example:"https://scheduler.example.com/harbinger/webhooks"`
+		Requires           httpapi.Patch[[]Requirement]          `json:"requires" required:"false" maxItems:"20" doc:"The apps it builds on, replacing those it requires; null or [] for none."`
+		Tools              httpapi.Patch[[]ToolDefinition]       `json:"tools" required:"false" maxItems:"50" doc:"The tools it adds to the MCP server, replacing those it has; null or [] for none."`
+		Permissions        httpapi.Patch[[]PermissionDefinition] `json:"permissions" required:"false" maxItems:"50" doc:"Its own permissions, replacing those it declares; null or [] for none."`
+		Visibility         httpapi.Patch[string]                 `json:"visibility" required:"false" enum:"private,public" doc:"Where it may be installed, at once: private or public." example:"public"`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -517,7 +533,7 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 		v := App{ID: typeid.AppID(a.ID), Slug: a.Slug, Name: a.Name, WorkspaceID: typeid.WorkspaceID(a.workspace()), Visibility: a.Visibility, Status: a.Status, Verified: a.Verified,
 			ClientID: a.ClientID, RedirectURIs: []string{}, OAuthScopes: []ScopeReason{},
 			InstallationScopes: []ScopeReason{}, Requires: []Requirement{}, Tools: []ToolDefinition{},
-			CreatedAt: a.CreatedAt.UTC(),
+			Permissions: []PermissionDefinition{}, CreatedAt: a.CreatedAt.UTC(),
 			UpdatedAt: a.UpdatedAt.UTC()}
 		var working *store.AppsAppVersion
 		for i, ver := range versions {
@@ -541,7 +557,7 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 			}
 			v.Name, v.Description, v.HomepageURL, v.WebhookURL = f.Name, f.Description, f.HomepageURL, f.WebhookURL
 			v.RedirectURIs, v.OAuthScopes, v.InstallationScopes = f.RedirectURIs, f.OAuthScopes, f.InstallationScopes
-			v.Requires, v.Tools = f.Requires, f.Tools
+			v.Requires, v.Tools, v.Permissions = f.Requires, f.Tools, f.Permissions
 		}
 		out = append(out, v)
 	}
@@ -614,6 +630,10 @@ func (s *Service) updateApp(ctx context.Context, in *updateAppInput) (*appBodyOu
 		if b.Tools.Sent {
 			changed = changed || !sameDefinitions(b.Tools.Value, f.Tools)
 			f.Tools = b.Tools.Value
+		}
+		if b.Permissions.Sent {
+			changed = changed || !slices.Equal(b.Permissions.Value, f.Permissions)
+			f.Permissions = b.Permissions.Value
 		}
 		if !changed {
 			return nil
@@ -721,7 +741,8 @@ func toVersion(v store.AppsAppVersion) (AppVersion, error) {
 	}
 	return AppVersion{ID: typeid.AppVersionID(v.ID), Version: v.Version, State: v.State, Name: f.Name,
 		RedirectURIs: f.RedirectURIs, OAuthScopes: f.OAuthScopes, InstallationScopes: f.InstallationScopes,
-		WebhookURL: f.WebhookURL, Requires: f.Requires, Tools: f.Tools, CreatedAt: v.CreatedAt.UTC(),
+		WebhookURL: f.WebhookURL, Requires: f.Requires, Tools: f.Tools, Permissions: f.Permissions,
+		CreatedAt:   v.CreatedAt.UTC(),
 		PublishedAt: published}, nil
 }
 
@@ -851,6 +872,10 @@ func draftManifest(slug, version string, f appFields) (manifest.Manifest, []*hum
 	if len(f.Tools) > 0 && m.Installation == nil {
 		add("body.tools", "needs installation_scopes: a tool acts within an installation")
 	}
+	for _, p := range f.Permissions {
+		m.Permissions = append(m.Permissions, manifest.Permission{Name: p.Name,
+			Description: strings.TrimSpace(p.Description), Scope: p.Scope, Admins: p.Admins, Members: p.Members})
+	}
 	if len(f.RedirectURIs) > MaxRedirectURIs {
 		add("body.redirect_uris", fmt.Sprintf("may list at most %d", MaxRedirectURIs))
 	}
@@ -904,7 +929,10 @@ func fieldsOf(raw []byte) (appFields, error) {
 	}
 	f := appFields{Name: m.Name, Description: m.Description, HomepageURL: m.HomepageURL, RedirectURIs: []string{},
 		OAuthScopes: []ScopeReason{}, InstallationScopes: []ScopeReason{}, Requires: []Requirement{},
-		Tools: []ToolDefinition{}}
+		Tools: []ToolDefinition{}, Permissions: []PermissionDefinition{}}
+	for _, p := range m.Permissions {
+		f.Permissions = append(f.Permissions, PermissionDefinition(p))
+	}
 	for _, r := range m.Requires {
 		f.Requires = append(f.Requires, Requirement(r))
 	}

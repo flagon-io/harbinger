@@ -15,6 +15,8 @@ const (
 	OAuthScheme   = string(credential.OAuthAccessToken)
 	// WorkspaceTokenScheme is a workspace access token's: the workspace itself, with no person behind it.
 	WorkspaceTokenScheme = string(credential.WorkspaceAccessToken)
+	// InstallationTokenScheme is an installation token's: an installed app acting as itself, with no person.
+	InstallationTokenScheme = string(credential.InstallationToken)
 	// OperatorScheme is an operator session's: the console's, and only an operator operation's.
 	OperatorScheme = string(credential.OperatorSession)
 )
@@ -39,18 +41,21 @@ func User(scopes ...string) []map[string][]string {
 }
 
 // Workspace is the Security of an operation in a workspace that a person may call as User says, or the workspace
-// itself may, by its own access token holding every one of scopes: what makes sense with no person behind it. An
-// operation that acts on or as a person (anything about "me", or naming who did it) declares User instead, and a
-// workspace access token is 403 there. Every scope must be one a workspace access token can hold (internal/scope), and
-// the operation must be under a workspace ({workspaceId} in its path, which the edge checks), or the API doesn't start.
+// itself may, by its own access token holding every one of scopes, or an app installed on it, by its installation
+// token holding them: what makes sense with no person behind it. An operation that acts on or as a person (anything
+// about "me", or naming who did it) declares User instead, and a token with no person is 403 there. Every scope must be
+// one both may hold (internal/scope), and the operation must be under a workspace ({workspaceId} in its path, which the
+// edge checks), or the API doesn't start.
 func Workspace(scopes ...string) []map[string][]string {
 	security := User(scopes...)
 	for _, name := range scopes {
-		if !scope.Holds(credential.WorkspaceAccessToken, name) {
-			panic("auth: " + name + " isn't a scope a workspace access token can hold (internal/scope)")
+		if !scope.Holds(credential.WorkspaceAccessToken, name) || !scope.Holds(credential.InstallationToken, name) {
+			panic("auth: " + name + " isn't a scope a workspace access token and an installation token can hold " +
+				"(internal/scope)")
 		}
 	}
-	return append(security, map[string][]string{WorkspaceTokenScheme: slices.Clone(scopes)})
+	return append(security, map[string][]string{WorkspaceTokenScheme: slices.Clone(scopes)},
+		map[string][]string{InstallationTokenScheme: slices.Clone(scopes)})
 }
 
 // SessionOnly is the Security of an operation only a signed-in person's session may call: managing the account
