@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -25,6 +26,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
+	invoicingclient "github.com/flagon-io/harbinger/services/invoicing/client"
 	"github.com/flagon-io/harbinger/services/invoicing/internal/store"
 )
 
@@ -102,6 +104,12 @@ func (s *Service) createBatch(ctx context.Context, in *batchInput) (*batchOutput
 	until, err := time.Parse(time.DateOnly, in.Body.Until)
 	if err != nil || !from.Before(until) || until.Sub(from) > 93*24*time.Hour {
 		return nil, httpapi.Invalid("body.until", "must be a date after from, at most 93 days on")
+	}
+	// Making the drafts is invoicing.invoice:create, the edge's; issuing them as they're made is issuing too.
+	if in.Body.Issue {
+		if err := access.Require(ctx, invoicingclient.IssueInvoices); err != nil {
+			return nil, err
+		}
 	}
 	b, err := s.batch(ctx, in.Body.Source, from, until, in.Body.Issue)
 	if err != nil {

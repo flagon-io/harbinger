@@ -20,6 +20,8 @@ import (
 
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/scope"
 )
@@ -240,4 +242,20 @@ func FromContext(ctx context.Context) (Access, bool) {
 func Can(ctx context.Context, p string) bool {
 	a, ok := FromContext(ctx)
 	return ok && a.Holds(p)
+}
+
+// Require is nil when the request's access holds p, and otherwise the 403 refusing it (Refusal): for a handler whose
+// one operation does what two permissions name, asking for the second as the edge asked for the first.
+func Require(ctx context.Context, p string) error {
+	if Can(ctx, p) {
+		return nil
+	}
+	return huma.Error403Forbidden(Refusal(p))
+}
+
+// Refusal is what a 403 for lacking p says: which permission, and who can change that. The member knows the
+// workspace exists, so it's 403, never 404.
+func Refusal(p string) string {
+	return "This needs the " + p + " permission, which your role in this workspace doesn't have: an owner or " +
+		"admin can change your role."
 }

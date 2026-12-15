@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fields"
@@ -17,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/records/internal/store"
 )
 
@@ -170,6 +172,13 @@ func (s *Service) batchWrite(ctx context.Context, t uuid.UUID, w BatchWrite) (Ba
 		op.id = w.ID.UUID()
 	} else if w.Action != "create" {
 		return BatchResult{}, errNeedsID
+	}
+	// The batch is records.record:edit, the edge's; each write needs its own operation's permission too, and one
+	// refused is that write's 403.
+	if err := access.Require(ctx, map[string]string{"create": recordsclient.CreateRecords,
+		"update": recordsclient.EditRecords, "delete": recordsclient.DeleteRecords,
+		"restore": recordsclient.DeleteRecords}[w.Action]); err != nil {
+		return BatchResult{}, err
 	}
 	switch w.Action {
 	case "create":

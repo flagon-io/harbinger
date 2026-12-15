@@ -2,9 +2,13 @@ package access_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -100,6 +104,15 @@ func TestBuiltinRolesAndCan(t *testing.T) {
 	if ctx := access.WithAccess(ctx, member); !access.Can(ctx, "testrole.bill:create") ||
 		access.Can(ctx, "testrole.bill:approve") {
 		t.Error("a member's access, asked")
+	}
+	ctx = access.WithAccess(ctx, member)
+	if err := access.Require(ctx, "testrole.bill:create"); err != nil {
+		t.Errorf("requiring what a member holds: %v", err)
+	}
+	var se huma.StatusError
+	if err := access.Require(ctx, "testrole.bill:approve"); !errors.As(err, &se) ||
+		se.GetStatus() != http.StatusForbidden || !strings.Contains(err.Error(), "testrole.bill:approve") {
+		t.Errorf("requiring what a member doesn't hold: %v, want 403 naming it", err)
 	}
 }
 
