@@ -29,4 +29,6 @@ type ExampleNote struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	CustomFields []byte
+	OwnerID      *uuid.UUID
+	TeamID       *uuid.UUID
 }

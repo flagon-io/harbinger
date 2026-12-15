@@ -1,5 +1,5 @@
 -- name: CreateNote :one
-INSERT INTO example.notes (id, body, custom_fields) VALUES (@id, @body, @custom_fields)
+INSERT INTO example.notes (id, body, custom_fields, owner_id) VALUES (@id, @body, @custom_fields, sqlc.narg(owner_id))
 RETURNING *;
 
 -- name: GetNote :one

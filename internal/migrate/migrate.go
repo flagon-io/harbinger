@@ -138,6 +138,15 @@ func Up(ctx context.Context, log *slog.Logger, ownerURL string, sources []Source
 		return fmt.Errorf("tenant-owned tables without forced row-level security and a policy: %s",
 			strings.Join(open, ", "))
 	}
+	// A protected object's table reaches its records by reach, or it isn't protected.
+	exposed, err := hdb.UnprotectedRecords(ctx, conn, schemas)
+	if err != nil {
+		return err
+	}
+	if len(exposed) > 0 {
+		return fmt.Errorf("tables with the record level without its policies (protect_records): %s",
+			strings.Join(exposed, ", "))
+	}
 	// Only the platform's tables may let a service's worker across workspaces (database.AsWorker), and only its own.
 	misplaced, err := hdb.MisplacedWorkerPolicies(ctx, conn, schemas)
 	if err != nil {

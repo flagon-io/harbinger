@@ -120,3 +120,47 @@ func TestWorkerCallers(t *testing.T) {
 
 // truncate is a statement truncating a table, which row-level security doesn't cover.
 var truncate = regexp.MustCompile(`(?i)\bTRUNCATE\s+(TABLE\s+)?[a-z_"]`)
+
+// systemCallers are the files that act as the system in a workspace (access.AsSystem), reaching every record past the
+// record level: work nobody asked for, an event's handler, a job, a sweep. Each is listed here, by its path, so adding
+// one is a reviewed change; a request's handler never belongs here.
+var systemCallers = map[string]bool{
+	"internal/purge/purge.go": true, // a deleted workspace's rows, every one
+}
+
+// Only the listed files act as the system (access.AsSystem); tests may too.
+func TestSystemCallers(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "web" || strings.HasPrefix(d.Name(), ".")) && path != root {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		if strings.HasPrefix(rel, "internal/access/") {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if s, ok := n.(*ast.SelectorExpr); ok && s.Sel.Name == "AsSystem" && !systemCallers[rel] {
+				t.Errorf("%s acts as the system (access.AsSystem): list it in systemCallers if it's work nobody "+
+					"asked for, never a request's handler", rel)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

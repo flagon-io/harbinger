@@ -192,31 +192,35 @@ the same set.
 
 ### The record level
 
-An object turns the record level on when it's registered (`RecordAccess: true`), and its table then has:
+An object turns the record level on when its service registers it (`access.ProtectRecords`, naming its table), and
+its table then has:
 
 - `owner_id uuid`, a member, and `team_id uuid`, a team, either null;
-- a restrictive policy for each of `SELECT`, `UPDATE` and `DELETE`, beside the tenant's permissive one, so both must
-  pass;
+- a restrictive policy for each of `SELECT`, `INSERT`, `UPDATE` and `DELETE`, beside the tenant's permissive one, so
+  both must pass;
 - shares, in the service's own `<schema>.record_shares`: a record shared with a person or a team, to read or to edit.
 
 What a transaction may reach is set by `database.InTenant` from the request's access, in the same statement as the
 tenant:
 
-| Setting        | What                                                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------------------- |
-| `app.user_id`  | The member, or empty for a principal with no person                                                           |
-| `app.team_ids` | Their teams and those below them, as a Postgres array                                                         |
-| `app.reach`    | Per action, the service's objects at each reach: `{"read": {"all": [...], "team": [...], "own": [...]}, ...}` |
+| Setting         | What                                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `app.member_id` | The member, or empty for a principal with no person                                                           |
+| `app.team_ids`  | Their teams and those below them, as a Postgres array                                                         |
+| `app.reach`     | Per action, the service's objects at each reach: `{"read": {"all": [...], "team": [...], "own": [...]}, ...}` |
 
-Each is set with `set_config(name, value, true)`, local to the transaction, so it never stays on a pooled connection
+`app.member_id` is its own setting, apart from `database.AsUser`'s `app.user_id`, so a policy that lets a person see
+their own rows across workspaces never widens inside one. Each is set with `set_config(name, value, true)`, in the
+same statement as `app.tenant_id`, local to the transaction, so it never stays on a pooled connection
 for the next caller and needs no session: the same reasoning as `app.tenant_id`
-([behind a transaction-mode pooler](events.md#behind-a-transaction-mode-pooler)). Only the service's own objects go in
-`app.reach`, so it stays small however many objects a workspace has, except in a service whose tables hold copies of
-every object's records (search, and [a record's life](records-life.md#who-may-see-it)'s `activity`, `tasks` and
-`files`): it declares so when it registers (`access.AllObjects`), and its transactions carry every object's reach.
+([behind a transaction-mode pooler](events.md#behind-a-transaction-mode-pooler)). Only protected objects go in
+`app.reach`, and only the actions the policies ask about (read, edit, delete and assign), so it stays small however
+many objects a workspace has: a service whose tables hold copies of other objects' records (search, and
+[a record's life](records-life.md#who-may-see-it)'s `activity`, `tasks` and `files`) reads the same setting.
 
-Each service's schema gets, from a migration source `internal/access` provides (as `internal/idempotency` provides
-its table), functions that read those settings and error when they aren't set, and a procedure that protects a table:
+Each service's schema gets, from a migration source `internal/recordaccess` provides (`recordaccess.Migrations`, a
+component, as `internal/jobs` provides its queue), functions that read those settings and error when `app.reach` isn't
+set, so a transaction begun without the request's access fails closed, and a procedure that protects a table:
 
 ```sql
 -- In a service's migration, once its table exists:
@@ -224,21 +228,25 @@ CALL crm.protect_records('crm.deals', 'crm.deal');
 
 -- which makes, for SELECT (and the same for UPDATE and DELETE with their actions):
 CREATE POLICY record_read ON crm.deals AS RESTRICTIVE FOR SELECT USING (
-  'crm.deal' = ANY ((SELECT crm.objects_at('read', 'all')))
-  OR (owner_id = (SELECT crm.current_user_id())
-      AND 'crm.deal' = ANY ((SELECT crm.objects_at('read', 'own'))))
-  OR (team_id = ANY ((SELECT crm.current_team_ids()))
-      AND 'crm.deal' = ANY ((SELECT crm.objects_at('read', 'team'))))
+  (SELECT crm.is_system())
+  OR 'crm.deal' = ANY ((SELECT crm.objects_at('read', 'all'))::text[])
+  OR (owner_id = (SELECT crm.current_member_id())
+      AND 'crm.deal' = ANY ((SELECT crm.objects_at('read', 'own'))::text[]))
+  OR (team_id = ANY ((SELECT crm.current_team_ids())::uuid[])
+      AND 'crm.deal' = ANY ((SELECT crm.objects_at('read', 'team'))::text[]))
   OR EXISTS (
     SELECT 1 FROM crm.record_shares s
     WHERE s.tenant_id = deals.tenant_id AND s.object = 'crm.deal' AND s.record_id = deals.id
-      AND (s.user_id = (SELECT crm.current_user_id()) OR s.team_id = ANY ((SELECT crm.current_team_ids())))
+      AND s.access = ANY ('{read,edit}'::text[])
+      AND (s.user_id = (SELECT crm.current_member_id()) OR s.team_id = ANY ((SELECT crm.current_team_ids())::uuid[]))
   )
 );
 ```
 
 - **Each setting is read once a statement.** The functions are `STABLE`, and each call is wrapped in a scalar
-  subquery, so Postgres evaluates it once, as an init plan, rather than once a row. `objects_at(action, 'own')` answers the objects at own reach or wider, so a team's reach includes
+  subquery, so Postgres evaluates it once, as an init plan, rather than once a row. The subquery is cast to its array
+  type (`::text[]`): without the cast, `x = ANY ((SELECT ...))` is a comparison with the subquery's rows, not with the
+  array's elements. `objects_at(action, 'own')` answers the objects at own reach or wider, so a team's reach includes
   the caller's own records.
 - **The generic table works the same.** Custom objects' records share one table in `records`, its object key a
   column; the policy compares that column rather than a constant, `object_key = ANY (...)`, which is why `app.reach`
@@ -246,21 +254,25 @@ CREATE POLICY record_read ON crm.deals AS RESTRICTIVE FOR SELECT USING (
 - **Writes stay in reach.** `UPDATE`'s new row is checked against edit's reach too, so a member who edits their own
   records can't hand one to someone else and keep editing it, unless they hold `<object>:assign`, which the policy's
   `WITH CHECK` also accepts. `INSERT` is checked at the edge (`:create`), and its `WITH CHECK` asks only that the new
-  row be in the caller's read reach, so `RETURNING` can't fail after the insert.
+  row be in the caller's read reach, so `RETURNING` can't fail after the insert. A share gives read, or read and edit;
+  never delete.
 - **The work nobody asked for runs as the system.** An event's handler, a job or a sweep reaches every record of its
-  workspace with `access.AsSystem(ctx)`, which sets `app.reach` to every object at `All`. It's explicit and greppable:
-  the boundaries test lists its callers, and a request's handler calling it fails the test.
-- **`harbinger migrate` checks it**, as it checks tenancy: a table registered with the record level whose three
-  policies are missing stops the migration.
+  workspace with `access.AsSystem(ctx)`, which sets `app.reach` to the system's, every protected object at `All`. It's
+  explicit and greppable: internal/service's boundaries test lists the files that call it (a workspace's purge, today),
+  and fails on any other.
+- **`harbinger migrate` checks it**, as it checks tenancy: a table registered with the record level whose four
+  policies are missing stops the migration (`database.UnprotectedRecords`).
 - **Indexes**: `(tenant_id, owner_id)` and `(tenant_id, team_id)` on the table; `(tenant_id, object, record_id)` and
   `(tenant_id, user_id)` and `(tenant_id, team_id)` on its shares. A list filtered to "mine" or "my team's" is then an
   index scan the policy agrees with.
 
-**Sharing** is the owning service's operation, made for every object with the record level by `internal/access`:
-a record's `.../shares` beside its own path (for `records`',
-`POST /workspaces/{workspaceId}/objects/{objectId}/records/{recordId}/shares`, with a person or a team, `read` or
-`edit`), listed and removed beside it. Sharing needs edit's reach on the record and `<object>:share`. A share records `record.shared` and
-`record.unshared`, which search follows.
+**Sharing** is the owning service's operation, made for every object with the record level by `internal/recordaccess`
+(`recordaccess.For(pool, object)`: its operations, described once, and their handlers' work): a record's `.../shares`
+beside its own path (for `records`', `POST /workspaces/{workspaceId}/objects/{objectId}/records/{recordId}/shares`,
+with a person or a team, `read` or `edit`), listed and removed beside it. Listing needs the record readable; sharing
+and taking a share back need `<object>:share` and edit's reach on the record, which locking it for update asks the
+policy. Sharing with the same person or team again changes what they may do. The `record.shared` and
+`record.unshared` events, which search follows, come with search.
 
 **The readable check.** A service that keeps something under another service's record (a comment, a file, a task)
 asks the owner whether the caller may read it, and never keeps an answer of its own: `internal/access` gives every
@@ -471,7 +483,12 @@ Each is one pull request, with its tests.
    without their grants and parent; and the settings pages show neither (step 9).
 6. `feat(database)`: the record level: `InTenant` setting the access, `AsSystem`, the migration source with its
    functions, `protect_records` and `record_shares`, share operations, and the `harbinger migrate` check; the example
-   service's notes turning it on as the reference.
+   service's notes turning it on as the reference. The platform's half is done: `access.ProtectRecords` and
+   `Settings`, `InTenant` setting them, `AsSystem` with the boundaries test listing its callers,
+   `internal/recordaccess` (its component, its policies, its shares) and `database.UnprotectedRecords` in
+   `harbinger migrate`; the example's notes carry their owner and team. Left, a deploy apart since a policy can't run
+   beside code that sets no reach: notes calling `protect_records`, registered as protected, with their share
+   operations.
 7. `feat(fields)`: the field level in `internal/fields`' projection, filters, exports and public events, and its house
    rule test. With objects and fields' first object.
 8. `feat(apps)`: installation tokens' permissions from their scopes, and apps' declared permissions in the manifest.
