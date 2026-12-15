@@ -180,6 +180,14 @@ by its team may ask for no scope beyond its manifest's; the authorization server
     "events": ["crm.deal.created", "crm.deal.closed"],
     "webhook_url": "https://scheduler.example.com/harbinger/webhooks"
   },
+  "permissions": [
+    {
+      "name": "field-scheduler.visit:plan",
+      "description": "Plan visits for the workspace's crews.",
+      "scope": "crm.deals:write",
+      "admins": true
+    }
+  ],
   "tools": [
     {
       "name": "plan-visit",
@@ -222,6 +230,9 @@ What validation enforces, at publish and again at load:
   fragments. Custom schemes wait for registered native apps (phase 2), which will say so in the manifest.
 - An app asks for `oauth`, `installation` or both. Tools and extensions need `installation`, since they act within
   one. An extension has a `bundle` (a relative path inside it) or a `url`, never both.
+- `permissions` declares the app's own permissions, which roles and teams grant where it's installed
+  ([declaring permissions](permissions.md#declaring-permissions)): each named under the app's slug and never one the
+  core declares, unique, described, with one of the installation's scopes, at most 50. They need `installation`.
 - `connect_origins` lists every origin an extension may talk to. It's shown at install, and it becomes the bundle's
   `connect-src` ([Hosted UI extensions](#hosted-ui-extensions)).
 
@@ -401,7 +412,7 @@ Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
   "token_endpoint": "https://api.useharbinger.com/oauth/token",
   "revocation_endpoint": "https://api.useharbinger.com/oauth/revoke",
   "response_types_supported": ["code"],
-  "grant_types_supported": ["authorization_code", "refresh_token"],
+  "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
   "code_challenge_methods_supported": ["S256"],
   "token_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
   "revocation_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
@@ -415,7 +426,7 @@ Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
 There's no `registration_endpoint`: see [client registration](#client-registration). A registered app's client is
 confidential, and proves itself at the token and revocation endpoints with one of its `hbk_` secrets by HTTP Basic
 (`client_secret_basic`, RFC 6749 §2.3.1); a secret in the form's body is refused. Phase 2 adds `private_key_jwt` to the
-auth methods, and `client_credentials` to the grants.
+auth methods. The `client_credentials` grant mints [installation tokens](#installable-apps).
 
 ### Client registration
 
@@ -649,7 +660,7 @@ What changes:
 
 | Step       | Change                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hbw_` to tenants' client, and `hba_` (later `hbi_`) to apps' client, which proves it over HTTP and returns the principal, its grant included, so the edge's later checks ask nothing more. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.      |
+| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hbw_` to tenants' client, and `hba_` and `hbi_` to apps' client, which proves it over HTTP and returns the principal, its grant included, so the edge's later checks ask nothing more. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.          |
 | Principal  | `auth.Principal` gains `App`, `Authorization`, `Resource` and the grant's workspaces, and later `Installation`. Its new `InWorkspace(id)` is true for a session or personal access token, the grant's answer for an OAuth token, and false for a kind it doesn't know, so it fails closed. `PrincipalFrom` takes a principal with no user ([below](#the-principal-with-no-user)), and `UserFrom` keeps requiring one. |
 | Resource   | A token's resource must be the route's: the MCP server and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                                       |
 | What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`.            |
@@ -873,12 +884,17 @@ public one is listed, found and installed from a listing, and how Harbinger's ow
   most 10 minutes, `iss` its client ID, `aud` the token endpoint, a `jti` used once. We hold only the public keys,
   several at once for rotation. With it, the app lists its installations (`GET /installations`) and mints installation
   tokens.
-- **Installation tokens.** `POST /workspaces/{workspaceId}/installations/{installationId}/access-tokens`, with the
-  app's JWT, returns an `hbi_` for an hour. It may ask for fewer scopes than the installation's. The edge proves it
-  through the installation's row, read in that workspace's tenant, and checks the path's workspace is the
-  installation's. Anything else is 404. Its principal has no user, like a workspace access token's
-  ([the principal with no user](#the-principal-with-no-user)): `auth.Workspace` gains an `{installation_token:
-scopes}` alternative, and operations that make sense only for a person, which declare `auth.User`, don't take it.
+- **Installation tokens** (built). The app mints one at the token endpoint by the client credentials grant (RFC 6749
+  §4.4): `grant_type=client_credentials` and `installation_id`, authenticated as its confidential client with a client
+  secret by HTTP Basic, until its signed key (`private_key_jwt`) lands. It gets an `hbi_` for an hour, with no refresh
+  token: it mints another. It may ask for fewer scopes than the installation's (`scope`). Another app's installation,
+  or one that isn't on, is `invalid_grant`, the same answer for both. Apps prove it through the token's row, then the
+  installation's, read in that workspace's tenant; a suspended or uninstalled installation's tokens stop at once, and
+  its scopes are what it was minted with that the installation still holds. The path's workspace must be the
+  installation's; anything else is 404. Its principal has no user, like a workspace access token's
+  ([the principal with no user](#the-principal-with-no-user)): `auth.Workspace` has an `{installation_token: scopes}`
+  alternative, and operations that make sense only for a person, which declare `auth.User`, don't take it. What it may
+  do is its scopes' permissions and its app's own ([tokens, apps and agents](permissions.md#tokens-apps-and-agents)).
 - **User-to-server.** The app's OAuth client runs the same authorization code flow. The `hba_` it gets carries the
   installation, and the edge allows an operation only within **the person's grant ∩ the installation's scopes**, in
   workspaces where **the person is a member ∩ the app is installed**.
@@ -1117,7 +1133,9 @@ a tenant.
     built.
 20. Installations: schema with row-level security, installing (owner or admin), upgrade requests for third-party
     apps, and Harbinger's own kept on their current version. Built.
-21. Installation tokens (`hbi_`), the edge's installation principal, and per-installation rate limits.
+21. Installation tokens (`hbi_`), the edge's installation principal, and per-installation rate limits. Built: the
+    tokens, minted by the client credentials grant with a client secret, and the principal; the rate limit counts an
+    installation as one caller. Left: minting with the app's JWT (item 19).
 22. User-to-server tokens: the intersection at the edge.
 23. The event catalog, the outbox, and the webhooks service's delivery and signing.
 24. Installation subscriptions, Workspace settings › Installed apps, and Developer settings › Apps in www. The pages

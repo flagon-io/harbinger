@@ -70,6 +70,15 @@ until it's revoked: give every token an expiry unless you have a reason not to.
 Either is shown once, when it's made, and is sent the way a session's token is. A token that's expired or revoked is
 401, on any request.
 
+### Tokens for installed apps
+
+An app installed on a workspace acts as itself there with an **installation token** (`hbi_`). It mints one at
+`POST /oauth/token` by the client credentials grant: `grant_type=client_credentials` and `installation_id`, with its
+client ID and one of its client secrets by HTTP Basic, and optionally `scope`, fewer scopes than the installation's.
+The token works for an hour, in that workspace alone (any other is 404), and isn't refreshed: mint another. It may do
+what its scopes cover, and what the app's own permissions allow, never what only a person or an owner may (403).
+Suspending or uninstalling the app stops its tokens at once (401).
+
 Signing in is limited. An address may have 10 passwords tried in 15 minutes, and one network may try 30 times in 15
 minutes, whatever the addresses. Past either, the answer is 429 with `Retry-After`, the seconds to wait; a code sent by
 email still signs in when an address's passwords are limited.

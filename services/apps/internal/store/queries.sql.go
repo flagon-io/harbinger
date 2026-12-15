@@ -39,6 +39,26 @@ func (q *Queries) AccessTokenFamily(ctx context.Context, tokenHash []byte) (Acce
 	return i, err
 }
 
+const actAsNoApp = `-- name: ActAsNoApp :exec
+SELECT set_config('app.app_id', '', true)
+`
+
+// The transaction no longer acts as an app: what follows is in a tenant alone.
+func (q *Queries) ActAsNoApp(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, actAsNoApp)
+	return err
+}
+
+const actInTenant = `-- name: ActInTenant :exec
+SELECT set_config('app.tenant_id', $1::uuid::text, true)
+`
+
+// The workspace the transaction acts in from here on: what a write to a tenant's row needs.
+func (q *Queries) ActInTenant(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, actInTenant, tenantID)
+	return err
+}
+
 const addAuthorizationWorkspace = `-- name: AddAuthorizationWorkspace :execrows
 INSERT INTO apps.authorization_workspaces (tenant_id, authorization_id, user_id, client_id)
 VALUES ($1, $2, $3, $4)
@@ -197,6 +217,31 @@ type AddSeededVersionParams struct {
 func (q *Queries) AddSeededVersion(ctx context.Context, arg AddSeededVersionParams) error {
 	_, err := q.db.Exec(ctx, addSeededVersion, arg.ID, arg.AppID, arg.Manifest)
 	return err
+}
+
+const appInstallation = `-- name: AppInstallation :one
+
+SELECT i.tenant_id, i.id, i.scopes
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+WHERE i.id = $1 AND i.status = 'active' AND a.status = 'active'
+`
+
+type AppInstallationRow struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Scopes   []string
+}
+
+// Installation tokens (installtokens.go): minted by the app, as itself (app.app_id) to find its installation, then in
+// the installation's tenant; found by the edge holding the token (HoldToken), then in its tenant.
+// As its app (app.app_id): its installation with this ID, in whichever workspace, while it's on: active, of an active
+// app.
+func (q *Queries) AppInstallation(ctx context.Context, id uuid.UUID) (AppInstallationRow, error) {
+	row := q.db.QueryRow(ctx, appInstallation, id)
+	var i AppInstallationRow
+	err := row.Scan(&i.TenantID, &i.ID, &i.Scopes)
+	return i, err
 }
 
 const appInstallations = `-- name: AppInstallations :many
@@ -877,6 +922,30 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 	return id, err
 }
 
+const createInstallationToken = `-- name: CreateInstallationToken :one
+INSERT INTO apps.installation_tokens (installation_id, token_hash, scopes)
+VALUES ($1, $2, $3)
+RETURNING id, expires_at
+`
+
+type CreateInstallationTokenParams struct {
+	InstallationID uuid.UUID
+	TokenHash      []byte
+	Scopes         []string
+}
+
+type CreateInstallationTokenRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) CreateInstallationToken(ctx context.Context, arg CreateInstallationTokenParams) (CreateInstallationTokenRow, error) {
+	row := q.db.QueryRow(ctx, createInstallationToken, arg.InstallationID, arg.TokenHash, arg.Scopes)
+	var i CreateInstallationTokenRow
+	err := row.Scan(&i.ID, &i.ExpiresAt)
+	return i, err
+}
+
 const createListingRevision = `-- name: CreateListingRevision :one
 INSERT INTO apps.listing_revisions (app_id, name, summary, description, categories, submitted_by)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -1217,6 +1286,17 @@ func (q *Queries) ForgetMetadata(ctx context.Context, clientID string) error {
 	return err
 }
 
+const holdToken = `-- name: HoldToken :exec
+SELECT set_config('app.token_hash', encode($1::bytea, 'hex'), true)
+`
+
+// The token the transaction holds, by its hash: what lets it see that token's row alone, whatever its workspace, before
+// anyone knows whose it is (the table's policy).
+func (q *Queries) HoldToken(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, holdToken, tokenHash)
+	return err
+}
+
 const installableApp = `-- name: InstallableApp :one
 
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
@@ -1530,6 +1610,42 @@ func (q *Queries) InstalledApps(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, slug)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const installedPermissions = `-- name: InstalledPermissions :many
+SELECT a.slug, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.status = 'active' AND a.status = 'active' AND jsonb_array_length(COALESCE(v.manifest -> 'permissions', '[]')) > 0
+ORDER BY a.slug
+`
+
+type InstalledPermissionsRow struct {
+	Slug     string
+	Manifest []byte
+}
+
+// The workspace's installations that are on and whose accepted version declares permissions of its own, with that
+// version's manifest: what the workspace's roles and teams may grant, by app slug.
+func (q *Queries) InstalledPermissions(ctx context.Context) ([]InstalledPermissionsRow, error) {
+	rows, err := q.db.Query(ctx, installedPermissions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstalledPermissionsRow
+	for rows.Next() {
+		var i InstalledPermissionsRow
+		if err := rows.Scan(&i.Slug, &i.Manifest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2014,6 +2130,64 @@ func (q *Queries) LiveClientSecrets(ctx context.Context, clientID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const liveInstallation = `-- name: LiveInstallation :one
+SELECT i.app_id, a.slug, i.scopes, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.id = $1 AND i.status = 'active' AND a.status = 'active'
+`
+
+type LiveInstallationRow struct {
+	AppID    uuid.UUID
+	Slug     string
+	Scopes   []string
+	Manifest []byte
+}
+
+// In its tenant: the installation, while it's on (active, of an active app), with its app's slug, the scopes it holds
+// now and its accepted version's manifest.
+func (q *Queries) LiveInstallation(ctx context.Context, id uuid.UUID) (LiveInstallationRow, error) {
+	row := q.db.QueryRow(ctx, liveInstallation, id)
+	var i LiveInstallationRow
+	err := row.Scan(
+		&i.AppID,
+		&i.Slug,
+		&i.Scopes,
+		&i.Manifest,
+	)
+	return i, err
+}
+
+const liveInstallationToken = `-- name: LiveInstallationToken :one
+SELECT id, tenant_id, installation_id, scopes, created_at, expires_at FROM apps.installation_tokens
+WHERE token_hash = $1 AND expires_at > now()
+`
+
+type LiveInstallationTokenRow struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	InstallationID uuid.UUID
+	Scopes         []string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
+// An installation token by its hash, while it works: unexpired. Run holding it (HoldToken).
+func (q *Queries) LiveInstallationToken(ctx context.Context, tokenHash []byte) (LiveInstallationTokenRow, error) {
+	row := q.db.QueryRow(ctx, liveInstallationToken, tokenHash)
+	var i LiveInstallationTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.InstallationID,
+		&i.Scopes,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const lockAuthorizationByID = `-- name: LockAuthorizationByID :one
@@ -3216,6 +3390,16 @@ type SupersedeListingRevisionsParams struct {
 // In the publisher's tenant: the app's revisions published before this one.
 func (q *Queries) SupersedeListingRevisions(ctx context.Context, arg SupersedeListingRevisionsParams) error {
 	_, err := q.db.Exec(ctx, supersedeListingRevisions, arg.AppID, arg.Keep)
+	return err
+}
+
+const sweepInstallationTokens = `-- name: SweepInstallationTokens :exec
+DELETE FROM apps.installation_tokens WHERE installation_id = $1 AND expires_at <= now()
+`
+
+// In its tenant: the installation's tokens that have expired, which nothing finds again.
+func (q *Queries) SweepInstallationTokens(ctx context.Context, installationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, sweepInstallationTokens, installationID)
 	return err
 }
 

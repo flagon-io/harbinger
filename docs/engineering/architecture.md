@@ -802,6 +802,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `oat`          | An app's OAuth access token's record, never the token.                                |
 | `install`      | An app installed on a workspace.                                                      |
 | `installreq`   | A member's request to install an app, or to upgrade one.                              |
+| `itok`         | An installed app's installation token's record, never the token.                      |
 | `webhook`      | One of a workspace's webhooks: an endpoint it sends events to.                        |
 | `event`        | An event a webhook is sent: its `webhook-id`, the same on every attempt.              |
 | `delivery`     | One event's delivery to one webhook.                                                  |

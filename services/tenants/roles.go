@@ -25,6 +25,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -57,6 +58,20 @@ func (s *Service) registerRoles(api huma.API, tags []string) {
 			"them (25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
 			"(rel=\"next\").",
 	}, s.listPermissions)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-workspace-permissions", Security: auth.User(scope.MembersRead),
+		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/permissions", Tags: tags,
+		Summary: "List what a workspace's roles may grant",
+		Description: "Every permission a role or a team may grant in the workspace: the install's catalog, as " +
+			"`GET /permissions` lists it, and the permissions the apps installed on the workspace declare of their " +
+			"own, each with its `app`. An app's own acts on no records, so it's granted at all alone; owners hold " +
+			"every one, and admins and members those its app says. An app suspended or uninstalled declares none " +
+			"here, and a grant of one holds nothing until it's on again. A restricted field's permissions aren't " +
+			"listed: they're granted by name (`<object>.<field>:read` or `:edit`). Any member may list them. A page " +
+			"at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's " +
+			"URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
+	}, s.listWorkspacePermissions)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-roles", Security: auth.User(scope.MembersRead),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/roles", Tags: tags,
@@ -142,6 +157,7 @@ type PermissionBody struct {
 	Reaches     []string `json:"reaches" doc:"The reaches it can be granted at: own, team and all for an object's, all alone otherwise." example:"[\"own\",\"team\",\"all\"]"`
 	Admins      string   `json:"admins" enum:"none,own,team,all" doc:"What the built-in admin role holds of it." example:"all"`
 	Members     string   `json:"members" enum:"none,own,team,all" doc:"What the built-in member role holds of it." example:"none"`
+	App         *string  `json:"app" nullable:"true" doc:"The installed app that declares it, by slug, or null: one of the install's services does." example:"null"`
 }
 
 // RoleGrant is a permission a role grants, at its reach.
@@ -194,6 +210,11 @@ type RolePath struct {
 }
 
 type listPermissionsInput struct{ httpapi.Page }
+
+type listWorkspacePermissionsInput struct {
+	httpapi.InWorkspace
+	httpapi.Page
+}
 
 type listPermissionsOutput struct {
 	Link string           `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
@@ -262,9 +283,9 @@ var (
 	errBuiltinRole = invalid("path.roleId", "is a built-in role: those never change")
 )
 
-// grantsOf is grants as a membership carries them (auth.Membership.Grants), checked against the catalog
-// (access.CheckGrants), each refusal on field.
-func grantsOf(field string, grants []RoleGrant) (map[string]string, error) {
+// grantsOf is grants as a membership carries them (auth.Membership.Grants), checked against the catalog and apps, the
+// permissions the workspace's installed apps declare (access.CheckGrants), each refusal on field.
+func grantsOf(field string, grants []RoleGrant, apps ...access.Permission) (map[string]string, error) {
 	out := make(map[string]string, len(grants))
 	for _, g := range grants {
 		if _, twice := out[g.Permission]; twice {
@@ -272,7 +293,7 @@ func grantsOf(field string, grants []RoleGrant) (map[string]string, error) {
 		}
 		out[g.Permission] = g.Reach
 	}
-	if _, err := access.CheckGrants(out); err != nil {
+	if _, err := access.CheckGrants(out, apps...); err != nil {
 		return nil, invalid(field, err.Error())
 	}
 	return out, nil
@@ -311,11 +332,11 @@ func isBuiltin(key auth.Role) bool { return validRole(key) }
 
 // roleAccess is what the role with this key holds in q's workspace, and its ID when it's one of the workspace's own:
 // a built-in role's, from the catalog, or the published version of one of the workspace's own. One that's neither,
-// or one not yet published, is errNotARole on field.
-func roleAccess(ctx context.Context, q *store.Queries, key auth.Role, field string) (access.Access, *uuid.UUID,
-	error) {
+// or one not yet published, is errNotARole on field. apps are the permissions the workspace's installed apps declare.
+func roleAccess(ctx context.Context, q *store.Queries, key auth.Role, field string, apps ...access.Permission) (
+	access.Access, *uuid.UUID, error) {
 	if isBuiltin(key) {
-		return access.Builtin(key), nil, nil
+		return access.Builtin(key, apps...), nil, nil
 	}
 	r, err := q.RoleByKey(ctx, string(key))
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && r.PublishedVersion == nil {
@@ -329,7 +350,7 @@ func roleAccess(ctx context.Context, q *store.Queries, key auth.Role, field stri
 	if err != nil {
 		return access.Access{}, nil, err
 	}
-	return access.Compile(auth.Membership{Role: key, Grants: grants}), &r.ID, nil
+	return access.Compile(auth.Membership{Role: key, Grants: grants}, apps...), &r.ID, nil
 }
 
 // publishedGrants is what the published version of q's workspace's role with this ID grants.
@@ -363,9 +384,41 @@ func memberGrants(ctx context.Context, q *store.Queries, user uuid.UUID, role au
 }
 
 func (s *Service) listPermissions(ctx context.Context, in *listPermissionsInput) (*listPermissionsOutput, error) {
-	admin, member := access.Builtin(auth.RoleAdmin), access.Builtin(auth.RoleMember)
+	out, link, err := page(ctx, in.Page, permissionBodies(nil), func(_ int, p PermissionBody) string { return p.Name })
+	if err != nil {
+		return nil, err
+	}
+	return &listPermissionsOutput{Link: link, Body: out}, nil
+}
+
+func (s *Service) listWorkspacePermissions(ctx context.Context, in *listWorkspacePermissionsInput) (
+	*listPermissionsOutput, error) {
+	if _, _, err := inWorkspace(ctx); err != nil {
+		return nil, err
+	}
+	var installed []appsclient.AppPermission
+	if s.apps != nil {
+		m, _ := auth.MembershipFrom(ctx)
+		var err error
+		if installed, err = s.apps.InstalledPermissions(ctx, m.Workspace); err != nil {
+			return nil, err
+		}
+	}
+	out, link, err := page(ctx, in.Page, permissionBodies(installed),
+		func(_ int, p PermissionBody) string { return p.Name })
+	if err != nil {
+		return nil, err
+	}
+	return &listPermissionsOutput{Link: link, Body: out}, nil
+}
+
+// permissionBodies is the catalog, and installed, the permissions of the apps a workspace has on, as the API shows
+// them, by name.
+func permissionBodies(installed []appsclient.AppPermission) []PermissionBody {
+	apps := appsclient.AccessPermissions(installed)
+	admin, member := access.Builtin(auth.RoleAdmin, apps...), access.Builtin(auth.RoleMember, apps...)
 	out := []PermissionBody{}
-	for _, p := range access.Declared() {
+	for _, p := range append(access.Declared(), apps...) {
 		b := PermissionBody{Name: p.Name, Description: p.Description, Scope: p.Scope, Action: string(p.Action),
 			Reaches: []string{access.All.String()}, Admins: admin.Reach(p.Name).String(),
 			Members: member.Reach(p.Name).String()}
@@ -374,13 +427,29 @@ func (s *Service) listPermissions(ctx context.Context, in *listPermissionsInput)
 			b.Object = &object
 			b.Reaches = []string{access.Own.String(), access.Team.String(), access.All.String()}
 		}
+		if i := slices.IndexFunc(installed, func(a appsclient.AppPermission) bool { return a.Name == p.Name }); i >= 0 {
+			app := installed[i].App
+			b.App = &app
+		}
 		out = append(out, b)
 	}
-	out, link, err := page(ctx, in.Page, out, func(_ int, p PermissionBody) string { return p.Name })
+	slices.SortFunc(out, func(a, b PermissionBody) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// appPermissions is what the apps the request's workspace has on declare of their own (apps' client): what its roles
+// and teams may grant there beside the catalog, and what a member's access compiles with. None outside a workspace,
+// or without apps' client, so a grant of one is no grant: it fails closed.
+func (s *Service) appPermissions(ctx context.Context) ([]access.Permission, error) {
+	m, ok := auth.MembershipFrom(ctx)
+	if !ok || s.apps == nil {
+		return nil, nil
+	}
+	installed, err := s.apps.InstalledPermissions(ctx, m.Workspace)
 	if err != nil {
 		return nil, err
 	}
-	return &listPermissionsOutput{Link: link, Body: out}, nil
+	return appsclient.AccessPermissions(installed), nil
 }
 
 // rolesIn runs fn in the request's workspace: who's asking, their membership, and the workspace's queries.
@@ -536,10 +605,13 @@ func (s *Service) createRole(ctx context.Context, in *createRoleInput) (*created
 	if b.From != "" && b.Grants != nil {
 		return nil, invalid("body.from", "is for starting from a role's grants: send it or grants, not both")
 	}
+	apps, err := s.appPermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	grants := map[string]string{}
 	if b.Grants != nil {
-		var err error
-		if grants, err = grantsOf("body.grants", b.Grants); err != nil {
+		if grants, err = grantsOf("body.grants", b.Grants, apps...); err != nil {
 			return nil, err
 		}
 	}
@@ -571,7 +643,7 @@ func (s *Service) createRole(ctx context.Context, in *createRoleInput) (*created
 			return err
 		}
 		if b.From != "" {
-			from, _, err := roleAccess(ctx, q, auth.Role(b.From), "body.from")
+			from, _, err := roleAccess(ctx, q, auth.Role(b.From), "body.from", apps...)
 			if err != nil {
 				return err
 			}
@@ -658,7 +730,11 @@ func (s *Service) updateRole(ctx context.Context, in *updateRoleInput) (*roleOut
 	}
 	var grants []byte
 	if in.Body.Grants.Sent {
-		checked, err := grantsOf("body.grants", in.Body.Grants.Value)
+		apps, err := s.appPermissions(ctx)
+		if err != nil {
+			return nil, err
+		}
+		checked, err := grantsOf("body.grants", in.Body.Grants.Value, apps...)
 		if err != nil {
 			return nil, err
 		}
@@ -720,6 +796,10 @@ func (s *Service) publishRole(ctx context.Context, in *publishRoleInput) (*roleO
 	if err != nil {
 		return nil, err
 	}
+	apps, err := s.appPermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var role Role
 	err = s.rolesIn(ctx, func(tx pgx.Tx, q *store.Queries, user uuid.UUID, m auth.Membership) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
@@ -740,12 +820,13 @@ func (s *Service) publishRole(ctx context.Context, in *publishRoleInput) (*roleO
 		for _, g := range before.Draft.Grants {
 			draft[g.Permission] = g.Reach
 		}
-		// A permission taken away since the draft was saved, or a reach no longer allowed, is refused here.
-		grants, err := access.CheckGrants(draft)
+		// A permission taken away since the draft was saved (an app uninstalled), or a reach no longer allowed, is
+		// refused here.
+		grants, err := access.CheckGrants(draft, apps...)
 		if err != nil {
 			return invalid("path.roleId", "has a draft that can't be published: "+err.Error())
 		}
-		self := access.Compile(m)
+		self := access.Compile(m, apps...)
 		if name, beyond := grants.Beyond(self); beyond {
 			return huma.Error403Forbidden("This role grants " + name + " wider than you hold it: nobody publishes " +
 				"a role granting what they don't hold.")
@@ -826,8 +907,12 @@ func heldRole(n int64) error {
 }
 
 func (s *Service) getMemberAccess(ctx context.Context, in *MemberPath) (*memberAccessOutput, error) {
+	apps, err := s.appPermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out MemberAccess
-	err := s.rolesIn(ctx, func(_ pgx.Tx, q *store.Queries, user uuid.UUID, m auth.Membership) error {
+	err = s.rolesIn(ctx, func(_ pgx.Tx, q *store.Queries, user uuid.UUID, m auth.Membership) error {
 		target := in.MemberID.UUID()
 		if target != user && !can(m, manageRoles) {
 			return errForbidden("see what another member may do")
@@ -843,7 +928,7 @@ func (s *Service) getMemberAccess(ctx context.Context, in *MemberPath) (*memberA
 		if err != nil {
 			return err
 		}
-		role := access.Compile(auth.Membership{Role: auth.Role(row.Role), Grants: grants})
+		role := access.Compile(auth.Membership{Role: auth.Role(row.Role), Grants: grants}, apps...)
 		through, err := q.MemberTeamGrants(ctx, target)
 		if err != nil {
 			return err
@@ -853,8 +938,9 @@ func (s *Service) getMemberAccess(ctx context.Context, in *MemberPath) (*memberA
 			out.Grants = append(out.Grants, AccessGrant{Permission: g.Permission, Reach: g.Reach, From: "role"})
 		}
 		for _, g := range through {
-			if _, declared := access.Lookup(g.Permission); !declared {
-				continue // a permission an app took away since the team was given it
+			if _, declared := access.Lookup(g.Permission); !declared && !slices.ContainsFunc(apps,
+				func(p access.Permission) bool { return p.Name == g.Permission }) {
+				continue // a permission an app took away since the team was given it, or an app uninstalled
 			}
 			team := typeid.TeamID(g.TeamID)
 			out.Grants = append(out.Grants, AccessGrant{Permission: g.Permission, Reach: g.Reach, From: "team",

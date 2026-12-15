@@ -619,14 +619,15 @@ func (t teller) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]apps
 	return out, nil
 }
 
-// credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps, a
-// workspace access token (hbw_) to tenants, each through its client; anything else, a session's token or a personal
-// access token, to identity.
+// credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) or an
+// installation token (hbi_) to apps, a workspace access token (hbw_) to tenants, each through its client; anything
+// else, a session's token or a personal access token, to identity.
 type credentials struct{ identity, apps, tenants auth.Credentials }
 
 func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
 	switch {
-	case strings.HasPrefix(secret, credential.AccessTokenPrefix):
+	case strings.HasPrefix(secret, credential.AccessTokenPrefix),
+		strings.HasPrefix(secret, credential.InstallationTokenPrefix):
 		return c.apps.Authenticate(ctx, secret)
 	case strings.HasPrefix(secret, credential.WorkspaceTokenPrefix):
 		return c.tenants.Authenticate(ctx, secret)

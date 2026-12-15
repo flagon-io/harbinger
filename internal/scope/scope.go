@@ -2,7 +2,7 @@
 // which kinds of credential may hold one. A session holds every scope; a personal access token holds those its maker
 // chose, from those a token may hold; an OAuth access token those its person granted, from the same. A workspace
 // access token, which acts as its workspace rather than as a person, holds only workspace scopes, and of those only
-// what makes sense without a person: never a user scope, nor one whose operations name who did it (an invitation's
+// what makes sense without a person (an installation token, acting as an installed app, holds the same): never a user scope, nor one whose operations name who did it (an invitation's
 // sender).
 //
 // Every scope has a level: a user scope acts on the person (their account, the list of their workspaces), and a
@@ -178,8 +178,9 @@ const (
 // tokens acting as the person, made by them or granted to an app.
 var tokens = []credential.Kind{credential.Session, credential.PersonalAccessToken, credential.OAuthAccessToken}
 
-// workspaceTokens are those, and a workspace's own token too: for a workspace scope that needs no person behind it.
-var workspaceTokens = append(slices.Clone(tokens), credential.WorkspaceAccessToken)
+// workspaceTokens are those, and the tokens acting with no person too, a workspace's own and an installed app's: for a
+// workspace scope that needs no person behind it.
+var workspaceTokens = append(slices.Clone(tokens), credential.WorkspaceAccessToken, credential.InstallationToken)
 
 var catalog = []Scope{
 	{Name: UserRead, Description: "Read your own account: your name and your addresses.", Level: LevelUser,

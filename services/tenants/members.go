@@ -166,6 +166,10 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 	}
 	user := p.User
 	to := in.Body.Role
+	apps, err := s.appPermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var row store.SetRoleRow
 	err = s.changeMembers(ctx, caller.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		current, err := q.Member(ctx, target)
@@ -180,7 +184,7 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 			return err
 		}
 		from := auth.Role(current.Role)
-		toAccess, toID, err := roleAccess(ctx, q, to, "body.role")
+		toAccess, toID, err := roleAccess(ctx, q, to, "body.role", apps...)
 		if err != nil {
 			return err
 		}
@@ -188,7 +192,7 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if err != nil {
 			return err
 		}
-		fromAccess := access.Compile(auth.Membership{Role: from, Grants: fromGrants})
+		fromAccess := access.Compile(auth.Membership{Role: from, Grants: fromGrants}, apps...)
 		_, widening := toAccess.Beyond(fromAccess)
 		lowering := target == user && !widening
 		if !lowering {
@@ -196,7 +200,7 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 				return errForbidden("give or change that role")
 			}
 			// Nobody gives a role holding more than they do, nor changes someone who holds more than they do.
-			mine := access.Compile(self)
+			mine := access.Compile(self, apps...)
 			if name, beyond := toAccess.Beyond(mine); beyond {
 				return huma.Error403Forbidden("That role holds " + name + " wider than you do: nobody gives a " +
 					"role holding what they don't hold.")
@@ -276,7 +280,7 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 			return errors.New("tenants: no apps client to tell of a departure (WithApps)")
 		}
 		d := appsclient.Departure{User: typeid.UserID(target), Workspace: typeid.WorkspaceID(caller.Workspace), By: typeid.UserID(user)}
-		if p.AsWorkspace() {
+		if p.AsWorkspace() && !p.AsInstallation() {
 			d.ByWorkspaceAccessToken = typeid.WorkspaceAccessTokenID(p.CredentialID)
 		}
 		if err := s.apps.Depart(ctx, d); err != nil {

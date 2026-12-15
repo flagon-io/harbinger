@@ -209,8 +209,9 @@ func (a Access) Conflicts() [][2]string {
 
 // Builtin is what a built-in role holds: an owner every permission at All, and every restricted field; an admin and a
 // member each permission's Admins and Members reach, and an admin every restricted field not kept for owners. A role
-// that isn't built in holds nothing.
-func Builtin(role auth.Role) Access {
+// that isn't built in holds nothing. apps are the permissions the workspace's installed apps declare (AppPermissions),
+// held as the catalog's are.
+func Builtin(role auth.Role, apps ...Permission) Access {
 	a := Access{Grants: map[string]Reach{}}
 	switch role {
 	case auth.RoleOwner:
@@ -219,7 +220,7 @@ func Builtin(role auth.Role) Access {
 		a.Fields = AdminFields
 	case auth.RoleMember:
 	}
-	for _, p := range Declared() {
+	for _, p := range append(Declared(), apps...) {
 		r := None
 		switch role {
 		case auth.RoleOwner:
@@ -250,27 +251,41 @@ func ParseReach(s string) (Reach, bool) {
 // widened by what its teams grant, each permission at the widest reach any of them gives. A workspace's own role holds
 // restricted fields only by name (NoFields). A grant of a permission nobody declares, other than a restricted field's
 // at all, or at a reach that isn't one, is no grant: what a role or a team grants is checked as it's given
-// (CheckGrants), and a permission an app took away is simply gone.
-func Compile(m auth.Membership) Access {
+// (CheckGrants), and a permission an app took away, or an app uninstalled, is simply gone. apps are the permissions the
+// workspace's installed apps declare (AppPermissions): without them, a grant of one is no grant, so a caller that
+// doesn't ask for them compiles less, never more.
+func Compile(m auth.Membership, apps ...Permission) Access {
 	a := Access{Grants: map[string]Reach{}, Teams: m.Teams}
 	if m.Grants == nil {
-		b := Builtin(m.Role)
+		b := Builtin(m.Role, apps...)
 		a.Grants, a.Fields = b.Grants, b.Fields
 	} else {
-		widen(a, m.Grants)
+		widen(a, m.Grants, apps)
 	}
-	widen(a, m.TeamGrants)
+	widen(a, m.TeamGrants, apps)
 	return a
 }
 
 // widen raises a's grants to those given, each permission to the wider of the two reaches.
-func widen(a Access, grants map[string]string) {
+func widen(a Access, grants map[string]string, apps []Permission) {
 	for name, reach := range grants {
 		r, ok := ParseReach(reach)
-		if _, declared := Lookup(name); (declared || fieldGrant(name, r)) && ok && r > a.Grants[name] {
+		if _, declared := lookupWith(name, apps); (declared || fieldGrant(name, r)) && ok && r > a.Grants[name] {
 			a.Grants[name] = r
 		}
 	}
+}
+
+// lookupWith is the permission named, declared by a service or among apps.
+func lookupWith(name string, apps []Permission) (Permission, bool) {
+	if p, ok := Lookup(name); ok {
+		return p, ok
+	}
+	i := slices.IndexFunc(apps, func(p Permission) bool { return p.Name == name })
+	if i < 0 {
+		return Permission{}, false
+	}
+	return apps[i], true
 }
 
 // Map is a's grants as a membership carries them (auth.Membership.Grants): each permission's reach by its name.
@@ -333,10 +348,11 @@ func (a Access) Beyond(by Access) (string, bool) {
 
 // CheckGrants refuses grants a role can't hold, each by its permission's name: one nobody declares, a reach that isn't
 // one, or a reach other than all for a permission without an object or for a restricted field's (FieldPermission).
-func CheckGrants(grants map[string]string) (Access, error) {
+// apps are the permissions the workspace's installed apps declare (AppPermissions), which may be granted there too.
+func CheckGrants(grants map[string]string, apps ...Permission) (Access, error) {
 	a := Access{Grants: map[string]Reach{}}
 	for _, name := range slices.Sorted(maps.Keys(grants)) {
-		p, ok := Lookup(name)
+		p, ok := lookupWith(name, apps)
 		if !ok && IsFieldPermission(name) {
 			if r, _ := ParseReach(grants[name]); r != All {
 				return Access{}, fmt.Errorf("%s: a restricted field's permission, so its reach is all", name)
@@ -345,7 +361,7 @@ func CheckGrants(grants map[string]string) (Access, error) {
 			continue
 		}
 		if !ok {
-			return Access{}, fmt.Errorf("%s: no app on the install declares it", name)
+			return Access{}, fmt.Errorf("%s: no service, nor any app installed on the workspace, declares it", name)
 		}
 		r, ok := ParseReach(grants[name])
 		switch {
