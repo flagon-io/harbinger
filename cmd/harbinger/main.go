@@ -141,6 +141,7 @@ import (
 	salesclient "github.com/flagon-io/harbinger/services/sales/client"
 	"github.com/flagon-io/harbinger/services/scheduling"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
+	"github.com/flagon-io/harbinger/services/search"
 	"github.com/flagon-io/harbinger/services/tasks"
 	tasksclient "github.com/flagon-io/harbinger/services/tasks/client"
 	"github.com/flagon-io/harbinger/services/tenants"
@@ -202,7 +203,9 @@ type platform struct {
 	workflows *workflowsservice.Service
 	// reporting is the core's dashboards and reports, built from the other services' events.
 	reporting *reporting.Service
-	limits    *ratelimit.Limiter
+	// search is the core's saved views, each run through its object's own list as the person opening it.
+	search *search.Service
+	limits *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -322,8 +325,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		tasks:  tasks.New(ps.of(tasks.Name)), activity: activity.New(ps.of(activity.Name)),
 		files: filesservice.New(ps.of("files")), workflows: workflowsservice.New(ps.of(workflowsservice.Name)),
 		quotes: quotes.New(ps.of(quotes.Name)), reporting: reporting.New(ps.of(reporting.Name)),
-		documents: documents.New(ps.of(documents.Name)),
-		limits:    ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		documents: documents.New(ps.of(documents.Name)), search: search.New(ps.of(search.Name)),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -397,6 +400,7 @@ func (p platform) wire() {
 		p.appsClient, p.tenantsClient).WithDocuments(p.documentsClient)
 	p.documents.WithFiles(p.filesClient)
 	p.files.WithObjects(p.objectsClient, p.recordsClient)
+	p.search.WithObjects(p.objectsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient}).
@@ -491,13 +495,14 @@ var calls = map[string][]string{
 	"workflows":    producing,
 	"quotes":       {"customers", "contacts", "catalog", "agreements", "fieldservice", "apps", "tenants", "documents"},
 	"reporting":    {"agreements", "fieldservice", "routing", "applicationrecords", "identity", "scheduling"},
+	"search":       {"objects"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
 		p.customers, p.messaging, p.sales, p.exports, p.agreements, p.objects, p.records, p.applicationRecords, p.routing,
 		p.catalog, p.scheduling, p.fieldservice, p.files, p.tasks, p.activity, p.places, p.payments,
-		p.invoicing, p.workflows, p.reporting, p.quotes, p.documents}
+		p.invoicing, p.workflows, p.reporting, p.quotes, p.documents, p.search}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -765,6 +770,8 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 		p.ai.WithActions(h)
 		// Workflows act through them too, as themselves: the same edge, each held to its owner's role.
 		p.workflows.WithDispatcher(h)
+		// A saved view's records are its object's own list, run through them as the person opening the view.
+		p.search.WithLists(h)
 		listeners = append(listeners, listener{cfg.Addr(), h})
 	}
 	if in.Port != "" {

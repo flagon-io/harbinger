@@ -149,8 +149,11 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		// Or a workflow's action (AsWorkflow), for any operation a workspace's own token may call, which permit
 		// checks by its Security as for the token.
 		flow := p.AsWorkflow() && p.Via == "" && p.Resource == ""
+		// Or a saved view's records (ListAs), for an object's list alone, as whoever asked for the view's.
+		listed, _ := ctx.Value(listingKey{}).(bool)
+		list := listed && listsObject(api, hctx.Operation())
 		switch {
-		case dispatched && !tool && !action && !flow:
+		case dispatched && !tool && !action && !flow && !list:
 			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
 			return
 		case dispatched: // its principal proved already (at /mcp, or the assistant's own request), and counted there
@@ -259,7 +262,7 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				_ = huma.WriteErr(api, hctx, status, msg)
 				return
 			}
-			e.meter(ctx, asserted)
+			e.meter(ctx, asserted || listed) // a view's list is the request that asked for it, counted already
 		}
 		next(huma.WithContext(hctx, ctx))
 	}

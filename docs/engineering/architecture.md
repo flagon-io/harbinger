@@ -857,6 +857,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `comment`      | A comment on a record, or a reply: appended, an edit a new revision.                  |
 | `entry`        | An entry on a record's timeline: something that happened to it or around it.          |
 | `query`        | A stored query: a list's filter and sort, run again by its URL until 24 hours unused. |
+| `view`         | A saved view: an object's list as a person comes back to it, personal or shared.      |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
