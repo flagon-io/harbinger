@@ -89,6 +89,30 @@ type TenantsMembership struct {
 	UserID    uuid.UUID
 	Role      string
 	CreatedAt time.Time
+	RoleID    *uuid.UUID
+}
+
+type TenantsRole struct {
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	Key              string
+	Name             string
+	Description      *string
+	PublishedVersion *int32
+	Version          int32
+	CreateDigest     []byte
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type TenantsRoleVersion struct {
+	TenantID    uuid.UUID
+	RoleID      uuid.UUID
+	Version     int32
+	Grants      []byte
+	CreatedAt   time.Time
+	PublishedAt pgtype.Timestamptz
+	PublishedBy *uuid.UUID
 }
 
 type TenantsScimRequest struct {

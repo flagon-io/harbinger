@@ -11,6 +11,9 @@ import (
 const (
 	// ManageMembers is changing or removing admins and members.
 	ManageMembers = "members:manage"
+	// ManageRoles is making, changing, publishing and deleting the workspace's own roles, and seeing what any member
+	// holds and from where. Nobody grants what they don't hold themselves.
+	ManageRoles = "roles:manage"
 	// ManageOwners is inviting owners, making anyone an owner, and demoting or removing an owner.
 	ManageOwners = "owners:manage"
 	// SeeInvitations is seeing the workspace's invitations; ManageInvitations inviting people as admins or members,
@@ -50,6 +53,8 @@ func Permissions() []access.Permission {
 	}
 	return []access.Permission{
 		admins(ManageMembers, "Change or remove the workspace's admins and members.", scope.MembersWrite),
+		admins(ManageRoles, "Make, change, publish and delete the workspace's own roles, and see what any member "+
+			"may do and why.", scope.MembersWrite),
 		owners(ManageOwners, "Invite owners, make anyone an owner, and demote or remove an owner.",
 			scope.MembersWrite),
 		admins(SeeInvitations, "See who's been invited to the workspace.", scope.InvitationsRead),

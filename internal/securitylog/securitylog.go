@@ -115,6 +115,12 @@ const (
 	SCIMTokenRevoked  = "workspace.scim.token_revoked"
 	SCIMMemberAdded   = "workspace.scim.member_added"
 	SCIMMemberRemoved = "workspace.scim.member_removed"
+	// The role actions are a workspace's own roles changing (docs/engineering/permissions.md#roles): one made, its
+	// name, description or draft changed, its draft published (what its members may do changing with it), or deleted.
+	RoleCreated   = "workspace.role.created"
+	RoleUpdated   = "workspace.role.updated"
+	RolePublished = "workspace.role.published"
+	RoleDeleted   = "workspace.role.deleted"
 	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, and who's
 	// in one, with what role.
 	TeamCreated           = "workspace.team.created"
@@ -395,6 +401,7 @@ var subjectPrefixes = map[string]string{
 	"session_id":              typeid.SessionID{}.Prefix(),
 	"user_id":                 typeid.UserID{}.Prefix(),
 	"team_id":                 typeid.TeamID{}.Prefix(),
+	"role_id":                 typeid.RoleID{}.Prefix(),
 	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),
 	"webhook_id":              typeid.WebhookID{}.Prefix(),
 	"workflow_id":             typeid.WorkflowID{}.Prefix(),

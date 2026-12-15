@@ -363,7 +363,7 @@ func TestGuard(t *testing.T) {
 		tenant, _ := tenancy.FromContext(ctx)
 		ip, _ := auth.ClientIPFrom(ctx)
 		_, asserted := Asserted(ctx)
-		if p.User != a.Principal.User || m != a.Membership || tenant != a.Membership.Workspace || ip != a.ClientIP ||
+		if p.User != a.Principal.User || !reflect.DeepEqual(m, a.Membership) || tenant != a.Membership.Workspace || ip != a.ClientIP ||
 			!asserted || requestid.From(ctx) != "0190a6f0-0000-7000-8000-000000000003" || r.Header.Get(Header) != "" {
 			t.Errorf("the handler saw %+v %+v %v %v %v %q", p, m, tenant, ip, asserted, requestid.From(ctx))
 		}
@@ -401,7 +401,7 @@ func TestMemberships(t *testing.T) {
 	a := member()
 	ctx := a.Context(t.Context())
 	if m, err := (Memberships{}).Membership(ctx, a.Principal.User, a.Membership.Workspace); err != nil ||
-		m != a.Membership {
+		!reflect.DeepEqual(m, a.Membership) {
 		t.Errorf("the asserted membership: %+v %v", m, err)
 	}
 	for name, ids := range map[string][2]uuid.UUID{
@@ -422,7 +422,7 @@ func TestMemberships(t *testing.T) {
 		Workspace: ws, Role: auth.RoleAdmin, Workflow: auth.WorkflowActor{ID: uuid.NewV7(), Owner: owner,
 			Run: uuid.NewV7()}}, Membership: auth.Membership{Workspace: ws, Role: auth.RoleMember}}
 	ctx = flow.Context(t.Context())
-	if m, err := (Memberships{}).Membership(ctx, owner, ws); err != nil || m != flow.Membership {
+	if m, err := (Memberships{}).Membership(ctx, owner, ws); err != nil || !reflect.DeepEqual(m, flow.Membership) {
 		t.Errorf("the workflow's owner: %+v %v", m, err)
 	}
 	for name, user := range map[string]uuid.UUID{"another user": uuid.NewV7(), "no user": uuid.Nil()} {

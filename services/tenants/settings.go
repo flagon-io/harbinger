@@ -79,7 +79,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		if in.Body.Name.Null || name == "" {
 			return nil, invalid("body.name", "is required: 1 to 100 characters")
 		}
-		if !can(m.Role, renameWorkspace) {
+		if !can(m, renameWorkspace) {
 			return nil, errForbidden("rename it")
 		}
 		params.Name = &name
@@ -89,7 +89,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		if in.Body.Slug.Null {
 			return nil, invalid("body.slug", "is required")
 		}
-		if !can(m.Role, administer) {
+		if !can(m, administer) {
 			return nil, errForbidden("change its slug")
 		}
 		if strings.Contains(slug, "--") || slices.Contains(reserved, slug) {
@@ -99,7 +99,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 	}
 	var lifetimeDays *int32
 	if in.Body.MaxTokenLifetimeDays.Sent {
-		if !can(m.Role, administer) {
+		if !can(m, administer) {
 			return nil, errForbidden("set its maximum token lifetime")
 		}
 		if days := in.Body.MaxTokenLifetimeDays; !days.Null {
@@ -178,7 +178,7 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 	if !ok || !inWorkspace {
 		return nil, errSignIn
 	}
-	if !can(m.Role, administer) {
+	if !can(m, administer) {
 		return nil, errForbidden("delete it")
 	}
 	if s.payments == nil {

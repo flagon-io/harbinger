@@ -264,10 +264,10 @@ func inWorkspace(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 	return user, m, nil
 }
 
-// maintains reports whether a member with role, who has callerRole in a team (nil: not in it), may change the team's
-// details and choose who's in it.
-func maintains(role auth.Role, callerRole *string) bool {
-	return can(role, manageTeams) || callerRole != nil && *callerRole == teamMaintainer
+// maintains reports whether a member with membership m, who has callerRole in a team (nil: not in it), may change the
+// team's details and choose who's in it.
+func maintains(m auth.Membership, callerRole *string) bool {
+	return can(m, manageTeams) || callerRole != nil && *callerRole == teamMaintainer
 }
 
 // onTeam runs fn in the workspace on its team with this ID, as the caller sees it: 404 when it has none.
@@ -328,7 +328,7 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*created
 	if err != nil {
 		return nil, err
 	}
-	if !can(m.Role, manageTeams) {
+	if !can(m, manageTeams) {
 		return nil, errForbidden("create teams")
 	}
 	name := strings.TrimSpace(in.Body.Name)
@@ -482,7 +482,7 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 	}
 	var after store.TeamRow
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, before store.TeamRow) error {
-		if !maintains(m.Role, before.CallerRole) {
+		if !maintains(m, before.CallerRole) {
 			return errForbidden("change this team")
 		}
 		if _, err := q.UpdateTeam(ctx, params); errors.Is(err, pgx.ErrNoRows) {
@@ -524,7 +524,7 @@ func (s *Service) deleteTeam(ctx context.Context, in *deleteTeamInput) (*struct{
 		params.Expected = &expected
 	}
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, _ store.TeamRow) error {
-		if !can(m.Role, manageTeams) {
+		if !can(m, manageTeams) {
 			return errForbidden("delete teams")
 		}
 		if n, err := q.DeleteTeam(ctx, params); err != nil {
@@ -596,7 +596,7 @@ func (s *Service) addTeamMember(ctx context.Context, in *addTeamMemberInput) (*t
 	}
 	var row store.AddTeamMemberRow
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) (err error) {
-		if !maintains(m.Role, team.CallerRole) {
+		if !maintains(m, team.CallerRole) {
 			return errForbidden("choose who's in this team")
 		}
 		if err := idempotency.Claim(ctx, tx); err != nil {
@@ -646,7 +646,7 @@ func (s *Service) updateTeamMember(ctx context.Context, in *updateTeamMemberInpu
 		if err != nil {
 			return err
 		}
-		if !maintains(m.Role, team.CallerRole) {
+		if !maintains(m, team.CallerRole) {
 			return errForbidden("change roles in this team")
 		}
 		if row, err = q.SetTeamRole(ctx, store.SetTeamRoleParams{TeamID: id, UserID: target,
@@ -674,7 +674,7 @@ func (s *Service) deleteTeamMember(ctx context.Context, in *TeamMemberPath) (*st
 	id := in.TeamID.UUID()
 	target := in.MemberID.UUID()
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error {
-		if target != user && !maintains(m.Role, team.CallerRole) {
+		if target != user && !maintains(m, team.CallerRole) {
 			// Whether they're in it or not: someone who may not choose who's in a team learns no more by asking.
 			return errForbidden("choose who's in this team")
 		}

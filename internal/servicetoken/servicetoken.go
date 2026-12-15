@@ -100,7 +100,7 @@ func (a Assertion) validate() error {
 	p := a.Principal
 	switch {
 	case p.Kind == "":
-		if !isZero(p) || a.Membership != (auth.Membership{}) {
+		if !isZero(p) || !a.Membership.IsZero() {
 			return errors.New("servicetoken: an assertion proving no one carries a principal's details")
 		}
 		return nil
@@ -109,14 +109,19 @@ func (a Assertion) validate() error {
 	case p.CredentialID == uuid.Nil():
 		return errors.New("servicetoken: a principal without its credential's ID")
 	}
-	if a.Membership == (auth.Membership{}) {
+	if a.Membership.IsZero() {
 		return nil
 	}
 	if a.Membership.Workspace == uuid.Nil() {
 		return errors.New("servicetoken: a membership without its workspace")
 	}
-	if !slices.Contains([]auth.Role{auth.RoleOwner, auth.RoleAdmin, auth.RoleMember}, a.Membership.Role) {
-		return fmt.Errorf("servicetoken: %q isn't a role", a.Membership.Role)
+	builtin := slices.Contains([]auth.Role{auth.RoleOwner, auth.RoleAdmin, auth.RoleMember}, a.Membership.Role)
+	switch {
+	case builtin && a.Membership.Grants != nil:
+		return fmt.Errorf("servicetoken: the built-in role %q with grants of its own", a.Membership.Role)
+	case !builtin && (a.Membership.Role == "" || a.Membership.Grants == nil):
+		return fmt.Errorf("servicetoken: %q isn't a role, or is a workspace's own without its grants",
+			a.Membership.Role)
 	}
 	return nil
 }
@@ -169,6 +174,8 @@ type claims struct {
 	// The membership: the workspace, which is the tenant, and the role in it.
 	Workspace string `json:"workspace,omitempty"`
 	Role      string `json:"role,omitempty"`
+	// Grants are a workspace's own role's, each permission's reach by its name: absent for a built-in role.
+	Grants map[string]string `json:"grants,omitempty"`
 	ClientIP  string `json:"ip,omitempty"`
 }
 
@@ -186,7 +193,7 @@ func toClaims(a Assertion) claims {
 		Workflow:        idString(p.Workflow.ID),
 		WorkflowOwner:   idString(p.Workflow.Owner),
 		WorkflowRun:     idString(p.Workflow.Run),
-		Workspace:       idString(a.Membership.Workspace)}
+		Workspace:       idString(a.Membership.Workspace), Grants: a.Membership.Grants}
 	for _, w := range p.Workflow.Chain {
 		c.WorkflowChain = append(c.WorkflowChain, w.String())
 	}
@@ -252,7 +259,7 @@ func (c claims) assertion() (Assertion, error) {
 		p.CredentialExpiresAt = time.Unix(c.CredentialExpires, 0)
 	}
 	p.MaxTokenLifetime = time.Duration(c.MaxTokenLifetime) * time.Second
-	a.Membership.Role = auth.Role(c.Role)
+	a.Membership.Role, a.Membership.Grants = auth.Role(c.Role), c.Grants
 	p.Role = auth.Role(c.ActsAsRole)
 	for _, r := range c.OperatorRoles {
 		if !slices.Contains(auth.OperatorRoles, auth.OperatorRole(r)) {

@@ -15,6 +15,7 @@ type permission = string
 
 const (
 	manageMembers      = client.ManageMembers
+	manageRoles        = client.ManageRoles
 	manageOwners       = client.ManageOwners
 	renameWorkspace    = client.RenameWorkspace
 	administer         = client.Administer
@@ -26,14 +27,15 @@ const (
 	manageLegalHolds   = client.ManageLegalHolds
 )
 
-// can reports whether a member with role has p: what the built-in role holds (access.Builtin).
-func can(role auth.Role, p permission) bool { return access.Builtin(role).Holds(p) }
+// can reports whether a membership has p: what its role holds, a built-in role's or the workspace's own
+// (access.Compile).
+func can(m auth.Membership, p permission) bool { return access.Compile(m).Holds(p) }
 
-// canManage reports whether a member with role may give someone the role to, or change or remove someone who has
-// the role from: owners need manageOwners, anyone else manageMembers.
-func canManage(role, from, to auth.Role) bool {
+// canManage reports whether a member with self's membership may give someone the role to, or change or remove someone
+// who has the role from: owners need manageOwners, anyone else manageMembers.
+func canManage(self auth.Membership, from, to auth.Role) bool {
 	for _, r := range []auth.Role{from, to} {
-		if r == auth.RoleOwner && !can(role, manageOwners) || !can(role, manageMembers) {
+		if r == auth.RoleOwner && !can(self, manageOwners) || !can(self, manageMembers) {
 			return false
 		}
 	}

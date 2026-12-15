@@ -73,10 +73,24 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out.Name, out.Slug = ws.Name, ws.Slug
+		published, err := q.PublishedRoles(ctx)
+		if err != nil {
+			return err
+		}
+		grants := map[string]map[string]string{}
+		for _, r := range published {
+			if grants[r.Key], err = decodeGrants(r.Grants); err != nil {
+				return err
+			}
+		}
 		rows, err := q.Members(ctx, store.MembersParams{RowLimit: math.MaxInt32})
 		for _, m := range rows {
 			out.Members = append(out.Members, typeid.UserID(m.UserID))
-			if can(auth.Role(m.Role), manageApps) {
+			held := auth.Membership{Role: auth.Role(m.Role), Grants: grants[m.Role]}
+			if !isBuiltin(held.Role) && held.Grants == nil {
+				held.Grants = map[string]string{} // a role not yet published holds nothing
+			}
+			if can(held, manageApps) {
 				out.Managers = append(out.Managers, typeid.UserID(m.UserID))
 			}
 			if auth.Role(m.Role) == auth.RoleOwner {
@@ -290,5 +304,6 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
-		SSORequired: m.SSORequired, Slug: m.Slug, MaxTokenLifetimeDays: auth.LifetimeDays(m.MaxTokenLifetime)})
+		SSORequired: m.SSORequired, Slug: m.Slug, MaxTokenLifetimeDays: auth.LifetimeDays(m.MaxTokenLifetime),
+		Grants: m.Grants})
 }

@@ -225,6 +225,88 @@ func Builtin(role auth.Role) Access {
 	return a
 }
 
+// ParseReach is the reach the API writes as s, and false for one that isn't.
+func ParseReach(s string) (Reach, bool) {
+	for _, r := range []Reach{None, Own, Team, All} {
+		if r.String() == s {
+			return r, true
+		}
+	}
+	return None, false
+}
+
+// Compile is what a membership may do: a workspace's own role's grants, or a built-in role's (Builtin). A grant of a
+// permission nobody declares, or at a reach that isn't one, is no grant: what a role grants is checked as it's
+// published (CheckGrants), and a permission an app took away is simply gone.
+func Compile(m auth.Membership) Access {
+	if m.Grants == nil {
+		return Builtin(m.Role)
+	}
+	a := Access{Grants: map[string]Reach{}}
+	for name, reach := range m.Grants {
+		r, ok := ParseReach(reach)
+		if _, declared := Lookup(name); declared && ok && r > None {
+			a.Grants[name] = r
+		}
+	}
+	return a
+}
+
+// Map is a's grants as a membership carries them (auth.Membership.Grants): each permission's reach by its name.
+func (a Access) Map() map[string]string {
+	out := make(map[string]string, len(a.Grants))
+	for name, r := range a.Grants {
+		if r > None {
+			out[name] = r.String()
+		}
+	}
+	return out
+}
+
+// Within is the access holding what both a and b hold, each at the narrower of their reaches: what someone acting
+// for another, with a reach of their own, may do (a workflow, for its owner).
+func Within(a, b Access) Access {
+	out := Access{User: a.User, Teams: a.Teams, Grants: map[string]Reach{}}
+	for name, r := range a.Grants {
+		if r = min(r, b.Grants[name]); r > None {
+			out.Grants[name] = r
+		}
+	}
+	return out
+}
+
+// Beyond is the first permission, by name, that a holds wider than by does, and false when it holds none: nobody grants
+// what they don't hold, so a role published or given by by must have none.
+func (a Access) Beyond(by Access) (string, bool) {
+	for _, name := range slices.Sorted(maps.Keys(a.Grants)) {
+		if a.Grants[name] > by.Grants[name] {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// CheckGrants refuses grants a role can't hold, each by its permission's name: one nobody declares, a reach that isn't
+// one, or a reach other than all for a permission without an object.
+func CheckGrants(grants map[string]string) (Access, error) {
+	a := Access{Grants: map[string]Reach{}}
+	for _, name := range slices.Sorted(maps.Keys(grants)) {
+		p, ok := Lookup(name)
+		if !ok {
+			return Access{}, fmt.Errorf("%s: no app on the install declares it", name)
+		}
+		r, ok := ParseReach(grants[name])
+		switch {
+		case !ok || r == None:
+			return Access{}, fmt.Errorf("%s: its reach is own, team or all", name)
+		case p.Object == "" && r != All:
+			return Access{}, fmt.Errorf("%s: acts on no records, so its reach is all", name)
+		}
+		a.Grants[name] = r
+	}
+	return a, nil
+}
+
 type accessKey struct{}
 
 // WithAccess carries a in ctx: the edge puts the request's there, once it knows the membership.

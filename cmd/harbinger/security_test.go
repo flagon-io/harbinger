@@ -39,7 +39,10 @@ func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 	// The console's gate open, as from inside it: what's checked here is who's asked to sign in, not where from.
 	p.gate = sudogate.New(config.Gate{Mode: config.GateNone}, nil)
 	log := slog.New(slog.DiscardHandler)
-	h := server.New(log, config.Config{Env: config.EnvTest}, p.edge(), p.hosts()...)
+	// No rate limit: every operation is called from one address, four times, which is what's counted, not checked.
+	edge := p.edge()
+	edge.Limits = nil
+	h := server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...)
 	for path, item := range h.OpenAPI().Paths {
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
 			if op == nil || op.Hidden {

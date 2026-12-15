@@ -14,6 +14,7 @@ type (
 	workspace     struct{}
 	invite        struct{}
 	team          struct{}
+	role          struct{}
 	domain        struct{}
 	ssoConnection struct{}
 	scimToken     struct{}
@@ -112,6 +113,7 @@ func (avatar) prefix() string        { return "avatar" }
 func (workspace) prefix() string     { return "workspace" }
 func (invite) prefix() string        { return "invite" }
 func (team) prefix() string          { return "team" }
+func (role) prefix() string          { return "role" }
 func (domain) prefix() string        { return "domain" }
 func (ssoConnection) prefix() string { return "sso" }
 func (scimToken) prefix() string     { return "scimtoken" }
@@ -219,6 +221,8 @@ type (
 	InvitationID = ID[invite]
 	// TeamID is an ID starting team_.
 	TeamID = ID[team]
+	// RoleID is an ID starting role_.
+	RoleID = ID[role]
 	// DomainID is an ID starting domain_.
 	DomainID = ID[domain]
 	// SSOConnectionID is an ID starting sso_.
@@ -413,6 +417,7 @@ var Types = []Type{
 	{"workspace", "A workspace: a tenant."},
 	{"invite", "An invitation to a workspace, never its link's token."},
 	{"team", "One of a workspace's teams."},
+	{"role", "One of a workspace's own roles: what it grants its members."},
 	{"domain", "One of a workspace's domains."},
 	{"sso", "A workspace's single sign-on connection to its identity provider."},
 	{"scimtoken", "A workspace's directory sync (SCIM) token's record, never the token."},

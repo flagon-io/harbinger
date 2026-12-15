@@ -156,9 +156,9 @@ func domainsCaller(ctx context.Context, change bool) (uuid.UUID, auth.Membership
 	switch {
 	case !ok || !inWorkspace:
 		return user, m, errSignIn
-	case change && !can(m.Role, manageDomains):
+	case change && !can(m, manageDomains):
 		return user, m, errForbidden("change its domains")
-	case !can(m.Role, seeDomains):
+	case !can(m, seeDomains):
 		return user, m, errForbidden("see its domains")
 	}
 	return user, m, nil

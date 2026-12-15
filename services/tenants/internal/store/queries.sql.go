@@ -457,6 +457,54 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 	return i, err
 }
 
+const createRole = `-- name: CreateRole :one
+INSERT INTO tenants.roles (id, key, name, description, create_digest)
+VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5)
+RETURNING id, key, name, description, published_version, version, created_at, updated_at
+`
+
+type CreateRoleParams struct {
+	ID           *uuid.UUID
+	Key          string
+	Name         string
+	Description  *string
+	CreateDigest []byte
+}
+
+type CreateRoleRow struct {
+	ID               uuid.UUID
+	Key              string
+	Name             string
+	Description      *string
+	PublishedVersion *int32
+	Version          int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
+func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (CreateRoleRow, error) {
+	row := q.db.QueryRow(ctx, createRole,
+		arg.ID,
+		arg.Key,
+		arg.Name,
+		arg.Description,
+		arg.CreateDigest,
+	)
+	var i CreateRoleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Name,
+		&i.Description,
+		&i.PublishedVersion,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createSCIMTestCredential = `-- name: CreateSCIMTestCredential :one
 INSERT INTO tenants.scim_test_credentials (token_hash, created_by, expires_at)
 VALUES ($1, $2, $3)
@@ -830,6 +878,26 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid
 func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRecoveryCodes, userID)
 	return err
+}
+
+const deleteRole = `-- name: DeleteRole :execrows
+DELETE FROM tenants.roles WHERE tenant_id = tenants.current_tenant() AND id = $1
+  AND ($2::integer IS NULL OR version = $2::integer)
+`
+
+type DeleteRoleParams struct {
+	ID       uuid.UUID
+	Expected *int32
+}
+
+// A role and its versions; given the version expected (If-Match), only a role still at it. A role a member holds is
+// the database's memberships_tenant_id_role_id_fkey.
+func (q *Queries) DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRole, arg.ID, arg.Expected)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteSCIMTestCredential = `-- name: DeleteSCIMTestCredential :exec
@@ -2364,6 +2432,59 @@ func (q *Queries) MemberIDs(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
+const memberRoleCounts = `-- name: MemberRoleCounts :many
+SELECT role, count(*)::bigint AS members FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant()
+GROUP BY role
+`
+
+type MemberRoleCountsRow struct {
+	Role    string
+	Members int64
+}
+
+// How many of the transaction's workspace's members hold each role, by its key.
+func (q *Queries) MemberRoleCounts(ctx context.Context) ([]MemberRoleCountsRow, error) {
+	rows, err := q.db.Query(ctx, memberRoleCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemberRoleCountsRow
+	for rows.Next() {
+		var i MemberRoleCountsRow
+		if err := rows.Scan(&i.Role, &i.Members); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const memberRoleGrants = `-- name: MemberRoleGrants :one
+SELECT r.key, v.grants
+FROM tenants.memberships m
+JOIN tenants.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+JOIN tenants.role_versions v ON v.tenant_id = r.tenant_id AND v.role_id = r.id AND v.version = r.published_version
+WHERE m.tenant_id = tenants.current_tenant() AND m.user_id = $1
+`
+
+type MemberRoleGrantsRow struct {
+	Key    string
+	Grants []byte
+}
+
+// What a member's custom role grants them: its published version's grants. No row for a built-in role.
+func (q *Queries) MemberRoleGrants(ctx context.Context, userID uuid.UUID) (MemberRoleGrantsRow, error) {
+	row := q.db.QueryRow(ctx, memberRoleGrants, userID)
+	var i MemberRoleGrantsRow
+	err := row.Scan(&i.Key, &i.Grants)
+	return i, err
+}
+
 const memberWorkspace = `-- name: MemberWorkspace :one
 SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.complimentary_ends_at, w.sso_required,
        w.max_token_lifetime, w.sample_data
@@ -2848,6 +2969,89 @@ func (q *Queries) PruneSCIMRequests(ctx context.Context) error {
 	return err
 }
 
+const publishRole = `-- name: PublishRole :one
+WITH draft AS (
+  UPDATE tenants.role_versions v SET published_at = now(), published_by = $2
+  WHERE v.tenant_id = tenants.current_tenant() AND v.role_id = $1 AND v.published_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenants.roles r WHERE r.tenant_id = v.tenant_id AND r.id = v.role_id
+                AND ($3::integer IS NULL OR r.version = $3::integer))
+  RETURNING v.version
+)
+UPDATE tenants.roles r
+SET published_version = (SELECT version FROM draft), version = r.version + 1, updated_at = now()
+WHERE r.tenant_id = tenants.current_tenant() AND r.id = $1 AND EXISTS (SELECT 1 FROM draft)
+RETURNING id, key, name, description, published_version, version, created_at, updated_at
+`
+
+type PublishRoleParams struct {
+	ID          uuid.UUID
+	PublishedBy *uuid.UUID
+	Expected    *int32
+}
+
+type PublishRoleRow struct {
+	ID               uuid.UUID
+	Key              string
+	Name             string
+	Description      *string
+	PublishedVersion *int32
+	Version          int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// A role's draft published, as published_by: its version is what members with the role get from now on. Given the
+// version expected (If-Match), only a role still at it; none comes back without a draft, or otherwise.
+func (q *Queries) PublishRole(ctx context.Context, arg PublishRoleParams) (PublishRoleRow, error) {
+	row := q.db.QueryRow(ctx, publishRole, arg.ID, arg.PublishedBy, arg.Expected)
+	var i PublishRoleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Name,
+		&i.Description,
+		&i.PublishedVersion,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const publishedRoles = `-- name: PublishedRoles :many
+SELECT r.id, r.key, v.grants
+FROM tenants.roles r
+JOIN tenants.role_versions v ON v.tenant_id = r.tenant_id AND v.role_id = r.id AND v.version = r.published_version
+WHERE r.tenant_id = tenants.current_tenant()
+`
+
+type PublishedRolesRow struct {
+	ID     uuid.UUID
+	Key    string
+	Grants []byte
+}
+
+// The transaction's workspace's own roles that have a published version, each with its grants.
+func (q *Queries) PublishedRoles(ctx context.Context) ([]PublishedRolesRow, error) {
+	rows, err := q.db.Query(ctx, publishedRoles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedRolesRow
+	for rows.Next() {
+		var i PublishedRolesRow
+		if err := rows.Scan(&i.ID, &i.Key, &i.Grants); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putOwner = `-- name: PutOwner :exec
 INSERT INTO tenants.memberships (user_id, role) VALUES ($1, 'owner')
 ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = 'owner'
@@ -3100,6 +3304,176 @@ func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (TenantsW
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const roleByKey = `-- name: RoleByKey :one
+SELECT r.id, r.key, r.name, r.description, r.published_version, r.version, r.created_at, r.updated_at,
+       (SELECT count(*) FROM tenants.memberships m
+        WHERE m.tenant_id = r.tenant_id AND m.role_id = r.id)::bigint AS member_count
+FROM tenants.roles r
+WHERE r.tenant_id = tenants.current_tenant() AND r.key = $1
+`
+
+type RoleByKeyRow struct {
+	ID               uuid.UUID
+	Key              string
+	Name             string
+	Description      *string
+	PublishedVersion *int32
+	Version          int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	MemberCount      int64
+}
+
+// One of the transaction's workspace's own roles, by its key, as Roles shows it.
+func (q *Queries) RoleByKey(ctx context.Context, key string) (RoleByKeyRow, error) {
+	row := q.db.QueryRow(ctx, roleByKey, key)
+	var i RoleByKeyRow
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Name,
+		&i.Description,
+		&i.PublishedVersion,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MemberCount,
+	)
+	return i, err
+}
+
+const roleCreateDigest = `-- name: RoleCreateDigest :one
+SELECT create_digest FROM tenants.roles WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+// What the transaction's workspace's role with this ID was made with: null for one made without a digest.
+func (q *Queries) RoleCreateDigest(ctx context.Context, id uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, roleCreateDigest, id)
+	var create_digest []byte
+	err := row.Scan(&create_digest)
+	return create_digest, err
+}
+
+const roleHolders = `-- name: RoleHolders :one
+SELECT count(*) FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role_id = $1
+`
+
+// How many of the transaction's workspace's members hold the role with this ID.
+func (q *Queries) RoleHolders(ctx context.Context, roleID *uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, roleHolders, roleID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const roleKey = `-- name: RoleKey :one
+SELECT key FROM tenants.roles WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+// The key of the transaction's workspace's role with this ID.
+func (q *Queries) RoleKey(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, roleKey, id)
+	var key string
+	err := row.Scan(&key)
+	return key, err
+}
+
+const roleVersions = `-- name: RoleVersions :many
+SELECT v.version, v.grants, v.created_at, v.published_at, v.published_by
+FROM tenants.role_versions v
+JOIN tenants.roles r ON r.tenant_id = v.tenant_id AND r.id = v.role_id
+WHERE v.tenant_id = tenants.current_tenant() AND v.role_id = $1
+  AND (v.published_at IS NULL OR v.version = r.published_version)
+ORDER BY v.version DESC
+`
+
+type RoleVersionsRow struct {
+	Version     int32
+	Grants      []byte
+	CreatedAt   time.Time
+	PublishedAt pgtype.Timestamptz
+	PublishedBy *uuid.UUID
+}
+
+// A role's published version and its draft, when it has them, the latest first.
+func (q *Queries) RoleVersions(ctx context.Context, roleID uuid.UUID) ([]RoleVersionsRow, error) {
+	rows, err := q.db.Query(ctx, roleVersions, roleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoleVersionsRow
+	for rows.Next() {
+		var i RoleVersionsRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.Grants,
+			&i.CreatedAt,
+			&i.PublishedAt,
+			&i.PublishedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const roles = `-- name: Roles :many
+SELECT r.id, r.key, r.name, r.description, r.published_version, r.version, r.created_at, r.updated_at,
+       (SELECT count(*) FROM tenants.memberships m
+        WHERE m.tenant_id = r.tenant_id AND m.role_id = r.id)::bigint AS member_count
+FROM tenants.roles r
+WHERE r.tenant_id = tenants.current_tenant()
+ORDER BY lower(r.name), r.id
+`
+
+type RolesRow struct {
+	ID               uuid.UUID
+	Key              string
+	Name             string
+	Description      *string
+	PublishedVersion *int32
+	Version          int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	MemberCount      int64
+}
+
+// The transaction's workspace's own roles, by name, each with how many members hold it.
+func (q *Queries) Roles(ctx context.Context) ([]RolesRow, error) {
+	rows, err := q.db.Query(ctx, roles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RolesRow
+	for rows.Next() {
+		var i RolesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Name,
+			&i.Description,
+			&i.PublishedVersion,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MemberCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sCIMRequests = `-- name: SCIMRequests :many
@@ -3407,6 +3781,24 @@ func (q *Queries) SSOSlugWorkspace(ctx context.Context, slug string) (uuid.UUID,
 	return id, err
 }
 
+const saveRoleDraft = `-- name: SaveRoleDraft :exec
+INSERT INTO tenants.role_versions (role_id, version, grants)
+SELECT $1, coalesce(max(version), 0) + 1, $2 FROM tenants.role_versions
+WHERE tenant_id = tenants.current_tenant() AND role_id = $1
+ON CONFLICT (tenant_id, role_id, version) DO NOTHING
+`
+
+type SaveRoleDraftParams struct {
+	RoleID uuid.UUID
+	Grants []byte
+}
+
+// A role's draft's grants: the draft changed when it has one, or made, the version after its latest, when it hasn't.
+func (q *Queries) SaveRoleDraft(ctx context.Context, arg SaveRoleDraftParams) error {
+	_, err := q.db.Exec(ctx, saveRoleDraft, arg.RoleID, arg.Grants)
+	return err
+}
+
 const searchDirectory = `-- name: SearchDirectory :many
 
 SELECT id, slug, name, created_at FROM tenants.workspace_directory
@@ -3685,13 +4077,14 @@ func (q *Queries) SetProvenDomain(ctx context.Context, domain string) error {
 }
 
 const setRole = `-- name: SetRole :one
-UPDATE tenants.memberships SET role = $1
-WHERE tenant_id = tenants.current_tenant() AND user_id = $2
+UPDATE tenants.memberships SET role = $1, role_id = $2
+WHERE tenant_id = tenants.current_tenant() AND user_id = $3
 RETURNING user_id, role, created_at
 `
 
 type SetRoleParams struct {
 	Role   string
+	RoleID *uuid.UUID
 	UserID uuid.UUID
 }
 
@@ -3701,9 +4094,10 @@ type SetRoleRow struct {
 	CreatedAt time.Time
 }
 
-// A member's new role, in the transaction's workspace.
+// A member's new role, in the transaction's workspace: a built-in role's key, role_id null, or a custom role's key and
+// its ID.
 func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) (SetRoleRow, error) {
-	row := q.db.QueryRow(ctx, setRole, arg.Role, arg.UserID)
+	row := q.db.QueryRow(ctx, setRole, arg.Role, arg.RoleID, arg.UserID)
 	var i SetRoleRow
 	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
 	return i, err
@@ -4234,6 +4628,79 @@ func (q *Queries) UnverifyDomain(ctx context.Context, id uuid.UUID) (TenantsDoma
 		&i.JoiningEnabled,
 	)
 	return i, err
+}
+
+const updateRole = `-- name: UpdateRole :one
+UPDATE tenants.roles
+SET name = coalesce($1, name),
+    description = CASE WHEN $2::boolean THEN $3 ELSE description END,
+    version = version + 1, updated_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = $4
+  AND ($5::integer IS NULL OR version = $5::integer)
+RETURNING id, key, name, description, published_version, version, created_at, updated_at
+`
+
+type UpdateRoleParams struct {
+	Name           *string
+	SetDescription bool
+	Description    *string
+	ID             uuid.UUID
+	Expected       *int32
+}
+
+type UpdateRoleRow struct {
+	ID               uuid.UUID
+	Key              string
+	Name             string
+	Description      *string
+	PublishedVersion *int32
+	Version          int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// A role's new name or description, each left as it is when not given; set_description says whether description is
+// given, null removing it. touch alone makes the role's next version, for a change to its draft. Given the version
+// expected (If-Match), only a role still at it changes, and none comes back otherwise.
+func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) (UpdateRoleRow, error) {
+	row := q.db.QueryRow(ctx, updateRole,
+		arg.Name,
+		arg.SetDescription,
+		arg.Description,
+		arg.ID,
+		arg.Expected,
+	)
+	var i UpdateRoleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Name,
+		&i.Description,
+		&i.PublishedVersion,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateRoleDraft = `-- name: UpdateRoleDraft :execrows
+UPDATE tenants.role_versions SET grants = $1
+WHERE tenant_id = tenants.current_tenant() AND role_id = $2 AND published_at IS NULL
+`
+
+type UpdateRoleDraftParams struct {
+	Grants []byte
+	RoleID uuid.UUID
+}
+
+// The grants of a role's draft, when it has one.
+func (q *Queries) UpdateRoleDraft(ctx context.Context, arg UpdateRoleDraftParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateRoleDraft, arg.Grants, arg.RoleID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateSCIMUser = `-- name: UpdateSCIMUser :one

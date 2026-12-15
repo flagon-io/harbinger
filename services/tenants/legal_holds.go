@@ -139,7 +139,7 @@ func holdsManager(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 	if err != nil {
 		return user, m, err
 	}
-	if !can(m.Role, manageLegalHolds) {
+	if !can(m, manageLegalHolds) {
 		return user, m, errForbidden("see or change its legal holds: ask one of its owners")
 	}
 	return user, m, nil
