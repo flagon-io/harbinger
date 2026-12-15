@@ -542,23 +542,19 @@ func (q *Queries) RecordTags(ctx context.Context, arg RecordTagsParams) ([]Recor
 	return items, nil
 }
 
-const records = `-- name: Records :many
+const recordsByID = `-- name: RecordsByID :many
 SELECT tenant_id, id, object, number, fields, version, change, created_at, updated_at, created_by, updated_by, deleted_at, client_recorded_at FROM records.records
-WHERE object = $1 AND deleted_at IS NULL
-  AND ($2::uuid IS NULL OR id < $2::uuid)
-ORDER BY id DESC
-LIMIT $3
+WHERE object = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
 `
 
-type RecordsParams struct {
-	Object   string
-	After    *uuid.UUID
-	RowLimit int32
+type RecordsByIDParams struct {
+	Object string
+	Ids    []uuid.UUID
 }
 
-// An object's records out of the trash, newest first, a page at a time.
-func (q *Queries) Records(ctx context.Context, arg RecordsParams) ([]RecordsRecord, error) {
-	rows, err := q.db.Query(ctx, records, arg.Object, arg.After, arg.RowLimit)
+// Those of an object's records with these IDs, out of the trash: a page of its list (internal/filter), in any order.
+func (q *Queries) RecordsByID(ctx context.Context, arg RecordsByIDParams) ([]RecordsRecord, error) {
+	rows, err := q.db.Query(ctx, recordsByID, arg.Object, arg.Ids)
 	if err != nil {
 		return nil, err
 	}

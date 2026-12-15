@@ -19,6 +19,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -39,14 +40,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "The records of a workspace's custom objects."})
 	tags := []string{"Records"}
 	read, write := auth.Workspace(scope.RecordsRead), auth.Workspace(scope.RecordsWrite)
-	huma.Register(api, huma.Operation{
-		OperationID: "list-object-records", Method: http.MethodGet, Path: recordsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Permission("records.record:read", httpapi.Tool()),
-		Summary:    "List records",
-		Description: "A custom object's records out of the trash, newest first, their dated fields as of `as_of` " +
-			"(today unless it says). A page at a time: `limit` of them (25 unless it says, 100 at most), and, when " +
-			"there are more, the next page's URL in `Link` (rel=\"next\").",
-	}, s.listRecords)
+	filter.List(api, s.records())
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-object-record", Method: http.MethodPost, Path: recordsPath, Tags: tags, Security: write,
 		Extensions:    httpapi.Permission("records.record:create", httpapi.Tool()),
@@ -157,6 +151,12 @@ func toRecord(r store.RecordsRecord, values fields.Values, asOf string) Record {
 // fields the caller may not read (fields.Project).
 func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, rows []store.RecordsRecord, asOf string,
 	knownAt *time.Time) ([]Record, error) {
+	return s.showOf(ctx, tx, sc.Object, sc.Prefix, rows, asOf, knownAt)
+}
+
+// showOf is show, given the object's definitions and its references' prefixes.
+func (s *Service) showOf(ctx context.Context, tx pgx.Tx, obj fields.Object, prefix func(string) string,
+	rows []store.RecordsRecord, asOf string, knownAt *time.Time) ([]Record, error) {
 	stored := make(map[uuid.UUID]fields.Values, len(rows))
 	for _, r := range rows {
 		v, err := fields.Stored(r.Fields)
@@ -165,13 +165,13 @@ func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, 
 		}
 		stored[r.ID] = v
 	}
-	wire, err := s.values.Read(ctx, tx, sc.Object.Key, sc.Object.Custom, stored, asOf, knownAt, sc.Prefix)
+	wire, err := s.values.Read(ctx, tx, obj.Key, obj.Custom, stored, asOf, knownAt, prefix)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Record, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toRecord(r, fields.Project(ctx, sc.Object, wire[r.ID]), asOf))
+		out = append(out, toRecord(r, fields.Project(ctx, obj, wire[r.ID]), asOf))
 	}
 	return out, nil
 }
@@ -236,56 +236,6 @@ func (in AsOfParams) known() *time.Time {
 func recordLocation(t uuid.UUID, object string, id uuid.UUID) string {
 	return "/workspaces/" + typeid.WorkspaceID(t).String() + "/objects/" + object + "/records/" +
 		typeid.RecordID(id).String()
-}
-
-type listRecordsInput struct {
-	InObject
-	AsOfParams
-	httpapi.Page
-}
-
-type listRecordsOutput struct {
-	Link string   `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
-	Body []Record `nullable:"false"`
-}
-
-func (s *Service) listRecords(ctx context.Context, in *listRecordsInput) (*listRecordsOutput, error) {
-	t, err := tenant(ctx)
-	if err != nil {
-		return nil, err
-	}
-	sc, err := s.schema(ctx, t, in.ObjectID)
-	if err != nil {
-		return nil, err
-	}
-	var after uuid.UUID
-	ok, err := in.After(ctx, &after)
-	if err != nil {
-		return nil, err
-	}
-	params := store.RecordsParams{Object: in.ObjectID, RowLimit: in.Fetch()}
-	if ok {
-		params.After = &after
-	}
-	day := in.day(s.now())
-	var out []Record
-	var link string
-	err = s.inTenant(ctx, t, func(tx pgx.Tx, q *store.Queries) error {
-		rows, err := q.Records(ctx, params)
-		if err != nil {
-			return err
-		}
-		rows, link, err = httpapi.Paginate(ctx, in.Page, rows, func(r store.RecordsRecord) any { return r.ID })
-		if err != nil {
-			return err
-		}
-		out, err = s.show(ctx, tx, sc, rows, day, in.known())
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &listRecordsOutput{Link: link, Body: out}, nil
 }
 
 type createRecordInput struct {

@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -65,6 +66,12 @@ func (c *Client) Missing(ctx context.Context, workspace uuid.UUID, refs []fields
 		missing = append(missing, fields.Ref{Object: r.Object, ID: r.ID})
 	}
 	return missing, nil
+}
+
+// IDs answers another service's list about a custom object's records, for a related condition (filter.IDsQuery),
+// as the caller in ctx: what a list reaching custom objects from another service is given (filter.Related's IDs).
+func (c *Client) IDs(ctx context.Context, q filter.IDsQuery) ([]uuid.UUID, error) {
+	return filter.RemoteIDs(c.rpc)(ctx, q)
 }
 
 // People says which of some people and teams aren't a workspace's: the tenants service's client.

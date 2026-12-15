@@ -21,6 +21,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -82,10 +83,10 @@ func (s *Service) Migrations() fs.FS {
 	return sub
 }
 
-// Components implements service.Components: the index table and the periods (internal/fields), and the counters
-// (internal/sequence), in this schema.
+// Components implements service.Components: the index table and the periods (internal/fields), the counters
+// (internal/sequence), and the custom objects' lists' stored queries (internal/filter), in this schema.
 func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{fields.Migrations(Name), sequence.Migrations(Name)}
+	return []migrate.Source{fields.Migrations(Name), sequence.Migrations(Name), filter.Migrations(Name)}
 }
 
 var (

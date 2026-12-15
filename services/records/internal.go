@@ -11,15 +11,19 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	recordsclient "github.com/flagon-io/harbinger/services/records/client"
 	"github.com/flagon-io/harbinger/services/records/internal/store"
 )
 
-// Internal is the service's internal endpoints, for every app checking values (services/records/client), and for a
-// service tagging a record as a workspace: never on the public API.
+// Internal is the service's internal endpoints, for every app checking values (services/records/client), for a
+// service tagging a record as a workspace, and for other services' lists' related conditions on custom objects'
+// records, answered as their caller (filter.ServeIDs): never on the public API.
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("POST "+filter.IDsPath, filter.ServeIDs(map[string]filter.IDs{
+		fields.CustomNamespace + ".*": s.records().Answer}))
 	mux.HandleFunc("POST "+recordsclient.ReferencesPath, s.referencesEndpoint)
 	mux.HandleFunc("POST "+recordsclient.NamesPath, s.namesEndpoint)
 	mux.HandleFunc("POST "+recordsclient.TagPath, s.tagEndpoint)

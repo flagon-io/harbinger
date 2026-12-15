@@ -507,14 +507,14 @@ them. Scopes: `objects:read`, `objects:write`.
 
 Records of custom objects (the `records` service). Scopes: `records:read`, `records:write`.
 
-| Operation                                                          | Does                                                                    |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `GET`, `POST /workspaces/{workspaceId}/objects/{objectId}/records` | Lists records out of the trash; makes one, with the client's ID or not. |
-| `GET`, `PATCH`, `DELETE .../records/{recordId}`                    | One record as of a day; a merge patch of its values; to the trash.      |
-| `POST .../records/{recordId}/restorations`                         | Brings one back from the trash.                                         |
-| `GET`, `POST .../records/{recordId}/fields/{fieldId}/periods`      | A dated field's periods; an update or a correction.                     |
-| `GET /workspaces/{workspaceId}/objects/{objectId}/record-changes`  | What changed since a client's cursor, trashed records as tombstones.    |
-| `POST /workspaces/{workspaceId}/record-batches`                    | Up to 100 writes in order, each one's result, for a client's queue.     |
+| Operation                                                          | Does                                                                                            |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `GET`, `POST /workspaces/{workspaceId}/objects/{objectId}/records` | Lists records out of the trash, by the filter language; makes one, with the client's ID or not. |
+| `GET`, `PATCH`, `DELETE .../records/{recordId}`                    | One record as of a day; a merge patch of its values; to the trash.                              |
+| `POST .../records/{recordId}/restorations`                         | Brings one back from the trash.                                                                 |
+| `GET`, `POST .../records/{recordId}/fields/{fieldId}/periods`      | A dated field's periods; an update or a correction.                                             |
+| `GET /workspaces/{workspaceId}/objects/{objectId}/record-changes`  | What changed since a client's cursor, trashed records as tombstones.                            |
+| `POST /workspaces/{workspaceId}/record-batches`                    | Up to 100 writes in order, each one's result, for a client's queue.                             |
 
 An object as the API shows it:
 
@@ -547,7 +547,7 @@ Records of objects in `records` (custom and configured apps'). Scopes: `records:
 
 | Operation                                                                                | Does                                                             |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `GET`, `POST /workspaces/{workspaceId}/objects/{objectId}/records`                       | Lists (`as_of`), creates.                                        |
+| `GET`, `QUERY`, `POST /workspaces/{workspaceId}/objects/{objectId}/records`              | Lists (the filter language, `sort`, `count`, `as_of`), creates.  |
 | `GET`, `PATCH`, `DELETE /workspaces/{workspaceId}/objects/{objectId}/records/{recordId}` | Reads (`as_of`, `known_at`), changes, trashes.                   |
 | `POST .../records/{recordId}/restorations`                                               | Restores from the trash.                                         |
 | `GET`, `POST .../records/{recordId}/fields/{fieldId}/periods`                            | A dated field's periods (`known_at`); an update or a correction. |
