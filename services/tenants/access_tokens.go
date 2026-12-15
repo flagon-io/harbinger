@@ -162,7 +162,7 @@ func tokenManager(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 	if !ok || !inWorkspace {
 		return user, m, errSignIn
 	}
-	if !can(m.Role, manageAccessTokens) {
+	if !can(m, manageAccessTokens) {
 		return user, m, errForbidden("manage its access tokens: ask one of its owners or admins")
 	}
 	return user, m, nil

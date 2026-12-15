@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 	"uuid"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 
@@ -81,7 +81,7 @@ type Member struct {
 	Name      *string       `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
 	Email     string        `json:"email" doc:"Their primary address." example:"ada@example.com"`
 	AvatarURL *string       `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
-	Role      auth.Role     `json:"role" enum:"owner,admin,member" doc:"Their role in the workspace." example:"member"`
+	Role      auth.Role     `json:"role" doc:"Their role in the workspace: owner, admin, member, or the key of one of the workspace's own." example:"member"`
 	JoinedAt  time.Time     `json:"joined_at" doc:"When they joined, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
@@ -104,7 +104,7 @@ type MemberPath struct {
 type updateMemberInput struct {
 	MemberPath
 	Body struct {
-		Role auth.Role `json:"role" enum:"owner,admin,member" doc:"Their new role." example:"admin"`
+		Role auth.Role `json:"role" minLength:"1" maxLength:"40" doc:"Their new role: owner, admin, member, or the key of one of the workspace's own, published. Nobody gives a role holding what they don't hold." example:"admin"`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -166,10 +166,6 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 	}
 	user := p.User
 	to := in.Body.Role
-	if !validRole(to) {
-		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
-			Location: "body.role", Message: "isn't a role: owner, admin or member"})
-	}
 	var row store.SetRoleRow
 	err = s.changeMembers(ctx, caller.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		current, err := q.Member(ctx, target)
@@ -179,11 +175,36 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if err != nil {
 			return err
 		}
-		self := actingRole(ctx, q, p, caller)
+		self, err := actingRole(ctx, q, p, caller)
+		if err != nil {
+			return err
+		}
 		from := auth.Role(current.Role)
-		lowering := target == user && rank(to) <= rank(from)
-		if !lowering && !canManage(self, from, to) {
-			return errForbidden("give or change that role")
+		toAccess, toID, err := roleAccess(ctx, q, to, "body.role")
+		if err != nil {
+			return err
+		}
+		fromGrants, err := memberGrants(ctx, q, target, from)
+		if err != nil {
+			return err
+		}
+		fromAccess := access.Compile(auth.Membership{Role: from, Grants: fromGrants})
+		_, widening := toAccess.Beyond(fromAccess)
+		lowering := target == user && !widening
+		if !lowering {
+			if !canManage(self, from, to) {
+				return errForbidden("give or change that role")
+			}
+			// Nobody gives a role holding more than they do, nor changes someone who holds more than they do.
+			mine := access.Compile(self)
+			if name, beyond := toAccess.Beyond(mine); beyond {
+				return huma.Error403Forbidden("That role holds " + name + " wider than you do: nobody gives a " +
+					"role holding what they don't hold.")
+			}
+			if name, beyond := fromAccess.Beyond(mine); beyond && target != user {
+				return huma.Error403Forbidden("They hold " + name + " wider than you do: nobody changes the role " +
+					"of someone holding what they don't hold.")
+			}
 		}
 		if err := keepOwner(ctx, q, from, to); err != nil {
 			return err
@@ -197,7 +218,7 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 				return err
 			}
 		}
-		if row, err = q.SetRole(ctx, store.SetRoleParams{UserID: target, Role: string(to)}); err != nil || from == to {
+		if row, err = q.SetRole(ctx, store.SetRoleParams{UserID: target, Role: string(to), RoleID: toID}); err != nil || from == to {
 			return err
 		}
 		if err := s.memberRoleChanged(ctx, tx, target, string(to), string(from)); err != nil {
@@ -235,7 +256,10 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 		if err != nil {
 			return err
 		}
-		self := actingRole(ctx, q, p, caller)
+		self, err := actingRole(ctx, q, p, caller)
+		if err != nil {
+			return err
+		}
 		role := auth.Role(current.Role)
 		if target != user && !canManage(self, role, role) {
 			return errForbidden("remove them")
@@ -291,12 +315,20 @@ func (s *Service) memberRequest(ctx context.Context, in *MemberPath) (p auth.Pri
 // actingRole is the role the caller acts with, read under the memberships' lock: a person's own, as it is now, or, for
 // the workspace acting as itself, the role its principal acts with at most (auth.Principal.Role), which the edge put in
 // its membership. A person who's no longer a member has none.
-func actingRole(ctx context.Context, q *store.Queries, p auth.Principal, m auth.Membership) auth.Role {
+func actingRole(ctx context.Context, q *store.Queries, p auth.Principal, m auth.Membership) (auth.Membership,
+	error) {
 	if p.AsWorkspace() {
-		return m.Role
+		return m, nil
 	}
-	self, _ := q.Member(ctx, p.User)
-	return auth.Role(self.Role)
+	self, err := q.Member(ctx, p.User)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.Membership{Workspace: m.Workspace}, nil
+	}
+	if err != nil {
+		return auth.Membership{}, err
+	}
+	grants, err := memberGrants(ctx, q, p.User, auth.Role(self.Role))
+	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(self.Role), Grants: grants}, err
 }
 
 // changeMembers runs fn in the workspace's tenant, holding its memberships' lock, so changes to them take turns and
@@ -331,13 +363,6 @@ func keepOwner(ctx context.Context, q *store.Queries, from, to auth.Role) error 
 	}
 	return nil
 }
-
-// rank orders the roles, most first: lowering your own role is from a higher rank to a lower.
-func rank(r auth.Role) int {
-	return len(roleOrder) - slices.Index(roleOrder, r)
-}
-
-var roleOrder = []auth.Role{auth.RoleOwner, auth.RoleAdmin, auth.RoleMember}
 
 // peopleByID asks identity for the people with these IDs.
 func (s *Service) peopleByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]client.Person, error) {

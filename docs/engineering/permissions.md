@@ -9,7 +9,8 @@ reviewed: 2026-12-10
 ---
 
 This is a design, built as far as its [delivery plan](#delivery-plan) says: the catalog and every operation's
-permission are built, checked as the API starts, and the edge enforces them with the built-in roles. It's the third of
+permission are built, checked as the API starts, and the edge enforces them, for the built-in roles and a workspace's
+own. It's the third of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [how fine permissions go](../product/universal-capabilities.md#how-fine-permissions-go), the product's decision, and
 [roles and permissions](../product/universal-capabilities.md#roles-and-permissions). Every rule in
@@ -445,11 +446,15 @@ Each is one pull request, with its tests.
    issuing (`invoicing.invoice:issue`, which voiding and writing off already need as the status change's own), and
    `create-record-batch`, each write by its own operation's permission. Done.
 4. `feat(tenants)`: custom roles: definitions, versions, publishing, the API, the security log, "nobody grants above
-   themselves", and the member's access explained. The service token carries the compiled access then, and the
-   membership cache's eviction by tenants' events comes with it. The handlers that still ask a role (`auth.RoleOwner`,
-   `auth.RoleAdmin`) for what a permission names ask `access.Can` instead: ai, apps, billing, connectors, exports,
-   invoicing's settings, messaging, objects, payments, reporting, webhooks, workflows and the security log, so a
-   custom role holding the permission passes them.
+   themselves", and the member's access explained. A membership's `role` is its role's key, built-in or custom, with
+   `role_id` naming a custom one; tenants reads the published grants with the membership, `auth.Membership.Grants`
+   carries them, the service token too, and `access.Compile` makes the request's access from them. A workflow whose
+   owner holds a custom role acts with what its role and theirs both grant (`access.Within`). There's still no
+   membership cache, so there's nothing to evict: a version published takes effect on each member's next request.
+   Roles' paths name a role by its ID, or a built-in role by its key. Done. Left for later: invitations and directory
+   sync give built-in roles alone; roles aren't yet exported and imported with the workspace's definitions;
+   `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8); and reporting's default
+   dashboard still asks for the admin role, until the catalog names a permission for it.
 5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events
    ([what teams wait for](open-work.md#what-teams-wait-for), its first two items).
 6. `feat(database)`: the record level: `InTenant` setting the access, `AsSystem`, the migration source with its

@@ -202,6 +202,7 @@ var postsWithoutKeys = map[string]bool{
 // credentials it takes (auth.User, auth.SessionOnly).
 var publicOperations = map[string]bool{
 	"get-root":            true, // where a caller starts
+	"list-permissions":    true, // what a role is made of: the install's catalog, the same for everyone
 	"create-sign-in-code": true, // the way in
 	"create-sign-up":      true,
 	"create-session":      true,

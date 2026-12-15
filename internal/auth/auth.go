@@ -308,12 +308,22 @@ type Membership struct {
 	// MaxTokenLifetime is the workspace's maximum token lifetime, zero for none: the edge lets the membership count
 	// for a token only while it keeps to it (Principal.WithinLifetime).
 	MaxTokenLifetime time.Duration
+	// Grants are what a workspace's own role grants, each permission's reach by its name ("crm.deal:read": "team"),
+	// as tenants read them from the role's published version; nil for a built-in role, whose grants are the
+	// catalog's (internal/access).
+	Grants map[string]string
 }
 
-// Role is what a member may do in a workspace.
+// IsZero reports whether m is no membership at all: outside a workspace.
+func (m Membership) IsZero() bool {
+	return m.Workspace == uuid.Nil() && m.Role == "" && !m.SSORequired && m.Slug == "" && m.MaxTokenLifetime == 0 &&
+		m.Grants == nil
+}
+
+// Role is what a member may do in a workspace: a built-in role, or the key of one the workspace made.
 type Role string
 
-// The roles, from most to least.
+// The built-in roles, from most to least.
 const (
 	RoleOwner  Role = "owner"
 	RoleAdmin  Role = "admin"

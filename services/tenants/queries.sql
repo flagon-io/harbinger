@@ -158,8 +158,9 @@ WHERE tenant_id = tenants.current_tenant() AND user_id = @user_id;
 SELECT count(*) FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role = 'owner';
 
 -- name: SetRole :one
--- A member's new role, in the transaction's workspace.
-UPDATE tenants.memberships SET role = @role
+-- A member's new role, in the transaction's workspace: a built-in role's key, role_id null, or a custom role's key and
+-- its ID.
+UPDATE tenants.memberships SET role = @role, role_id = sqlc.narg(role_id)
 WHERE tenant_id = tenants.current_tenant() AND user_id = @user_id
 RETURNING user_id, role, created_at;
 
@@ -1081,3 +1082,113 @@ ON CONFLICT (workspace_id, service) DO UPDATE SET purged_at = coalesce(tenants.w
 -- The purges owed since before a time, oldest first.
 SELECT * FROM tenants.workspace_purges WHERE purged_at IS NULL AND deleted_at < @before
 ORDER BY deleted_at, workspace_id, service LIMIT 100;
+
+-- name: Roles :many
+-- The transaction's workspace's own roles, by name, each with how many members hold it.
+SELECT r.id, r.key, r.name, r.description, r.published_version, r.version, r.created_at, r.updated_at,
+       (SELECT count(*) FROM tenants.memberships m
+        WHERE m.tenant_id = r.tenant_id AND m.role_id = r.id)::bigint AS member_count
+FROM tenants.roles r
+WHERE r.tenant_id = tenants.current_tenant()
+ORDER BY lower(r.name), r.id;
+
+-- name: RoleByKey :one
+-- One of the transaction's workspace's own roles, by its key, as Roles shows it.
+SELECT r.id, r.key, r.name, r.description, r.published_version, r.version, r.created_at, r.updated_at,
+       (SELECT count(*) FROM tenants.memberships m
+        WHERE m.tenant_id = r.tenant_id AND m.role_id = r.id)::bigint AS member_count
+FROM tenants.roles r
+WHERE r.tenant_id = tenants.current_tenant() AND r.key = @key;
+
+-- name: RoleCreateDigest :one
+-- What the transaction's workspace's role with this ID was made with: null for one made without a digest.
+SELECT create_digest FROM tenants.roles WHERE tenant_id = tenants.current_tenant() AND id = @id;
+
+-- name: CreateRole :one
+-- Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
+INSERT INTO tenants.roles (id, key, name, description, create_digest)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @key, @name, sqlc.narg(description), @create_digest)
+RETURNING id, key, name, description, published_version, version, created_at, updated_at;
+
+-- name: UpdateRole :one
+-- A role's new name or description, each left as it is when not given; set_description says whether description is
+-- given, null removing it. touch alone makes the role's next version, for a change to its draft. Given the version
+-- expected (If-Match), only a role still at it changes, and none comes back otherwise.
+UPDATE tenants.roles
+SET name = coalesce(sqlc.narg(name), name),
+    description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END,
+    version = version + 1, updated_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer)
+RETURNING id, key, name, description, published_version, version, created_at, updated_at;
+
+-- name: PublishRole :one
+-- A role's draft published, as published_by: its version is what members with the role get from now on. Given the
+-- version expected (If-Match), only a role still at it; none comes back without a draft, or otherwise.
+WITH draft AS (
+  UPDATE tenants.role_versions v SET published_at = now(), published_by = @published_by
+  WHERE v.tenant_id = tenants.current_tenant() AND v.role_id = @id AND v.published_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenants.roles r WHERE r.tenant_id = v.tenant_id AND r.id = v.role_id
+                AND (sqlc.narg(expected)::integer IS NULL OR r.version = sqlc.narg(expected)::integer))
+  RETURNING v.version
+)
+UPDATE tenants.roles r
+SET published_version = (SELECT version FROM draft), version = r.version + 1, updated_at = now()
+WHERE r.tenant_id = tenants.current_tenant() AND r.id = @id AND EXISTS (SELECT 1 FROM draft)
+RETURNING id, key, name, description, published_version, version, created_at, updated_at;
+
+-- name: DeleteRole :execrows
+-- A role and its versions; given the version expected (If-Match), only a role still at it. A role a member holds is
+-- the database's memberships_tenant_id_role_id_fkey.
+DELETE FROM tenants.roles WHERE tenant_id = tenants.current_tenant() AND id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer);
+
+-- name: RoleVersions :many
+-- A role's published version and its draft, when it has them, the latest first.
+SELECT v.version, v.grants, v.created_at, v.published_at, v.published_by
+FROM tenants.role_versions v
+JOIN tenants.roles r ON r.tenant_id = v.tenant_id AND r.id = v.role_id
+WHERE v.tenant_id = tenants.current_tenant() AND v.role_id = @role_id
+  AND (v.published_at IS NULL OR v.version = r.published_version)
+ORDER BY v.version DESC;
+
+-- name: SaveRoleDraft :exec
+-- A role's draft's grants: the draft changed when it has one, or made, the version after its latest, when it hasn't.
+INSERT INTO tenants.role_versions (role_id, version, grants)
+SELECT @role_id, coalesce(max(version), 0) + 1, @grants FROM tenants.role_versions
+WHERE tenant_id = tenants.current_tenant() AND role_id = @role_id
+ON CONFLICT (tenant_id, role_id, version) DO NOTHING;
+
+-- name: UpdateRoleDraft :execrows
+-- The grants of a role's draft, when it has one.
+UPDATE tenants.role_versions SET grants = @grants
+WHERE tenant_id = tenants.current_tenant() AND role_id = @role_id AND published_at IS NULL;
+
+-- name: MemberRoleGrants :one
+-- What a member's custom role grants them: its published version's grants. No row for a built-in role.
+SELECT r.key, v.grants
+FROM tenants.memberships m
+JOIN tenants.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+JOIN tenants.role_versions v ON v.tenant_id = r.tenant_id AND v.role_id = r.id AND v.version = r.published_version
+WHERE m.tenant_id = tenants.current_tenant() AND m.user_id = @user_id;
+
+-- name: RoleHolders :one
+-- How many of the transaction's workspace's members hold the role with this ID.
+SELECT count(*) FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role_id = @role_id;
+
+-- name: PublishedRoles :many
+-- The transaction's workspace's own roles that have a published version, each with its grants.
+SELECT r.id, r.key, v.grants
+FROM tenants.roles r
+JOIN tenants.role_versions v ON v.tenant_id = r.tenant_id AND v.role_id = r.id AND v.version = r.published_version
+WHERE r.tenant_id = tenants.current_tenant();
+
+-- name: MemberRoleCounts :many
+-- How many of the transaction's workspace's members hold each role, by its key.
+SELECT role, count(*)::bigint AS members FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant()
+GROUP BY role;
+
+-- name: RoleKey :one
+-- The key of the transaction's workspace's role with this ID.
+SELECT key FROM tenants.roles WHERE tenant_id = tenants.current_tenant() AND id = @id;

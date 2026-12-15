@@ -121,8 +121,16 @@ func (s *Service) Membership(ctx context.Context, user, workspace uuid.UUID) (au
 	if err != nil {
 		return auth.Membership{}, err
 	}
-	return auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role), SSORequired: row.SsoRequired,
-		Slug: row.Slug, MaxTokenLifetime: lifetime(row.MaxTokenLifetime)}, nil
+	m := auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role), SSORequired: row.SsoRequired,
+		Slug: row.Slug, MaxTokenLifetime: lifetime(row.MaxTokenLifetime)}
+	if !isBuiltin(m.Role) {
+		// The workspace's own role: what its published version grants, read in the workspace.
+		err = database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+			m.Grants, err = memberGrants(ctx, store.New(tx), user, m.Role)
+			return err
+		})
+	}
+	return m, err
 }
 
 // Register implements service.Service.
@@ -168,6 +176,10 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Teams",
 		Description: "A workspace's named groups of its members, each with its maintainers and members."})
 	s.registerTeams(api, []string{"Teams"})
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Roles",
+		Description: "What a workspace's members may do: the built-in roles, the workspace's own, and the " +
+			"permissions they're made of."})
+	s.registerRoles(api, []string{"Roles"})
 	s.registerSettings(api, tags)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Domains",
 		Description: "The domains a workspace proves it owns, by a DNS record: its owners invite people at them " +
@@ -200,7 +212,7 @@ type Workspace struct {
 	ID        typeid.WorkspaceID `json:"id" doc:"The workspace's ID."`
 	Slug      string             `json:"slug" doc:"Its address for people, unique: app.useharbinger.com/{slug}. The API addresses it by its id." example:"acme"`
 	Name      string             `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
-	Role      auth.Role          `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
+	Role      auth.Role          `json:"role" doc:"The caller's role in it: owner, admin, member, or the key of one of the workspace's own." example:"owner"`
 	CreatedAt time.Time          `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
 	// SSORequired says the app sends a member signed in any other way to the workspace's single sign-on: everything
 	// under the workspace answers them 403 until they sign in through it.

@@ -267,15 +267,16 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 
 // withAccess returns ctx carrying what the request's membership may do (access.FromContext), and refuses an operation
 // whose permission it doesn't hold: 403 naming the permission, since the caller knows the workspace exists. A
-// membership's access is its built-in role's (access.Builtin), compiled afresh each request from the membership the
-// edge just read, so a role's change takes effect as the membership's does. An operator is no member: permit let them
+// membership's access is its role's (access.Compile): a built-in role's, or the published grants of the workspace's
+// own role, which the membership carries. It's compiled afresh each request from the membership the edge just read, so
+// a role's change, or a role's new version published, takes effect on the member's next request. An operator is no member: permit let them
 // by their roles, and they carry no access.
 func withAccess(ctx context.Context, op *huma.Operation) (context.Context, int, string) {
 	m, ok := auth.MembershipFrom(ctx)
 	if !ok {
 		return ctx, 0, ""
 	}
-	a := access.Builtin(m.Role)
+	a := access.Compile(m)
 	if p, ok := auth.PrincipalFrom(ctx); ok && !p.AsWorkspace() {
 		a.User = p.User
 	}
@@ -526,6 +527,12 @@ func (e Edge) asWorkflow(ctx context.Context, p auth.Principal, id uuid.UUID) (c
 	}
 	if err != nil {
 		return ctx, http.StatusServiceUnavailable, ""
+	}
+	if owner.Grants != nil {
+		// An owner with the workspace's own role: the workflow holds what its role and theirs both grant.
+		within := access.Within(access.Builtin(p.Role), access.Compile(owner)).Map()
+		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: owner.Role,
+			Grants: within}), id), 0, ""
 	}
 	role := auth.Lower(p.Role, owner.Role)
 	if role == "" {

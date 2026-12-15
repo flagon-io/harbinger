@@ -139,7 +139,7 @@ func reader(ctx context.Context) (auth.Membership, error) {
 	if !ok || !inWorkspace {
 		return m, errSignIn
 	}
-	if !can(m.Role, manageMembers) {
+	if !can(m, manageMembers) {
 		return m, errForbidden("manage invitations")
 	}
 	return m, nil
@@ -153,7 +153,7 @@ func manager(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 	if !ok || !inWorkspace {
 		return user, m, errSignIn
 	}
-	if !can(m.Role, manageMembers) {
+	if !can(m, manageMembers) {
 		return user, m, errForbidden("manage invitations")
 	}
 	return user, m, nil
@@ -196,7 +196,7 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 		return nil, err
 	}
 	role := in.Body.Role
-	if !validRole(role) || !canManage(m.Role, role, role) {
+	if !validRole(role) || !canManage(m, role, role) {
 		return nil, errForbidden("invite someone as " + string(role))
 	}
 	params := store.CreateInvitationParams{Role: string(role), InvitedBy: user}
@@ -342,7 +342,7 @@ func (s *Service) onInvitation(ctx context.Context, m auth.Membership, id uuid.U
 		if err != nil {
 			return err
 		}
-		if role := auth.Role(inv.Role); !canManage(m.Role, role, role) {
+		if role := auth.Role(inv.Role); !canManage(m, role, role) {
 			return errForbidden("manage an owner's invitation")
 		}
 		return fn(tx, q)
