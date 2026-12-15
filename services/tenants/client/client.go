@@ -39,6 +39,10 @@ type Membership struct {
 	// Grants are what the workspace's own role grants, each permission's reach by its name: absent for a built-in
 	// role (auth.Membership.Grants).
 	Grants map[string]string `json:"grants,omitempty"`
+	// TeamGrants are what their teams grant them, and Teams the teams whose records they reach at team level
+	// (auth.Membership.TeamGrants and Teams).
+	TeamGrants map[string]string `json:"team_grants,omitempty"`
+	Teams      []typeid.TeamID   `json:"teams,omitempty"`
 }
 
 // RosterPath is the endpoint naming a workspace and its members, for a service to find what of theirs reaches it
@@ -258,8 +262,12 @@ func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (aut
 	case status != http.StatusOK:
 		return auth.Membership{}, fmt.Errorf("tenants: membership: %d", status)
 	}
-	return auth.Membership{Workspace: m.Workspace.UUID(), Role: auth.Role(m.Role), SSORequired: m.SSORequired,
-		Slug: m.Slug, MaxTokenLifetime: Days(m.MaxTokenLifetimeDays), Grants: m.Grants}, nil
+	out := auth.Membership{Workspace: m.Workspace.UUID(), Role: auth.Role(m.Role), SSORequired: m.SSORequired,
+		Slug: m.Slug, MaxTokenLifetime: Days(m.MaxTokenLifetimeDays), Grants: m.Grants, TeamGrants: m.TeamGrants}
+	for _, t := range m.Teams {
+		out.Teams = append(out.Teams, t.UUID())
+	}
+	return out, nil
 }
 
 // Roster returns a workspace's name and its members, or auth.ErrNoWorkspace when there's no such workspace.

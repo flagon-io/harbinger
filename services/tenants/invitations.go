@@ -132,28 +132,28 @@ type invitationOutput struct {
 var errNoInvitation = huma.Error404NotFound("There's no such invitation.")
 
 // reader is the caller listing invitations, a person or the workspace itself by its access token, with their
-// membership, refused unless their role manages members.
+// membership, refused unless they may see invitations.
 func reader(ctx context.Context) (auth.Membership, error) {
 	_, ok := auth.PrincipalFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !ok || !inWorkspace {
 		return m, errSignIn
 	}
-	if !can(m, manageMembers) {
-		return m, errForbidden("manage invitations")
+	if !can(m, seeInvitations) {
+		return m, errForbidden("see invitations")
 	}
 	return m, nil
 }
 
 // manager is the person behind an invitation operation that names who did it, with their membership, refused unless
-// their role manages members. The workspace acting as itself is nobody to name: its operations don't take it.
+// they may manage invitations. The workspace acting as itself is nobody to name: its operations don't take it.
 func manager(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 	user, ok := auth.UserFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !ok || !inWorkspace {
 		return user, m, errSignIn
 	}
-	if !can(m, manageMembers) {
+	if !can(m, manageInvitations) {
 		return user, m, errForbidden("manage invitations")
 	}
 	return user, m, nil

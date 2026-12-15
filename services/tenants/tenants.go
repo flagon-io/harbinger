@@ -123,13 +123,15 @@ func (s *Service) Membership(ctx context.Context, user, workspace uuid.UUID) (au
 	}
 	m := auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role), SSORequired: row.SsoRequired,
 		Slug: row.Slug, MaxTokenLifetime: lifetime(row.MaxTokenLifetime)}
-	if !isBuiltin(m.Role) {
-		// The workspace's own role: what its published version grants, read in the workspace.
-		err = database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
-			m.Grants, err = memberGrants(ctx, store.New(tx), user, m.Role)
+	// What the workspace's own role grants, if theirs is one, and what their teams do, read in the workspace.
+	err = database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+		q := store.New(tx)
+		if m.Grants, err = memberGrants(ctx, q, user, m.Role); err != nil {
 			return err
-		})
-	}
+		}
+		m.TeamGrants, m.Teams, err = memberTeams(ctx, q, user)
+		return err
+	})
 	return m, err
 }
 
@@ -176,6 +178,7 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Teams",
 		Description: "A workspace's named groups of its members, each with its maintainers and members."})
 	s.registerTeams(api, []string{"Teams"})
+	s.registerTeamGrants(api, []string{"Teams"})
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Roles",
 		Description: "What a workspace's members may do: the built-in roles, the workspace's own, and the " +
 			"permissions they're made of."})

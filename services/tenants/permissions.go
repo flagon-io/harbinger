@@ -17,6 +17,8 @@ const (
 	manageMembers      = client.ManageMembers
 	manageRoles        = client.ManageRoles
 	manageOwners       = client.ManageOwners
+	seeInvitations     = client.SeeInvitations
+	manageInvitations  = client.ManageInvitations
 	renameWorkspace    = client.RenameWorkspace
 	administer         = client.Administer
 	seeDomains         = client.SeeDomains

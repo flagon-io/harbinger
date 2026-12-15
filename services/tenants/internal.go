@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -83,10 +84,21 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		teamGrants := map[uuid.UUID]map[string]string{}
+		through, err := q.MembersTeamGrants(ctx)
+		if err != nil {
+			return err
+		}
+		for _, g := range through {
+			if teamGrants[g.UserID] == nil {
+				teamGrants[g.UserID] = map[string]string{}
+			}
+			teamGrants[g.UserID][g.Permission] = wider(teamGrants[g.UserID][g.Permission], g.Reach)
+		}
 		rows, err := q.Members(ctx, store.MembersParams{RowLimit: math.MaxInt32})
 		for _, m := range rows {
 			out.Members = append(out.Members, typeid.UserID(m.UserID))
-			held := auth.Membership{Role: auth.Role(m.Role), Grants: grants[m.Role]}
+			held := auth.Membership{Role: auth.Role(m.Role), Grants: grants[m.Role], TeamGrants: teamGrants[m.UserID]}
 			if !isBuiltin(held.Role) && held.Grants == nil {
 				held.Grants = map[string]string{} // a role not yet published holds nothing
 			}
@@ -305,5 +317,14 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
 		SSORequired: m.SSORequired, Slug: m.Slug, MaxTokenLifetimeDays: auth.LifetimeDays(m.MaxTokenLifetime),
-		Grants: m.Grants})
+		Grants: m.Grants, TeamGrants: m.TeamGrants, Teams: teamIDs(m.Teams)})
+}
+
+// teamIDs is teams as the API names them.
+func teamIDs(teams []uuid.UUID) []typeid.TeamID {
+	var out []typeid.TeamID
+	for _, t := range teams {
+		out = append(out, typeid.TeamID(t))
+	}
+	return out
 }

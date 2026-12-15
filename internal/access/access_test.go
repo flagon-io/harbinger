@@ -3,10 +3,12 @@ package access_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -113,6 +115,38 @@ func TestBuiltinRolesAndCan(t *testing.T) {
 	if err := access.Require(ctx, "testrole.bill:approve"); !errors.As(err, &se) ||
 		se.GetStatus() != http.StatusForbidden || !strings.Contains(err.Error(), "testrole.bill:approve") {
 		t.Errorf("requiring what a member doesn't hold: %v, want 403 naming it", err)
+	}
+}
+
+// A member holds what their role grants widened by what their teams grant, each permission at the wider reach: a
+// team never narrows a role, and a grant nobody declares is no grant.
+func TestCompileWidensByTeams(t *testing.T) {
+	t.Parallel()
+	team := uuid.NewV7()
+	for name, c := range map[string]struct {
+		m    auth.Membership
+		want map[string]access.Reach
+	}{
+		"a built-in role, widened": {auth.Membership{Role: auth.RoleMember, Teams: []uuid.UUID{team},
+			TeamGrants: map[string]string{"testrole.bill:create": "team", "testrole.bill:approve": "own"}},
+			map[string]access.Reach{"testrole.bill:create": access.Team, "testrole.bill:approve": access.Own,
+				"testreg.thing:read": access.All}},
+		"never narrowed": {auth.Membership{Role: auth.RoleAdmin,
+			TeamGrants: map[string]string{"testrole.bill:create": "own"}},
+			map[string]access.Reach{"testrole.bill:create": access.All, "testrole.bill:approve": access.All,
+				"testreg.thing:read": access.All}},
+		"a workspace's own role, widened": {auth.Membership{Role: "clerk",
+			Grants:     map[string]string{"testreg.thing:read": "own"},
+			TeamGrants: map[string]string{"testreg.thing:read": "all", "testnobody:do": "all"}},
+			map[string]access.Reach{"testreg.thing:read": access.All}},
+	} {
+		a := access.Compile(c.m)
+		if !maps.Equal(a.Grants, c.want) {
+			t.Errorf("%s: %v, want %v", name, a.Grants, c.want)
+		}
+		if !slices.Equal(a.Teams, c.m.Teams) {
+			t.Errorf("%s: teams %v, want %v", name, a.Teams, c.m.Teams)
+		}
 	}
 }
 

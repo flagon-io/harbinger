@@ -218,6 +218,21 @@ type TenantsTeam struct {
 	CreatedAt    time.Time
 	Version      int32
 	CreateDigest []byte
+	ParentID     *uuid.UUID
+}
+
+type TenantsTeamAncestor struct {
+	TenantID   uuid.UUID
+	TeamID     uuid.UUID
+	AncestorID uuid.UUID
+	Depth      int16
+}
+
+type TenantsTeamGrant struct {
+	TenantID   uuid.UUID
+	TeamID     uuid.UUID
+	Permission string
+	Reach      string
 }
 
 type TenantsTeamMember struct {

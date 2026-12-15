@@ -76,7 +76,10 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}/teams/{teamId}", Tags: tags,
 		Summary: "Change a team",
 		Description: "Changes what's sent, as a JSON merge patch: `name`, `slug` (422 if another team has it) and " +
-			"`description` (null removes it). Owners, admins and the team's maintainers. Answers with the team. " +
+			"`description` (null removes it), for owners, admins and the team's maintainers; and `parent_id`, the team " +
+			"it's in (null: none), for owners and admins, or anyone with `teams:manage`, who hold what the new parent " +
+			"and the teams above it grant, since its members will: 403 naming the first they don't. A parent that's " +
+			"the team or a team in it, or one that would put a team more than 8 teams deep, is 422. Answers with the team. " +
 			"Send its `version` in `If-Match` to change it only as you last saw it: 412 if it has changed since.",
 		Extensions: httpapi.AnyMember(httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.updateTeam)
@@ -85,8 +88,8 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/teams/{teamId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Delete a team",
-		Description: "Deletes the team, for owners and admins: everyone in it stays in the workspace. It can't be " +
-			"undone. Send its `version` in `If-Match` to delete it only as you last saw it: 412 if it has changed " +
+		Description: "Deletes the team, for owners and admins: everyone in it stays in the workspace, and the teams " +
+			"in it move to its parent. It can't be undone. Send its `version` in `If-Match` to delete it only as you last saw it: 412 if it has changed " +
 			"since.",
 		Extensions: httpapi.Permission("teams:manage", httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.deleteTeam)
@@ -131,14 +134,16 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 
 // Team is one of a workspace's teams, as the API shows it, with the caller's role in it.
 type Team struct {
-	ID          typeid.TeamID `json:"id" doc:"The team's ID."`
-	Slug        string        `json:"slug" doc:"Its address in the workspace: app.useharbinger.com/{workspace}/teams/{slug}. Unique in the workspace." example:"design"`
-	Name        string        `json:"name" doc:"Its name, as people see it." example:"Design"`
-	Description *string       `json:"description" nullable:"true" doc:"What it's for, or null: none given." example:"Everyone who draws the product."`
-	MemberCount int64         `json:"member_count" doc:"How many are in it." example:"4"`
-	Role        *string       `json:"role" nullable:"true" enum:"maintainer,member" doc:"The caller's role in it, or null: they aren't in it." example:"maintainer"`
-	CreatedAt   time.Time     `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
-	Version     int32         `json:"version" doc:"Its version: 1 as it's made, and one more with each change to it, as its ETag is. Send it in If-Match to change or delete it only as you last saw it: 412 if it has changed since." example:"3"`
+	ID          typeid.TeamID  `json:"id" doc:"The team's ID."`
+	Slug        string         `json:"slug" doc:"Its address in the workspace: app.useharbinger.com/{workspace}/teams/{slug}. Unique in the workspace." example:"design"`
+	Name        string         `json:"name" doc:"Its name, as people see it." example:"Design"`
+	Description *string        `json:"description" nullable:"true" doc:"What it's for, or null: none given." example:"Everyone who draws the product."`
+	ParentID    *typeid.TeamID `json:"parent_id" nullable:"true" doc:"The team it's in, or null: it's at the top. Its members hold what that team, and every team above it, grants." example:"team_01kc54x3swfmn9p7jcbnq7z2mw"`
+	Grants      []RoleGrant    `json:"grants" nullable:"false" doc:"What it grants its members, and those of every team in it, by permission: beside what their role grants, at the widest reach either gives."`
+	MemberCount int64          `json:"member_count" doc:"How many are in it." example:"4"`
+	Role        *string        `json:"role" nullable:"true" enum:"maintainer,member" doc:"The caller's role in it, or null: they aren't in it." example:"maintainer"`
+	CreatedAt   time.Time      `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	Version     int32          `json:"version" doc:"Its version: 1 as it's made, and one more with each change to it, as its ETag is. Send it in If-Match to change or delete it only as you last saw it: 412 if it has changed since." example:"3"`
 }
 
 // TeamMember is someone in a team, as the API shows them.
@@ -189,9 +194,10 @@ type updateTeamInput struct {
 	TeamPath
 	httpapi.Precondition
 	Body struct {
-		Name        httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Product design"`
-		Slug        httpapi.Patch[string] `json:"slug" required:"false" minLength:"1" maxLength:"100" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" patternDescription:"lowercase letters and digits, in words joined by single hyphens" doc:"Its new address in the workspace." example:"product-design"`
-		Description httpapi.Patch[string] `json:"description" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters; null, or empty, removes it." example:"Everyone who draws the product."`
+		Name        httpapi.Patch[string]        `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Product design"`
+		Slug        httpapi.Patch[string]        `json:"slug" required:"false" minLength:"1" maxLength:"100" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" patternDescription:"lowercase letters and digits, in words joined by single hyphens" doc:"Its new address in the workspace." example:"product-design"`
+		Description httpapi.Patch[string]        `json:"description" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters; null, or empty, removes it." example:"Everyone who draws the product."`
+		ParentID    httpapi.Patch[typeid.TeamID] `json:"parent_id" required:"false" doc:"The team to put it in; null takes it out to the top. Owners and admins, or anyone with teams:manage, who hold what that team and those above it grant." example:"team_01kc54x3swfmn9p7jcbnq7z2mw"`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -315,10 +321,29 @@ func (s *Service) listTeams(ctx context.Context, in *listTeamsInput) (*listTeams
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	grants := map[uuid.UUID]map[string]string{}
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		given, err := store.New(tx).TeamsGrants(ctx, ids)
+		for _, g := range given {
+			if grants[g.TeamID] == nil {
+				grants[g.TeamID] = map[string]string{}
+			}
+			grants[g.TeamID][g.Permission] = g.Reach
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Team, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, toTeam(store.TeamRow{ID: r.ID, Slug: r.Slug, Name: r.Name, Description: r.Description,
-			CreatedAt: r.CreatedAt, Version: r.Version, MemberCount: r.MemberCount, CallerRole: r.CallerRole}))
+			CreatedAt: r.CreatedAt, Version: r.Version, ParentID: r.ParentID, MemberCount: r.MemberCount,
+			CallerRole: r.CallerRole}, toGrants(grants[r.ID])))
 	}
 	return &listTeamsOutput{Link: link, Body: out}, nil
 }
@@ -382,7 +407,7 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*created
 	return &createdTeamOutput{Status: http.StatusCreated,
 		Location: location + typeid.TeamID(team.ID).String(), ETag: httpapi.VersionTag(team.Version),
 		Body: toTeam(store.TeamRow{ID: team.ID, Slug: team.Slug, Name: team.Name, Description: team.Description,
-			CreatedAt: team.CreatedAt, Version: team.Version}),
+			CreatedAt: team.CreatedAt, Version: team.Version}, []RoleGrant{}),
 	}, nil
 }
 
@@ -437,14 +462,16 @@ func (s *Service) getTeam(ctx context.Context, in *TeamPath) (*teamOutput, error
 	}
 	id := in.TeamID.UUID()
 	var team store.TeamRow
-	err = s.onTeam(ctx, user, m, id, func(_ pgx.Tx, _ *store.Queries, t store.TeamRow) error {
+	var grants []RoleGrant
+	err = s.onTeam(ctx, user, m, id, func(_ pgx.Tx, q *store.Queries, t store.TeamRow) (err error) {
 		team = t
-		return nil
+		grants, err = teamGrantList(ctx, q, id)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &teamOutput{ETag: httpapi.VersionTag(team.Version), Body: toTeam(team)}, nil
+	return &teamOutput{ETag: httpapi.VersionTag(team.Version), Body: toTeam(team, grants)}, nil
 }
 
 func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOutput, error) {
@@ -480,18 +507,35 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 			params.Description = &d
 		}
 	}
+	var parent *uuid.UUID
+	if p := in.Body.ParentID; p.Sent && !p.Null {
+		v := p.Value.UUID()
+		parent = &v
+	}
 	var after store.TeamRow
+	var grants []RoleGrant
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, before store.TeamRow) error {
 		if !maintains(m, before.CallerRole) {
 			return errForbidden("change this team")
+		}
+		if in.Body.ParentID.Sent && !can(m, manageTeams) {
+			return errForbidden("move teams")
 		}
 		if _, err := q.UpdateTeam(ctx, params); errors.Is(err, pgx.ErrNoRows) {
 			return httpapi.PreconditionFailed() // it's there (onTeam found it), at another version
 		} else if err != nil {
 			return err
 		}
+		if in.Body.ParentID.Sent {
+			if err := s.moveTeam(ctx, tx, q, user, m, id, before.ParentID, parent); err != nil {
+				return err
+			}
+		}
 		var err error
 		if after, err = q.Team(ctx, store.TeamParams{ID: id, UserID: user}); err != nil {
+			return err
+		}
+		if grants, err = teamGrantList(ctx, q, id); err != nil {
 			return err
 		}
 		if after.Name == before.Name && after.Slug == before.Slug {
@@ -506,7 +550,7 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 	if err != nil {
 		return nil, err
 	}
-	return &teamOutput{ETag: httpapi.VersionTag(after.Version), Body: toTeam(after)}, nil
+	return &teamOutput{ETag: httpapi.VersionTag(after.Version), Body: toTeam(after, grants)}, nil
 }
 
 func (s *Service) deleteTeam(ctx context.Context, in *deleteTeamInput) (*struct{}, error) {
@@ -523,9 +567,15 @@ func (s *Service) deleteTeam(ctx context.Context, in *deleteTeamInput) (*struct{
 	if check {
 		params.Expected = &expected
 	}
-	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, _ store.TeamRow) error {
+	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error {
 		if !can(m, manageTeams) {
 			return errForbidden("delete teams")
+		}
+		if check && team.Version != expected {
+			return httpapi.PreconditionFailed()
+		}
+		if err := s.lowerTeams(ctx, tx, q, id, team.ParentID); err != nil {
+			return err
 		}
 		if n, err := q.DeleteTeam(ctx, params); err != nil {
 			return err
@@ -694,10 +744,11 @@ func (s *Service) deleteTeamMember(ctx context.Context, in *TeamMemberPath) (*st
 	return nil, nil
 }
 
-// toTeam is a team as the API shows it.
-func toTeam(r store.TeamRow) Team {
+// toTeam is a team as the API shows it, with what it grants.
+func toTeam(r store.TeamRow, grants []RoleGrant) Team {
 	return Team{ID: typeid.TeamID(r.ID), Slug: r.Slug, Name: r.Name, Description: r.Description,
-		MemberCount: r.MemberCount, Role: r.CallerRole, CreatedAt: r.CreatedAt.UTC(), Version: r.Version}
+		ParentID: teamRef(r.ParentID), Grants: grants, MemberCount: r.MemberCount, Role: r.CallerRole,
+		CreatedAt: r.CreatedAt.UTC(), Version: r.Version}
 }
 
 // toTeamMember is someone in a team as the API shows them, with what identity says of them.

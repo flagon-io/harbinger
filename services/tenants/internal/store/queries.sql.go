@@ -267,6 +267,25 @@ func (q *Queries) AddressInvited(ctx context.Context, email string) (bool, error
 	return invited, err
 }
 
+const attachTeam = `-- name: AttachTeam :exec
+INSERT INTO tenants.team_ancestors (tenant_id, team_id, ancestor_id, depth)
+SELECT below.tenant_id, below.team_id, above.ancestor_id, below.depth + above.depth + 1
+FROM tenants.team_ancestors below
+JOIN tenants.team_ancestors above ON above.tenant_id = below.tenant_id AND above.team_id = $1
+WHERE below.tenant_id = tenants.current_tenant() AND below.ancestor_id = $2
+`
+
+type AttachTeamParams struct {
+	ParentID uuid.UUID
+	ID       uuid.UUID
+}
+
+// A team and the teams below it, under its new parent and every team above that: the second half of moving it.
+func (q *Queries) AttachTeam(ctx context.Context, arg AttachTeamParams) error {
+	_, err := q.db.Exec(ctx, attachTeam, arg.ParentID, arg.ID)
+	return err
+}
+
 const chargeInvitationLimit = `-- name: ChargeInvitationLimit :one
 WITH expired AS (
   DELETE FROM tenants.invitation_limits
@@ -295,6 +314,63 @@ func (q *Queries) ChargeInvitationLimit(ctx context.Context, arg ChargeInvitatio
 	var full_at time.Time
 	err := row.Scan(&full_at)
 	return full_at, err
+}
+
+const childTeams = `-- name: ChildTeams :many
+SELECT id FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND parent_id = $1 ORDER BY id
+`
+
+// The teams in a team, directly.
+func (q *Queries) ChildTeams(ctx context.Context, parentID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, childTeams, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearTeamGrants = `-- name: ClearTeamGrants :exec
+DELETE FROM tenants.team_grants WHERE tenant_id = tenants.current_tenant() AND team_id = $1
+`
+
+// Everything a team grants, taken away: what setting its grants starts with.
+func (q *Queries) ClearTeamGrants(ctx context.Context, teamID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearTeamGrants, teamID)
+	return err
+}
+
+const closeTeamGap = `-- name: CloseTeamGap :exec
+WITH lifted AS (
+  UPDATE tenants.team_ancestors c SET depth = c.depth - 1
+  FROM tenants.team_ancestors below, tenants.team_ancestors above
+  WHERE below.tenant_id = tenants.current_tenant() AND below.ancestor_id = $1 AND below.depth > 0
+    AND above.tenant_id = below.tenant_id AND above.team_id = $1 AND above.depth > 0
+    AND c.tenant_id = below.tenant_id AND c.team_id = below.team_id AND c.ancestor_id = above.ancestor_id
+  RETURNING 1
+)
+UPDATE tenants.teams t SET parent_id = (SELECT p.parent_id FROM tenants.teams p
+                                        WHERE p.tenant_id = t.tenant_id AND p.id = $1),
+                           version = t.version + 1
+WHERE t.tenant_id = tenants.current_tenant() AND t.parent_id = $1
+`
+
+// The teams below one about to be deleted, a level nearer the teams above it, and its own teams given its parent:
+// deleting it takes the rest of its closure rows with it.
+func (q *Queries) CloseTeamGap(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, closeTeamGap, id)
+	return err
 }
 
 const confirmPurge = `-- name: ConfirmPurge :exec
@@ -680,7 +756,7 @@ func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnecti
 const createTeam = `-- name: CreateTeam :one
 INSERT INTO tenants.teams (id, slug, name, description, create_digest)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5)
-RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest
+RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest, parent_id
 `
 
 type CreateTeamParams struct {
@@ -710,6 +786,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 		&i.CreatedAt,
 		&i.Version,
 		&i.CreateDigest,
+		&i.ParentID,
 	)
 	return i, err
 }
@@ -989,6 +1066,20 @@ func (q *Queries) DeleteWorkspace(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const detachTeam = `-- name: DetachTeam :exec
+DELETE FROM tenants.team_ancestors c
+USING tenants.team_ancestors below, tenants.team_ancestors above
+WHERE below.tenant_id = tenants.current_tenant() AND below.ancestor_id = $1
+  AND above.tenant_id = below.tenant_id AND above.team_id = $1 AND above.depth > 0
+  AND c.tenant_id = below.tenant_id AND c.team_id = below.team_id AND c.ancestor_id = above.ancestor_id
+`
+
+// A team and the teams below it, out of the closure rows naming the teams above it: the first half of moving it.
+func (q *Queries) DetachTeam(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, detachTeam, id)
+	return err
 }
 
 const domain = `-- name: Domain :one
@@ -1690,6 +1781,23 @@ func (q *Queries) Grant(ctx context.Context, id uuid.UUID) (TenantsComplimentary
 	return i, err
 }
 
+const grantToTeam = `-- name: GrantToTeam :exec
+INSERT INTO tenants.team_grants (team_id, permission, reach)
+SELECT $1::uuid, unnest($2::text[]), unnest($3::text[])
+`
+
+type GrantToTeamParams struct {
+	TeamID      uuid.UUID
+	Permissions []string
+	Reaches     []string
+}
+
+// What a team grants, each permission at the reach beside it.
+func (q *Queries) GrantToTeam(ctx context.Context, arg GrantToTeamParams) error {
+	_, err := q.db.Exec(ctx, grantToTeam, arg.TeamID, arg.Permissions, arg.Reaches)
+	return err
+}
+
 const grants = `-- name: Grants :many
 SELECT id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at FROM tenants.complimentary_grants
 WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id < $1::uuid)
@@ -1837,6 +1945,41 @@ func (q *Queries) ImportTeamBySlug(ctx context.Context, slug string) (ImportTeam
 		&i.Description,
 	)
 	return i, err
+}
+
+const inheritedTeamGrants = `-- name: InheritedTeamGrants :many
+SELECT g.team_id, g.permission, g.reach
+FROM tenants.team_ancestors a
+JOIN tenants.team_grants g ON g.tenant_id = a.tenant_id AND g.team_id = a.ancestor_id
+WHERE a.tenant_id = tenants.current_tenant() AND a.team_id = $1 AND a.depth > 0
+ORDER BY a.depth, g.permission
+`
+
+type InheritedTeamGrantsRow struct {
+	TeamID     uuid.UUID
+	Permission string
+	Reach      string
+}
+
+// What the teams above one grant, which its members hold too: each grant with the team it comes from.
+func (q *Queries) InheritedTeamGrants(ctx context.Context, teamID uuid.UUID) ([]InheritedTeamGrantsRow, error) {
+	rows, err := q.db.Query(ctx, inheritedTeamGrants, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InheritedTeamGrantsRow
+	for rows.Next() {
+		var i InheritedTeamGrantsRow
+		if err := rows.Scan(&i.TeamID, &i.Permission, &i.Reach); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const invitation = `-- name: Invitation :one
@@ -1997,6 +2140,24 @@ func (q *Queries) InviteeInvitations(ctx context.Context, arg InviteeInvitations
 		return nil, err
 	}
 	return items, nil
+}
+
+const isTeamBelow = `-- name: IsTeamBelow :one
+SELECT EXISTS (SELECT 1 FROM tenants.team_ancestors
+               WHERE tenant_id = tenants.current_tenant() AND team_id = $1 AND ancestor_id = $2)
+`
+
+type IsTeamBelowParams struct {
+	ID         uuid.UUID
+	AncestorID uuid.UUID
+}
+
+// Whether the team with this ID is the other, or one of the teams below it.
+func (q *Queries) IsTeamBelow(ctx context.Context, arg IsTeamBelowParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isTeamBelow, arg.ID, arg.AncestorID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const joinableWorkspaces = `-- name: JoinableWorkspaces :many
@@ -2321,6 +2482,17 @@ func (q *Queries) LockSeededWorkspace(ctx context.Context, id string) error {
 	return err
 }
 
+const lockTeams = `-- name: LockTeams :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.teams:' || current_setting('app.tenant_id'), 0))
+`
+
+// Holds the transaction's workspace's teams' tree until it ends: every change to a team's parent, or a team deleted,
+// takes it first, so two at once take turns and the closure each writes is the last one's, extended.
+func (q *Queries) LockTeams(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockTeams)
+	return err
+}
+
 const lockWorkspaceTally = `-- name: LockWorkspaceTally :exec
 SELECT pg_advisory_xact_lock(hashtextextended('tenants.workspace_tally', 0))
 `
@@ -2483,6 +2655,71 @@ func (q *Queries) MemberRoleGrants(ctx context.Context, userID uuid.UUID) (Membe
 	var i MemberRoleGrantsRow
 	err := row.Scan(&i.Key, &i.Grants)
 	return i, err
+}
+
+const memberTeamGrants = `-- name: MemberTeamGrants :many
+SELECT g.team_id, g.permission, g.reach
+FROM tenants.team_members m
+JOIN tenants.team_ancestors a ON a.tenant_id = m.tenant_id AND a.team_id = m.team_id
+JOIN tenants.team_grants g ON g.tenant_id = a.tenant_id AND g.team_id = a.ancestor_id
+WHERE m.tenant_id = tenants.current_tenant() AND m.user_id = $1
+ORDER BY g.permission, g.team_id
+`
+
+type MemberTeamGrantsRow struct {
+	TeamID     uuid.UUID
+	Permission string
+	Reach      string
+}
+
+// What the teams a member is in grant them, and the teams above those: each grant with the team it comes from.
+func (q *Queries) MemberTeamGrants(ctx context.Context, userID uuid.UUID) ([]MemberTeamGrantsRow, error) {
+	rows, err := q.db.Query(ctx, memberTeamGrants, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemberTeamGrantsRow
+	for rows.Next() {
+		var i MemberTeamGrantsRow
+		if err := rows.Scan(&i.TeamID, &i.Permission, &i.Reach); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const memberTeams = `-- name: MemberTeams :many
+SELECT DISTINCT a.team_id
+FROM tenants.team_members m
+JOIN tenants.team_ancestors a ON a.tenant_id = m.tenant_id AND a.ancestor_id = m.team_id
+WHERE m.tenant_id = tenants.current_tenant() AND m.user_id = $1
+ORDER BY a.team_id
+`
+
+// The teams whose records a member reaches at team level: those they're in, and the teams below those.
+func (q *Queries) MemberTeams(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, memberTeams, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var team_id uuid.UUID
+		if err := rows.Scan(&team_id); err != nil {
+			return nil, err
+		}
+		items = append(items, team_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const memberWorkspace = `-- name: MemberWorkspace :one
@@ -2656,6 +2893,41 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 	for rows.Next() {
 		var i MembersRow
 		if err := rows.Scan(&i.UserID, &i.Role, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const membersTeamGrants = `-- name: MembersTeamGrants :many
+SELECT DISTINCT m.user_id, g.permission, g.reach
+FROM tenants.team_members m
+JOIN tenants.team_ancestors a ON a.tenant_id = m.tenant_id AND a.team_id = m.team_id
+JOIN tenants.team_grants g ON g.tenant_id = a.tenant_id AND g.team_id = a.ancestor_id
+WHERE m.tenant_id = tenants.current_tenant()
+`
+
+type MembersTeamGrantsRow struct {
+	UserID     uuid.UUID
+	Permission string
+	Reach      string
+}
+
+// What every member of the transaction's workspace holds through their teams, by member.
+func (q *Queries) MembersTeamGrants(ctx context.Context) ([]MembersTeamGrantsRow, error) {
+	rows, err := q.db.Query(ctx, membersTeamGrants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MembersTeamGrantsRow
+	for rows.Next() {
+		var i MembersTeamGrantsRow
+		if err := rows.Scan(&i.UserID, &i.Permission, &i.Reach); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4142,6 +4414,22 @@ func (q *Queries) SetSSOSigningKey(ctx context.Context, arg SetSSOSigningKeyPara
 	return err
 }
 
+const setTeamParent = `-- name: SetTeamParent :exec
+UPDATE tenants.teams SET parent_id = $1
+WHERE tenant_id = tenants.current_tenant() AND id = $2
+`
+
+type SetTeamParentParams struct {
+	ParentID *uuid.UUID
+	ID       uuid.UUID
+}
+
+// A team's new parent, or none: the change to it (UpdateTeam) is its next version.
+func (q *Queries) SetTeamParent(ctx context.Context, arg SetTeamParentParams) error {
+	_, err := q.db.Exec(ctx, setTeamParent, arg.ParentID, arg.ID)
+	return err
+}
+
 const setTeamRole = `-- name: SetTeamRole :one
 UPDATE tenants.team_members SET role = $1
 WHERE tenant_id = tenants.current_tenant() AND team_id = $2 AND user_id = $3
@@ -4265,7 +4553,7 @@ func (q *Queries) TakeSSOAssertion(ctx context.Context, arg TakeSSOAssertionPara
 }
 
 const team = `-- name: Team :one
-SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, t.parent_id,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -4286,6 +4574,7 @@ type TeamRow struct {
 	Description *string
 	CreatedAt   time.Time
 	Version     int32
+	ParentID    *uuid.UUID
 	MemberCount int64
 	CallerRole  *string
 }
@@ -4301,6 +4590,7 @@ func (q *Queries) Team(ctx context.Context, arg TeamParams) (TeamRow, error) {
 		&i.Description,
 		&i.CreatedAt,
 		&i.Version,
+		&i.ParentID,
 		&i.MemberCount,
 		&i.CallerRole,
 	)
@@ -4318,6 +4608,58 @@ func (q *Queries) TeamCreateDigest(ctx context.Context, id uuid.UUID) ([]byte, e
 	var create_digest []byte
 	err := row.Scan(&create_digest)
 	return create_digest, err
+}
+
+const teamDepths = `-- name: TeamDepths :one
+SELECT (SELECT coalesce(max(up.depth), 0) FROM tenants.team_ancestors up
+        WHERE up.tenant_id = tenants.current_tenant() AND up.team_id = $1::uuid)::integer AS above,
+       (SELECT coalesce(max(down.depth), 0) FROM tenants.team_ancestors down
+        WHERE down.tenant_id = tenants.current_tenant() AND down.ancestor_id = $1::uuid)::integer AS below
+`
+
+type TeamDepthsRow struct {
+	Above int32
+	Below int32
+}
+
+// How far a team is below the top of its tree (above), and how far its lowest team is below it (below).
+func (q *Queries) TeamDepths(ctx context.Context, id uuid.UUID) (TeamDepthsRow, error) {
+	row := q.db.QueryRow(ctx, teamDepths, id)
+	var i TeamDepthsRow
+	err := row.Scan(&i.Above, &i.Below)
+	return i, err
+}
+
+const teamGrants = `-- name: TeamGrants :many
+SELECT permission, reach FROM tenants.team_grants
+WHERE tenant_id = tenants.current_tenant() AND team_id = $1
+ORDER BY permission
+`
+
+type TeamGrantsRow struct {
+	Permission string
+	Reach      string
+}
+
+// What one of the transaction's workspace's teams grants, by permission.
+func (q *Queries) TeamGrants(ctx context.Context, teamID uuid.UUID) ([]TeamGrantsRow, error) {
+	rows, err := q.db.Query(ctx, teamGrants, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TeamGrantsRow
+	for rows.Next() {
+		var i TeamGrantsRow
+		if err := rows.Scan(&i.Permission, &i.Reach); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const teamMember = `-- name: TeamMember :one
@@ -4393,7 +4735,7 @@ func (q *Queries) TeamMembers(ctx context.Context, arg TeamMembersParams) ([]Tea
 }
 
 const teams = `-- name: Teams :many
-SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, lower(t.name)::text AS sort_name,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, t.parent_id, lower(t.name)::text AS sort_name,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -4425,6 +4767,7 @@ type TeamsRow struct {
 	Description *string
 	CreatedAt   time.Time
 	Version     int32
+	ParentID    *uuid.UUID
 	SortName    string
 	MemberCount int64
 	CallerRole  *string
@@ -4456,10 +4799,44 @@ func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error
 			&i.Description,
 			&i.CreatedAt,
 			&i.Version,
+			&i.ParentID,
 			&i.SortName,
 			&i.MemberCount,
 			&i.CallerRole,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const teamsGrants = `-- name: TeamsGrants :many
+SELECT team_id, permission, reach FROM tenants.team_grants
+WHERE tenant_id = tenants.current_tenant() AND team_id = ANY ($1::uuid[])
+ORDER BY team_id, permission
+`
+
+type TeamsGrantsRow struct {
+	TeamID     uuid.UUID
+	Permission string
+	Reach      string
+}
+
+// What the transaction's workspace's teams with these IDs grant, by team and permission.
+func (q *Queries) TeamsGrants(ctx context.Context, teamIds []uuid.UUID) ([]TeamsGrantsRow, error) {
+	rows, err := q.db.Query(ctx, teamsGrants, teamIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TeamsGrantsRow
+	for rows.Next() {
+		var i TeamsGrantsRow
+		if err := rows.Scan(&i.TeamID, &i.Permission, &i.Reach); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4823,7 +5200,7 @@ SET name = coalesce($1, name), slug = coalesce($2, slug),
     version = version + 1
 WHERE tenant_id = tenants.current_tenant() AND id = $5
   AND ($6::integer IS NULL OR version = $6::integer)
-RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest
+RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest, parent_id
 `
 
 type UpdateTeamParams struct {
@@ -4857,6 +5234,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 		&i.CreatedAt,
 		&i.Version,
 		&i.CreateDigest,
+		&i.ParentID,
 	)
 	return i, err
 }
