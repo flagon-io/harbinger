@@ -104,6 +104,7 @@ type (
 	taxRate       struct{}
 	dashboard     struct{}
 	document      struct{}
+	storedQuery   struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -204,6 +205,7 @@ func (workflowRun) prefix() string   { return "workflowrun" }
 func (runStep) prefix() string       { return "runstep" }
 func (dashboard) prefix() string     { return "dash" }
 func (document) prefix() string      { return "doc" }
+func (storedQuery) prefix() string   { return "query" }
 
 // The ID types, one for each kind.
 type (
@@ -403,6 +405,8 @@ type (
 	DashboardID = ID[dashboard]
 	// DocumentID is an ID starting doc_.
 	DocumentID = ID[document]
+	// StoredQueryID is an ID starting query_.
+	StoredQueryID = ID[storedQuery]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -511,4 +515,5 @@ var Types = []Type{
 	{"consent", "An entry in a workspace's consent ledger: an address agreeing to messages, or taking it back."},
 	{"dash", "A dashboard: the workspace's default, or a member's own set of report cards."},
 	{"doc", "A document rendered from a template and its data, its PDF kept as a file, write-once."},
+	{"query", "A stored query: a list's filter and sort, sent once by QUERY, run again by its URL until 24 hours unused."},
 }

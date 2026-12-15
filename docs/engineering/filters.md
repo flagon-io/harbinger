@@ -10,7 +10,8 @@ reviewed: 2026-12-10
 
 This is a design, built as far as its [delivery plan](#delivery-plan) says: `internal/filter` parses, checks,
 compiles to SQL and matches a filter, each type's operators are `internal/fields`', and a test proves the SQL and the
-match agree for every operator. No list takes a filter yet. It's the fourth of
+match agree for every operator; `filter.List` serves an object's list through its three doors, and the example
+service's notes list through it. It's the fourth of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [one filter and expression language](../product/universal-capabilities.md#one-filter-and-expression-language), the
 product's decision, with [saved views](../product/universal-capabilities.md#saved-views). Every rule in
@@ -85,7 +86,8 @@ A filter is a **node**: a group or a condition.
   node of its own (`{"did": ...}`); the key is reserved now so nothing else takes it.
 
 Alongside the node, a request or a view carries its **context**: `time_zone` (an IANA name; the member's own by default,
-and the workspace's for a shared view or a workflow), and `as_of` (a date, for fields with
+and the workspace's for a shared view or a workflow; a list takes UTC when a request names none, since a person's time
+zone isn't in the request's context), and `as_of` (a date, for fields with
 [effective dating](../product/universal-capabilities.md#effective-dating): a filter reads the values in effect then;
 today by default).
 
@@ -155,10 +157,21 @@ query model, three doors, as the playbook's HTTP `QUERY` sets out.
 
 The query string's form is a shorthand for the language, parsed into the same node: `field=a` is `eq`,
 `field=a,b` is `in`, `field_gte` and `_lte` are `gte` and `lte`, and `_after` and `_before` are `gt` and `lt` on a date
-or a time. Both doors reach one handler, so they can't drift. A `QUERY` answers `Location` with its stored query's URL (`.../deals/queries/{queryId}`, from a hash of the normalized body, kept
+or a time (`created_after` is `created_at`'s, as the playbook names a time's operators). Every door reaches one handler,
+so they can't drift. A `QUERY` answers `Location` with its stored query's URL (`.../deals/queries/{queryId}`, from a hash of the normalized body, kept
 24 hours from its last use), and `Link`'s next page points there, so paging is a plain `GET` and the filter never
 lands in a URL or a log. Responses to a `QUERY` or an override are `Cache-Control: private, no-store`. Each resource
 says `Accept-Query: application/json`.
+
+Huma knows only OpenAPI 3.1's methods and refuses to document another, so `httpapi.RegisterQuery` registers a `QUERY`
+operation hidden, which routes `QUERY <path>` on the API's mux through every middleware and check an operation has (the
+edge, its permission, Huma's validation), and documents it beside its path's other operations under the path item's
+`x-query`, in the shape OpenAPI 3.2's `query` operation has. The server turns a `POST` with
+`X-HTTP-Method-Override: QUERY` into the `QUERY` before routing it; any other override is 400. A stored query's ID is a
+`query_` TypeID over a name-based UUID: the first 16 bytes of the SHA-256 of the list's operation and the normalized
+body (its members ordered, its whitespace gone, its numbers as written, its defaults filled in), as version 8
+([RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html)'s name-based form with SHA-256). Stored queries are a
+platform component, `filter.Migrations`, in the owner's schema beside `internal/fields`' tables.
 
 - **Sorting.** `sort` is a comma-separated list of field keys, `-` for descending, applied left to right; the ID is
   always the last tiebreak. Only fields their type sorts
@@ -166,6 +179,11 @@ says `Accept-Query: application/json`.
   `area` or `file`), that are filterable, and that the caller may read; a `geo_point` sorts by distance from a point
   the sort names (`location@51.5,-0.12`). The default is `-created_at`, unless the object declares another.
   Text sorts by the workspace's collation; empty values sort last either way, by sorting on `(value IS NULL, value)`.
+  A select or a status sorts by its options' or stages' order; money and a rate by currency (and unit), then amount; a
+  quantity by unit, then value; a custom text by the index table's first 200 characters, the ID breaking ties past
+  them. Every record's `created_at` and `updated_at` are fields a list filters and sorts by wherever its table names
+  their columns (`filter.System`). Sorting by distance isn't built: no list has a filterable point yet, and it arrives
+  with the first app that declares one's GiST index. At most 5 fields.
 - **Paging.** A cursor holds the last row's sort values and its ID, so each page is a keyset query; one used with
   another filter, sort, `as_of` or `time_zone` is 422, since they're part of the result set's identity. `limit` stays 25
   by default, 100 at most. No total count by default; `count=true` asks for one, in the `Total-Count` header, capped
@@ -224,8 +242,10 @@ What makes it safe:
 - **As of another day.** With `as_of` other than today, a dated field's condition reads its periods
   (`field_periods`, [effective dating](objects-and-fields.md#effective-dating)) at that day instead of the index
   table, which holds today's values.
-- **Patterns are escaped**: `contains` is `ILIKE '%' || $n || '%'` with `\`, `%` and `_` escaped in the value, read
-  within the field's own rows of the index table by its `(tenant_id, object, field)` prefix.
+- **Patterns are escaped**: `contains` is `ILIKE '%' || $n || '%'` with `\`, `%` and `_` escaped in the value. On a
+  custom field, `contains`, `starts_with` and `ends_with` read the record's own stored value (`custom_fields ->> $n`,
+  `fields.Table.Values`), not the index table, which keeps a text's first 200 characters: a pattern reaches the whole
+  value. Every other operator reads the index table.
 - **Related records** compile to `EXISTS (SELECT 1 FROM <related> r WHERE r.<via> = t.id AND <where>)` when the related
   object is the same service's, so its own policies apply to it too: "has an unpaid invoice" counts only invoices the
   caller may see. When it's another service's, the owner can't read its tables: it asks that service, through its
@@ -325,7 +345,10 @@ Each is one pull request, with its tests.
 2. `feat(filter)`: `internal/filter`: `Parse`, `Check`, `SQL` and `Match`, with each field type's operators declared
    in `internal/fields`; the agreement test over every operator. With objects and fields' types. Done.
 3. `feat(filter)`: `filter.List`: the three doors, stored queries, sorting, keyset paging, `count`, the budget, and the
-   house rule; the example service's notes listing through it as the reference.
+   house rule; the example service's notes listing through it as the reference. Done: the notes list through it,
+   with stored queries, any sort of filterable fields with empty values last, keyset cursors bound to the query,
+   `Total-Count`, the 3-second budget, and a custom text's patterns reading its whole value. The customers' and jobs'
+   lists, the records service's, and sorting by distance come onto it with the objects that need them.
 4. `feat(filter)`: related records and reference paths, within a service and through a client.
 5. `feat(search)`: saved views: the table, the API, running a view as its viewer.
 6. `feat(app)`: the list's filter builder and the views bar, laid out as list and board first; calendar, map and

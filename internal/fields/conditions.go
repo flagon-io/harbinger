@@ -553,8 +553,9 @@ func holds(op Operator, n int) bool {
 }
 
 // Table is where a list reads an object's records, for compiling a filter: the owner's table, by its alias in the
-// owner's query, which has an id and a tenant_id column; each built-in field's typed column; and the schema whose
-// field_values (Migrations) holds the custom fields' filterable values.
+// owner's query, which has an id and a tenant_id column; each built-in field's typed column; the schema whose
+// field_values (Migrations) holds the custom fields' filterable values; and the jsonb column holding each record's
+// custom values whole.
 type Table struct {
 	// Alias is the table's alias in the owner's query: t, for FROM example.notes t.
 	Alias string
@@ -564,6 +565,10 @@ type Table struct {
 	Columns map[string]Column
 	// Index is the schema of the index table: the owner's own.
 	Index string
+	// Values is the table's jsonb column of the record's custom values in their stored forms (custom_fields), which
+	// a custom text's contains, starts_with and ends_with read: the index table keeps a text's first 200 characters,
+	// and a pattern must reach the whole of it.
+	Values string
 }
 
 // Column is a built-in field's typed column on the owner's table: text for text, email, phone, url, select and
@@ -591,13 +596,21 @@ type place struct {
 
 // SQL compiles the condition to a boolean expression that's never null, adding its values as parameters through arg
 // (which returns each one's placeholder): against the field's column in t when it's a built-in field, or, when custom,
-// against its rows in t's index table, by the object's and the field's keys, also parameters. Nothing given in a
-// condition ever becomes part of the statement but through arg.
+// against its rows in t's index table, by the object's and the field's keys, also parameters; a custom text's
+// pattern (contains, starts_with, ends_with) against its whole value in t's Values, by the field's key. Nothing given
+// in a condition ever becomes part of the statement but through arg.
 func (c Condition) SQL(t Table, custom bool, arg func(any) string) string {
 	if pos, neg := c.positive(); neg {
 		return "NOT " + pos.SQL(t, custom, arg)
 	}
 	alias := pgx.Identifier{t.Alias}.Sanitize()
+	if custom && (c.op == Contains || c.op == StartsWith || c.op == EndsWith) {
+		if t.Values == "" {
+			panic("fields: " + t.Object + "'s table names no column of its custom values")
+		}
+		whole := "(" + alias + "." + pgx.Identifier{t.Values}.Sanitize() + " ->> " + arg(c.field.Key) + ")"
+		return "(" + whole + " IS NOT NULL AND " + c.pred(place{value: whole}, arg) + ")"
+	}
 	if custom {
 		rows := "SELECT 1 FROM " + pgx.Identifier{t.Index, "field_values"}.Sanitize() + " v WHERE v.tenant_id = " +
 			alias + ".tenant_id AND v.object = " + arg(t.Object) + " AND v.field = " + arg(c.field.Key) +

@@ -29,7 +29,8 @@ import (
 // boundary (empty, equal, either side, other currencies, units and days), the SQL a filter compiles to, run in real
 // Postgres under row-level security beside a second workspace holding the same values, selects exactly the records
 // Match does in memory. Each condition runs twice: on an app's built-in field, in its typed column, and on a
-// workspace's custom field, in the index table.
+// workspace's custom field, in the index table, or, for a text's pattern, in the record's custom values whole, so a
+// value longer than the index keeps (200 characters) matches past them too.
 
 const schema = "filtertest"
 
@@ -74,8 +75,8 @@ var specs = []spec{
 		more: map[fields.Operator][]string{
 			fields.Eq: {`"ada"`, `"'; DROP TABLE filtertest.things; --"`, q(strings.Repeat("x", 250) + "tall")},
 			fields.Contains: {`"ada"`, `"50%"`, `"%"`, `"_"`, `"f_n"`, `"\\"`, `"'"`, `"LOVE"`, `"xxx"`, `"éMILE"`,
-				`"') OR TRUE --"`},
-			fields.StartsWith: {`"Ada"`, `"b"`, `"%"`, `"back\\"`}},
+				`"') OR TRUE --"`, `"tail"`, `"xTAIL"`, q(strings.Repeat("x", 201))},
+			fields.StartsWith: {`"Ada"`, `"b"`, `"%"`, `"back\\"`, q(strings.Repeat("x", 250) + "t")}},
 		column: []string{"text"}},
 	{field: fields.Field{Type: fields.Email},
 		values: []string{`"ada@example.com"`, `"Bob@Example.org"`, `"carol@sub.example.com"`},
@@ -87,8 +88,10 @@ var specs = []spec{
 		more:   map[fields.Operator][]string{fields.StartsWith: {`"+1"`, `"+44"`, `"+1415555012"`, `"_"`}},
 		column: []string{"text"}},
 	{field: fields.Field{Type: fields.URL},
-		values: []string{`"https://example.com/plans"`, `"https://Example.org/a_b"`, `"http://example.net/a%20b"`},
-		more:   map[fields.Operator][]string{fields.Contains: {`"example"`, `"a_b"`, `"PLANS"`, `"%20"`, `"ab"`}},
+		values: []string{`"https://example.com/plans"`, `"https://Example.org/a_b"`, `"http://example.net/a%20b"`,
+			q("https://example.com/" + strings.Repeat("a", 250) + "/end")},
+		more: map[fields.Operator][]string{fields.Contains: {`"example"`, `"a_b"`, `"PLANS"`, `"%20"`, `"ab"`,
+			`"/END"`}},
 		column: []string{"text"}},
 	{field: fields.Field{Type: fields.Number},
 		values: []string{`-5`, `0`, `42`, `9007199254740991`}, column: []string{"bigint"}},
@@ -196,7 +199,8 @@ func definition() fields.Object {
 }
 
 func table() fields.Table {
-	t := fields.Table{Alias: "t", Object: object, Columns: map[string]fields.Column{}, Index: schema}
+	t := fields.Table{Alias: "t", Object: object, Columns: map[string]fields.Column{}, Index: schema,
+		Values: "custom_fields"}
 	for _, s := range specs {
 		key := "b_" + string(s.field.Type)
 		col := fields.Column{Name: key}
@@ -234,7 +238,14 @@ CREATE POLICY tenant_isolation ON filtertest.things
 -- +goose Down
 DROP TABLE filtertest.things;
 `
-	return fstest.MapFS{"00001_things.sql": {Data: []byte(sql)}}
+	// Each record's custom values whole, which a custom text's pattern reads: a migration of its own, as the test
+	// database keeps what's applied.
+	values := `-- +goose Up
+ALTER TABLE filtertest.things ADD COLUMN custom_fields jsonb NOT NULL DEFAULT '{}';
+-- +goose Down
+ALTER TABLE filtertest.things DROP COLUMN custom_fields;
+`
+	return fstest.MapFS{"00001_things.sql": {Data: []byte(sql)}, "00002_custom_fields.sql": {Data: []byte(values)}}
 }
 
 // everything is in the workspace: what references, members and teams point at.
@@ -266,7 +277,8 @@ var (
 
 func setup(t *testing.T) *world {
 	t.Helper()
-	pool := databasetest.Open(t, fields.Migrations(schema), migrate.Source{Schema: schema, FS: migrations()})
+	pool := databasetest.Open(t, fields.Migrations(schema), filter.Migrations(schema),
+		migrate.Source{Schema: schema, FS: migrations()})
 	worldOnce.Do(func() { theWorld, errWorld = build(context.Background(), pool) })
 	if errWorld != nil {
 		t.Fatalf("the records: %v", errWorld)
@@ -325,7 +337,18 @@ func build(ctx context.Context, pool *pgxpool.Pool) (*world, error) {
 
 // insert writes a record's built-in columns from its stored values.
 func insert(ctx context.Context, tx pgx.Tx, id uuid.UUID, stored fields.Values) error {
-	names, holders, args := []string{"id"}, []string{"$1::text::uuid"}, []any{id.String()}
+	values := fields.Values{}
+	for key, v := range stored {
+		if strings.HasPrefix(key, "c_") {
+			values[key] = v
+		}
+	}
+	custom, err := json.Marshal(values, json.Deterministic(true))
+	if err != nil {
+		return err
+	}
+	names, holders := []string{"id", "custom_fields"}, []string{"$1::text::uuid", "$2::jsonb"}
+	args := []any{id.String(), string(custom)}
 	add := func(name, typ string, v any) {
 		args = append(args, v)
 		names = append(names, name)
@@ -374,7 +397,7 @@ func insert(ctx context.Context, tx pgx.Tx, id uuid.UUID, stored fields.Values) 
 			add(key, s.column[0], text)
 		}
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO filtertest.things ("+strings.Join(names, ", ")+") VALUES ("+
+	_, err = tx.Exec(ctx, "INSERT INTO filtertest.things ("+strings.Join(names, ", ")+") VALUES ("+
 		strings.Join(holders, ", ")+")", args...)
 	return err
 }

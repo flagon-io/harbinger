@@ -124,6 +124,32 @@ func CursorLink(ctx context.Context, cursor string) string {
 	return "<" + info.publicURL + info.path + "?" + q.Encode() + `>; rel="next"`
 }
 
+// PageLink is the Link header naming a list's next page at path, the request's own when "", with query: what a list
+// that keeps its own cursor (internal/filter's) gives, as Paginate gives its own.
+func PageLink(ctx context.Context, path string, query url.Values) string {
+	info, _ := ctx.Value(requestKey{}).(requestInfo)
+	if path == "" {
+		path = info.path
+	}
+	return "<" + info.publicURL + path + "?" + query.Encode() + `>; rel="next"`
+}
+
+// RequestPath is the request's path, as it was sent.
+func RequestPath(ctx context.Context) string {
+	info, _ := ctx.Value(requestKey{}).(requestInfo)
+	return info.path
+}
+
+// RequestQuery is the request's query parameters, as they were sent: a copy.
+func RequestQuery(ctx context.Context) url.Values {
+	info, _ := ctx.Value(requestKey{}).(requestInfo)
+	q := url.Values{}
+	for k, v := range info.query {
+		q[k] = slices.Clone(v)
+	}
+	return q
+}
+
 type requestKey struct{}
 
 // requestInfo is what Paginate needs of the request: where it was sent, by which operation, with which query.

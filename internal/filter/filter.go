@@ -222,6 +222,9 @@ type checked struct {
 	field  string
 	custom bool
 	cond   fields.Condition
+	// op and path are a condition's operator, and where it is in the node, as a JSON Pointer.
+	op   fields.Operator
+	path string
 }
 
 // Check binds a node to an object's definition and the caller's access: each field exists, is filterable, and may be
@@ -273,7 +276,7 @@ func (b binder) bind(n Node, path string) checked {
 	case n.Or != nil:
 		return checked{group: "or", or: b.list(n.Or, pointer(path, "or"))}
 	}
-	c := checked{field: n.Field}
+	c := checked{field: n.Field, op: n.Op, path: path}
 	f, ok := b.def.Field(n.Field)
 	switch {
 	case strings.Contains(n.Field, "."):
@@ -282,7 +285,7 @@ func (b binder) bind(n Node, path string) checked {
 	case !ok || f.Archived:
 		b.add(pointer(path, "field"), "isn't a field of this object")
 		return c
-	case !f.Filterable || (f.Restricted && !b.access.Holds(b.def.Key+"."+f.Key+":read")):
+	case !f.Filterable || !readable(b.def, b.access, f):
 		b.add(pointer(path, "field"), "can't be filtered on: it isn't filterable")
 		return c
 	}
@@ -300,6 +303,11 @@ func (b binder) bind(n Node, path string) checked {
 	}
 	c.cond = cond
 	return c
+}
+
+// readable reports whether a holds what reading f of def takes: a restricted field's own permission.
+func readable(def fields.Object, a access.Access, f fields.Field) bool {
+	return !f.Restricted || a.Holds(def.Key+"."+f.Key+":read")
 }
 
 func (b binder) list(nodes []Node, path string) []checked {
@@ -358,4 +366,35 @@ func (c checked) match(d Document) bool {
 		return !c.not.match(d)
 	}
 	return c.cond.Match(d[c.field])
+}
+
+// suspect is the condition most likely at fault when the filter takes too long, as a JSON Pointer in the node ("" for
+// the whole of it): a pattern first, which no index serves, then a negation, which matches most rows, then the first
+// condition.
+func (c Checked) suspect() string {
+	var all []checked
+	var walk func(n checked)
+	walk = func(n checked) {
+		switch n.group {
+		case "and", "or":
+			for _, m := range slices.Concat(n.and, n.or) {
+				walk(m)
+			}
+		case "not":
+			walk(*n.not)
+		default:
+			all = append(all, n)
+		}
+	}
+	walk(c.root)
+	for _, ops := range [][]fields.Operator{{fields.Contains, fields.EndsWith, fields.StartsWith},
+		{fields.Neq, fields.NotIn, fields.HasNone, fields.IsEmpty, fields.IsNotEmpty}} {
+		if i := slices.IndexFunc(all, func(n checked) bool { return slices.Contains(ops, n.op) }); i >= 0 {
+			return all[i].path
+		}
+	}
+	if len(all) > 0 {
+		return all[0].path
+	}
+	return ""
 }

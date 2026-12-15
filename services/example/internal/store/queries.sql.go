@@ -76,22 +76,14 @@ func (q *Queries) GetNote(ctx context.Context, id uuid.UUID) (ExampleNote, error
 	return i, err
 }
 
-const listNotes = `-- name: ListNotes :many
-SELECT id, tenant_id, body, created_at, updated_at, custom_fields, owner_id, team_id FROM example.notes
-WHERE $1::uuid IS NULL OR id < $1::uuid
-ORDER BY id DESC
-LIMIT $2
+const listNotesByID = `-- name: ListNotesByID :many
+SELECT id, tenant_id, body, created_at, updated_at, custom_fields, owner_id, team_id FROM example.notes WHERE id = ANY($1::uuid[])
 `
 
-type ListNotesParams struct {
-	After    *uuid.UUID
-	RowLimit int32
-}
-
-// Newest first: a UUIDv7 sorts by when it was made. A page starts after the cursor's note (keyset pagination), so
-// notes added or deleted elsewhere never shift it, and the index answers every page as fast as the first.
-func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ExampleNote, error) {
-	rows, err := q.db.Query(ctx, listNotes, arg.After, arg.RowLimit)
+// The notes a list's page names (internal/filter, which filters, sorts and pages them): in any order, the list puts
+// them in its own.
+func (q *Queries) ListNotesByID(ctx context.Context, ids []uuid.UUID) ([]ExampleNote, error) {
+	rows, err := q.db.Query(ctx, listNotesByID, ids)
 	if err != nil {
 		return nil, err
 	}
