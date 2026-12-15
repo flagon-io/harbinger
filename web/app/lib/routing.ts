@@ -223,7 +223,7 @@ export function skillsLabel(skills: readonly string[] | null | undefined): strin
 
 /** How a plan measured travel, in words. */
 export function travelLabel(travel: RoutePlan["travel"]): string {
-  return travel === "roads" ? "Travel on real roads" : "Travel as the crow flies: no routing engine is set up";
+  return travel === "roads" ? "Travel on real roads" : "Travel in straight lines, not on roads";
 }
 
 // ---- Totals ----
@@ -514,12 +514,11 @@ export function territoryPatch(was: Territory, body: TerritoryBody): Record<stri
 }
 
 /**
- * A plan to make, as the API takes it: a day in a zone, for a territory, or for technicians (members) and other
+ * A plan to make, as the API takes it: a day (in the depot's zone, which the API works out), for a territory, or for technicians (members) and other
  * resources (a crew, a contractor) from a depot; within the hours given, each one's calendar deciding inside them.
  */
 export type PlanBody = {
   day: string;
-  zone: string;
   territory_id?: string;
   technician_ids?: string[];
   resource_ids?: string[];
@@ -532,13 +531,12 @@ export type PlanBody = {
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
- * The planning form, checked and made the API's body: the day and its zone; a territory (its technicians and depot
+ * The planning form, checked and made the API's body: the day; a territory (its technicians and depot
  * unless others are chosen), or technicians or resources and a depot; and optionally the earliest anyone starts and
  * the latest they finish, each one's calendar deciding within them. Always a preview: applying is its own step.
  */
 export function planBody(input: {
   day: string;
-  zone: string;
   territory_id: string;
   technician_ids: readonly string[];
   resource_ids: readonly string[];
@@ -549,7 +547,6 @@ export function planBody(input: {
 }): { ok: true; body: PlanBody } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
   if (!isDate(input.day)) errors.day = "Choose a day.";
-  if (!input.zone) errors.zone = "The time zone is missing: reload the page.";
   const start = input.shift_start.trim();
   const end = input.shift_end.trim();
   if (start && !clock.test(start)) errors.shift_start = "A time, such as 07:00.";
@@ -581,7 +578,6 @@ export function planBody(input: {
     ok: true,
     body: {
       day: input.day,
-      zone: input.zone,
       ...(territory ? { territory_id: territory } : {}),
       ...(technicians.length > 0 ? { technician_ids: technicians } : {}),
       ...(resources.length > 0 ? { resource_ids: resources } : {}),

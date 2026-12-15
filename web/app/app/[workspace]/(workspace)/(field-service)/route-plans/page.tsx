@@ -33,7 +33,7 @@ export const metadata: Metadata = { title: "Route plans" };
 // or for technicians, which previews; the plan in force, the last one applied, with its routes and their map; and
 // every plan made for the day, the newest first, each linking to its page, where a preview is applied. The day is the
 // one in the address (?day=), today unless it says, in the browser's zone (?tz=), which the page asks the browser for
-// when the address doesn't say: plans are made in it.
+// when the address doesn't say. A plan's day is its depot's, in the depot's zone, which the API works out.
 export default async function RoutePlansPage({ params, searchParams }: PageProps<"/[workspace]/route-plans">) {
   const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
   const zone = typeof sp.tz === "string" && isZone(sp.tz) ? sp.tz : undefined;
@@ -125,7 +125,6 @@ export default async function RoutePlansPage({ params, searchParams }: PageProps
             slug={slug}
             workspaceId={id}
             day={day}
-            zone={zone}
             territories={worked}
             members={people}
             resources={crews}

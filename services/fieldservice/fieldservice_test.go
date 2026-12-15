@@ -28,6 +28,7 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -587,6 +588,21 @@ func TestSeed(t *testing.T) {
 			t.Fatalf("seeding (%s): %v", mode, err)
 		}
 	}
+	// A job seeded before jobs were seeded with their points is given its place's by seed.Missing, which otherwise
+	// leaves it as it is.
+	first := jobs()[0]
+	su, err := pgx.Connect(t.Context(), databasetest.SuperuserURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = su.Close(context.Background()) }()
+	if _, err := su.Exec(t.Context(), `UPDATE fieldservice.work_jobs SET longitude = NULL, latitude = NULL
+		WHERE id = $1`, first.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if err := sd.Seed(t.Context(), seed.Missing, nil); err != nil {
+		t.Fatalf("seeding again: %v", err)
+	}
 	ws := seed.Demo.ID.UUID()
 	var all []fieldservice.Job
 	for path := "/jobs?limit=100"; ; {
@@ -604,12 +620,20 @@ func TestSeed(t *testing.T) {
 	for _, j := range jobs() {
 		mine[j.ID] = true
 	}
+	points := map[typeid.JobID]seed.Point{}
+	for _, j := range jobs() {
+		points[j.ID] = j.Customer.Place.Point
+	}
 	statuses, seen := map[string]int{}, 0
 	for _, j := range all {
 		if !mine[j.ID] {
 			continue
 		}
 		seen++
+		if want := points[j.ID]; j.Point == nil || j.Point.Longitude != want.Longitude ||
+			j.Point.Latitude != want.Latitude {
+			t.Errorf("seeded job %s at %+v, not its place's point %+v: no route could take it", j.ID, j.Point, want)
+		}
 		statuses[j.Status]++
 		if len(j.Lines) == 0 || len(j.Totals) != 1 || j.Totals[0].Amount == 0 {
 			t.Errorf("a seeded job without its lines priced: %+v", j)

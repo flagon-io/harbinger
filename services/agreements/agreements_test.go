@@ -380,6 +380,35 @@ func TestAgreementMakesItsOccurrences(t *testing.T) {
 	}
 }
 
+// Each agreement's next visit, however far ahead: only its first occurrence owed in the period, for the agreements
+// asked about, and none of another workspace's.
+func TestEachAgreementsNextOccurrence(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w, other := a.world(), a.world()
+	one, two := a.create(w.tenant, w.quarterly("")), a.create(w.tenant, w.quarterly(""))
+	a.create(other.tenant, other.quarterly(""))
+	next := "/occurrences?from=2027-02-01T00:00:00Z&until=2028-01-01T00:00:00Z&status=upcoming,open,booked&first=true"
+	list := decode[[]agreements.Occurrence](t, a.do(w.tenant, http.MethodGet, next, ""))
+	if len(list) != 2 || list[0].Due.Local[:10] != "2027-04-13" || list[1].Due.Local[:10] != "2027-04-13" ||
+		list[0].AgreementID == list[1].AgreementID {
+		t.Errorf("each agreement's next: %s", statuses(list))
+	}
+	list = decode[[]agreements.Occurrence](t, a.do(w.tenant, http.MethodGet, next+"&agreement_id="+two.ID.String(), ""))
+	if len(list) != 1 || list[0].AgreementID != two.ID || list[0].Due.Local[:10] != "2027-04-13" {
+		t.Errorf("the second's next: %s", statuses(list))
+	}
+	if list := decode[[]agreements.Occurrence](t, a.do(other.tenant, http.MethodGet,
+		next+"&agreement_id="+one.ID.String(), "")); len(list) != 0 {
+		t.Errorf("another workspace's agreement's next: %s", statuses(list))
+	}
+	all := decode[[]agreements.Occurrence](t, a.do(w.tenant, http.MethodGet,
+		"/occurrences?from=2027-02-01T00:00:00Z&until=2028-01-01T00:00:00Z", ""))
+	if len(all) != 4 {
+		t.Errorf("without first, every occurrence: %s", statuses(all))
+	}
+}
+
 // What an agreement names is checked as it's written: an ID of another type is 422, and a customer, place or
 // service that isn't the workspace's (another workspace's included) is 404.
 func TestAgreementReferences(t *testing.T) {

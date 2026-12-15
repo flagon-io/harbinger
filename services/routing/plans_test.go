@@ -187,13 +187,30 @@ func newWorld(t *testing.T, a *api) *world {
 }
 
 func (w *world) planBody(apply bool, extra string) string {
-	b := `{"day":"2027-01-12","zone":"` + zone + `","depot":{"longitude":-75.6,"latitude":39.74},` +
+	b := `{"day":"2027-01-12","depot":{"longitude":-75.6,"latitude":39.74},` +
 		`"technician_ids":["` + w.morganUser.String() + `","` + w.samUser.String() + `","` + w.nobody.String() + `"],` +
 		`"resource_ids":["` + w.riley.String() + `"]` + extra
 	if !apply {
 		b += `,"apply":false`
 	}
 	return b + "}"
+}
+
+// A plan's day is its depot's, in the depot's zone: never the zone of whoever plans it.
+func TestPlanInTheDepotsZone(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	w := newWorld(t, a)
+	rec := a.do(w.theirs, http.MethodPost, "/route-plans", `{"day":"2027-01-12",`+
+		`"depot":{"longitude":-104.99,"latitude":39.74},"resource_ids":["`+w.theirTech.String()+`"],"apply":false}`)
+	if plan := decode[routing.RoutePlan](t, rec); rec.Code != http.StatusCreated || plan.Zone != "America/Denver" {
+		t.Errorf("a plan from a depot in Denver: %d %s", rec.Code, rec.Body)
+	}
+	rec = a.do(w.theirs, http.MethodPost, "/route-plans", `{"day":"2027-01-12","zone":"Asia/Tokyo",`+
+		`"depot":{"longitude":-104.99,"latitude":39.74},"resource_ids":["`+w.theirTech.String()+`"]}`)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a plan naming its own zone: %d %s", rec.Code, rec.Body)
+	}
 }
 
 func stopsOf(p routing.RoutePlan, res typeid.ResourceID) []routing.PlanStop {
@@ -230,6 +247,9 @@ func TestPlanADay(t *testing.T) {
 	}
 	if n := len(w.jobs.assignments(w.ours)); n != 0 {
 		t.Errorf("a plan not applied assigned %d visits", n)
+	}
+	if plan.Zone != zone {
+		t.Errorf("planned in %q, not the depot's zone", plan.Zone)
 	}
 
 	morgan, sam := stopsOf(plan, w.morgan), stopsOf(plan, w.sam)
@@ -343,8 +363,8 @@ func TestPlanADay(t *testing.T) {
 	if rec := a.do(w.theirs, http.MethodPut, "/route-plans/"+plan.ID.String()+"/application", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("applying another workspace's plan: %d", rec.Code)
 	}
-	rec = a.do(w.theirs, http.MethodPost, "/route-plans", `{"day":"2027-01-12","zone":"`+zone+
-		`","depot":{"longitude":-75.6,"latitude":39.74},"resource_ids":["`+w.theirTech.String()+`","`+w.morgan.String()+`"]}`)
+	rec = a.do(w.theirs, http.MethodPost, "/route-plans", `{"day":"2027-01-12",`+
+		`"depot":{"longitude":-75.6,"latitude":39.74},"resource_ids":["`+w.theirTech.String()+`","`+w.morgan.String()+`"]}`)
 	theirs := decode[routing.RoutePlan](t, rec)
 	if rec.Code != http.StatusCreated || len(theirs.Routes) != 1 || len(theirs.Routes[0].Stops) != 1 ||
 		theirs.Routes[0].Stops[0].JobID != w.theirJob || len(theirs.Off) != 1 {
@@ -368,7 +388,7 @@ func TestPlanAndApply(t *testing.T) {
 		t.Fatalf("territory: %d %s", rec.Code, rec.Body)
 	}
 	id := typeid.RoutePlanID(uuid.NewV7()).String()
-	body := `{"id":"` + id + `","day":"2027-01-12","zone":"` + zone + `","territory_id":"` + territory.ID.String() + `"}`
+	body := `{"id":"` + id + `","day":"2027-01-12","territory_id":"` + territory.ID.String() + `"}`
 	rec = a.do(w.ours, http.MethodPost, "/route-plans", body)
 	plan := decode[routing.RoutePlan](t, rec)
 	if rec.Code != http.StatusCreated || !plan.Applied || plan.AppliedAt == nil {
@@ -392,8 +412,8 @@ func TestPlanAndApply(t *testing.T) {
 		t.Errorf("the same plan again assigned more: %d", n)
 	}
 	// A plan applied after its job changed skips it, and says why.
-	rec = a.do(w.theirs, http.MethodPost, "/route-plans", `{"day":"2027-01-12","zone":"`+zone+
-		`","depot":{"longitude":-75.6,"latitude":39.74},"resource_ids":["`+w.theirTech.String()+`"],"apply":false}`)
+	rec = a.do(w.theirs, http.MethodPost, "/route-plans", `{"day":"2027-01-12",`+
+		`"depot":{"longitude":-75.6,"latitude":39.74},"resource_ids":["`+w.theirTech.String()+`"],"apply":false}`)
 	stale := decode[routing.RoutePlan](t, rec)
 	w.jobs.touch(w.theirs, w.theirJob)
 	rec = a.do(w.theirs, http.MethodPut, "/route-plans/"+stale.ID.String()+"/application", "")

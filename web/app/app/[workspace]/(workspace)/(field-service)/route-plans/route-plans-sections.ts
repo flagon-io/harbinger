@@ -31,7 +31,7 @@ export const planFactsSection = {
 export const routesSection = {
   id: "routes",
   title: "Routes",
-  description: "Each technician's stops in order, with when they arrive, and their day in all.",
+  description: "Each technician's stops in order, with when each starts, and their day in all.",
 };
 
 export const unassignedSection = {

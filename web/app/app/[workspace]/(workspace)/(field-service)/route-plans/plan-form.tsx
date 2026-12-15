@@ -19,13 +19,12 @@ import { planBody, routeDaysLabel } from "@/lib/routing";
 import type { WriteResult } from "@/app/[workspace]/(workspace)/(field-service)/_routes/write-result";
 import { planDay } from "./actions";
 
-const FIELDS = ["day", "zone", "territory_id", "technician_ids", "resource_ids", "depot", "shift_start", "shift_end"];
+const FIELDS = ["day", "territory_id", "technician_ids", "resource_ids", "depot", "shift_start", "shift_end"];
 
 export type PlanFormProps = {
   slug: string;
   workspaceId: string;
   day: string;
-  zone: string;
   /** the territories to plan for, those worked on the day's weekday first */
   territories: readonly { id: string; name: string; route_days: number[]; worked: boolean }[];
   members: readonly { id: string; name: string | null; email: string }[];
@@ -37,7 +36,7 @@ export type PlanFormProps = {
 // from a depot typed in; each one's hours come from their calendar in Scheduling, within the earliest start and latest
 // finish if the form gives them. Plan previews it (apply false): the API orders the day's visits into routes and the
 // page goes on to the plan, where it's applied or not. The key stays for retries of the same plan.
-export function PlanForm({ slug, workspaceId, day, zone, territories, members, resources }: PlanFormProps) {
+export function PlanForm({ slug, workspaceId, day, territories, members, resources }: PlanFormProps) {
   const first = territories.find((t) => t.worked) ?? territories[0];
   const [territory, setTerritory] = useState(first?.id ?? "");
   const [technicians, setTechnicians] = useState<string[]>([]);
@@ -58,7 +57,6 @@ export function PlanForm({ slug, workspaceId, day, zone, territories, members, r
     event.preventDefault();
     const made = planBody({
       day,
-      zone,
       territory_id: territory,
       technician_ids: technicians,
       resource_ids: crews,

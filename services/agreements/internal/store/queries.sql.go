@@ -1004,31 +1004,42 @@ func (q *Queries) ListAgreements(ctx context.Context, arg ListAgreementsParams) 
 }
 
 const listOccurrences = `-- name: ListOccurrences :many
-SELECT id, tenant_id, agreement_id, occurrence, kind, scheduled_local, zone, scheduled_at, duration_seconds, service_name, customer_name, address, longitude, latitude, price_amount, currency, status, technician_id, route_position, job_id, started_at, completed_at, version, created_at, updated_at, deleted_at, changed_xact, field_visit_id, visit_status, resource_id, status_reason, outcome_version, job_synced_version FROM agreements.visits
-WHERE deleted_at IS NULL
-  AND scheduled_at >= $1 AND scheduled_at < $2
-  AND (cardinality($3::text[]) = 0 OR status = ANY($3::text[]))
-  AND ($4::timestamptz IS NULL
-    OR (scheduled_at, id) > ($4::timestamptz, $5::uuid))
-ORDER BY scheduled_at, id
-LIMIT $6
+SELECT v.id, v.tenant_id, v.agreement_id, v.occurrence, v.kind, v.scheduled_local, v.zone, v.scheduled_at, v.duration_seconds, v.service_name, v.customer_name, v.address, v.longitude, v.latitude, v.price_amount, v.currency, v.status, v.technician_id, v.route_position, v.job_id, v.started_at, v.completed_at, v.version, v.created_at, v.updated_at, v.deleted_at, v.changed_xact, v.field_visit_id, v.visit_status, v.resource_id, v.status_reason, v.outcome_version, v.job_synced_version FROM agreements.visits v
+WHERE v.deleted_at IS NULL
+  AND v.scheduled_at >= $1 AND v.scheduled_at < $2
+  AND (cardinality($3::text[]) = 0 OR v.status = ANY($3::text[]))
+  AND (cardinality($4::uuid[]) = 0 OR v.agreement_id = ANY($4::uuid[]))
+  AND (NOT $5::boolean OR NOT EXISTS (
+    SELECT 1 FROM agreements.visits e
+    WHERE e.agreement_id = v.agreement_id AND e.deleted_at IS NULL AND e.scheduled_at >= $1
+      AND (cardinality($3::text[]) = 0 OR e.status = ANY($3::text[]))
+      AND (e.scheduled_at, e.id) < (v.scheduled_at, v.id)))
+  AND ($6::timestamptz IS NULL
+    OR (v.scheduled_at, v.id) > ($6::timestamptz, $7::uuid))
+ORDER BY v.scheduled_at, v.id
+LIMIT $8
 `
 
 type ListOccurrencesParams struct {
-	FromAt   time.Time
-	UntilAt  time.Time
-	Statuses []string
-	AfterAt  *time.Time
-	AfterID  *uuid.UUID
-	RowLimit int32
+	FromAt       time.Time
+	UntilAt      time.Time
+	Statuses     []string
+	AgreementIds []uuid.UUID
+	First        bool
+	AfterAt      *time.Time
+	AfterID      *uuid.UUID
+	RowLimit     int32
 }
 
-// Occurrences in a range of instants, narrowed to statuses, a page at a time.
+// Occurrences in a range of instants, narrowed to statuses and agreements, a page at a time; with first, only each
+// agreement's first in the range.
 func (q *Queries) ListOccurrences(ctx context.Context, arg ListOccurrencesParams) ([]AgreementsVisit, error) {
 	rows, err := q.db.Query(ctx, listOccurrences,
 		arg.FromAt,
 		arg.UntilAt,
 		arg.Statuses,
+		arg.AgreementIds,
+		arg.First,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.RowLimit,
