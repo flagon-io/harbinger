@@ -157,7 +157,7 @@ func (s *Service) registerListings(api huma.API) {
 	}, s.listListingCategories)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-listings", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/listings", Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Security:   auth.User(scope.InstallationsRead),
 		Summary:    "Search the marketplace",
 		Description: "The catalog's listings as the workspace sees them: Harbinger's own apps and bundles, and " +
@@ -169,7 +169,7 @@ func (s *Service) registerListings(api huma.API) {
 	}, s.listListings)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-listing-revisions", Method: http.MethodGet,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("apps.app:read", httpapi.Tool()),
 		Path:       "/workspaces/{workspaceId}/apps/{appId}/listing-revisions", Tags: tags, Security: auth.User(scope.AppsRead),
 		Summary: "List an app's listing revisions",
 		Description: "The revisions of the app's listing its workspace has submitted, the newest first, with the " +
@@ -178,7 +178,7 @@ func (s *Service) registerListings(api huma.API) {
 	}, s.listListingRevisions)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-listing-revision", Method: http.MethodPost,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("apps.app:submit-listing", httpapi.Tool()),
 		Path:       "/workspaces/{workspaceId}/apps/{appId}/listing-revisions", Tags: tags, Security: auth.User(scope.AppsWrite),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Submit an app's listing for review",

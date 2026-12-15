@@ -54,12 +54,13 @@ func (s *Service) registerInstallations(api huma.API) {
 			"it's installed there (`installation_id`) and which installed apps build on it (`used_by`). The " +
 			"foundation apps every workspace has are part of Harbinger, never installed or removed: never here. " +
 			"Every member may see it.",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 	}, s.listAvailableApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installations", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/installations",
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Tool()),
-		Tags:       tags, Security: auth.User(scope.InstallationsRead),
+		Extensions: httpapi.Permission("apps.installation:read",
+			httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Tool())),
+		Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List a workspace's installed apps",
 		Description: "The apps installed on the workspace, the newest first, each with the version accepted and " +
 			"what it may do. Every member may see them. A page at a time, as every list.",
@@ -76,14 +77,15 @@ func (s *Service) registerInstallations(api huma.API) {
 			"Harbinger's own apps that's planned (`progress: planned`) does nothing yet, so it isn't installed: " +
 			"409, saying so, and so is an app that requires one. A bundle installs its apps that aren't planned and " +
 			"leaves the planned ones out until they're built; one whose apps are all planned is 409.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.Permission("apps.installation:create",
+			httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}), s.createInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-installation", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/installations/{installationId}", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary:     "Get an installed app",
 		Description: "One of the workspace's installations. Another workspace's is 404.",
-		Extensions:  httpapi.Tool(),
+		Extensions:  httpapi.Permission("apps.installation:read", httpapi.Tool()),
 	}, s.getInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-installation", Method: http.MethodPatch,
@@ -91,7 +93,8 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary: "Suspend or resume an installed app",
 		Description: "Suspends an installation (`status: suspended`), which stops the app acting in the " +
 			"workspace while keeping what it was granted, or resumes it (`active`). For owners and admins.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.Permission("apps.installation:edit",
+			httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.updateInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-installation", Method: http.MethodDelete,
@@ -100,12 +103,14 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary:       "Uninstall an app",
 		Description: "Uninstalls the app from the workspace: it can no longer act there. For owners and admins. " +
 			"Idempotent: one uninstalled already, or never there, is 204 too.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.Permission("apps.installation:delete",
+			httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.deleteInstallation)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installation-requests", Method: http.MethodGet,
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Briefing(), httpapi.Tool()),
-		Path:       "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.User(scope.InstallationsRead),
+		Extensions: httpapi.Permission("apps.installation_request:read",
+			httpapi.Extensions(httpapi.AppPage("settings/installed-apps"), httpapi.Briefing(), httpapi.Tool())),
+		Path: "/workspaces/{workspaceId}/installation-requests", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List requests waiting for an owner or admin",
 		Description: "The workspace's pending requests, the newest first: members asking for an app, and newer " +
 			"versions of installed apps asking for more than was accepted. Every member may see them. A page at " +
@@ -120,7 +125,7 @@ func (s *Service) registerInstallations(api huma.API) {
 			"again for an app already asked for answers with the request pending. An app installed already is " +
 			"409, and so is one of Harbinger's own that's planned, which does nothing yet; one the workspace may not " +
 			"install, or that isn't there, 404.",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("apps.installation_request:create", httpapi.Tool()),
 	}), s.createInstallationRequest)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-installation-request", Method: http.MethodPatch,
@@ -130,7 +135,8 @@ func (s *Service) registerInstallations(api huma.API) {
 		Description: "Approves a pending request (`status: approved`), installing the app or upgrading its " +
 			"installation to the version asked for, or declines it (`declined`). For owners and admins. One " +
 			"answered already, or another workspace's, is 404.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.Permission("apps.installation_request:decide",
+			httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.decideInstallationRequest)
 }
 
