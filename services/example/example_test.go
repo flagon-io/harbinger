@@ -181,6 +181,28 @@ func (m members) Membership(_ context.Context, user, workspace uuid.UUID) (auth.
 	return auth.Membership{Workspace: workspace, Role: auth.RoleMember}, nil
 }
 
+// staffed is members, each with the role roles gives them, a member's otherwise, or the workspace's own role granting
+// what grants gives them.
+type staffed struct {
+	members
+	roles  map[uuid.UUID]auth.Role
+	grants map[uuid.UUID]map[string]string
+}
+
+func (s staffed) Membership(ctx context.Context, user, workspace uuid.UUID) (auth.Membership, error) {
+	m, err := s.members.Membership(ctx, user, workspace)
+	if err != nil {
+		return m, err
+	}
+	if r, ok := s.roles[user]; ok {
+		m.Role = r
+	}
+	if g, ok := s.grants[user]; ok {
+		m.Role, m.Grants = "clerk", g
+	}
+	return m, nil
+}
+
 // Through the edge, as the API serves it: a signed-in member's request acts in the workspace its path names, and
 // nobody else's does. The service as copied works there, not only in tests that hand it a tenant.
 func TestThroughTheEdge(t *testing.T) {
