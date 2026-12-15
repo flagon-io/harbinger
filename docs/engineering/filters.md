@@ -143,7 +143,8 @@ What's deliberately absent:
 
 `neq` and `not_in` match an empty value too, as people mean them ("not Closed" includes "no stage yet"), and the
 compiled SQL says so (`IS DISTINCT FROM`, or `NOT EXISTS` against the index table), rather than leaving three-valued
-logic to surprise anyone.
+logic to surprise anyone. Through a reference the same holds: `customer.tier neq gold` matches a record with no
+customer, or one it can't reach, since it's compiled as the negation of `customer.tier eq gold`.
 
 ## Lists, sorting and paging
 
