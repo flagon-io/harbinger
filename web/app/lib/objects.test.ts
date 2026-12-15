@@ -97,6 +97,12 @@ test("a select's choices are its form's lines, keyed, without blanks or repeats"
 
 // A checked checkbox (Base UI's) sends its name with an empty value; an unchecked one sends nothing.
 test("a new field's body carries what its type needs, and nothing that's empty", () => {
+  assert.deepEqual(fieldBody(form({ label: "Due", key: "due", type: "date", filterable: "on" })), {
+    key: "due",
+    label: "Due",
+    type: "date",
+    filterable: true,
+  });
   assert.deepEqual(fieldBody(form({ label: "Notes", key: "notes", type: "long_text", description: "" })), {
     key: "notes",
     label: "Notes",
