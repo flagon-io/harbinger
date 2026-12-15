@@ -163,10 +163,12 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
               ["Service", `${a.service.name}, ${durationLabel(a.service.duration_seconds)} a visit`],
               [
                 "How often",
-                <span key="often" className="flex flex-col">
-                  <span>{words ?? "As its rule says"}</span>
-                  <code className="font-mono text-xs text-muted-foreground">{a.recurrence.rule}</code>
-                </span>,
+                words ?? (
+                  <span key="often" className="flex flex-col">
+                    <span>As its rule says</span>
+                    <code className="font-mono text-xs text-muted-foreground">{a.recurrence.rule}</code>
+                  </span>
+                ),
               ],
               ["First regular visit", `${formatLocal(a.recurrence.starts)}, ${a.recurrence.zone.replaceAll("_", " ")}`],
               ["Price", formatPrice(a.price)],

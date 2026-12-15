@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/localtime"
@@ -34,7 +35,7 @@ const (
 type RoutePlan struct {
 	ID            typeid.RoutePlanID  `json:"id" doc:"The plan's ID." example:"routeplan_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Day           string              `json:"day" format:"date" doc:"The day planned, where it is." example:"2027-01-12"`
-	Zone          string              `json:"zone" doc:"The day's time zone, IANA's name." example:"America/New_York"`
+	Zone          string              `json:"zone" doc:"The day's time zone, IANA's name: the depot's, as the place's zone belongs to the place." example:"America/New_York"`
 	TerritoryID   *typeid.TerritoryID `json:"territory_id" doc:"The territory planned, or null for every visit of the day." example:"territory_01kc54x3swfmn9p7jcbnq7z2mv"`
 	TechnicianIDs []typeid.UserID     `json:"technician_ids" nullable:"false" doc:"The members planned for, by their resources in Scheduling." example:"[\"user_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
 	ResourceIDs   []typeid.ResourceID `json:"resource_ids" nullable:"false" doc:"The resources planned for by name, beside the members'." example:"[\"resource_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
@@ -43,7 +44,7 @@ type RoutePlan struct {
 	ShiftEnd      string              `json:"shift_end" doc:"The latest anyone may finish, local." example:"18:00"`
 	Applied       bool                `json:"applied" doc:"Whether its visits were booked as it says: their technician, place in the day and start." example:"true"`
 	AppliedAt     *time.Time          `json:"applied_at" doc:"When it was applied, in UTC, or null." example:"2027-01-11T17:30:00Z"`
-	Travel        string              `json:"travel" enum:"roads,straight_lines" doc:"How travel was measured: on real roads, or straight lines where no routing engine is configured." example:"roads"`
+	Travel        string              `json:"travel" enum:"roads,straight_lines" doc:"How travel was measured: on real roads, or straight lines: where no routing engine is configured, and in a seeded plan." example:"roads"`
 	Routes        []PlanRoute         `json:"routes" nullable:"false" doc:"Each technician's route with stops, in order."`
 	Unassigned    []PlanUnassigned    `json:"unassigned" nullable:"false" doc:"The visits it couldn't place, with why."`
 	Off           []PlanOff           `json:"off" nullable:"false" doc:"Who was asked for but isn't on the road that day, with why."`
@@ -169,7 +170,6 @@ type createPlanInput struct {
 	Body struct {
 		ID            *typeid.RoutePlanID `json:"id,omitempty" required:"false" doc:"An ID the client made (a UUIDv7's), to plan safely from a queue." example:"routeplan_01kc54x3swfmn9p7jcbnq7z2mv"`
 		Day           string              `json:"day" format:"date" doc:"The day to plan, where it is." example:"2027-01-12"`
-		Zone          string              `json:"zone" maxLength:"100" doc:"The day's time zone, IANA's name." example:"America/New_York"`
 		TerritoryID   *typeid.TerritoryID `json:"territory_id,omitempty" required:"false" doc:"Plan only its visits, for its technicians, from its depot." example:"territory_01kc54x3swfmn9p7jcbnq7z2mv"`
 		TechnicianIDs []typeid.UserID     `json:"technician_ids,omitempty" required:"false" maxItems:"200" doc:"The members to plan for, by their resources in Scheduling: the territory's unless it says." example:"[\"user_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
 		ResourceIDs   []typeid.ResourceID `json:"resource_ids,omitempty" required:"false" maxItems:"200" doc:"Resources in Scheduling to plan for too, such as a crew or a contractor." example:"[\"resource_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
@@ -200,12 +200,7 @@ func clock(m int32) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) }
 
 func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOutput, error) {
 	b := in.Body
-	loc, err := time.LoadLocation(b.Zone)
-	if err != nil || b.Zone == "" || b.Zone == "Local" {
-		return nil, invalid("body.zone", "is an IANA time zone, such as America/New_York")
-	}
-	day, err := time.ParseInLocation(dateLayout, b.Day, loc)
-	if err != nil {
+	if _, err := time.Parse(dateLayout, b.Day); err != nil {
 		return nil, invalid("body.day", "is a date, such as 2027-01-12")
 	}
 	start, end := minutes(b.ShiftStart, "00:00"), minutes(b.ShiftEnd, "24:00")
@@ -221,12 +216,12 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	}
 	// The client's ID again: the plan it made, as it was.
 	var prior store.RoutingPlan
-	err = s.run(ctx, func(q *store.Queries) (err error) {
+	err := s.run(ctx, func(q *store.Queries) (err error) {
 		prior, err = q.GetPlan(ctx, id)
 		return err
 	})
 	if err == nil {
-		if prior.Day.Format(dateLayout) != b.Day || prior.Zone != b.Zone {
+		if prior.Day.Format(dateLayout) != b.Day {
 			return nil, httpapi.IDTaken()
 		}
 		p, err := toPlan(prior)
@@ -275,6 +270,19 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	if depot == nil {
 		return nil, invalid("body.depot", "is where routes start and end, unless the territory has one")
 	}
+	// The day is the depot's, in its zone: the zone belongs to the place, never to the browser planning it.
+	zone, err := geo.Zone(geo.Point{Longitude: depot.Longitude, Latitude: depot.Latitude})
+	if err != nil {
+		return nil, invalid("body.depot", "is a place with a time zone")
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return nil, err
+	}
+	day, err := time.ParseInLocation(dateLayout, b.Day, loc)
+	if err != nil {
+		return nil, invalid("body.day", "is a date, such as 2027-01-12")
+	}
 	if s.jobs == nil || s.scheduling == nil {
 		return nil, errors.New("routing: no Field service or Scheduling client to plan with (Using)")
 	}
@@ -289,7 +297,7 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	apply := b.Apply == nil || *b.Apply
 	var appliedAt *time.Time
 	if apply {
-		skipped, err := s.apply(ctx, b.Zone, draft.routes)
+		skipped, err := s.apply(ctx, zone, draft.routes)
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +321,7 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	unassignedJSON, _ := json.Marshal(draft.unassigned)
 	offJSON, _ := json.Marshal(draft.off)
 	params := store.InsertPlanParams{ID: id, Day: time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC),
-		Zone: b.Zone, TechnicianIds: ask.users, ResourceIds: ask.resources, DepotLongitude: depot.Longitude,
+		Zone: zone, TechnicianIds: ask.users, ResourceIds: ask.resources, DepotLongitude: depot.Longitude,
 		DepotLatitude: depot.Latitude, ShiftStart: int32(start), ShiftEnd: int32(end), Applied: apply, //nolint:gosec // minutes in a day
 		AppliedAt: appliedAt, Travel: travel, Routes: routesJSON, Unassigned: unassignedJSON, Off: offJSON,
 		CreatedBy: actor(ctx)}

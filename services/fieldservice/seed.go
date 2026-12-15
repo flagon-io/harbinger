@@ -58,7 +58,8 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 			}
 			params := store.SeedJobParams{ID: j.ID.UUID(), Summary: j.Summary, Notes: j.Notes, Status: j.Status,
 				CustomerID: j.Customer.ID.UUID(), CustomerName: j.Customer.Name, PlaceID: p.ID.UUID(),
-				PlaceLabel: "Home", Address: address, Reset: reset}
+				PlaceLabel: "Home", Address: address, Longitude: &p.Point.Longitude, Latitude: &p.Point.Latitude,
+				Reset: reset}
 			if j.Technician >= 0 {
 				resource, booking := sd.resources[j.Technician].ID.UUID(), j.Visit.UUID()
 				params.ResourceID, params.BookingID = &resource, &booking
@@ -68,7 +69,12 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 				return fmt.Errorf("%s: %w", j.ID, err)
 			}
 			if n == 0 {
-				continue // there already, and seed.Missing leaves it be
+				// There already, and seed.Missing leaves it be, but for the point it needs to be routed.
+				if err := q.SeedJobPoint(ctx, store.SeedJobPointParams{ID: j.ID.UUID(), PlaceID: p.ID.UUID(),
+					Longitude: &p.Point.Longitude, Latitude: &p.Point.Latitude}); err != nil {
+					return fmt.Errorf("%s: %w", j.ID, err)
+				}
+				continue
 			}
 			if err := q.ClearLines(ctx, j.ID.UUID()); err != nil {
 				return err

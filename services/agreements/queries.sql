@@ -144,14 +144,21 @@ ORDER BY scheduled_at, id
 LIMIT sqlc.arg(row_limit);
 
 -- name: ListOccurrences :many
--- Occurrences in a range of instants, narrowed to statuses, a page at a time.
-SELECT * FROM agreements.visits
-WHERE deleted_at IS NULL
-  AND scheduled_at >= sqlc.arg(from_at) AND scheduled_at < sqlc.arg(until_at)
-  AND (cardinality(sqlc.arg(statuses)::text[]) = 0 OR status = ANY(sqlc.arg(statuses)::text[]))
+-- Occurrences in a range of instants, narrowed to statuses and agreements, a page at a time; with first, only each
+-- agreement's first in the range.
+SELECT v.* FROM agreements.visits v
+WHERE v.deleted_at IS NULL
+  AND v.scheduled_at >= sqlc.arg(from_at) AND v.scheduled_at < sqlc.arg(until_at)
+  AND (cardinality(sqlc.arg(statuses)::text[]) = 0 OR v.status = ANY(sqlc.arg(statuses)::text[]))
+  AND (cardinality(sqlc.arg(agreement_ids)::uuid[]) = 0 OR v.agreement_id = ANY(sqlc.arg(agreement_ids)::uuid[]))
+  AND (NOT sqlc.arg(first)::boolean OR NOT EXISTS (
+    SELECT 1 FROM agreements.visits e
+    WHERE e.agreement_id = v.agreement_id AND e.deleted_at IS NULL AND e.scheduled_at >= sqlc.arg(from_at)
+      AND (cardinality(sqlc.arg(statuses)::text[]) = 0 OR e.status = ANY(sqlc.arg(statuses)::text[]))
+      AND (e.scheduled_at, e.id) < (v.scheduled_at, v.id)))
   AND (sqlc.narg(after_at)::timestamptz IS NULL
-    OR (scheduled_at, id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
-ORDER BY scheduled_at, id
+    OR (v.scheduled_at, v.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY v.scheduled_at, v.id
 LIMIT sqlc.arg(row_limit);
 
 -- name: OccurrenceChanges :many

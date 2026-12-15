@@ -1420,15 +1420,16 @@ func (q *Queries) ReserveBooking(ctx context.Context, arg ReserveBookingParams) 
 
 const seedJob = `-- name: SeedJob :execrows
 INSERT INTO fieldservice.work_jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
-  resource_id, booking_id)
+  longitude, latitude, resource_id, booking_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-  $10, $11)
+  $10, $11, $12, $13)
 ON CONFLICT ON CONSTRAINT work_jobs_pkey DO UPDATE
 SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
     customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
-    address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,
+    address = excluded.address, longitude = excluded.longitude, latitude = excluded.latitude,
+    resource_id = excluded.resource_id, booking_id = excluded.booking_id,
     deleted_at = NULL, version = fieldservice.work_jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
-WHERE $12::boolean
+WHERE $14::boolean
 `
 
 type SeedJobParams struct {
@@ -1441,6 +1442,8 @@ type SeedJobParams struct {
 	PlaceID      uuid.UUID
 	PlaceLabel   string
 	Address      []byte
+	Longitude    *float64
+	Latitude     *float64
 	ResourceID   *uuid.UUID
 	BookingID    *uuid.UUID
 	Reset        bool
@@ -1458,6 +1461,8 @@ func (q *Queries) SeedJob(ctx context.Context, arg SeedJobParams) (int64, error)
 		arg.PlaceID,
 		arg.PlaceLabel,
 		arg.Address,
+		arg.Longitude,
+		arg.Latitude,
 		arg.ResourceID,
 		arg.BookingID,
 		arg.Reset,
@@ -1466,6 +1471,32 @@ func (q *Queries) SeedJob(ctx context.Context, arg SeedJobParams) (int64, error)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const seedJobPoint = `-- name: SeedJobPoint :exec
+UPDATE fieldservice.work_jobs
+SET longitude = $1, latitude = $2, version = version + 1, change_xid = pg_current_xact_id(),
+    updated_at = now()
+WHERE id = $3 AND longitude IS NULL AND place_id = $4
+`
+
+type SeedJobPointParams struct {
+	Longitude *float64
+	Latitude  *float64
+	ID        uuid.UUID
+	PlaceID   uuid.UUID
+}
+
+// A seeded job kept as it is (seed.Missing) given its place's point when it has none: the seed once wrote jobs
+// without one, and a job with no point is one no route can take.
+func (q *Queries) SeedJobPoint(ctx context.Context, arg SeedJobPointParams) error {
+	_, err := q.db.Exec(ctx, seedJobPoint,
+		arg.Longitude,
+		arg.Latitude,
+		arg.ID,
+		arg.PlaceID,
+	)
+	return err
 }
 
 const seedVisit = `-- name: SeedVisit :execrows

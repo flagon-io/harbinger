@@ -335,7 +335,6 @@ test("a territory's change is only what differs, and a cleared area removes it",
 
 const planForm = {
   day: "2027-01-12",
-  zone,
   territory_id: "territory_1",
   technician_ids: [] as string[],
   resource_ids: [] as string[],
@@ -348,7 +347,7 @@ const planForm = {
 test("the planning form becomes a preview's body, its hours left to each calendar unless it says", () => {
   assert.deepEqual(planBody(planForm), {
     ok: true,
-    body: { day: "2027-01-12", zone, territory_id: "territory_1", apply: false },
+    body: { day: "2027-01-12", territory_id: "territory_1", apply: false },
   });
   const loose = planBody({
     ...planForm,
@@ -364,7 +363,6 @@ test("the planning form becomes a preview's body, its hours left to each calenda
     ok: true,
     body: {
       day: "2027-01-12",
-      zone,
       technician_ids: ["user_a"],
       resource_ids: ["resource_crew"],
       depot: { latitude: 39.74, longitude: -75.55 },

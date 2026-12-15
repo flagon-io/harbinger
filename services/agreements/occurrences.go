@@ -24,9 +24,10 @@ func (s *Service) registerOccurrences(api huma.API) {
 		OperationID: "list-occurrences", Method: http.MethodGet, Path: occurrencesPath, Tags: tags, Security: read,
 		Extensions: httpapi.Tool(), Summary: "List occurrences in a period",
 		Description: "The occurrences agreements promise that are due between `from` and `until` (instants, " +
-			"half-open), in order, a page at a time, narrowed to statuses if it says: what's owed (`upcoming`, " +
-			"`open`, `booked`), what was done, skipped or missed. Each names its job in Field service once it has " +
-			"one; who does it, and when exactly, is that job's visit's.",
+			"half-open), in order, a page at a time, narrowed to statuses and agreements if it says: what's owed " +
+			"(`upcoming`, `open`, `booked`), what was done, skipped or missed. With `first`, only each agreement's " +
+			"first, such as its next visit owed. Each names its job in Field service once it has one; who does it, " +
+			"and when exactly, is that job's visit's.",
 	}, s.listOccurrences)
 	huma.Register(api, huma.Operation{
 		OperationID: "occurrence-changes", Method: http.MethodGet, Path: occurrencesPath + "/changes", Tags: tags,
@@ -60,9 +61,11 @@ var errNoOccurrence = huma.Error404NotFound("There's no such occurrence.")
 type listOccurrencesInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
-	From   time.Time `query:"from" required:"true" doc:"The start of the period, an instant." example:"2027-01-11T05:00:00Z"`
-	Until  time.Time `query:"until" required:"true" doc:"Its end, an instant, not included: at most 400 days after from." example:"2027-04-11T05:00:00Z"`
-	Status []string  `query:"status" enum:"upcoming,open,booked,completed,skipped,missed,cancelled" doc:"Only those in these statuses, comma-separated." example:"open,booked"`
+	From         time.Time            `query:"from" required:"true" doc:"The start of the period, an instant." example:"2027-01-11T05:00:00Z"`
+	Until        time.Time            `query:"until" required:"true" doc:"Its end, an instant, not included: at most 400 days after from." example:"2027-04-11T05:00:00Z"`
+	Status       []string             `query:"status" enum:"upcoming,open,booked,completed,skipped,missed,cancelled" doc:"Only those in these statuses, comma-separated." example:"open,booked"`
+	AgreementIDs []typeid.AgreementID `query:"agreement_id" maxItems:"100" doc:"Only these agreements' occurrences, comma-separated." example:"agreement_01kc54x3swfmn9p7jcbnq7z2mv"`
+	First        bool                 `query:"first" doc:"Only each agreement's first occurrence in the period (and statuses): its next visit, from now on." example:"true"`
 }
 
 type occurrencesOutput struct {
@@ -98,7 +101,10 @@ func (s *Service) listOccurrences(ctx context.Context, in *listOccurrencesInput)
 		return nil, err
 	}
 	params := store.ListOccurrencesParams{FromAt: in.From, UntilAt: in.Until, Statuses: legacyOf(in.Status),
-		RowLimit: in.Fetch()}
+		AgreementIds: make([]uuid.UUID, 0, len(in.AgreementIDs)), First: in.First, RowLimit: in.Fetch()}
+	for _, id := range in.AgreementIDs {
+		params.AgreementIds = append(params.AgreementIds, id.UUID())
+	}
 	if ok {
 		params.AfterAt, params.AfterID = &after.At, &after.ID
 	}
