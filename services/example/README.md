@@ -9,6 +9,7 @@ a service does once, the way every service does it. Start with [`example.go`](ex
 | Tenant-owned rows under forced row-level security          | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql)     |
 | Queries in SQL, compiled by sqlc                           | [`queries.sql`](queries.sql) into `internal/store` (`make generate`) |
 | Documented Huma operations acting for the request's tenant | [`example.go`](example.go)                                           |
+| The permission each operation needs                        | [`client/permissions.go`](client/permissions.go)                     |
 | Tests against real Postgres, each with two tenants         | [`example_test.go`](example_test.go)                                 |
 | A test through the edge, as the API serves it              | [`example_test.go`](example_test.go)'s `TestThroughTheEdge`          |
 
@@ -54,7 +55,13 @@ query in it is refused.
 2. Declare `Security: auth.SessionOnly()`, or `auth.User(...)` with the scopes a personal access token needs
    (`internal/scope`, adding one with the first operation that checks it): only a member acts in a workspace, and the
    API won't start otherwise.
-3. Act for the tenant in the request's context (`tenancy.FromContext`, through `database.InTenant`), never for the
+3. Name the permission it needs: `Extensions: httpapi.Permission(exampleclient.ReadNotes)`, declared in the service's
+   client package ([`client/permissions.go`](client/permissions.go)) with what the built-in roles hold, or
+   `httpapi.AnyMember()` for what's every member's (their own things, what the workspace shows everyone). The edge
+   checks it before the operation runs, and the API won't start with an operation that names neither, a permission
+   nobody declared, or one whose scope the operation's tokens don't need
+   ([declaring permissions](../../docs/engineering/permissions.md#declaring-permissions)).
+4. Act for the tenant in the request's context (`tenancy.FromContext`, through `database.InTenant`), never for the
    path's ID: the edge has already checked the one against the caller.
 
 ## Lists
