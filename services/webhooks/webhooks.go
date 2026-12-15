@@ -38,6 +38,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/retention"
 	"github.com/flagon-io/harbinger/internal/secretbox"
+	_ "github.com/flagon-io/harbinger/services/webhooks/client" // its permissions, registered as it loads
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
