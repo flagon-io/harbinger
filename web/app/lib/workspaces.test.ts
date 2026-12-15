@@ -189,6 +189,9 @@ test("roles have what the API gives them: owners everything, admins people and t
   assert.equal(can("owner", "managePayments"), true);
   assert.equal(can("admin", "managePayments"), true);
   assert.equal(can("member", "managePayments"), false);
+  assert.equal(can("owner", "shareViews"), true);
+  assert.equal(can("admin", "shareViews"), true);
+  assert.equal(can("member", "shareViews"), false);
   assert.equal(can("constructor", "rename"), false);
 });
 

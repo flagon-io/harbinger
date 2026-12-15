@@ -31,8 +31,10 @@ import {
 import { signedOut } from "@/lib/result";
 import { cursorOf } from "@/lib/when";
 
+import { listData } from "../../_views/data";
 import { fieldsSection, recordsSection } from "../object-sections";
 import { AddFieldDialog } from "./add-field-dialog";
+import { CustomObjectList } from "./custom-object-list";
 import { NewRecordDialog } from "./new-record-dialog";
 import { ArchiveField, DeleteRecord } from "./row-actions";
 
@@ -59,7 +61,7 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/objec
 // archive. An app's object lists its fields here; its records are the app's to show. The layout has already turned
 // away anyone who isn't in the workspace.
 export default async function ObjectPage({ params, searchParams }: PageProps<"/[workspace]/objects/[object]">) {
-  const [{ workspace: slug, object: param }, { cursor }] = await Promise.all([params, searchParams]);
+  const [{ workspace: slug, object: param }, { cursor, view }] = await Promise.all([params, searchParams]);
   // A key has no character an address escapes: one with an escape is no such object (isObjectKey).
   const key = param;
   const { workspace, res } = await objectByKey(slug, key);
@@ -86,12 +88,18 @@ export default async function ObjectPage({ params, searchParams }: PageProps<"/[
   const custom = isCustom(object);
   const page = typeof cursor === "string" && cursor !== "" ? cursor : undefined;
   const query = new URLSearchParams({ limit: "25", ...(page ? { cursor: page } : {}) });
-  const [catalog, records] = await Promise.all([
+  // A list that takes the filter language is drawn with its views and filters; one that doesn't yet, a page at a time.
+  const [catalog, list] = await Promise.all([
     api<FieldType[]>("GET", "/field-types?limit=100"),
-    custom
-      ? api<ObjectRecord[]>("GET", `/workspaces/${workspaceId}/objects/${encodeURIComponent(key)}/records?${query}`)
-      : undefined,
+    custom ? listData(workspaceId, role, key, typeof view === "string" ? view : undefined) : undefined,
   ]);
+  const records =
+    custom && !list?.filterable
+      ? await api<ObjectRecord[]>(
+          "GET",
+          `/workspaces/${workspaceId}/objects/${encodeURIComponent(key)}/records?${query}`,
+        )
+      : undefined;
   if (records && signedOut(records)) {
     return toSignIn();
   }
@@ -109,6 +117,33 @@ export default async function ObjectPage({ params, searchParams }: PageProps<"/[
         </p>
       </PageHeader>
       <div className="flex flex-col gap-10">
+        {list?.filterable && (
+          <SettingsSection
+            {...recordsSection}
+            description={`The workspace's ${object.plural_label.toLowerCase()}: filter, sort and lay them out, and save it as a view to come back to. Any member adds them.`}
+            action={
+              <NewRecordDialog
+                workspaceId={workspaceId}
+                objectKey={object.key}
+                label={object.label}
+                fields={formFields(object)}
+              />
+            }
+          >
+            <CustomObjectList
+              workspaceId={workspaceId}
+              object={object}
+              catalog={types}
+              views={list.views}
+              initialView={list.initialView}
+              first={list.first}
+              viewer={list.viewer}
+              members={list.members}
+              teams={list.teams}
+              myTeams={list.myTeams}
+            />
+          </SettingsSection>
+        )}
         {records &&
           (records.ok ? (
             <SettingsSection

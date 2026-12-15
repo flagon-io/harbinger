@@ -407,7 +407,18 @@ Each is one pull request, with its tests.
    pin); a group's collapsed state per person; a shared view's time zone defaulting to the workspace's; and running a
    view where the API isn't in the process (`search` in a process of its own answers 503).
 6. `feat(app)`: the list's filter builder and the views bar, laid out as list and board first; calendar, map and
-   timeline as the objects that need them arrive.
+   timeline as the objects that need them arrive. Done: a custom object's list draws its controls when the list
+   answers its `QUERY` (the `POST` override), and is drawn unfiltered as before when it refuses one (405): a builder of
+   conditions by field, the type's operators from `/field-types` and a value input by type (relative dates, `is_me`,
+   references), and/or groups one level deep, shown as chips; sort and columns pickers; list and board (by a status
+   or select field) layouts; a views bar with yours, your teams' and the workspace's views, save as new, save with
+   `If-Match` (a 412 says it changed elsewhere), copy, rename and delete, sharing offered to owners and admins; the
+   open view in the address as `?view=`, the filter itself never; and pages by `Link`, with a "Load more". What's
+   left: the records service's list onto `filter.List`, which turns these controls on, then the other objects' lists
+   as they come onto it; `views:share` from the caller's own permissions rather than their role; `has` and reference
+   paths in the builder (a view holding one shows its filter locked); inputs for addresses, places, areas,
+   recurrences, quantities and rates; a board's counts beyond the loaded pages, and moving a card between columns;
+   and calendar, map and timeline.
 
 ## Decided, and when to revisit
 
