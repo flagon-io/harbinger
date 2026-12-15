@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -206,9 +207,23 @@ func TestOperatorsSignInWithAKey(t *testing.T) {
 		t.Errorf("support listing operators: %d %s", rec.Code, rec.Body)
 	}
 	a.grant(ada.User.Email, auth.OperatorAdmin)
-	if rec := a.do(token, http.MethodGet, "/operator/operators", ""); rec.Code != http.StatusOK ||
-		!strings.Contains(rec.Body.String(), ada.User.ID.String()) {
-		t.Errorf("an admin listing operators: %d %s", rec.Code, rec.Body)
+	// Every page: other tests' operators share the install, so she may not be on the first.
+	listed := false
+	for path := "/operator/operators?limit=100"; path != "" && !listed; {
+		rec := a.do(token, http.MethodGet, path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("an admin listing operators: %d %s", rec.Code, rec.Body)
+		}
+		listed = strings.Contains(rec.Body.String(), ada.User.ID.String())
+		path = ""
+		if link, _, ok := strings.Cut(strings.TrimPrefix(rec.Header().Get("Link"), "<"), ">"); ok {
+			if u, err := url.Parse(link); err == nil {
+				path = u.RequestURI()
+			}
+		}
+	}
+	if !listed {
+		t.Errorf("an admin listing operators: %s isn't listed", ada.User.Email)
 	}
 
 	// Revoking her ends her sessions at once.
