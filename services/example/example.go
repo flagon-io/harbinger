@@ -167,6 +167,59 @@ func (s *Service) Register(api huma.API) {
 		Description: "Deletes one of the workspace's notes. It's idempotent: a note that's already gone, or " +
 			"never was, is 204 too, and another workspace's is left alone, the answer the same.",
 	}, s.deleteNote)
+
+	// Sharing a note (internal/recordaccess): who it's shared with, beyond their reach, to read or to edit.
+	shares := recordaccess.For(s.pool, exampleclient.Note.Key)
+	list, create, remove := shares.Operations("note", notes+"/{noteId}", tags, auth.SessionOnly(),
+		auth.SessionOnly())
+	huma.Register(api, list, func(ctx context.Context, in *noteSharesInput) (*noteSharesOutput, error) {
+		tenant, _ := tenancy.FromContext(ctx)
+		out, link, err := shares.List(ctx, tenant, in.NoteID.UUID(), "note", in.Page)
+		if err != nil {
+			return nil, err
+		}
+		return &noteSharesOutput{Link: link, Body: out}, nil
+	})
+	huma.Register(api, s.keys.Accept(api, create), func(ctx context.Context, in *shareNoteInput) (*noteShareOutput,
+		error) {
+		tenant, _ := tenancy.FromContext(ctx)
+		by, _ := auth.UserFrom(ctx)
+		out, err := shares.Create(ctx, tenant, in.NoteID.UUID(), by, "note", in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return &noteShareOutput{Location: notePath(tenant, in.NoteID.UUID()) + "/shares/" + out.ID.String(),
+			Body: out}, nil
+	})
+	huma.Register(api, remove, func(ctx context.Context, in *noteSharePath) (*struct{}, error) {
+		tenant, _ := tenancy.FromContext(ctx)
+		return nil, shares.Delete(ctx, tenant, in.NoteID.UUID(), in.ShareID.UUID(), "note")
+	})
+}
+
+type noteSharesInput struct {
+	InNote
+	httpapi.Page
+}
+
+type noteSharesOutput struct {
+	Link string               `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []recordaccess.Share `nullable:"false"`
+}
+
+type shareNoteInput struct {
+	InNote
+	Body recordaccess.NewShare
+}
+
+type noteShareOutput struct {
+	Location string `header:"Location" doc:"The share's path."`
+	Body     recordaccess.Share
+}
+
+type noteSharePath struct {
+	InNote
+	ShareID typeid.ShareID `path:"shareId" doc:"The share's ID."`
 }
 
 // notes is where a workspace's notes are: a tenant's resources are always under its workspace, named by its ID.
@@ -402,6 +455,9 @@ func (s *Service) updateNote(ctx context.Context, in *updateNoteInput) (*noteOut
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		note, err := q.LockNote(ctx, in.NoteID.UUID())
+		if errors.Is(err, pgx.ErrNoRows) {
+			return beyondReach(ctx, q, in.NoteID.UUID(), "change")
+		}
 		if err != nil {
 			return err
 		}
@@ -457,10 +513,26 @@ func (s *Service) deleteNote(ctx context.Context, in *InNote) (*struct{}, error)
 	// the same. What the caller asked for, no such note, is so; a retry after a dropped connection mustn't read as a
 	// failure of the delete that worked.
 	err := s.run(ctx, func(q *store.Queries) error {
-		_, err := q.DeleteNote(ctx, in.NoteID.UUID())
+		n, err := q.DeleteNote(ctx, in.NoteID.UUID())
+		if err == nil && n == 0 {
+			return beyondReach(ctx, q, in.NoteID.UUID(), "delete")
+		}
 		return err
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil // no such note, as far as the caller knows: gone, as they asked
+	}
 	return nil, err
+}
+
+// beyondReach is the answer for a note an update or a delete didn't reach: 403 when the caller may read it, so they
+// know it's there, and pgx.ErrNoRows otherwise, for the caller's own answer to a note there isn't.
+func beyondReach(ctx context.Context, q *store.Queries, id uuid.UUID, what string) error {
+	_, err := q.GetNote(ctx, id)
+	if err != nil {
+		return err
+	}
+	return huma.Error403Forbidden("You may read this note, but not " + what + " it: it's beyond your reach.")
 }
 
 // notePath is the note's path, in its workspace, the tenant.
