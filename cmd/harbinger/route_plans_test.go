@@ -112,7 +112,7 @@ func TestPlanATerritorysDay(t *testing.T) {
 	territory := decodeAs[routing.Territory](t, rec)
 
 	id := typeid.RoutePlanID(uuid.NewV7()).String()
-	body := `{"id":"` + id + `","day":"` + planDay + `","zone":"America/New_York","territory_id":"` +
+	body := `{"id":"` + id + `","day":"` + planDay + `","territory_id":"` +
 		territory.ID.String() + `"}`
 	rec = a.do(a.token, http.MethodPost, a.base+"/route-plans", body)
 	if rec.Code != http.StatusCreated {
@@ -156,12 +156,12 @@ func TestPlanATerritorysDay(t *testing.T) {
 		t.Errorf("another workspace's plans: %d", len(list))
 	}
 	rec = a.do(other.Token, http.MethodPost, theirBase+"/route-plans", `{"day":"`+planDay+
-		`","zone":"America/New_York","territory_id":"`+territory.ID.String()+`"}`)
+		`","territory_id":"`+territory.ID.String()+`"}`)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("planning another workspace's territory: %d %s", rec.Code, rec.Body)
 	}
 	rec = a.do(other.Token, http.MethodPost, theirBase+"/route-plans", `{"day":"`+planDay+
-		`","zone":"America/New_York","resource_ids":["`+a.resource.String()+`"],"depot":`+planDepot+`}`)
+		`","resource_ids":["`+a.resource.String()+`"],"depot":`+planDepot+`}`)
 	if plan := decodeAs[routing.RoutePlan](t, rec); rec.Code != http.StatusCreated || len(plan.Routes) != 0 ||
 		len(plan.Off) != 1 {
 		t.Errorf("another workspace planning our resource: %d %+v", rec.Code, plan)
@@ -175,7 +175,7 @@ func TestPlanThenApply(t *testing.T) {
 	a := newRoutesAPI(t, workspace("Ours"), nil)
 	kept := a.job("Avery Sample", "19808", -75.70, 39.73)
 	changed := a.job("Blake Example", "19808", -75.69, 39.74)
-	rec := a.do(a.token, http.MethodPost, a.base+"/route-plans", `{"day":"`+planDay+`","zone":"America/New_York",`+
+	rec := a.do(a.token, http.MethodPost, a.base+"/route-plans", `{"day":"`+planDay+`",`+
 		`"technician_ids":["`+a.user.String()+`"],"depot":`+planDepot+`,"apply":false}`)
 	plan := decodeAs[routing.RoutePlan](t, rec)
 	if rec.Code != http.StatusCreated || plan.Applied || len(plan.Routes) != 1 || len(plan.Routes[0].Stops) != 2 {
@@ -212,7 +212,7 @@ func TestPlanWithTheEngineDown(t *testing.T) {
 	a := newRoutesAPI(t, workspace("Ours"), engineDown{})
 	j := a.job("Avery Sample", "19808", -75.70, 39.73)
 	rec := a.do(a.token, http.MethodPost, a.base+"/route-plans", `{"day":"`+planDay+
-		`","zone":"America/New_York","technician_ids":["`+a.user.String()+`"],"depot":`+planDepot+`}`)
+		`","technician_ids":["`+a.user.String()+`"],"depot":`+planDepot+`}`)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("engine down: %d %s", rec.Code, rec.Body)
 	}

@@ -55,24 +55,28 @@ export default async function AgreementsPage({ params, searchParams }: PageProps
   const q = typeof sp.q === "string" && sp.q.trim() !== "" ? sp.q.trim().slice(0, 200) : undefined;
   const cursor = typeof sp.cursor === "string" && sp.cursor !== "" ? sp.cursor : undefined;
   const now = await requestTime();
-  // Each agreement's next visit, from the occurrences due in the next 62 days: the first of each agreement's still owed.
-  const [res, upcoming] = await Promise.all([
-    api<Agreement[]>("GET", `${agreementsPath(id)}${query({ status, q, cursor, limit: 25 })}`),
-    api<Occurrence[]>(
-      "GET",
-      `${occurrencesPath(id)}${query({
-        from: new Date(now).toISOString(),
-        until: new Date(now + 62 * DAY).toISOString(),
-        status: "upcoming,open,booked",
-        limit: 100,
-      })}`,
-    ),
-  ]);
+  // Each agreement's next visit, however far ahead its occurrences are made: the first of each one's still owed.
+  const res = await api<Agreement[]>("GET", `${agreementsPath(id)}${query({ status, q, cursor, limit: 25 })}`);
   if (signedOut(res)) {
     return toSignIn();
   }
+  const ids = res.ok ? res.data.map((a) => a.id) : [];
+  const upcoming =
+    ids.length > 0
+      ? await api<Occurrence[]>(
+          "GET",
+          `${occurrencesPath(id)}${query({
+            from: new Date(now).toISOString(),
+            until: new Date(now + 400 * DAY).toISOString(),
+            status: "upcoming,open,booked",
+            agreement_id: ids.join(","),
+            first: true,
+            limit: 100,
+          })}`,
+        )
+      : null;
   const next = new Map<string, Occurrence>();
-  for (const o of upcoming.ok ? upcoming.data : []) {
+  for (const o of upcoming?.ok ? upcoming.data : []) {
     if (!next.has(o.agreement_id)) next.set(o.agreement_id, o);
   }
   const base = `/${slug}/agreements`;

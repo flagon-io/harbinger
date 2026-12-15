@@ -120,12 +120,15 @@ export function PlanView({ plan, source }: { plan: RoutePlan; source: MapSource 
                           </span>
                           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <p className="flex flex-wrap items-baseline gap-x-2">
-                              <span className="font-medium tabular-nums">
-                                {clockIn(stop.arrival, plan.zone, locale)}
-                              </span>
+                              <span className="font-medium tabular-nums">{clockIn(stop.start, plan.zone, locale)}</span>
                               <span className="min-w-0 wrap-break-word">{stop.customer_name}</span>
                               <span className="text-muted-foreground">· {stop.summary}</span>
                             </p>
+                            {Date.parse(stop.arrival) < Date.parse(stop.start) && (
+                              <p className="text-muted-foreground">
+                                Arrives {clockIn(stop.arrival, plan.zone, locale)}, then waits to start
+                              </p>
+                            )}
                             <p className="wrap-break-word text-muted-foreground">{stop.address}</p>
                             <p className="text-muted-foreground">
                               {durationLabel(stop.duration_seconds)} there · {durationLabel(stop.travel_seconds)} and{" "}

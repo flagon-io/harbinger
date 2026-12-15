@@ -252,7 +252,6 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   });
   await asMember("POST", `/workspaces/${workspaceId}/route-plans`, {
     day: new Date().toISOString().slice(0, 10),
-    zone: "UTC",
     territory_id: territory.id,
     apply: false,
   });

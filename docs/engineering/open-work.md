@@ -14,6 +14,29 @@ off in the same pull request.
 
 ## Product
 
+### The demo workspace's rough edges
+
+Found walking the seeded demo workspace end to end on staging. None is broken; each makes the demo read worse than
+the product is.
+
+- **The customer page shows nothing from the apps.** No agreements, jobs or invoices on a customer: it waits on
+  cross-app references (the directory fed by every owner's events, in
+  [The foundation's designs](#the-foundations-designs)).
+- **My day is empty for the owner.** The owner's own resource has no visits seeded, so the page they land on from the
+  sidebar is a dead end: seed them a light day, or point an owner without visits at Dispatch.
+- **Jobs list newest first, and none names who does it.** The list sorts by when the job was made and has no
+  technician column: sort by the visit's day, and show its technician.
+- **The seeded day waits.** Seeded visits sit at fixed 8:30, 11:00 and 2:00 starts, so a day's route waits about
+  2.5 hours between stops: seed starts from each day's route order and travel instead.
+- **Dispatch's backlog lacks due dates, and truncates its labels.** Each unbooked job should say when it's due, and
+  its label should wrap or show in full on hover.
+- **The overview's numbers need words.** A 34.8% completion rate with no period or baseline, and an "Active 48" card
+  with no label saying active what.
+- **The seed's names and history read as fixtures.** Customer surnames such as Fakely and Mockford; the agreement
+  backdated a year has no past visits; application records cover a single day.
+
+**Waits on:** the customer page waits on cross-app references; the rest can start now.
+
 ### The plans' promises
 
 The plans in [Pricing](../product/pricing.md) promise things the platform doesn't do yet. Each is part of billing, so
