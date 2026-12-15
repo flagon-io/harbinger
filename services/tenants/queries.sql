@@ -423,7 +423,7 @@ RETURNING *;
 -- The transaction's workspace's teams (teams.go), by name, a page at a time (keyset, by the (lower(name), id) it
 -- returns as sort_name), each with how many are in it and the caller's role in it (null: not in it). Given slugs, only
 -- those; given a query, only those whose name or slug contains it, however it's cased.
-SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, lower(t.name)::text AS sort_name,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, t.parent_id, lower(t.name)::text AS sort_name,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -440,7 +440,7 @@ LIMIT @row_limit;
 
 -- name: Team :one
 -- One of the transaction's workspace's teams, by its ID, as Teams shows it.
-SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, t.parent_id,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -505,6 +505,118 @@ RETURNING user_id, role, created_at;
 -- Someone out of a team.
 DELETE FROM tenants.team_members
 WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id AND user_id = @user_id;
+-- name: LockTeams :exec
+-- Holds the transaction's workspace's teams' tree until it ends: every change to a team's parent, or a team deleted,
+-- takes it first, so two at once take turns and the closure each writes is the last one's, extended.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.teams:' || current_setting('app.tenant_id'), 0));
+
+-- name: TeamGrants :many
+-- What one of the transaction's workspace's teams grants, by permission.
+SELECT permission, reach FROM tenants.team_grants
+WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id
+ORDER BY permission;
+
+-- name: TeamsGrants :many
+-- What the transaction's workspace's teams with these IDs grant, by team and permission.
+SELECT team_id, permission, reach FROM tenants.team_grants
+WHERE tenant_id = tenants.current_tenant() AND team_id = ANY (@team_ids::uuid[])
+ORDER BY team_id, permission;
+
+-- name: ClearTeamGrants :exec
+-- Everything a team grants, taken away: what setting its grants starts with.
+DELETE FROM tenants.team_grants WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id;
+
+-- name: GrantToTeam :exec
+-- What a team grants, each permission at the reach beside it.
+INSERT INTO tenants.team_grants (team_id, permission, reach)
+SELECT @team_id::uuid, unnest(@permissions::text[]), unnest(@reaches::text[]);
+
+-- name: InheritedTeamGrants :many
+-- What the teams above one grant, which its members hold too: each grant with the team it comes from.
+SELECT g.team_id, g.permission, g.reach
+FROM tenants.team_ancestors a
+JOIN tenants.team_grants g ON g.tenant_id = a.tenant_id AND g.team_id = a.ancestor_id
+WHERE a.tenant_id = tenants.current_tenant() AND a.team_id = @team_id AND a.depth > 0
+ORDER BY a.depth, g.permission;
+
+-- name: TeamDepths :one
+-- How far a team is below the top of its tree (above), and how far its lowest team is below it (below).
+SELECT (SELECT coalesce(max(up.depth), 0) FROM tenants.team_ancestors up
+        WHERE up.tenant_id = tenants.current_tenant() AND up.team_id = @id::uuid)::integer AS above,
+       (SELECT coalesce(max(down.depth), 0) FROM tenants.team_ancestors down
+        WHERE down.tenant_id = tenants.current_tenant() AND down.ancestor_id = @id::uuid)::integer AS below;
+
+-- name: IsTeamBelow :one
+-- Whether the team with this ID is the other, or one of the teams below it.
+SELECT EXISTS (SELECT 1 FROM tenants.team_ancestors
+               WHERE tenant_id = tenants.current_tenant() AND team_id = @id AND ancestor_id = @ancestor_id);
+
+-- name: DetachTeam :exec
+-- A team and the teams below it, out of the closure rows naming the teams above it: the first half of moving it.
+DELETE FROM tenants.team_ancestors c
+USING tenants.team_ancestors below, tenants.team_ancestors above
+WHERE below.tenant_id = tenants.current_tenant() AND below.ancestor_id = @id
+  AND above.tenant_id = below.tenant_id AND above.team_id = @id AND above.depth > 0
+  AND c.tenant_id = below.tenant_id AND c.team_id = below.team_id AND c.ancestor_id = above.ancestor_id;
+
+-- name: AttachTeam :exec
+-- A team and the teams below it, under its new parent and every team above that: the second half of moving it.
+INSERT INTO tenants.team_ancestors (tenant_id, team_id, ancestor_id, depth)
+SELECT below.tenant_id, below.team_id, above.ancestor_id, below.depth + above.depth + 1
+FROM tenants.team_ancestors below
+JOIN tenants.team_ancestors above ON above.tenant_id = below.tenant_id AND above.team_id = @parent_id
+WHERE below.tenant_id = tenants.current_tenant() AND below.ancestor_id = @id;
+
+-- name: SetTeamParent :exec
+-- A team's new parent, or none: the change to it (UpdateTeam) is its next version.
+UPDATE tenants.teams SET parent_id = sqlc.narg(parent_id)
+WHERE tenant_id = tenants.current_tenant() AND id = @id;
+
+-- name: ChildTeams :many
+-- The teams in a team, directly.
+SELECT id FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND parent_id = @parent_id ORDER BY id;
+
+-- name: CloseTeamGap :exec
+-- The teams below one about to be deleted, a level nearer the teams above it, and its own teams given its parent:
+-- deleting it takes the rest of its closure rows with it.
+WITH lifted AS (
+  UPDATE tenants.team_ancestors c SET depth = c.depth - 1
+  FROM tenants.team_ancestors below, tenants.team_ancestors above
+  WHERE below.tenant_id = tenants.current_tenant() AND below.ancestor_id = @id AND below.depth > 0
+    AND above.tenant_id = below.tenant_id AND above.team_id = @id AND above.depth > 0
+    AND c.tenant_id = below.tenant_id AND c.team_id = below.team_id AND c.ancestor_id = above.ancestor_id
+  RETURNING 1
+)
+UPDATE tenants.teams t SET parent_id = (SELECT p.parent_id FROM tenants.teams p
+                                        WHERE p.tenant_id = t.tenant_id AND p.id = @id),
+                           version = t.version + 1
+WHERE t.tenant_id = tenants.current_tenant() AND t.parent_id = @id;
+
+-- name: MemberTeamGrants :many
+-- What the teams a member is in grant them, and the teams above those: each grant with the team it comes from.
+SELECT g.team_id, g.permission, g.reach
+FROM tenants.team_members m
+JOIN tenants.team_ancestors a ON a.tenant_id = m.tenant_id AND a.team_id = m.team_id
+JOIN tenants.team_grants g ON g.tenant_id = a.tenant_id AND g.team_id = a.ancestor_id
+WHERE m.tenant_id = tenants.current_tenant() AND m.user_id = @user_id
+ORDER BY g.permission, g.team_id;
+
+-- name: MemberTeams :many
+-- The teams whose records a member reaches at team level: those they're in, and the teams below those.
+SELECT DISTINCT a.team_id
+FROM tenants.team_members m
+JOIN tenants.team_ancestors a ON a.tenant_id = m.tenant_id AND a.ancestor_id = m.team_id
+WHERE m.tenant_id = tenants.current_tenant() AND m.user_id = @user_id
+ORDER BY a.team_id;
+
+-- name: MembersTeamGrants :many
+-- What every member of the transaction's workspace holds through their teams, by member.
+SELECT DISTINCT m.user_id, g.permission, g.reach
+FROM tenants.team_members m
+JOIN tenants.team_ancestors a ON a.tenant_id = m.tenant_id AND a.team_id = m.team_id
+JOIN tenants.team_grants g ON g.tenant_id = a.tenant_id AND g.team_id = a.ancestor_id
+WHERE m.tenant_id = tenants.current_tenant();
+
 -- name: PersonMemberships :many
 -- Every workspace a person belongs to, with their role and when they joined, the oldest first: run as that person
 -- (database.AsUser). For what deleting their account would do, and their export.

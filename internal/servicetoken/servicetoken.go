@@ -175,8 +175,11 @@ type claims struct {
 	Workspace string `json:"workspace,omitempty"`
 	Role      string `json:"role,omitempty"`
 	// Grants are a workspace's own role's, each permission's reach by its name: absent for a built-in role.
-	Grants   map[string]string `json:"grants,omitempty"`
-	ClientIP string            `json:"ip,omitempty"`
+	Grants map[string]string `json:"grants,omitempty"`
+	// TeamGrants are what the member's teams grant them, and Teams the teams whose records they reach at team level.
+	TeamGrants map[string]string `json:"team_grants,omitempty"`
+	Teams      []string          `json:"teams,omitempty"`
+	ClientIP   string            `json:"ip,omitempty"`
 }
 
 func toClaims(a Assertion) claims {
@@ -193,7 +196,11 @@ func toClaims(a Assertion) claims {
 		Workflow:        idString(p.Workflow.ID),
 		WorkflowOwner:   idString(p.Workflow.Owner),
 		WorkflowRun:     idString(p.Workflow.Run),
-		Workspace:       idString(a.Membership.Workspace), Grants: a.Membership.Grants}
+		Workspace:       idString(a.Membership.Workspace), Grants: a.Membership.Grants,
+		TeamGrants: a.Membership.TeamGrants}
+	for _, t := range a.Membership.Teams {
+		c.Teams = append(c.Teams, t.String())
+	}
 	for _, w := range p.Workflow.Chain {
 		c.WorkflowChain = append(c.WorkflowChain, w.String())
 	}
@@ -260,6 +267,14 @@ func (c claims) assertion() (Assertion, error) {
 	}
 	p.MaxTokenLifetime = time.Duration(c.MaxTokenLifetime) * time.Second
 	a.Membership.Role, a.Membership.Grants = auth.Role(c.Role), c.Grants
+	a.Membership.TeamGrants = c.TeamGrants
+	for _, t := range c.Teams {
+		id, err := parseID(t)
+		if err != nil || id == uuid.Nil() {
+			return Assertion{}, errors.New("servicetoken: a team that isn't an ID")
+		}
+		a.Membership.Teams = append(a.Membership.Teams, id)
+	}
 	p.Role = auth.Role(c.ActsAsRole)
 	for _, r := range c.OperatorRoles {
 		if !slices.Contains(auth.OperatorRoles, auth.OperatorRole(r)) {

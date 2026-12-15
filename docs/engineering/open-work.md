@@ -468,18 +468,9 @@ Installing Harbinger's apps and bundles is [built](marketplace.md#built-so-far).
 
 ### What teams wait for
 
-[Teams](workspaces.md#teams) are named groups of a workspace's members, with maintainers and members, and nothing
-more yet. What's left, each where it starts:
+[Teams](workspaces.md#teams) are named groups of a workspace's members, with maintainers and members, that grant
+permissions and nest. What's left, each where it starts:
 
-- **Permissions through a team.** A permission granted to a team adds to its members' roles, and a record shared with a
-  team is seen by its members ([roles and permissions](../product/universal-capabilities.md#roles-and-permissions)).
-  Designed in [teams](permissions.md#teams). **Waits on:** the permissions design's first pull requests
-  ([delivery plan](permissions.md#delivery-plan)). Start in `services/tenants/permissions.go`, where a membership's
-  permissions are asked.
-- **Teams within teams.** A team with a parent team, whose members its permissions reach too. **Waits on:**
-  permissions through a team: until a team grants something, nesting changes nothing anyone can see. Designed in
-  [teams within teams](permissions.md#teams): grants flow down, team-owned records reach up, a closure table keeps it
-  free of cycles.
 - **Mentioning a team.** Naming a team in a thread notifies its members. **Waits on:** threads and notifications.
 - **Teams from the identity provider.** Directory sync's Groups add, change and remove teams and who's in them.
   [Directory sync](single-sign-on.md#directory-sync) serves Users alone, because Groups don't map onto teams cleanly

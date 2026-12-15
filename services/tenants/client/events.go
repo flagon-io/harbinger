@@ -88,11 +88,43 @@ var WorkspaceMemberRemoved = events.Type[MemberRemoved]{Name: "workspace.member.
 	Description: "Someone is no longer a member of the workspace: removed by a member who manages them, they left, " +
 		"its directory sync removed them, or they deleted their account. It carries the role they had."}
 
+// TeamGrant is a permission a team grants, at its reach.
+type TeamGrant struct {
+	Permission string `json:"permission"`
+	Reach      string `json:"reach"`
+}
+
+// TeamGrantsChanged is what a team grants changing: the event carries it whole, as it is now.
+type TeamGrantsChanged struct {
+	Team   typeid.TeamID `json:"team_id"`
+	Grants []TeamGrant   `json:"grants"`
+}
+
+// WorkspaceTeamGrantsChanged is what a team grants changing, which its members, and those of the teams below it, hold.
+var WorkspaceTeamGrantsChanged = events.Type[TeamGrantsChanged]{Name: "workspace.team.grants_changed", Version: 1,
+	Subject: "team", Visibility: events.Public, Scope: scope.TeamsRead,
+	Description: "What a team grants changed: its members, and those of every team below it, hold it from their " +
+		"next request. It carries the team's grants whole, as they are now."}
+
+// TeamParentChanged is a team put in another, or taken out to the top: the parent before and after, null for none.
+type TeamParentChanged struct {
+	Team           typeid.TeamID  `json:"team_id"`
+	Parent         *typeid.TeamID `json:"parent_id"`
+	PreviousParent *typeid.TeamID `json:"previous_parent_id"`
+}
+
+// WorkspaceTeamParentChanged is a team moved in the workspace's tree of teams.
+var WorkspaceTeamParentChanged = events.Type[TeamParentChanged]{Name: "workspace.team.parent_changed", Version: 1,
+	Subject: "team", Visibility: events.Public, Scope: scope.TeamsRead,
+	Description: "A team was put in another team, moved, or taken out to the top: what its new parent and the teams " +
+		"above that grant reach its members, and its records reach theirs. It carries the parent before and after, " +
+		"null for none. A team deleted moves its own teams to its parent, each with this event."}
+
 // EventTypes are every type of event tenants records.
 func EventTypes() []events.Declaration {
 	return []events.Declaration{WorkspaceCreated.Declared(), WorkspaceUpdated.Declared(),
 		WorkspaceDeleted.Declared(), WorkspaceMemberAdded.Declared(), WorkspaceMemberRoleChanged.Declared(),
-		WorkspaceMemberRemoved.Declared()}
+		WorkspaceMemberRemoved.Declared(), WorkspaceTeamGrantsChanged.Declared(), WorkspaceTeamParentChanged.Declared()}
 }
 
 // Events is tenants' log, as a follower reads it, through this client: in process, or remote over TENANTS_URL.

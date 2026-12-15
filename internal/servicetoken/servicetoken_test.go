@@ -55,6 +55,17 @@ func TestRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("verified %+v, want %+v", got, want)
 	}
+	// What a member's teams grant, and the teams they reach, travel too.
+	teamed := member()
+	teamed.Membership.TeamGrants = map[string]string{"teams:manage": "all"}
+	teamed.Membership.Teams = []uuid.UUID{uuid.NewV7(), uuid.NewV7()}
+	token, err = s.Sign("tenants", teamed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.Verify(token, "tenants"); err != nil || !reflect.DeepEqual(got, teamed) {
+		t.Errorf("a member's teams: verified %+v %v, want %+v", got, err, teamed)
+	}
 	if _, err := s.Sign("tenants", Assertion{}); err != nil {
 		t.Errorf("proving no one, as a sign-in does: %v", err)
 	}

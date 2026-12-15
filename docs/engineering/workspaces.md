@@ -153,17 +153,22 @@ description of up to 500 characters. It's addressed in the API by its ID: `/work
   there are no hidden teams.
 - **Two roles in a team.** Someone in a team is its **maintainer** or a **member** of it. A team's maintainers change
   its name, address and description, add the workspace's members to it, change their roles in it and take them out of
-  it. Owners and admins do all of that for every team, and they alone create and delete teams. Anyone in a team may
-  leave it.
+  it. Owners and admins (anyone with `teams:manage`) do all of that for every team, and they alone create and delete
+  teams, set what a team grants and put one team in another. Anyone in a team may leave it.
 - **A team holds only the workspace's members.** Adding someone who isn't a member of the workspace is 422, and says
   nothing of whether they have an account. Removing someone from the workspace, or their leaving it, takes them out of
   its teams in the same statement: `team_members` references the membership, `ON DELETE CASCADE`. The log has that as
   the member's removal, not as a removal from each team. Deleting a team leaves everyone in it in the workspace.
-- **A team doesn't grant anything yet.** Permissions granted to a team, adding to a member's role, arrive with the
-  [permissions design](open-work.md#the-foundations-designs). A membership stays the one thing that lets anyone into a
-  workspace, whatever teams do later.
+- **A team grants.** It grants permissions, each at a reach, as a role does
+  (`PUT /workspaces/{workspaceId}/teams/{teamId}/grants`), and its members hold them beside what their role grants,
+  each at the widest reach either gives ([teams](permissions.md#teams)). A membership stays the one thing that lets
+  anyone into a workspace: a team holds only members.
+- **Teams within teams.** A team may be in another (`parent_id`), up to 8 teams deep and never in itself. What a team
+  grants reaches the members of every team in it, to any depth; the teams a member reaches at team level are theirs
+  and those in them. Deleting a team moves its teams to its parent.
 
-**How it's isolated.** `tenants.teams` and `tenants.team_members` are the workspace's rows (`tenant_id` leading every
+**How it's isolated.** `tenants.teams`, `tenants.team_members`, `tenants.team_grants` and `tenants.team_ancestors`
+(the closure of the teams' tree) are the workspace's rows (`tenant_id` leading every
 index, row-level security forced), seen and written only from the workspace (`database.InTenant`). Another workspace's
 team is 404 by its own path or the caller's; a member without the role for a change gets 403.
 

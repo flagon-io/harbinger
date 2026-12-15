@@ -157,6 +157,9 @@ A team's maintainers manage who's in it, never what it grants, since that would 
   (`tenants.team_ancestors (tenant_id, team_id, ancestor_id, depth)`), written in the same transaction as the parent
   changes, under the workspace's lock. A parent that's the team or one of its descendants is 422; so is a depth past 8.
   Deleting a team gives its children its parent.
+- **Nobody grants through a team what they don't hold.** Setting a team's grants asks that the caller holds what it
+  would grant and what it grants now; putting a team in another, that they hold what the new parent and the teams
+  above it grant, which the moved team's members would hold.
 - **Membership is still the door.** A team holds only the workspace's members, as now, so nothing granted through a
   team reaches anyone outside the workspace.
 
@@ -382,7 +385,7 @@ check. `tenants.teams` gains `parent_id`. Each service with the record level get
 | `GET /workspaces/{workspaceId}/roles`, `GET .../roles/{roleKey}`                                | Any member                                   |
 | `POST .../roles`, `PATCH .../roles/{roleKey}`, `POST .../roles/{roleKey}/publish`, `DELETE ...` | `roles:manage`                               |
 | `PUT /workspaces/{workspaceId}/teams/{teamId}/grants`                                           | `teams:manage` and holding every grant given |
-| `PATCH .../teams/{teamId}` with `parent_id`                                                     | `teams:manage`                               |
+| `PATCH .../teams/{teamId}` with `parent_id`                                                     | `teams:manage` and holding what it grants    |
 | `GET /workspaces/{workspaceId}/members/{userId}/access`                                         | `roles:manage`, or the member themselves     |
 | `GET`, `POST`, `DELETE` a record's `.../shares`                                                 | `<object>:share`, with edit's reach on it    |
 
@@ -453,10 +456,19 @@ Each is one pull request, with its tests.
    membership cache, so there's nothing to evict: a version published takes effect on each member's next request.
    Roles' paths name a role by its ID, or a built-in role by its key. Done. Left for later: invitations and directory
    sync give built-in roles alone; roles aren't yet exported and imported with the workspace's definitions;
-   `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8); and reporting's default
-   dashboard still asks for the admin role, until the catalog names a permission for it.
-5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events
-   ([what teams wait for](open-work.md#what-teams-wait-for), its first two items).
+   and `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8). Reporting's default
+   dashboard is changed with `reports.dashboard:manage-default`, which owners and admins hold.
+5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events. A team's
+   grants are set whole (`PUT .../teams/{teamId}/grants`, asking for a recent sign-in) by someone who holds what it
+   grants now and what it would; a team is put in another (`PATCH .../teams/{teamId}` with `parent_id`) by someone with
+   `teams:manage` who holds what the new parent and the teams above it grant, since the team's members would. The
+   closure, `tenants.team_ancestors`, is written beside each move under the workspace's teams lock, and a trigger
+   writes each new team's own row; a cycle, and a team more than 8 deep, are 422, and the closure's check refuses the
+   depth too. Tenants reads a member's team grants, and the teams they reach (theirs and those in them), with the
+   membership: `auth.Membership.TeamGrants` and `Teams` carry them, the service token too, and `access.Compile` widens
+   the role's grants by them. A member's access names each grant's team. `workspace.team.grants_changed` and
+   `.parent_changed` are in the security log and the events. Done. Left for later: teams are exported and imported
+   without their grants and parent; and the settings pages show neither (step 9).
 6. `feat(database)`: the record level: `InTenant` setting the access, `AsSystem`, the migration source with its
    functions, `protect_records` and `record_shares`, share operations, and the `harbinger migrate` check; the example
    service's notes turning it on as the reference.

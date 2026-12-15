@@ -121,11 +121,13 @@ const (
 	RoleUpdated   = "workspace.role.updated"
 	RolePublished = "workspace.role.published"
 	RoleDeleted   = "workspace.role.deleted"
-	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, and who's
-	// in one, with what role.
+	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, what it
+	// grants, the team it's in, and who's in one, with what role.
 	TeamCreated           = "workspace.team.created"
 	TeamRenamed           = "workspace.team.renamed"
 	TeamDeleted           = "workspace.team.deleted"
+	TeamGrantsChanged     = "workspace.team.grants_changed"
+	TeamParentChanged     = "workspace.team.parent_changed"
 	TeamMemberAdded       = "workspace.team.member_added"
 	TeamMemberRemoved     = "workspace.team.member_removed"
 	TeamMemberRoleChanged = "workspace.team.member_role_changed"
