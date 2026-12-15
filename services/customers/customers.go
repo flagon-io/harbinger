@@ -122,22 +122,26 @@ func (s *Service) Register(api huma.API) {
 		Description: "The accounts the workspace bills, each held by a person or an organization, with its places " +
 			"and the contacts who act for it."})
 	tags := []string{"Customers"}
-	// Reads take customers:read and writes customers:write; each is an MCP tool, but for the changes feeds.
+	// Reads take customers:read and writes customers:write; each is an MCP tool, but for the changes feeds, and
+	// keeps the permission it names (client/permissions.go).
 	reg := func(op huma.Operation) huma.Operation {
-		op.Tags, op.Security, op.Extensions = tags, auth.User(scope.CustomersWrite), httpapi.Tool()
+		op.Tags, op.Security = tags, auth.User(scope.CustomersWrite)
+		tool := httpapi.Tool()
 		if op.Method == http.MethodGet {
 			op.Security = auth.User(scope.CustomersRead)
 		}
 		if strings.HasSuffix(op.Path, "/changes") {
-			op.Extensions = httpapi.NotTool(httpapi.ChangesFeed)
+			tool = httpapi.NotTool(httpapi.ChangesFeed)
 		}
+		op.Extensions = httpapi.Extensions(op.Extensions, tool)
 		return op
 	}
 	writes := func(op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(op)) }
 
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "create-customer", Method: http.MethodPost, Path: customers, DefaultStatus: http.StatusCreated,
-		Summary: "Create a customer",
+		Extensions: httpapi.Permission("customers.customer:create"),
+		Summary:    "Create a customer",
 		Description: "Makes a customer held by `contact_id`, one of the workspace's contacts, a person or an " +
 			"organization: the customer's `kind` is the contact's. `name` is the contact's unless given. `currency` " +
 			"is an ISO 4217 code. Send `id`, a customer TypeID you made (UUIDv7), to create it offline: the same " +
@@ -146,27 +150,31 @@ func (s *Service) Register(api huma.API) {
 	}), s.createCustomer)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-customers", Method: http.MethodGet, Path: customers,
-		Summary: "List customers",
+		Extensions: httpapi.Permission("customers.customer:read"),
+		Summary:    "List customers",
 		Description: "The workspace's customers, by name (A to Z), a page at a time, the next page's URL in `Link`. " +
 			"`q` finds names containing it, case aside; `contact_id` keeps the customers that contact holds or " +
 			"has a role on; `id`, repeated, fetches up to 100 by ID. Changes nothing.",
 	}), s.listCustomers)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-customer-changes", Method: http.MethodGet, Path: customers + "/changes",
-		Summary: "List changes to customers",
+		Extensions: httpapi.Permission("customers.customer:read"),
+		Summary:    "List changes to customers",
 		Description: "The changes feed, for keeping a copy in step: every customer created, changed or deleted " +
 			"since `cursor`, at its current version, in the order written; a deleted one has `deleted_at` set. " +
 			"Follow `Link`; an empty page means you're caught up, and its `Link` is where to ask again. Changes nothing.",
 	}), s.customerChanges)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "get-customer", Method: http.MethodGet, Path: customer,
-		Summary: "Get a customer",
+		Extensions: httpapi.Permission("customers.customer:read"),
+		Summary:    "Get a customer",
 		Description: "One of the workspace's customers, its version in `ETag`. A deleted customer, or another " +
 			"workspace's, is 404. Changes nothing.",
 	}), s.getCustomer)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "update-customer", Method: http.MethodPatch, Path: customer,
-		Summary: "Update a customer",
+		Extensions: httpapi.Permission("customers.customer:edit"),
+		Summary:    "Update a customer",
 		Description: "Changes the customer's `name`, `currency` or `owner_id`, as a merge patch: a field left out " +
 			"stays, one sent as `null` is cleared (`name` can't be). Who holds it never changes. Send the version " +
 			"you last saw in `If-Match` to refuse (412) if it changed since. Bumps its `version`. Send an " +
@@ -174,7 +182,8 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateCustomer)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "delete-customer", Method: http.MethodDelete, Path: customer, DefaultStatus: http.StatusNoContent,
-		Summary: "Delete a customer",
+		Extensions: httpapi.Permission("customers.customer:delete"),
+		Summary:    "Delete a customer",
 		Description: "Moves the customer to the trash, with its places and roles: they leave lists, and the " +
 			"changes feeds report them deleted. Deals that name it keep its ID. Deleting one already gone is 204 " +
 			"too. Send the version in `If-Match` to refuse (412) if it changed. Send an `Idempotency-Key` to retry safely.",
@@ -182,7 +191,8 @@ func (s *Service) Register(api huma.API) {
 
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "create-place", Method: http.MethodPost, Path: places, DefaultStatus: http.StatusCreated,
-		Summary: "Add a place to a customer",
+		Extensions: httpapi.Permission("customers.customer:edit"),
+		Summary:    "Add a place to a customer",
 		Description: "Adds a place where work happens for the customer: a `label`, an `address` (the country, " +
 			"ISO 3166-1 alpha-2, and at least one line are required; the rest as the country uses them), an " +
 			"entrance `point` on the map (`{\"latitude\": 39.7447, \"longitude\": -75.5466}`, to six decimals) and " +
@@ -193,23 +203,27 @@ func (s *Service) Register(api huma.API) {
 	}), s.createPlace)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-places", Method: http.MethodGet, Path: places,
+		Extensions:  httpapi.Permission("customers.customer:read"),
 		Summary:     "List a customer's places",
 		Description: "The customer's places, oldest first, a page at a time. Changes nothing.",
 	}), s.listPlaces)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-place-changes", Method: http.MethodGet, Path: changesOf + "customer-places/changes",
-		Summary: "List changes to customers' places",
+		Extensions: httpapi.Permission("customers.customer:read"),
+		Summary:    "List changes to customers' places",
 		Description: "The changes feed of every customer's places: each created, changed or deleted since " +
 			"`cursor`, in the order written, a deleted one with `deleted_at` set. Changes nothing.",
 	}), s.placeChanges)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "get-place", Method: http.MethodGet, Path: place,
+		Extensions:  httpapi.Permission("customers.customer:read"),
 		Summary:     "Get a customer's place",
 		Description: "One of the customer's places, its version in `ETag`. Changes nothing.",
 	}), s.getPlace)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "update-place", Method: http.MethodPatch, Path: place,
-		Summary: "Update a customer's place",
+		Extensions: httpapi.Permission("customers.customer:edit"),
+		Summary:    "Update a customer's place",
 		Description: "Changes the place's `label`, `address` (replaced whole when sent), `point` or `notes`, as a merge " +
 			"patch. A new address without a `point` moves the place to the address's point; a `point` is a person's " +
 			"pin, within the address's pin radius, and null puts it back on the address's point. Send `If-Match` to " +
@@ -217,14 +231,16 @@ func (s *Service) Register(api huma.API) {
 	}), s.updatePlace)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "delete-place", Method: http.MethodDelete, Path: place, DefaultStatus: http.StatusNoContent,
-		Summary: "Remove a customer's place",
+		Extensions: httpapi.Permission("customers.customer:edit"),
+		Summary:    "Remove a customer's place",
 		Description: "Moves the place to the trash. Removing one already gone is 204 too. Send `If-Match` to " +
 			"refuse (412) if it changed. Send an `Idempotency-Key` to retry safely.",
 	}), s.deletePlace)
 
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "create-customer-role", Method: http.MethodPost, Path: roles, DefaultStatus: http.StatusCreated,
-		Summary: "Give a contact a role on a customer",
+		Extensions: httpapi.Permission("customers.customer:edit"),
+		Summary:    "Give a contact a role on a customer",
 		Description: "Gives `contact_id`, one of the workspace's contacts, a `role` on the customer: `primary`, " +
 			"`admin`, `billing`, `authorized` or `read_only`. A contact may hold several roles, and act for several " +
 			"customers; holding the same role twice is 409. Send `id` (UUIDv7) to create it offline. Send an " +
@@ -232,18 +248,21 @@ func (s *Service) Register(api huma.API) {
 	}), s.createRole)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-customer-roles", Method: http.MethodGet, Path: roles,
+		Extensions:  httpapi.Permission("customers.customer:read"),
 		Summary:     "List a customer's roles",
 		Description: "Who acts for the customer, and as what: its roles, oldest first, a page at a time. Changes nothing.",
 	}), s.listRoles)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-customer-role-changes", Method: http.MethodGet, Path: changesOf + "customer-roles/changes",
-		Summary: "List changes to customers' roles",
+		Extensions: httpapi.Permission("customers.customer:read"),
+		Summary:    "List changes to customers' roles",
 		Description: "The changes feed of every customer's roles: each given or removed since `cursor`, in the " +
 			"order written, a removed one with `deleted_at` set. Changes nothing.",
 	}), s.roleChanges)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "delete-customer-role", Method: http.MethodDelete, Path: role, DefaultStatus: http.StatusNoContent,
-		Summary: "Remove a contact's role on a customer",
+		Extensions: httpapi.Permission("customers.customer:edit"),
+		Summary:    "Remove a contact's role on a customer",
 		Description: "Takes the role away: the contact no longer acts for the customer as it. Removing one " +
 			"already gone is 204 too. Send an `Idempotency-Key` to retry safely.",
 	}), s.deleteRole)

@@ -199,7 +199,7 @@ type listConnectorsOutput struct {
 func (s *Service) registerCatalog(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-connectors", Security: auth.User(scope.ConnectionsRead),
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method:     http.MethodGet, Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/connectors", Tags: []string{"Connections"},
 		Summary: "List the connectors",
 		Description: "Every connector this server has, for any member: what each connects to, what it does, whose " +

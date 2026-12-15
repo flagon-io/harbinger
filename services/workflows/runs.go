@@ -88,20 +88,22 @@ func (s *Service) registerRuns(api huma.API) {
 	tags := []string{"Workflow runs"}
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflow-runs", Method: http.MethodGet, Path: runsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(), Summary: "List workflow runs",
+		Extensions: httpapi.Permission("workflows.workflow:read", httpapi.Tool()), Summary: "List workflow runs",
 		Description: "The workspace's runs, newest first, a page at a time, narrowed to a workflow and a status. " +
 			"Runs are kept 30 days after they finish.",
 	}, s.listRuns)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow-run", Method: http.MethodGet, Path: runsPath + "/{workflowRunId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(), Summary: "Get a workflow run",
+		Security: read, Summary: "Get a workflow run",
+		Extensions: httpapi.Permission("workflows.workflow:read", httpapi.Tool()),
 		Description: "One run, with the event it read and each action it took: its input, attempts, outcome and " +
 			"error. Another workspace's is 404.",
 	}, s.getRun)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workflow-run-retry", Method: http.MethodPost, Path: runsPath + "/{workflowRunId}/retries",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusAccepted,
-		Summary: "Retry a failed run",
+		Tags: tags, Security: write, DefaultStatus: http.StatusAccepted,
+		Extensions: httpapi.Permission("workflows.workflow:retry", httpapi.Tool()),
+		Summary:    "Retry a failed run",
 		Description: "Takes a failed run up again from the action that failed, for owners and admins, on the " +
 			"definition it started on, with that action's attempts counted afresh and its idempotency key the same, " +
 			"so what already happened isn't done twice. A run that hasn't failed is 409.",

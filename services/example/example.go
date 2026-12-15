@@ -13,6 +13,8 @@
 //     (internal/server) makes the workspace the request's tenant through the caller's membership, or answers 404,
 //     before one runs. Each acts for the tenant in the request's context (package tenancy), never for the path's ID.
 //     Another tenant's note is 404, never 403: 403 would confirm it exists.
+//   - A permission named by each operation (httpapi.Permission), declared in its client package
+//     (client/permissions.go) with what the built-in roles hold: the edge checks it before the operation runs.
 //   - A create that's safe to retry (package idempotency): it claims the request's Idempotency-Key in the transaction
 //     of its write, in a table of the service's own, its rows the tenant's (migrations/00001_baseline.sql).
 //   - A list paginated by cursor (httpapi.Page, httpapi.Paginate) over a keyset query: a page at a time, the next
@@ -113,34 +115,36 @@ func (s *Service) Register(api huma.API) {
 	tags := []string{"Notes"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-note", Method: http.MethodPost, Path: notes, Tags: tags, Security: auth.SessionOnly(),
-		DefaultStatus: http.StatusCreated,
-		Summary:       "Create a note",
+		Extensions: httpapi.Permission(exampleclient.CreateNotes), DefaultStatus: http.StatusCreated,
+		Summary: "Create a note",
 		Description: "Creates a note in the workspace. Its `Location` header is the new note's path. Send an " +
 			"`Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
 	}), s.createNote)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-notes", Method: http.MethodGet, Path: notes, Tags: tags, Security: auth.SessionOnly(),
-		Summary: "List notes",
+		Extensions: httpapi.Permission(exampleclient.ReadNotes),
+		Summary:    "List notes",
 		Description: "The workspace's notes, newest first, a page at a time: `limit` of them (25 unless it " +
 			"says, 100 at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
 	}, s.listNotes)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-note", Method: http.MethodGet, Path: notes + "/{noteId}", Tags: tags,
-		Security:    auth.SessionOnly(),
+		Security: auth.SessionOnly(), Extensions: httpapi.Permission(exampleclient.ReadNotes),
 		Summary:     "Get a note",
 		Description: "One of the workspace's notes. Any other, another workspace's included, is 404.",
 	}, s.getNote)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-note", Method: http.MethodPatch, Path: notes + "/{noteId}", Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Update a note",
+		Security: auth.SessionOnly(), Extensions: httpapi.Permission(exampleclient.EditNotes),
+		Summary: "Update a note",
 		Description: "Changes a note's body and its custom values, as a merge patch: a custom field sent as null is " +
 			"cleared, one left out is left alone. A dated custom field changes from `as_of`, today unless it says.",
 	}, s.updateNote)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-note", Method: http.MethodDelete, Path: notes + "/{noteId}", Tags: tags,
-		Security: auth.SessionOnly(), DefaultStatus: http.StatusNoContent,
-		Summary: "Delete a note",
+		Security: auth.SessionOnly(), Extensions: httpapi.Permission(exampleclient.DeleteNotes),
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Delete a note",
 		Description: "Deletes one of the workspace's notes. It's idempotent: a note that's already gone, or " +
 			"never was, is 204 too, and another workspace's is left alone, the answer the same.",
 	}, s.deleteNote)

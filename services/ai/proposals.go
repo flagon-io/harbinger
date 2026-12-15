@@ -196,8 +196,8 @@ func (s *Service) registerProposals(api huma.API, tags []string) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-proposal-decision", Method: http.MethodPost,
 		Path: conversationPath + "/proposals/{proposalId}/decisions", Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Decide a proposal",
+		Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
+		Summary: "Decide a proposal",
 		Description: "The person's answer to a change the assistant proposed in one of their conversations: " +
 			"`confirm` makes it, as them, through the service that owns what it changes, which checks their role " +
 			"again; `decline` leaves things as they are. A setup plan is saved by the workspace's owners and admins " +

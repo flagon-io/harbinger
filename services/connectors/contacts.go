@@ -57,7 +57,7 @@ const maxImport = 10000
 func (s *Service) registerContacts(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-contact-import", Security: auth.User(scope.ConnectionsWrite),
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("connectors:manage", httpapi.Tool()),
 		Method:     http.MethodPost, Path: connections + "/{connectionId}/contact-imports", Tags: []string{"Connections"},
 		Middlewares: httpapi.NoStore(),
 		Summary:     "Import contacts",

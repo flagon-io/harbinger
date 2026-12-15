@@ -48,14 +48,14 @@ func (s *Service) registerCatalog(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflow-triggers", Method: http.MethodGet,
 		Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/workflow-triggers", Tags: tags, Security: read,
-		Extensions: httpapi.Tool(), Summary: "List the event types a workflow can follow",
+		Extensions: httpapi.AnyMember(httpapi.Tool()), Summary: "List the event types a workflow can follow",
 		Description: "Every public event type a service records, which a workflow's trigger can name, by name, a " +
 			"page at a time.",
 	}, s.listTriggers)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflow-actions", Method: http.MethodGet,
 		Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/workflow-actions", Tags: tags, Security: read,
-		Extensions: httpapi.Tool(), Summary: "List the actions a workflow can take",
+		Extensions: httpapi.AnyMember(httpapi.Tool()), Summary: "List the actions a workflow can take",
 		Description: "Every action a workflow's run can take here, by name, with the inputs each takes, a page at a " +
 			"time. An action whose service this install doesn't reach isn't listed.",
 	}, s.listActions)
