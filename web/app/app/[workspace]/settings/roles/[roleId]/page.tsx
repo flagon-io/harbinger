@@ -75,7 +75,10 @@ async function RoleView({ params }: PageProps<"/[workspace]/settings/roles/[role
   }
   const role = res.data;
   const { id: workspaceId } = workspace.data;
-  const [catalog, manages] = await Promise.all([permissionCatalog(workspaceId), signedInHolds(workspaceId, "roles:manage")]);
+  const [catalog, manages] = await Promise.all([
+    permissionCatalog(workspaceId),
+    signedInHolds(workspaceId, "roles:manage"),
+  ]);
   const editable = manages && !role.built_in;
   const granted = [...role.grants, ...(role.draft?.grants ?? [])].map((g) => g.permission);
   const groups = catalog.ok ? permissionGroups(catalog.data, granted) : [];
