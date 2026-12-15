@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
@@ -36,7 +37,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
-	_ "github.com/flagon-io/harbinger/services/reporting/client" // its permissions, registered as it loads
+	reportingclient "github.com/flagon-io/harbinger/services/reporting/client"
 	"github.com/flagon-io/harbinger/services/reporting/internal/store"
 )
 
@@ -143,10 +144,9 @@ func member(ctx context.Context) *uuid.UUID {
 	return nil
 }
 
-// manages is whether the caller is the workspace's owner or admin: who may change its default dashboard.
+// manages is whether the caller may change the workspace's default dashboard (reportingclient.ManageDefaultDashboard).
 func manages(ctx context.Context) bool {
-	m, ok := auth.MembershipFrom(ctx)
-	return ok && (m.Role == auth.RoleOwner || m.Role == auth.RoleAdmin)
+	return access.Can(ctx, reportingclient.ManageDefaultDashboard)
 }
 
 // page cuts a list the service holds whole (the reports, a member's dashboards, a dashboard's cards) to p, each item
