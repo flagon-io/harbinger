@@ -45,8 +45,9 @@ func (s *Service) Register(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-record-attachment", Method: http.MethodPost, Path: attachmentsPath, Tags: tags,
 		Security: write, DefaultStatus: http.StatusCreated, Middlewares: httpapi.NoStore(),
-		Extensions: httpapi.NotTool("uploading takes the file's bytes, which a tool call doesn't carry"),
-		Summary:    "Upload a file to a record",
+		Extensions: httpapi.AnyMember(
+			httpapi.NotTool("uploading takes the file's bytes, which a tool call doesn't carry")),
+		Summary: "Upload a file to a record",
 		Description: "Starts uploading a file and attaches it to the record: say its name, its type, its size in " +
 			"bytes (64 MiB at most) and, if you have it, its SHA-256, and get the file, its version `uploading`, " +
 			"and `upload`: a URL to `PUT` exactly those bytes to, with `upload.headers`, straight from the device, " +
@@ -60,7 +61,7 @@ func (s *Service) Register(api huma.API) {
 	}, idempotency.WithoutField("upload")), s.createAttachment)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-record-attachments", Method: http.MethodGet, Path: attachmentsPath, Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "List a record's files",
 		Description: "The files attached to a record, out of the trash, newest attached first, a page at a time: " +
 			"each with its current version (ready to read) and any version still uploading or checking. Carries no " +
@@ -68,21 +69,21 @@ func (s *Service) Register(api huma.API) {
 	}, s.listAttachments)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "attach-record-file", Method: http.MethodPut, Path: attachmentsPath + "/{fileId}", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(),
+		Security: write, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Attach a file to a record",
 		Description: "Attaches one of the workspace's files to another record too: whoever may read either record " +
 			"sees it. Already attached, it's the same answer. Answers with the file.",
 	}), s.attach)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "detach-record-file", Method: http.MethodDelete, Path: attachmentsPath + "/{fileId}",
-		Tags: tags, Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.Tool(),
+		Tags: tags, Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Detach a file from a record",
 		Description: "Detaches a file from a record. Detaching its last attachment puts the file in the trash, as " +
 			"deleting it does. Idempotent: a file not attached, or not there, is 204 too.",
 	}), s.detach)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-file-changes", Method: http.MethodGet, Path: filesPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the files",
 		Description: "Every file made, uploaded, attached, detached, renamed or deleted since the cursor, in the " +
 			"order the changes happened, each once, as it is now: one deleted is its tombstone, with `deleted_at` " +
@@ -91,7 +92,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.fileChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-file", Method: http.MethodGet, Path: filePath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "Get a file",
 		Description: "One of the workspace's files: its name, its versions, what it's attached to, and the " +
 			"`version` to send in `If-Match`. Another workspace's, or one in the trash, is 404. Reads only; " +
@@ -99,14 +100,14 @@ func (s *Service) Register(api huma.API) {
 	}, s.getFile)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-file", Method: http.MethodPatch, Path: filePath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "Rename a file",
 		Description: "Changes a file's name, as people see it: its bytes and its key stay as they are. Send " +
 			"`If-Match` with the version you saw to be refused (412) if it changed since.",
 	}), s.renameFile)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-file", Method: http.MethodDelete, Path: filePath, Tags: tags, Security: write,
-		DefaultStatus: http.StatusNoContent, Extensions: httpapi.Tool(),
+		DefaultStatus: http.StatusNoContent, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Delete a file",
 		Description: "Puts a file in the trash, with its versions and attachments: out of every record's files, " +
 			"its tombstone in the changes feed, and its bytes deleted 30 days later. Idempotent: one already in " +
@@ -116,8 +117,9 @@ func (s *Service) Register(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "complete-file-version", Method: http.MethodPost,
 		Path: filePath + "/versions/{versionId}/completions", Tags: tags, Security: write,
-		Extensions: httpapi.NotTool("it follows an upload, which a tool call doesn't make"),
-		Summary:    "Complete an upload",
+		Extensions: httpapi.AnyMember(
+			httpapi.NotTool("it follows an upload, which a tool call doesn't make")),
+		Summary: "Complete an upload",
 		Description: "Says a version's bytes are uploaded. The service checks what arrived, never taking the " +
 			"upload's word for it: there, exactly the size declared, its first bytes those of its type (a picture " +
 			"or a PDF must be what it says), and its SHA-256 the one declared, if one was. A version that passes " +
@@ -127,7 +129,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.completeVersion)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-file-link", Method: http.MethodGet, Path: filePath + "/link", Tags: tags, Security: read,
-		Middlewares: httpapi.NoStore(), Extensions: httpapi.Tool(),
+		Middlewares: httpapi.NoStore(), Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Get a link to a file",
 		Description: "A link to read a file's current version straight from private storage, good for 5 minutes " +
 			"(`expires_at`), for whoever holds it: never store it. Raster images and PDFs open in the browser; " +
