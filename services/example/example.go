@@ -17,8 +17,11 @@
 //     (client/permissions.go) with what the built-in roles hold: the edge checks it before the operation runs.
 //   - A create that's safe to retry (package idempotency): it claims the request's Idempotency-Key in the transaction
 //     of its write, in a table of the service's own, its rows the tenant's (migrations/00001_baseline.sql).
-//   - A list paginated by cursor (httpapi.Page, httpapi.Paginate) over a keyset query: a page at a time, the next
-//     page's URL in Link.
+//   - Its object's list through internal/filter (filter.List), as every object's is: the filter language by QUERY,
+//     the query string's shorthand by GET, and the POST override, one handler; a stored query for each QUERY, in a
+//     table of the platform's in its schema; any sort of its filterable fields; keyset pages, the next page's URL in
+//     Link; a count when asked; and a budget. It gives the list its base query (its table and columns) and how to
+//     show a page's notes; the list adds the rest.
 //   - Custom fields (docs/engineering/objects-and-fields.md#how-a-service-defines-its-objects): it declares its
 //     object in its client package (client.Note), takes the workspace's fields on it from the objects service's client,
 //     and keeps their values in a jsonb column through internal/fields (Store.Write and Store.Read), validated on every
@@ -46,6 +49,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -94,8 +98,11 @@ func (s *Service) Objects() (string, []fields.Object) {
 	return exampleclient.App, exampleclient.Objects()
 }
 
-// Components implements service.Components: internal/fields' index table and periods, for notes' custom values.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{fields.Migrations(Name)} }
+// Components implements service.Components: internal/fields' index table and periods, for notes' custom values, and
+// internal/filter's stored queries, for their list's.
+func (s *Service) Components() []migrate.Source {
+	return []migrate.Source{fields.Migrations(Name), filter.Migrations(Name)}
+}
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }
@@ -120,13 +127,23 @@ func (s *Service) Register(api huma.API) {
 		Description: "Creates a note in the workspace. Its `Location` header is the new note's path. Send an " +
 			"`Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
 	}), s.createNote)
-	huma.Register(api, huma.Operation{
-		OperationID: "list-notes", Method: http.MethodGet, Path: notes, Tags: tags, Security: auth.SessionOnly(),
-		Extensions: httpapi.Permission(exampleclient.ReadNotes),
-		Summary:    "List notes",
-		Description: "The workspace's notes, newest first, a page at a time: `limit` of them (25 unless it " +
-			"says, 100 at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
-	}, s.listNotes)
+	filter.List(api, filter.Listing[Note]{
+		Operation: huma.Operation{
+			OperationID: "list-notes", Path: notes, Tags: tags, Security: auth.SessionOnly(),
+			Extensions: httpapi.Permission(exampleclient.ReadNotes),
+			Summary:    "List notes",
+			Description: "The workspace's notes, a page at a time: `limit` of them (25 unless it says, 100 at most), " +
+				"and, when there are more, the next page's URL in `Link` (rel=\"next\").",
+		},
+		Definition: s.definition,
+		From:       "example.notes",
+		Table: fields.Table{Alias: "t", Object: exampleclient.Note.Key, Index: Name, Values: "custom_fields",
+			Columns: map[string]fields.Column{"created_at": {Name: "created_at"}, "updated_at": {Name: "updated_at"}}},
+		Schema:   Name,
+		InTenant: s.inTenant,
+		Load:     s.load,
+		ID:       func(n Note) uuid.UUID { return n.ID.UUID() },
+	})
 	huma.Register(api, huma.Operation{
 		OperationID: "get-note", Method: http.MethodGet, Path: notes + "/{noteId}", Tags: tags,
 		Security: auth.SessionOnly(), Extensions: httpapi.Permission(exampleclient.ReadNotes),
@@ -182,9 +199,38 @@ func (s *Service) schema(ctx context.Context, t uuid.UUID) (objectsclient.Schema
 	return s.objects.Schema(ctx, t, exampleclient.Note.Key)
 }
 
+// definition is the note's definitions in the request's workspace, for its list.
+func (s *Service) definition(ctx context.Context) (filter.Definition, error) {
+	tenant, ok := tenancy.FromContext(ctx)
+	if !ok {
+		return filter.Definition{}, huma.Error401Unauthorized("Sign in to continue.")
+	}
+	sc, err := s.schema(ctx, tenant)
+	return filter.Definition{Object: sc.Object, Prefix: sc.Prefix}, err
+}
+
+// load is a list's page of notes, by ID, as the API shows them, their dated custom fields as of asOf.
+func (s *Service) load(ctx context.Context, tx pgx.Tx, d filter.Definition, ids []uuid.UUID, asOf string) ([]Note,
+	error) {
+	notes, err := store.New(tx).ListNotesByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return s.showAsOf(ctx, tx, d.Object.Custom, d.Prefix, notes, asOf)
+}
+
 // show is notes as the API shows them, their dated custom fields as of today.
 func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, notes []store.ExampleNote) ([]Note,
 	error) {
+	return s.showAsOf(ctx, tx, sc.Object.Custom, sc.Prefix, notes, "")
+}
+
+// showAsOf is notes as the API shows them, their dated custom fields as of asOf, today when "".
+func (s *Service) showAsOf(ctx context.Context, tx pgx.Tx, custom []fields.Field, prefix func(string) string,
+	notes []store.ExampleNote, asOf string) ([]Note, error) {
+	if asOf == "" {
+		asOf = today()
+	}
 	rows := make(map[uuid.UUID]fields.Values, len(notes))
 	for _, n := range notes {
 		v, err := fields.Stored(n.CustomFields)
@@ -193,8 +239,7 @@ func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, 
 		}
 		rows[n.ID] = v
 	}
-	wire, err := s.values.Read(ctx, tx, exampleclient.Note.Key, sc.Object.Custom, rows,
-		time.Now().UTC().Format(time.DateOnly), nil, sc.Prefix)
+	wire, err := s.values.Read(ctx, tx, exampleclient.Note.Key, custom, rows, asOf, nil, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -224,16 +269,6 @@ type createNoteInput struct {
 type noteOutput struct {
 	Location string `header:"Location" doc:"The note's path."`
 	Body     Note
-}
-
-type listNotesInput struct {
-	httpapi.InWorkspace
-	httpapi.Page
-}
-
-type listNotesOutput struct {
-	Link string `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
-	Body []Note `nullable:"false"`
 }
 
 // InNote is the path of an operation on one note: exported, so Huma reads its parameters.
@@ -298,43 +333,6 @@ func (s *Service) createNote(ctx context.Context, in *createNoteInput) (*noteOut
 		return nil, problems(err)
 	}
 	return &noteOutput{Location: notePath(tenant, out.ID.UUID()), Body: out}, nil
-}
-
-// listNotes is a paginated list (httpapi.Page): it fetches a row past the page, to know whether there's another, and
-// the next page starts after the last note's ID, the key the list is sorted by.
-func (s *Service) listNotes(ctx context.Context, in *listNotesInput) (*listNotesOutput, error) {
-	var after uuid.UUID
-	ok, err := in.After(ctx, &after)
-	if err != nil {
-		return nil, err
-	}
-	params := store.ListNotesParams{RowLimit: in.Fetch()}
-	if ok {
-		params.After = &after
-	}
-	tenant, _ := tenancy.FromContext(ctx)
-	sc, err := s.schema(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	var out []Note
-	var link string
-	err = s.inTenant(ctx, func(tx pgx.Tx) error {
-		notes, err := store.New(tx).ListNotes(ctx, params)
-		if err != nil {
-			return err
-		}
-		notes, link, err = httpapi.Paginate(ctx, in.Page, notes, func(n store.ExampleNote) any { return n.ID })
-		if err != nil {
-			return err
-		}
-		out, err = s.show(ctx, tx, sc, notes)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &listNotesOutput{Link: link, Body: out}, nil
 }
 
 func (s *Service) getNote(ctx context.Context, in *InNote) (*noteOutput, error) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json/v2"
 	"log/slog"
 	"maps"
@@ -16,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -47,7 +49,8 @@ func TestOpenAPIHouseRules(t *testing.T) {
 			t.Errorf("%s: under no name given out (httpapi.Resources)", path)
 		}
 		item := doc.Paths[path]
-		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
+		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch,
+			httpapi.QueryOf(item)} {
 			if op == nil || op.Hidden {
 				continue
 			}
@@ -66,6 +69,9 @@ func TestOpenAPIHouseRules(t *testing.T) {
 			}
 		}
 	}
+	for _, problem := range objectListProblems(doc, services) {
+		t.Error(problem)
+	}
 	names := map[string]bool{}
 	for _, svc := range services {
 		names[svc.Name()] = true
@@ -73,6 +79,91 @@ func TestOpenAPIHouseRules(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(reg.Map())) {
 		checkSchemaName(t, reg, names, name)
 		checkFields(t, reg, name, reg.Map()[name])
+	}
+}
+
+// listsWithoutFilters are the objects whose list doesn't go through internal/filter yet, and why. Every other
+// object's does.
+var listsWithoutFilters = map[string]string{
+	"customers.customer": "its list moves onto filter.List with its own filterable fields, in a change of its own",
+	"fieldservice.job":   "its list moves onto filter.List with its own filterable fields, in a change of its own",
+}
+
+// objectListProblems: every object a service declares has its list (internal/filter's filter.List): a GET naming
+// the object (httpapi.ObjectExtension) that takes the sort and pages, its path's QUERY taking filter's body, the
+// filter and the sort, and its stored query's GET beside it. The house rule of docs/engineering/filters.md.
+func objectListProblems(doc *huma.OpenAPI, services []service.Service) []string {
+	var problems []string
+	lists := map[string]string{}
+	for path, item := range doc.Paths {
+		if item.Get != nil && httpapi.ObjectOf(item.Get) != "" {
+			lists[httpapi.ObjectOf(item.Get)] = path
+		}
+	}
+	query := doc.Components.Schemas.Schema(reflect.TypeFor[filter.Query](), true, "")
+	for _, svc := range services {
+		o, ok := svc.(service.Objects)
+		if !ok {
+			continue
+		}
+		_, objs := o.Objects()
+		for _, obj := range objs {
+			path, ok := lists[obj.Key]
+			if _, exempt := listsWithoutFilters[obj.Key]; exempt {
+				if ok {
+					problems = append(problems, obj.Key+": its list goes through filter.List: take it out of "+
+						"listsWithoutFilters")
+				}
+				continue
+			}
+			if !ok {
+				problems = append(problems, obj.Key+": no list takes its filter: register it with filter.List")
+				continue
+			}
+			item := doc.Paths[path]
+			if !slices.ContainsFunc(item.Get.Parameters, func(p *huma.Param) bool {
+				return p.In == "query" && p.Name == "sort"
+			}) {
+				problems = append(problems, "GET "+path+": an object's list takes sort")
+			}
+			q := httpapi.QueryOf(item)
+			if q == nil || q.RequestBody == nil || q.RequestBody.Content["application/json"] == nil ||
+				q.RequestBody.Content["application/json"].Schema.Ref != query.Ref {
+				problems = append(problems, path+": an object's list takes QUERY with the filter and sort "+
+					"(filter.Query)")
+			}
+			if s := doc.Paths[path+"/queries/{queryId}"]; s == nil || s.Get == nil {
+				problems = append(problems, path+": an object's list serves its stored queries")
+			}
+		}
+	}
+	if s := doc.Components.Schemas.SchemaFromRef(query.Ref); s == nil || s.Properties["filter"] == nil ||
+		s.Properties["sort"] == nil {
+		problems = append(problems, "filter.Query: want the filter and the sort")
+	}
+	return problems
+}
+
+// plainList is a service whose object's list is a plain GET, not filter.List's.
+type plainList struct{ *example.Service }
+
+func (plainList) Register(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "list-notes", Method: http.MethodGet,
+		Path: "/workspaces/{workspaceId}/notes", Summary: "List notes", Description: "Notes."},
+		func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+}
+
+// The house rule catches an object's list that doesn't take the filter.
+func TestAnObjectsListTakesTheFilter(t *testing.T) {
+	t.Parallel()
+	for name, svc := range map[string]service.Service{"filter.List": example.New(nil),
+		"a plain GET": plainList{example.New(nil)}} {
+		api := httpapi.New(http.NewServeMux(), "", config.Sites{})
+		svc.Register(api)
+		problems := objectListProblems(api.OpenAPI(), []service.Service{svc})
+		if (len(problems) == 0) != (name == "filter.List") {
+			t.Errorf("%s: %v", name, problems)
+		}
 	}
 }
 
