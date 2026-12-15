@@ -774,86 +774,86 @@ well-formed ID of the right type that names nothing the caller can see is no dif
 A prefix is short, lowercase and singular, one per type of resource, and given out in one place,
 [`prefixes.go`](../../internal/typeid/prefixes.go), whose test checks none is given twice:
 
-| Prefix         | Identifies                                                                           |
-| -------------- | ------------------------------------------------------------------------------------ |
-| `user`         | A person's account. A workspace's member is named by their user ID too.              |
-| `session`      | A signed-in session's record, never its token.                                       |
-| `email`        | One of a person's email addresses, proven or not.                                    |
-| `pat`          | A personal access token's record, never the token.                                   |
-| `avatar`       | A picture a person uploaded.                                                         |
-| `workspace`    | A workspace: a tenant.                                                               |
-| `invite`       | An invitation to a workspace, never its link's token.                                |
-| `team`         | One of a workspace's teams.                                                          |
-| `domain`       | One of a workspace's domains.                                                        |
-| `sso`          | A workspace's single sign-on connection to its identity provider.                    |
-| `scimtoken`    | A directory sync token's record, never the token.                                    |
-| `scimuser`     | A person a workspace's identity provider provisioned by directory sync.              |
-| `scimreq`      | A request a workspace's SCIM endpoint answered, as its recent activity.              |
-| `wat`          | A workspace access token's record, never the token.                                  |
-| `app`          | An app, registered by a person or a workspace.                                       |
-| `appver`       | One of an app's versions, its draft included.                                        |
-| `client`       | An app's OAuth client. A registered app's `client_id` is its client's ID.            |
-| `secret`       | An OAuth client's secret's record, never the secret.                                 |
-| `grant`        | A person's authorization of an app: what its tokens act under.                       |
-| `authreq`      | An authorization request waiting for the person's consent, never its code.           |
-| `family`       | The tokens issued from one authorization code, refreshed one from the next.          |
-| `oat`          | An app's OAuth access token's record, never the token.                               |
-| `install`      | An app installed on a workspace.                                                     |
-| `installreq`   | A member's request to install an app, or to upgrade one.                             |
-| `webhook`      | One of a workspace's webhooks: an endpoint it sends events to.                       |
-| `event`        | An event a webhook is sent: its `webhook-id`, the same on every attempt.             |
-| `delivery`     | One event's delivery to one webhook.                                                 |
-| `attempt`      | One attempt at a delivery.                                                           |
-| `secevent`     | An entry in a person's or a workspace's security log.                                |
-| `passkey`      | One of a person's passkeys or security keys, never its public key.                   |
-| `ceremony`     | A passkey's registration or sign-in, waiting for the key's answer.                   |
-| `opsession`    | An operator's session in the console, never its token.                               |
-| `confirm`      | A challenge an operator's key answers to confirm one action.                         |
-| `compgrant`    | Capacity an install's operators granted a workspace without payment.                 |
-| `connection`   | A connection to an account at another system: a member's own, or the workspace's.    |
-| `connreq`      | A connect flow waiting for the other system to send the person back.                 |
-| `connact`      | Something a connection did: a test, a sync, an import.                               |
-| `busy`         | A time a member is busy by their connected calendar.                                 |
-| `calentry`     | An entry an app put on a member's calendar.                                          |
-| `note`         | A note, the reference service's.                                                     |
-| `contact`      | A contact: a person or an organization a business talks to.                          |
-| `customer`     | A customer: the account a business bills, held by a person or an organization.       |
-| `place`        | One of a customer's places, where work happens for it.                               |
-| `custrole`     | A contact's role on a customer: billing, primary and the like.                       |
-| `pipeline`     | A sales pipeline: the stages its deals move through.                                 |
-| `deal`         | A deal in a sales pipeline.                                                          |
-| `conv`         | A person's conversation with the assistant, in a workspace.                          |
-| `msg`          | One message in a conversation with the assistant.                                    |
-| `prop`         | A change the assistant proposed, for the person to confirm or decline.               |
-| `export`       | A workspace's export: everything it holds, built as an archive to download.          |
-| `import`       | A workspace's import: an export's archive, checked, applied, and undone if need be.  |
-| `hold`         | A workspace's legal hold: what it keeps past its retention.                          |
-| `rec`          | A record of a workspace's custom object, or a configured app's.                      |
-| `cfgrev`       | A revision of a workspace's configuration: one change set.                           |
-| `agreement`    | A service agreement: recurring work for a customer at a place, at a price.           |
-| `visit`        | A visit a service agreement made: one occurrence of its recurrence.                  |
-| `visitevent`   | Something recorded at a visit, appended and never edited.                            |
-| `territory`    | A territory: where a team works, by postal codes or a drawn area.                    |
-| `routeplan`    | A day's route plan: the visits it ordered into each technician's route.              |
-| `item`         | One of a workspace's catalog items: a service or a product, with its price.          |
-| `resource`     | Something a workspace books: a member, such as a technician, or equipment or a room. |
-| `booking`      | Time booked on a resource, from a local start to a local end in a zone.              |
-| `payacct`      | A workspace's account at a payment provider, its keys sealed and never shown.        |
-| `paysetup`     | A payment method being added for a customer through the provider's hosted fields.    |
-| `paymethod`    | A customer's card or bank account on file: the provider's token, never its number.   |
-| `payment`      | A payment taken from a customer through the provider: a charge, and how it ended.    |
-| `refund`       | Money given back on a payment, through the provider.                                 |
-| `invoice`      | An invoice: what a customer owes, line by line, from draft to paid or void.          |
-| `invline`      | One line of an invoice: an item or free text, its quantity, price and tax.           |
-| `invpay`       | A payment applied to an invoice, appended and never changed.                         |
-| `credit`       | A credit note revising an issued invoice, appended and never changed.                |
-| `taxrate`      | One of a workspace's tax rates: a rate for a place and a tax code.                   |
-| `apprecord`    | An application record: a regulated product applied at a place, unchanged.            |
-| `jurisdiction` | Where application records are kept by its rules: fields and retention.               |
-| `tag`          | One of a workspace's tags: a name and a color, applied to any record.                |
-| `task`         | A task: work for a member, due by a day or a time, on a record or on none.           |
-| `comment`      | A comment on a record, or a reply: appended, an edit a new revision.                 |
-| `entry`        | An entry on a record's timeline: something that happened to it or around it.         |
+| Prefix         | Identifies                                                                            |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `user`         | A person's account. A workspace's member is named by their user ID too.               |
+| `session`      | A signed-in session's record, never its token.                                        |
+| `email`        | One of a person's email addresses, proven or not.                                     |
+| `pat`          | A personal access token's record, never the token.                                    |
+| `avatar`       | A picture a person uploaded.                                                          |
+| `workspace`    | A workspace: a tenant.                                                                |
+| `invite`       | An invitation to a workspace, never its link's token.                                 |
+| `team`         | One of a workspace's teams.                                                           |
+| `domain`       | One of a workspace's domains.                                                         |
+| `sso`          | A workspace's single sign-on connection to its identity provider.                     |
+| `scimtoken`    | A directory sync token's record, never the token.                                     |
+| `scimuser`     | A person a workspace's identity provider provisioned by directory sync.               |
+| `scimreq`      | A request a workspace's SCIM endpoint answered, as its recent activity.               |
+| `wat`          | A workspace access token's record, never the token.                                   |
+| `app`          | An app, registered by a person or a workspace.                                        |
+| `appver`       | One of an app's versions, its draft included.                                         |
+| `client`       | An app's OAuth client. A registered app's `client_id` is its client's ID.             |
+| `secret`       | An OAuth client's secret's record, never the secret.                                  |
+| `grant`        | A person's authorization of an app: what its tokens act under.                        |
+| `authreq`      | An authorization request waiting for the person's consent, never its code.            |
+| `family`       | The tokens issued from one authorization code, refreshed one from the next.           |
+| `oat`          | An app's OAuth access token's record, never the token.                                |
+| `install`      | An app installed on a workspace.                                                      |
+| `installreq`   | A member's request to install an app, or to upgrade one.                              |
+| `webhook`      | One of a workspace's webhooks: an endpoint it sends events to.                        |
+| `event`        | An event a webhook is sent: its `webhook-id`, the same on every attempt.              |
+| `delivery`     | One event's delivery to one webhook.                                                  |
+| `attempt`      | One attempt at a delivery.                                                            |
+| `secevent`     | An entry in a person's or a workspace's security log.                                 |
+| `passkey`      | One of a person's passkeys or security keys, never its public key.                    |
+| `ceremony`     | A passkey's registration or sign-in, waiting for the key's answer.                    |
+| `opsession`    | An operator's session in the console, never its token.                                |
+| `confirm`      | A challenge an operator's key answers to confirm one action.                          |
+| `compgrant`    | Capacity an install's operators granted a workspace without payment.                  |
+| `connection`   | A connection to an account at another system: a member's own, or the workspace's.     |
+| `connreq`      | A connect flow waiting for the other system to send the person back.                  |
+| `connact`      | Something a connection did: a test, a sync, an import.                                |
+| `busy`         | A time a member is busy by their connected calendar.                                  |
+| `calentry`     | An entry an app put on a member's calendar.                                           |
+| `note`         | A note, the reference service's.                                                      |
+| `contact`      | A contact: a person or an organization a business talks to.                           |
+| `customer`     | A customer: the account a business bills, held by a person or an organization.        |
+| `place`        | One of a customer's places, where work happens for it.                                |
+| `custrole`     | A contact's role on a customer: billing, primary and the like.                        |
+| `pipeline`     | A sales pipeline: the stages its deals move through.                                  |
+| `deal`         | A deal in a sales pipeline.                                                           |
+| `conv`         | A person's conversation with the assistant, in a workspace.                           |
+| `msg`          | One message in a conversation with the assistant.                                     |
+| `prop`         | A change the assistant proposed, for the person to confirm or decline.                |
+| `export`       | A workspace's export: everything it holds, built as an archive to download.           |
+| `import`       | A workspace's import: an export's archive, checked, applied, and undone if need be.   |
+| `hold`         | A workspace's legal hold: what it keeps past its retention.                           |
+| `rec`          | A record of a workspace's custom object, or a configured app's.                       |
+| `cfgrev`       | A revision of a workspace's configuration: one change set.                            |
+| `agreement`    | A service agreement: recurring work for a customer at a place, at a price.            |
+| `visit`        | A visit a service agreement made: one occurrence of its recurrence.                   |
+| `visitevent`   | Something recorded at a visit, appended and never edited.                             |
+| `territory`    | A territory: where a team works, by postal codes or a drawn area.                     |
+| `routeplan`    | A day's route plan: the visits it ordered into each technician's route.               |
+| `item`         | One of a workspace's catalog items: a service or a product, with its price.           |
+| `resource`     | Something a workspace books: a member, such as a technician, or equipment or a room.  |
+| `booking`      | Time booked on a resource, from a local start to a local end in a zone.               |
+| `payacct`      | A workspace's account at a payment provider, its keys sealed and never shown.         |
+| `paysetup`     | A payment method being added for a customer through the provider's hosted fields.     |
+| `paymethod`    | A customer's card or bank account on file: the provider's token, never its number.    |
+| `payment`      | A payment taken from a customer through the provider: a charge, and how it ended.     |
+| `refund`       | Money given back on a payment, through the provider.                                  |
+| `invoice`      | An invoice: what a customer owes, line by line, from draft to paid or void.           |
+| `invline`      | One line of an invoice: an item or free text, its quantity, price and tax.            |
+| `invpay`       | A payment applied to an invoice, appended and never changed.                          |
+| `credit`       | A credit note revising an issued invoice, appended and never changed.                 |
+| `taxrate`      | One of a workspace's tax rates: a rate for a place and a tax code.                    |
+| `apprecord`    | An application record: a regulated product applied at a place, unchanged.             |
+| `jurisdiction` | Where application records are kept by its rules: fields and retention.                |
+| `tag`          | One of a workspace's tags: a name and a color, applied to any record.                 |
+| `task`         | A task: work for a member, due by a day or a time, on a record or on none.            |
+| `comment`      | A comment on a record, or a reply: appended, an edit a new revision.                  |
+| `entry`        | An entry on a record's timeline: something that happened to it or around it.          |
 | `query`        | A stored query: a list's filter and sort, run again by its URL until 24 hours unused. |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
