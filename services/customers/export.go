@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/export"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -26,9 +27,10 @@ import (
 // contact by ID: the export's contacts come before its customers, so an import makes the contact first. A delete is
 // never exported: what's in the trash stays with its workspace.
 
-// Components implements service.Components: its import ledger's tables, in its schema.
+// Components implements service.Components: its import ledger's tables, and internal/filter's stored queries for
+// its customers' list, in its schema.
 func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{export.LedgerMigrations(Name)}
+	return []migrate.Source{export.LedgerMigrations(Name), filter.Migrations(Name)}
 }
 
 // ExportedCustomer is a customer, as the export holds it.

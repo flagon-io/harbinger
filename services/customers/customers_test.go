@@ -72,7 +72,8 @@ func newAPI(t *testing.T) *api {
 // newAPIWith is the API with places standing in for Places, or without Places when nil.
 func newAPIWith(t *testing.T, places customers.Places) *api {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: customers.Name, FS: customers.New(nil).Migrations()})
+	pool := databasetest.Open(t, append(customers.New(nil).Components(),
+		migrate.Source{Schema: customers.Name, FS: customers.New(nil).Migrations()})...)
 	people := &directory{contacts: map[uuid.UUID]map[uuid.UUID]contactsclient.Contact{}}
 	cu := customers.New(pool).WithContacts(people)
 	if places != nil {

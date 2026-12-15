@@ -216,6 +216,11 @@ test("a list's pages are followed only where the list is", () => {
   const path = listPathOf("ws_1", "custom.deal");
   assert.equal(path, "/workspaces/ws_1/objects/custom.deal/records");
   assert.equal(listPathOf("ws_1", "sales.deal"), undefined);
+  assert.equal(listPathOf("ws_1", "customers.customer"), "/workspaces/ws_1/customers");
+  assert.equal(listPathOf("ws_1", "toString"), undefined);
+  const customers = "https://api.useharbinger.dev/workspaces/ws_1/customers?query_id=q&cursor=c";
+  assert.equal(pageOf(customers, "/workspaces/ws_1/customers"), "/workspaces/ws_1/customers?query_id=q&cursor=c");
+  assert.equal(pageOf(customers, path!), undefined);
   const next = "https://api.useharbinger.dev/workspaces/ws_1/objects/custom.deal/records?query_id=q&cursor=c";
   assert.equal(pageOf(next, path!), `${path}?query_id=q&cursor=c`);
   assert.equal(pageOf(`${path}?cursor=c`, path!), `${path}?cursor=c`);

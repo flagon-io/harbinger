@@ -13,6 +13,7 @@ import { PageHeader } from "@harbinger/ui/components/page-header";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { contactFilter, kindLabel, listQuery } from "@/lib/contacts";
 import type { Customer } from "@/lib/customers";
+import type { FieldType, ObjectDef } from "@/lib/objects";
 import { otherCurrency } from "@/lib/money";
 import { signedOut } from "@/lib/result";
 import { cursorOf } from "@/lib/when";
@@ -20,20 +21,68 @@ import { cursorOf } from "@/lib/when";
 import { contactsById, memberMap, recordPath } from "@/app/[workspace]/(workspace)/_crm/data";
 import { ownerName } from "@/app/[workspace]/(workspace)/_crm/owner-select";
 import { RecordFilter } from "@/app/[workspace]/(workspace)/_crm/record-filter";
+import { listData } from "@/app/[workspace]/(workspace)/_views/data";
+import { CustomersList } from "./customers-list";
 import { allCustomersSection, customersIntro } from "./customers-sections";
 
 export const metadata: Metadata = { title: "Customers" };
 
-// The workspace's customers (GET /workspaces/{id}/customers), by name, a page at a time: each with who holds it, what
-// it's billed in and who owns it, linking to its page. A search narrows them by name. Every member sees and adds them.
-// The layout has already turned away anyone who isn't in the workspace.
+/** The customer as an object (customers.customer): the fields its list filters, sorts and shows. */
+const CUSTOMER = "customers.customer";
+
+// The workspace's customers (GET /workspaces/{id}/customers), by name: in the list with views, filters, sort,
+// columns and layouts when the list takes the filter language, each name linking to its page; otherwise a page at a
+// time, each with who holds it, what it's billed in and who owns it, a search narrowing them by name. Every member
+// sees and adds them. The layout has already turned away anyone who isn't in the workspace.
 export default async function CustomersPage({ params, searchParams }: PageProps<"/[workspace]/customers">) {
-  const [{ workspace: slug }, { cursor, q }] = await Promise.all([params, searchParams]);
+  const [{ workspace: slug }, { cursor, q, view }] = await Promise.all([params, searchParams]);
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {
     return null;
   }
-  const { id } = workspace.data;
+  const { id, role } = workspace.data;
+  const [object, catalog, list] = await Promise.all([
+    api<ObjectDef>("GET", `/workspaces/${id}/objects/${CUSTOMER}`),
+    api<FieldType[]>("GET", "/field-types?limit=100"),
+    listData(id, role, CUSTOMER, typeof view === "string" ? view : undefined),
+  ]);
+  if (signedOut(object)) {
+    return toSignIn();
+  }
+  if (object.ok && list.filterable) {
+    const base = `/${slug}/customers`;
+    return (
+      <>
+        <PageHeader title="Customers">
+          <p>{customersIntro}</p>
+        </PageHeader>
+        <SettingsSection
+          {...allCustomersSection}
+          description="Everyone in the workspace sees every customer: filter, sort and lay them out, and save it as a view to come back to."
+          action={
+            <Link href={`${base}/new`} className={buttonVariants({ size: "sm" })}>
+              <PlusIcon aria-hidden data-icon="inline-start" />
+              New customer
+            </Link>
+          }
+        >
+          <CustomersList
+            slug={slug}
+            workspaceId={id}
+            object={object.data}
+            catalog={catalog.ok ? catalog.data : []}
+            views={list.views}
+            initialView={list.initialView}
+            first={list.first}
+            viewer={list.viewer}
+            members={list.members}
+            teams={list.teams}
+            myTeams={list.myTeams}
+          />
+        </SettingsSection>
+      </>
+    );
+  }
   const filter = contactFilter(q, undefined);
   const page = typeof cursor === "string" && cursor !== "" ? cursor : undefined;
   const res = await api<Customer[]>("GET", `${recordPath(id, "customers")}${listQuery(filter, page)}`);

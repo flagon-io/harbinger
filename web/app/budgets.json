@@ -12,7 +12,7 @@
     "/[workspace]/contacts/[contactId]": 345,
     "/[workspace]/contacts/[contactId]/edit": 330,
     "/[workspace]/contacts/new": 330,
-    "/[workspace]/customers": 305,
+    "/[workspace]/customers": 335,
     "/[workspace]/customers/[customerId]": 370,
     "/[workspace]/customers/[customerId]/edit": 325,
     "/[workspace]/customers/[customerId]/billing": 320,

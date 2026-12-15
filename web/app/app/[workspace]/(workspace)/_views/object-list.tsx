@@ -49,6 +49,7 @@ export function ObjectList({
   teams,
   myTeams,
   rowActions,
+  recordHref,
 }: {
   workspaceId: string;
   object: ObjectDef;
@@ -64,6 +65,8 @@ export function ObjectList({
   /** The teams the viewer is in, to share a view with one. */
   myTeams: readonly Choice[];
   rowActions?: (record: ListRecord) => ReactNode;
+  /** Where a record's own page is, when it has one: its name links there. */
+  recordHref?: (record: ListRecord) => string;
 }) {
   const makeId = () => crypto.randomUUID();
   const [views, setViews] = useState<View[]>([...initialViews]);
@@ -259,6 +262,7 @@ export function ObjectList({
           columns={state.columns}
           directory={directory}
           complete={!page.next}
+          recordHref={recordHref}
         />
       ) : (
         <RecordsTable
@@ -267,6 +271,7 @@ export function ObjectList({
           columns={state.columns}
           directory={directory}
           rowActions={rowActions}
+          recordHref={recordHref}
         />
       )}
       {page.ok && page.next && (

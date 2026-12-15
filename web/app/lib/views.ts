@@ -258,13 +258,22 @@ export function valueOf(record: Record<string, unknown>, key: string): unknown {
 }
 
 /**
- * Where an object's list is, in a workspace: a workspace's own object's records. Another object's list is its app's,
- * and comes here as it takes the filter language.
+ * The lists of an app's objects that take the filter language, by object key: each its resource under the workspace.
+ * An object joins as its app's list comes onto it.
+ */
+export const APP_LISTS: Readonly<Record<string, string>> = { "customers.customer": "customers" };
+
+/**
+ * Where an object's list is, in a workspace: a workspace's own object's records, or an app's list that takes the
+ * filter language (APP_LISTS). Any other object's has none here yet.
  */
 export function listPathOf(workspaceId: string, object: string): string | undefined {
-  return object.startsWith("custom.")
-    ? `/workspaces/${encodeURIComponent(workspaceId)}/objects/${encodeURIComponent(object)}/records`
-    : undefined;
+  const ws = `/workspaces/${encodeURIComponent(workspaceId)}`;
+  if (object.startsWith("custom.")) {
+    return `${ws}/objects/${encodeURIComponent(object)}/records`;
+  }
+  const resource = Object.hasOwn(APP_LISTS, object) ? APP_LISTS[object] : undefined;
+  return resource ? `${ws}/${resource}` : undefined;
 }
 
 /** A list's first page as a QUERY's address asks for it: a page of 25, with its count. */
