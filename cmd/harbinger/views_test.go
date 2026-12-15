@@ -58,9 +58,13 @@ func (viewObjects) Schema(_ context.Context, _ uuid.UUID, object string) (object
 // viewEveryone is in the workspace: what a member field's value points at.
 type viewEveryone struct{}
 
-func (viewEveryone) MissingRecords(context.Context, []fields.Ref) ([]fields.Ref, error) { return nil, nil }
-func (viewEveryone) MissingMembers(context.Context, []uuid.UUID) ([]uuid.UUID, error)   { return nil, nil }
-func (viewEveryone) MissingTeams(context.Context, []uuid.UUID) ([]uuid.UUID, error)     { return nil, nil }
+func (viewEveryone) MissingRecords(context.Context, []fields.Ref) ([]fields.Ref, error) {
+	return nil, nil
+}
+func (viewEveryone) MissingMembers(context.Context, []uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
+}
+func (viewEveryone) MissingTeams(context.Context, []uuid.UUID) ([]uuid.UUID, error) { return nil, nil }
 
 // viewPeople are the edge's people: each signs in with a session named by their ID, or a personal access token
 // ("pat-" and their ID) holding views:read alone; and belongs to one workspace, with a role.
