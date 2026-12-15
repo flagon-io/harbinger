@@ -235,21 +235,29 @@ func ParseReach(s string) (Reach, bool) {
 	return None, false
 }
 
-// Compile is what a membership may do: a workspace's own role's grants, or a built-in role's (Builtin). A grant of a
-// permission nobody declares, or at a reach that isn't one, is no grant: what a role grants is checked as it's
-// published (CheckGrants), and a permission an app took away is simply gone.
+// Compile is what a membership may do: its role's grants, a workspace's own role's or a built-in role's (Builtin),
+// widened by what its teams grant, each permission at the widest reach any of them gives. A grant of a permission
+// nobody declares, or at a reach that isn't one, is no grant: what a role or a team grants is checked as it's given
+// (CheckGrants), and a permission an app took away is simply gone.
 func Compile(m auth.Membership) Access {
+	a := Access{Grants: map[string]Reach{}, Teams: m.Teams}
 	if m.Grants == nil {
-		return Builtin(m.Role)
+		a.Grants = Builtin(m.Role).Grants
+	} else {
+		widen(a, m.Grants)
 	}
-	a := Access{Grants: map[string]Reach{}}
-	for name, reach := range m.Grants {
+	widen(a, m.TeamGrants)
+	return a
+}
+
+// widen raises a's grants to those given, each permission to the wider of the two reaches.
+func widen(a Access, grants map[string]string) {
+	for name, reach := range grants {
 		r, ok := ParseReach(reach)
-		if _, declared := Lookup(name); declared && ok && r > None {
+		if _, declared := Lookup(name); declared && ok && r > a.Grants[name] {
 			a.Grants[name] = r
 		}
 	}
-	return a
 }
 
 // Map is a's grants as a membership carries them (auth.Membership.Grants): each permission's reach by its name.

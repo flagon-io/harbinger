@@ -312,12 +312,17 @@ type Membership struct {
 	// as tenants read them from the role's published version; nil for a built-in role, whose grants are the
 	// catalog's (internal/access).
 	Grants map[string]string
+	// TeamGrants are what the teams they're in grant them, and the teams above those, each permission's reach by its
+	// name, at the widest any of them gives; nil when none grants anything.
+	TeamGrants map[string]string
+	// Teams are the teams whose records they reach at team level: those they're in, and the teams below those.
+	Teams []uuid.UUID
 }
 
 // IsZero reports whether m is no membership at all: outside a workspace.
 func (m Membership) IsZero() bool {
 	return m.Workspace == uuid.Nil() && m.Role == "" && !m.SSORequired && m.Slug == "" && m.MaxTokenLifetime == 0 &&
-		m.Grants == nil
+		m.Grants == nil && m.TeamGrants == nil && m.Teams == nil
 }
 
 // Role is what a member may do in a workspace: a built-in role, or the key of one the workspace made.

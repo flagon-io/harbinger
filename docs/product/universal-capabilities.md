@@ -303,8 +303,9 @@ Who may do what, at four levels:
 Groups of members, for record access, assignment, notifications and territories.
 
 - **Needed by:** all six.
-- **Status:** groups with their maintainers and members Built ([teams](../engineering/workspaces.md#teams)); what
-  they grant Planned ([what teams wait for](../engineering/open-work.md#what-teams-wait-for)).
+- **Status:** groups with their maintainers and members, what they grant and teams within teams Built
+  ([teams](../engineering/workspaces.md#teams)); record access by team Planned
+  ([the record level](../engineering/permissions.md#the-record-level)).
 
 #### The organization
 

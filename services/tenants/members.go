@@ -327,8 +327,12 @@ func actingRole(ctx context.Context, q *store.Queries, p auth.Principal, m auth.
 	if err != nil {
 		return auth.Membership{}, err
 	}
-	grants, err := memberGrants(ctx, q, p.User, auth.Role(self.Role))
-	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(self.Role), Grants: grants}, err
+	acting := auth.Membership{Workspace: m.Workspace, Role: auth.Role(self.Role)}
+	if acting.Grants, err = memberGrants(ctx, q, p.User, acting.Role); err != nil {
+		return auth.Membership{}, err
+	}
+	acting.TeamGrants, acting.Teams, err = memberTeams(ctx, q, p.User)
+	return acting, err
 }
 
 // changeMembers runs fn in the workspace's tenant, holding its memberships' lock, so changes to them take turns and

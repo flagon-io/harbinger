@@ -125,8 +125,9 @@ func (s *Service) registerRoles(api huma.API, tags []string) {
 		OperationID: "get-workspace-member-access", Security: auth.User(scope.MembersRead),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/members/{memberId}/access", Tags: tags,
 		Summary: "Explain what a member may do",
-		Description: "Every permission the member holds, at its reach, and where it comes from: their role. For " +
-			"the member themselves, and anyone who may manage roles; anyone else is 403.",
+		Description: "Every permission the member holds, at its reach, and where it comes from: their role, or a " +
+			"team, one they're in or a team above one, each grant once. They hold a permission at the widest reach " +
+			"of its grants. For the member themselves, and anyone who may manage roles; anyone else is 403.",
 		Extensions: httpapi.AnyMember(httpapi.Tool()),
 	}, s.getMemberAccess)
 }
@@ -175,14 +176,15 @@ type Role struct {
 // MemberAccess is what a member holds, and from where.
 type MemberAccess struct {
 	Role   string        `json:"role" doc:"Their role's key." example:"dispatcher"`
-	Grants []AccessGrant `json:"grants" nullable:"false" doc:"Every permission they hold, by name."`
+	Grants []AccessGrant `json:"grants" nullable:"false" doc:"Every grant of a permission they hold, by name: once from their role, and once from each team that grants it, its own or through a team above it. They hold each at the widest reach of its grants."`
 }
 
 // AccessGrant is a permission a member holds, at its reach, and from where.
 type AccessGrant struct {
-	Permission string `json:"permission" doc:"The permission's name." example:"crm.deal:read"`
-	Reach      string `json:"reach" enum:"own,team,all" doc:"How much of its object's records it covers." example:"all"`
-	From       string `json:"from" enum:"role" doc:"Where it comes from: their role." example:"role"`
+	Permission string         `json:"permission" doc:"The permission's name." example:"crm.deal:read"`
+	Reach      string         `json:"reach" enum:"own,team,all" doc:"How much of its object's records it covers." example:"all"`
+	From       string         `json:"from" enum:"role,team" doc:"Where it comes from: their role, or a team." example:"role"`
+	Team       *typeid.TeamID `json:"team_id" nullable:"true" doc:"The team granting it, when it's a team's: one they're in, or a team above one." example:"team_01kc54x3swfmn9p7jcbnq7z2mw"`
 }
 
 // RolePath is the path of an operation on one role.
@@ -841,11 +843,24 @@ func (s *Service) getMemberAccess(ctx context.Context, in *MemberPath) (*memberA
 		if err != nil {
 			return err
 		}
-		a := access.Compile(auth.Membership{Role: auth.Role(row.Role), Grants: grants})
+		role := access.Compile(auth.Membership{Role: auth.Role(row.Role), Grants: grants})
+		through, err := q.MemberTeamGrants(ctx, target)
+		if err != nil {
+			return err
+		}
 		out = MemberAccess{Role: row.Role, Grants: []AccessGrant{}}
-		for _, g := range toGrants(a.Map()) {
+		for _, g := range toGrants(role.Map()) {
 			out.Grants = append(out.Grants, AccessGrant{Permission: g.Permission, Reach: g.Reach, From: "role"})
 		}
+		for _, g := range through {
+			if _, declared := access.Lookup(g.Permission); !declared {
+				continue // a permission an app took away since the team was given it
+			}
+			team := typeid.TeamID(g.TeamID)
+			out.Grants = append(out.Grants, AccessGrant{Permission: g.Permission, Reach: g.Reach, From: "team",
+				Team: &team})
+		}
+		slices.SortStableFunc(out.Grants, func(a, b AccessGrant) int { return strings.Compare(a.Permission, b.Permission) })
 		return nil
 	})
 	if err != nil {
