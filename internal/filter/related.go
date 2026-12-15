@@ -87,6 +87,9 @@ type relation struct {
 	zone, asOf       string
 	ids              []string
 	resolved, remote bool
+	// negated is a path's neq or not_in, bound as its eq or in and compiled as its negation: as people mean it, a
+	// record with no related record, or one out of reach, isn't "equal" to anything, so it matches.
+	negated bool
 }
 
 // relate is where object's records are, and whether the caller may reach them, a problem at path when not.
@@ -203,14 +206,29 @@ func (b binder) path(n Node, path string) *relation {
 	rel.path, rel.at = path, path
 	rel.via, rel.custom = f, !slices.ContainsFunc(b.def.Fields, func(g fields.Field) bool { return g.Key == f.Key })
 	cond := Node{Field: rest, Op: n.Op, Value: n.Value}
+	switch n.Op {
+	case fields.Neq:
+		cond.Op, rel.negated = fields.Eq, true
+	case fields.NotIn:
+		cond.Op, rel.negated = fields.In, true
+	}
 	rel.where = b.sub(r).bind(cond, path)
 	rel.raw, _ = json.Marshal(cond, json.Deterministic(true))
 	return rel
 }
 
 // sql compiles the relation for the list's table t: an EXISTS over the related table within the service, or, once
-// Resolve has asked another service, a match against the IDs it answered.
+// Resolve has asked another service, a match against the IDs it answered; a negated path, its negation, where no
+// related record (a null reference) counts as not matching.
 func (r *relation) sql(t fields.Table, arg func(any) string) string {
+	if r.negated {
+		return "(NOT COALESCE(" + r.positive(t, arg) + ", false))"
+	}
+	return r.positive(t, arg)
+}
+
+// positive is the relation as it reads, a negated path's as its eq or in.
+func (r *relation) positive(t fields.Table, arg func(any) string) string {
 	alias := pgx.Identifier{t.Alias}.Sanitize()
 	if r.remote {
 		if !r.resolved {

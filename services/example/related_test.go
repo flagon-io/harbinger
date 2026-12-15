@@ -192,7 +192,10 @@ func TestRelatedWithinAService(t *testing.T) {
 		want   []string
 	}{
 		{`{"field": "parent.code", "op": "eq", "value": "P-gold"}`, []string{"c1", "c4"}},
-		{`{"field": "parent.code", "op": "neq", "value": "P-gold"}`, []string{"c2"}},
+		// neq matches what has no parent, as it matches an empty value.
+		{`{"field": "parent.code", "op": "neq", "value": "P-gold"}`, []string{"p-gold", "p-plain", "c2", "c3"}},
+		{`{"field": "parent.code", "op": "not_in", "value": ["P-gold", "P-plain"]}`,
+			[]string{"p-gold", "p-plain", "c3"}},
 		{`{"has": {"object": "example.note", "via": "parent", "where": {"field": "code", "op": "eq", "value": "c1"}}}`,
 			[]string{"p-gold"}},
 		{`{"has": {"object": "example.note", "via": "parent"}}`, []string{"p-gold", "p-plain"}},
