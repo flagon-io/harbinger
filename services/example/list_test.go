@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/access"
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -33,7 +34,8 @@ import (
 // The notes' list is the reference every object's list follows (internal/filter, docs/engineering/filters.md#proof):
 // these tests go through the edge, as the API serves it, each with two workspaces holding the same notes.
 
-// custom are the workspace's fields on notes in these tests: every one filterable, one restricted.
+// custom are the workspace's fields on notes in these tests: every one filterable, two restricted, one of them kept
+// for owners.
 var custom = []fields.Field{
 	{Key: "code", Label: "Code", Type: fields.Text, Filterable: true},
 	{Key: "summary", Label: "Summary", Type: fields.Text, Filterable: true,
@@ -44,6 +46,7 @@ var custom = []fields.Field{
 		Options: []fields.Option{{Key: "later", Label: "Later"}, {Key: "now", Label: "Now"}, {Key: "done", Label: "Done"}}}},
 	{Key: "owner", Label: "Owner", Type: fields.Member, Filterable: true},
 	{Key: "secret", Label: "Secret", Type: fields.Text, Filterable: true, Restricted: true},
+	{Key: "pay", Label: "Pay", Type: fields.Number, Filterable: true, Restricted: true, OwnersOnly: true},
 	{Key: "notes", Label: "Notes", Type: fields.LongText},
 }
 
@@ -63,22 +66,29 @@ func (everyone) MissingRecords(context.Context, []fields.Ref) ([]fields.Ref, err
 func (everyone) MissingMembers(context.Context, []uuid.UUID) ([]uuid.UUID, error)   { return nil, nil }
 func (everyone) MissingTeams(context.Context, []uuid.UUID) ([]uuid.UUID, error)     { return nil, nil }
 
-// lists is the service through the edge, with a member in each of two workspaces.
+// lists is the service through the edge, with a member in each of two workspaces, and an owner (carol) and an admin
+// (dave) of the first, and erin, whose role is the workspace's own: she may read notes' secret, never change it.
 type lists struct {
-	t          *testing.T
-	h          *server.Handler
-	pool       *pgxpool.Pool
-	alice, bob uuid.UUID
-	acme, glob uuid.UUID
+	t           *testing.T
+	h           *server.Handler
+	pool        *pgxpool.Pool
+	alice, bob  uuid.UUID
+	carol, dave uuid.UUID
+	erin        uuid.UUID
+	acme, glob  uuid.UUID
 }
 
 func newLists(t *testing.T) *lists {
 	t.Helper()
 	svc := example.New(nil)
 	pool := databasetest.Open(t, sources(svc)...)
-	l := &lists{t: t, pool: pool, alice: uuid.NewV7(), bob: uuid.NewV7(), acme: databasetest.NewTenant(),
-		glob: databasetest.NewTenant()}
-	edge := members{l.alice: l.acme, l.bob: l.glob}
+	l := &lists{t: t, pool: pool, alice: uuid.NewV7(), bob: uuid.NewV7(), carol: uuid.NewV7(), dave: uuid.NewV7(),
+		erin: uuid.NewV7(),
+		acme: databasetest.NewTenant(), glob: databasetest.NewTenant()}
+	edge := staffed{members{l.alice: l.acme, l.bob: l.glob, l.carol: l.acme, l.dave: l.acme, l.erin: l.acme},
+		map[uuid.UUID]auth.Role{l.carol: auth.RoleOwner, l.dave: auth.RoleAdmin},
+		map[uuid.UUID]map[string]string{l.erin: {exampleclient.ReadNotes: "all", exampleclient.EditNotes: "all",
+			"example.note.secret:read": "all"}}}
 	l.h = server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{Credentials: edge, Workspaces: edge}, example.New(pool).WithObjects(definitions{}, everyone{}))
 	return l
@@ -536,7 +546,7 @@ func TestListInjection(t *testing.T) {
 func TestWhatAListRefuses(t *testing.T) {
 	t.Parallel()
 	l := newLists(t)
-	l.create(l.alice, "one", `"secret": "s3cret"`)
+	l.create(l.carol, "one", `"secret": "s3cret"`)
 	for _, tc := range []struct{ method, path, body, key string }{
 		{http.MethodGet, "/notes?secret=s3cret", "", "secret"},
 		{http.MethodGet, "/notes?sort=secret", "", "sort"},

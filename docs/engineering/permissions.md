@@ -172,13 +172,15 @@ type Access struct {
     User    uuid.UUID
     Teams   []uuid.UUID           // the teams whose records they reach at team level: theirs and those below them
     Grants  map[string]Reach       // every permission held, at the widest reach any grant gives it
-    Fields  map[string]FieldAccess // restricted fields alone: "crm.deal.cost_price" → read, edit
+    Fields  FieldLevel             // the restricted fields held beyond those granted by name
     Version int64                  // the workspace's access version, for the cache
 }
 ```
 
 The widest reach wins: a role's `Own` and a team's `All` on `crm.deal:read` is `All`. A permission without an object
-has reach `All` or nothing.
+has reach `All` or nothing, and so has a restricted field's ([the field level](#the-field-level)), which a role or a
+team grants by name in `Grants`. `Fields` is the built-in roles': `AllFields` for an owner, `AdminFields` for an admin
+(every restricted field not kept for owners), `NoFields` for a member and for a workspace's own role.
 
 ## The levels
 
@@ -286,8 +288,12 @@ policy on every query.
 
 ### The field level
 
-A field marked `restricted` in its definition has two permissions of its own, `<object>.<field>:read` and `:edit` (`crm.deal.cost_price:read`),
-held by owners and, unless declared otherwise, by admins. Everywhere the field goes, the caller's access decides:
+A field marked `restricted` in its definition has two permissions of its own, `<object>.<field>:read` and `:edit`
+(`crm.deal.cost_price:read`), held by owners and, unless the field is `owners_only`, by admins. A workspace makes
+fields as it goes, so these aren't declared at start as an object's actions are: `internal/access` knows them by their
+shape (an object's key, a field's key, `read` or `edit`), and a workspace's own role or a team grants them by name, at
+all (`access.FieldPermission`). Without the grant, and without an owner's or an admin's role, there's no read.
+Everywhere the field goes, the caller's access decides:
 
 | Where                  | Without read                                                                                                                                                                                                    |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -300,8 +306,19 @@ held by owners and, unless declared otherwise, by admins. Everywhere the field g
 | History                | Its before and after are shown only to whoever may read it now.                                                                                                                                                 |
 
 Postgres doesn't enforce this one: column privileges belong to a database role, and every request is the same role.
-So it's the projection, in one helper every owner uses (`fields.Project(ctx, object, record)`), and a house rule
-test sends each object's operations as a member without its restricted fields and fails on any that comes back.
+So it's the projection, in one helper every owner uses (`fields.Project(ctx, object, record)`), with
+`fields.Visible` for an object's definition and schema, `fields.Readable` for a filter or a sort, and the check
+`fields.Store.Write` makes of every write (`fields.Editable`); and a house rule test
+(`TestRestrictedFieldsNeverComeBack`) sends each object's operations, read from the API's document, as a member
+without its restricted fields, and fails on any that comes back.
+
+- **A field the caller can't read isn't there for them**: a write setting it is 422 as for a key the object doesn't
+  have, so a write can't learn it exists; one they read but can't edit is 422 as restricted.
+- **A record's name is never restricted**: an object's display field can't be a restricted field
+  (`fields.Conform`), since a record's name is shown wherever it's referred to.
+- **Nobody grants a field they don't hold**: an owner holds every one, anyone else those granted by name. An admin's
+  level doesn't count toward granting, since the field may be kept for owners; nor does it carry into a workflow acting
+  within its owner's role (`access.Within`).
 
 ## One answer per request
 
@@ -421,7 +438,8 @@ the model from the first pull request:
   model.
 - **Groups by intersection** ("the managers in one entity") are a team whose members are computed: a team kind, later,
   that grants the same way.
-- **Restrictions by field on top of a role** are field permissions with a reach, which `FieldAccess` leaves room for.
+- **Restrictions by field on top of a role** are field permissions with a reach: a restricted field's grant is at
+  all today, and the grant's reach is there for it.
 - **Outside collaborators and external accounts** are shares and portal roles, never memberships: a share to someone
   who isn't a member is a different principal's, designed with the portal.
 
@@ -491,7 +509,18 @@ Each is one pull request, with its tests.
    (`.../notes/{noteId}/shares`, shared and removed with `example.note:share`). A note out of read reach is 404; one
    read but out of reach to change or delete is 403. Done.
 7. `feat(fields)`: the field level in `internal/fields`' projection, filters, exports and public events, and its house
-   rule test. With objects and fields' first object.
+   rule test. With objects and fields' first object. Done for what exists: `access.FieldPermission` and the built-in
+   roles' `FieldLevel`, a field's `owners_only`, and grants of a field's permission by name; `fields.Project`,
+   `Visible`, `Readable` and `Editable`, used by the example's notes and by the records service's custom objects in
+   every answer (one, a list, a create's and an update's, the changes feed, a batch's results), by a dated field's
+   periods (404 without read, 422 without edit), by the objects service's definitions and schemas, and by filters and
+   sorts; a restricted display field refused; and `TestRestrictedFieldsNeverComeBack` over every operation of the
+   objects, records and notes. Left for later, each with what it waits on: public events' `{"redacted": true}` with
+   the `record.*` events ([objects and fields' step 4](objects-and-fields.md#delivery-plan)); exports' columns with an
+   object's export (a workspace's export is its owners', who hold every field); search, reports and AI never indexing
+   a restricted field, with search; history's before and after with the change events; field permissions in the
+   catalog the role editor reads (`GET .../permissions`); and a configuration revision's definitions, which still
+   name a restricted field to any member, though never its value.
 8. `feat(apps)`: installation tokens' permissions from their scopes, and apps' declared permissions in the manifest.
 9. `feat(app)`: the settings pages: roles and their editor, a team's grants and parent, a member's access.
 

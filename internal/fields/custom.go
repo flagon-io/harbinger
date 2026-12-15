@@ -18,9 +18,13 @@ import (
 // changes merged; dated fields are never among them.
 //
 // before is the row's stored values, nil on a create. A unique value another record holds, like every other problem,
-// is Problems, each at its path: the transaction can do nothing more, so return it.
+// is Problems, each at its path: the transaction can do nothing more, so return it. So is a restricted field the
+// request's access may not change (Editable): left out, it's left as it was.
 func (s Store) Write(ctx context.Context, tx pgx.Tx, env Env, object string, record uuid.UUID, defs []Field,
 	path string, in, before Values, asOf string, by *uuid.UUID) (Values, error) {
+	if err := Editable(ctx, object, defs, path, in); err != nil {
+		return nil, err
+	}
 	create := before == nil
 	current := maps.Clone(before)
 	if current == nil {
