@@ -48,7 +48,8 @@ aggregates. It's the part of [the reporting store](#the-reporting-store) the ope
 - **Reports as versioned definitions.** Production, completion, route efficiency, agreements, customers and churn, and
   products applied. Each measure says what it counts and on which clock, and each answer and CSV row carries its
   definition's version. Receivables and payments are defined, and answer 409 until Invoicing and Payments exist.
-- **Dashboards.** Every workspace has a default dashboard, which its owners and admins change. A member's own
+- **Dashboards.** Every workspace has a default dashboard, which those holding `reports.dashboard:manage-default`
+  change (owners and admins, and any role granted it). A member's own
   dashboards are theirs alone. Each card is a report's measure over a range, and dashboards take offline-ready writes.
 - **Every day, week or month of a window** is in a series, an empty one with zeros.
 
