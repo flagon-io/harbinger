@@ -12,12 +12,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	invoicingclient "github.com/flagon-io/harbinger/services/invoicing/client"
 	"github.com/flagon-io/harbinger/services/invoicing/internal/store"
 )
 
@@ -145,7 +147,7 @@ type updateSettingsInput struct {
 }
 
 func (s *Service) updateSettings(ctx context.Context, in *updateSettingsInput) (*settingsOutput, error) {
-	if m, ok := auth.MembershipFrom(ctx); ok && m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin {
+	if _, ok := auth.MembershipFrom(ctx); ok && !access.Can(ctx, invoicingclient.ManageSettings) {
 		return nil, huma.Error403Forbidden("Only the workspace's owners and admins change its invoicing settings.")
 	}
 	want, check, err := in.Expected()

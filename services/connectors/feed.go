@@ -81,7 +81,7 @@ func (s *Service) connectionChanges(ctx context.Context, in *connectionChangesIn
 	if err != nil {
 		return nil, err
 	}
-	mine, workspace, _ := listing(m, user, "")
+	mine, workspace, _ := listing(ctx, user, "")
 	params := store.ConnectionChangesParams{AfterXid: strconv.FormatInt(cur.xid, 10), AfterID: cur.id,
 		Mine: mine, Workspace: workspace, RowLimit: int32(in.Limit) + 1} //nolint:gosec // at most 500
 	var rows []store.ConnectionChangesRow

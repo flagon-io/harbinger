@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
+	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/messaging/internal/store"
 )
 
@@ -103,7 +104,7 @@ func (s *Service) getSettings(ctx context.Context, _ *httpapi.InWorkspace) (*set
 }
 
 func (s *Service) updateSettings(ctx context.Context, in *updateSettingsInput) (*settingsOutput, error) {
-	if err := manager(ctx); err != nil {
+	if err := manager(ctx, messagingclient.ManageSettings); err != nil {
 		return nil, err
 	}
 	want, check, err := in.Expected()

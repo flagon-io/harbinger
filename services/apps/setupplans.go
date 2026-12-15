@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -20,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // A workspace's setup plan (docs/engineering/assistant.md#the-plan): what it chose to start with, the bundles and
@@ -129,16 +131,17 @@ func (s *Service) putPlan(ctx context.Context, in *putPlanInput) (*planOutput, e
 	if !ok || !signedIn {
 		return nil, huma.Error401Unauthorized("Sign in to continue.")
 	}
-	plan, err := s.savePlan(ctx, m.Workspace, user, m.Role, in.Body)
+	plan, err := s.savePlan(ctx, m.Workspace, user, access.Can(ctx, tenantsclient.ManageApps), in.Body)
 	if err != nil {
 		return nil, err
 	}
 	return &planOutput{Body: plan}, nil
 }
 
-// savePlan checks a plan and saves it for the workspace, as user, in their role: its owners and admins only.
-func (s *Service) savePlan(ctx context.Context, workspace, user uuid.UUID, role auth.Role, in PlanInput) (SetupPlan, error) {
-	if role != auth.RoleOwner && role != auth.RoleAdmin {
+// savePlan checks a plan and saves it for the workspace, as user, who must manage its apps (apps:manage).
+func (s *Service) savePlan(ctx context.Context, workspace, user uuid.UUID, manages bool, in PlanInput) (SetupPlan,
+	error) {
+	if !manages {
 		return SetupPlan{}, huma.Error403Forbidden("Only the workspace's owners and admins save its setup plan.")
 	}
 	if err := checkPlan(in); err != nil {
@@ -292,7 +295,9 @@ func (s *Service) setupPlansEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		var saved SetupPlan
-		if saved, err = s.savePlan(ctx, in.Workspace.UUID(), in.User.UUID(), m.Role, plan); err == nil {
+		// No edge compiled this request's access: compile the membership's here, as the edge would.
+		manages := access.Builtin(m.Role).Holds(tenantsclient.ManageApps)
+		if saved, err = s.savePlan(ctx, in.Workspace.UUID(), in.User.UUID(), manages, plan); err == nil {
 			writeJSON(w, http.StatusOK, saved)
 			return
 		}

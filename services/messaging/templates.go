@@ -20,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	messagingclient "github.com/flagon-io/harbinger/services/messaging/client"
 	"github.com/flagon-io/harbinger/services/messaging/internal/store"
 )
 
@@ -232,7 +233,7 @@ func (s *Service) createTemplate(ctx context.Context, in *struct {
 	httpapi.InWorkspace
 	Body templateBody
 }) (*templateOutput, error) {
-	if err := manager(ctx); err != nil {
+	if err := manager(ctx, messagingclient.CreateTemplates); err != nil {
 		return nil, err
 	}
 	b := in.Body
@@ -404,9 +405,9 @@ func (s *Service) templateVersions(ctx context.Context, in *templateVersionsInpu
 
 // writeTemplate runs fn on the template, locked, in the tenant's transaction, the Idempotency-Key claimed and the
 // version checked against If-Match.
-func (s *Service) writeTemplate(ctx context.Context, id uuid.UUID, pre httpapi.Precondition,
-	fn func(q *store.Queries, t store.MessagingTemplate) error) error {
-	if err := manager(ctx); err != nil {
+func (s *Service) writeTemplate(ctx context.Context, permission string, id uuid.UUID,
+	pre httpapi.Precondition, fn func(q *store.Queries, t store.MessagingTemplate) error) error {
+	if err := manager(ctx, permission); err != nil {
 		return err
 	}
 	want, check, err := pre.Expected()
@@ -450,8 +451,8 @@ func (s *Service) updateTemplate(ctx context.Context, in *updateTemplateInput) (
 	}
 	var t store.MessagingTemplate
 	var v store.MessagingTemplateVersion
-	err := s.writeTemplate(ctx, in.TemplateID.UUID(), in.Precondition, func(q *store.Queries,
-		cur store.MessagingTemplate) error {
+	err := s.writeTemplate(ctx, messagingclient.EditTemplates, in.TemplateID.UUID(), in.Precondition, func(
+		q *store.Queries, cur store.MessagingTemplate) error {
 		if p.Urgent != nil && *p.Urgent && cur.Purpose == PurposeMarketing {
 			return httpapi.Invalid("body.urgent", "marketing is never urgent")
 		}
@@ -495,8 +496,8 @@ func (s *Service) updateTemplate(ctx context.Context, in *updateTemplateInput) (
 }
 
 func (s *Service) deleteTemplate(ctx context.Context, in *writeTemplateInput) (*struct{}, error) {
-	err := s.writeTemplate(ctx, in.TemplateID.UUID(), in.Precondition, func(q *store.Queries,
-		_ store.MessagingTemplate) error {
+	err := s.writeTemplate(ctx, messagingclient.DeleteTemplates, in.TemplateID.UUID(), in.Precondition, func(
+		q *store.Queries, _ store.MessagingTemplate) error {
 		_, err := q.DeleteTemplate(ctx, store.DeleteTemplateParams{ID: in.TemplateID.UUID(), UpdatedBy: who(ctx)})
 		return err
 	})

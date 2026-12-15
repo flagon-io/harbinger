@@ -108,18 +108,18 @@ const appReason = "You got this email because it's about an app's access to your
 // grantedEmail tells a person the app named name was granted scopes at at, for the first time. Its To is identity's
 // to fill.
 func grantedEmail(l mail.Layout, name string, scopes []string, at time.Time) mail.Message {
-	return l.Compose("", "An app can now act as you in Harbinger", access("An app can now act as you",
+	return l.Compose("", "An app can now act as you in Harbinger", accessEmail("An app can now act as you",
 		"\""+name+"\" was granted access to your Harbinger account.", name, "It can", scopes, at))
 }
 
 // grownEmail tells a person the app named name was granted more at at, now holding scopes.
 func grownEmail(l mail.Layout, name string, scopes []string, at time.Time) mail.Message {
-	return l.Compose("", "An app's access to your Harbinger account grew", access("An app's access grew",
+	return l.Compose("", "An app's access to your Harbinger account grew", accessEmail("An app's access grew",
 		"\""+name+"\" was granted more access to your Harbinger account.", name, "It can now", scopes, at))
 }
 
-// access is an email saying an app was granted access: what it is, when, and what it can do.
-func access(heading, what, name, can string, scopes []string, at time.Time) mail.Email {
+// accessEmail is an email saying an app was granted access: what it is, when, and what it can do.
+func accessEmail(heading, what, name, can string, scopes []string, at time.Time) mail.Email {
 	return mail.Email{
 		Blocks: []mail.Block{
 			mail.Heading(heading),

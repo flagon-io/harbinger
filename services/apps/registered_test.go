@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -171,6 +172,8 @@ func (d *devs) do(p auth.Principal, method, path string, body, out any, headers 
 			return rec
 		}
 		ctx = tenancy.WithTenant(auth.WithMembership(ctx, m), id)
+		// The access the edge would compile from the membership.
+		ctx = access.WithAccess(ctx, access.Builtin(m.Role))
 	}
 	rec := httptest.NewRecorder()
 	d.mux.ServeHTTP(rec, req.WithContext(ctx))

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -29,6 +30,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	aiclient "github.com/flagon-io/harbinger/services/ai/client"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
 	"github.com/flagon-io/harbinger/services/ai/models"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -221,7 +223,7 @@ func (s *Service) setPolicy(ctx context.Context, in *setPolicyInput) (*policyOut
 	if !ok || !signedIn {
 		return nil, huma.Error401Unauthorized("Sign in to continue.")
 	}
-	if m.Role != auth.RoleOwner {
+	if !access.Can(ctx, aiclient.ManageAIPolicy) {
 		return nil, huma.Error403Forbidden("Only the workspace's owners can change its AI policy.")
 	}
 	if in.Body.AssistantEnabled == nil && in.Body.ModelChoice == nil {

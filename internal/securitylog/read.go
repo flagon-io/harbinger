@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -93,7 +94,7 @@ func (r *Reader) Register(api huma.API) {
 	}, r.listMine)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-security-events", Security: auth.User(scope.SecurityEventsRead),
-		Extensions: httpapi.Permission("security-log:read", httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing(), httpapi.Tool())),
+		Extensions: httpapi.Permission(readWorkspace, httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing(), httpapi.Tool())),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/security-events", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "List a workspace's security events",
@@ -160,6 +161,10 @@ type listOutput struct {
 	Body []EventBody `nullable:"false"`
 }
 
+// readWorkspace is the permission reading a workspace's log takes, which tenants declares (it owns the workspace's
+// permissions; the API hosts the log).
+const readWorkspace = "security-log:read"
+
 var (
 	errSignIn = huma.Error401Unauthorized("Sign in to continue.")
 	errOwners = huma.Error403Forbidden("Only the workspace's owners can read its security log.")
@@ -180,7 +185,7 @@ func (r *Reader) listWorkspace(ctx context.Context, in *listWorkspaceInput) (*li
 	if !ok {
 		return nil, errSignIn
 	}
-	if m.Role != auth.RoleOwner {
+	if !access.Can(ctx, readWorkspace) {
 		return nil, errOwners
 	}
 	return r.list(ctx, in.Filter, "securitylog.workspace_events", &m.Workspace, func(fn func(pgx.Tx) error) error {

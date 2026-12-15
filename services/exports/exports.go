@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/export"
@@ -278,14 +279,15 @@ var (
 	errNoStorage = huma.Error503ServiceUnavailable("Exports are off: this installation keeps no files.")
 )
 
-// owner is the caller, refused unless they own the workspace: anyone else is 403, since they know it exists.
-func owner(ctx context.Context) (auth.Principal, auth.Membership, error) {
+// owner is the caller, refused unless the request's access holds permission: anyone else is 403, since they know the
+// workspace exists.
+func owner(ctx context.Context, permission string) (auth.Principal, auth.Membership, error) {
 	p, ok := auth.PrincipalFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !ok || !inWorkspace || p.User == uuid.Nil() {
 		return p, m, errSignIn
 	}
-	if m.Role != auth.RoleOwner {
+	if !access.Can(ctx, permission) {
 		return p, m, errOwners
 	}
 	return p, m, nil
@@ -303,7 +305,7 @@ func exportPath(workspace, id uuid.UUID) string {
 // createExport queues the export and its job in one transaction, with the security log's record of who asked: all
 // three, or none.
 func (s *Service) createExport(ctx context.Context, _ *createInput) (*exportOutput, error) {
-	p, m, err := owner(ctx)
+	p, m, err := owner(ctx, client.ManageExports)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +354,7 @@ func (s *Service) building(ctx context.Context, workspace uuid.UUID) error {
 }
 
 func (s *Service) listExports(ctx context.Context, in *listInput) (*listOutput, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.SeeExports)
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +396,7 @@ func (s *Service) find(ctx context.Context, workspace uuid.UUID, id typeid.Expor
 }
 
 func (s *Service) getExport(ctx context.Context, in *exportInput) (*exportOutput, error) {
-	_, m, err := owner(ctx)
+	_, m, err := owner(ctx, client.SeeExports)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +410,7 @@ func (s *Service) getExport(ctx context.Context, in *exportInput) (*exportOutput
 // createDownload makes a link to the archive, and writes who asked for it to the workspace's log: the link alone
 // reads it, so each is recorded as a download.
 func (s *Service) createDownload(ctx context.Context, in *exportInput) (*downloadOutput, error) {
-	p, m, err := owner(ctx)
+	p, m, err := owner(ctx, client.SeeExports)
 	if err != nil {
 		return nil, err
 	}

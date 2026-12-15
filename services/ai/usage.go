@@ -11,12 +11,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	aiclient "github.com/flagon-io/harbinger/services/ai/client"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
 	"github.com/flagon-io/harbinger/services/ai/models"
 )
@@ -186,7 +188,7 @@ func (s *Service) getUsageMonth(ctx context.Context, _ *usageMonthInput) (*usage
 	switch {
 	case !ok || !signedIn || user == uuid.Nil():
 		return nil, huma.Error401Unauthorized("Sign in to continue.")
-	case m.Role != auth.RoleOwner && m.Role != auth.RoleAdmin:
+	case !access.Can(ctx, aiclient.ReadAIUsage):
 		return nil, huma.Error403Forbidden("Only the workspace's owners and admins can see what its AI costs.")
 	}
 	month, err := s.UsageMonth(ctx, m.Workspace, time.Now())

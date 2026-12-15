@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -42,6 +43,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/secretbox"
+	connectorsclient "github.com/flagon-io/harbinger/services/connectors/client"
 	"github.com/flagon-io/harbinger/services/connectors/internal/store"
 )
 
@@ -212,8 +214,9 @@ func caller(ctx context.Context) (auth.Membership, uuid.UUID, error) {
 	return m, user, nil
 }
 
-// manages says whether a member's role manages the workspace's connections: owners and admins.
-func manages(m auth.Membership) bool { return m.Role == auth.RoleOwner || m.Role == auth.RoleAdmin }
+// manages says whether the request's access manages the workspace's connections (connectors:manage), as the edge
+// compiled it from the membership.
+func manages(ctx context.Context) bool { return access.Can(ctx, connectorsclient.ManageConnections) }
 
 var errSignIn = huma.Error401Unauthorized("Sign in to continue.")
 

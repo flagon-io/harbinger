@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
 
@@ -94,7 +95,7 @@ var errTooManySecrets = huma.Error422UnprocessableEntity("Two client secrets alr
 
 func (s *Service) createClientSecret(ctx context.Context, in *appInput) (*createdSecretOutput, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.CreateApps)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +138,7 @@ func (s *Service) createClientSecret(ctx context.Context, in *appInput) (*create
 }
 
 func (s *Service) listClientSecrets(ctx context.Context, in *listSecretsInput) (*secretsOutput, error) {
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.ReadApps)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +166,7 @@ func (s *Service) listClientSecrets(ctx context.Context, in *listSecretsInput) (
 
 func (s *Service) revokeClientSecret(ctx context.Context, in *secretInput) (*struct{}, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	app, err := s.manage(ctx, in.AppID)
+	app, err := s.manage(ctx, in.AppID, appsclient.CreateApps)
 	if errors.Is(err, errNoApp) {
 		return nil, nil // as if it never were
 	} else if err != nil {
