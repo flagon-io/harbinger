@@ -91,14 +91,14 @@ func (s *Service) registerDashboards(api huma.API) {
 	tags := []string{"Dashboards"}
 	huma.Register(api, huma.Operation{
 		OperationID: "list-dashboards", Method: http.MethodGet, Path: dashboardsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "List dashboards",
 		Description: "The dashboards you see: the workspace's default first, made the first time it's asked for, " +
 			"then your own, oldest first.",
 	}, s.listDashboards)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-dashboard", Method: http.MethodPost, Path: dashboardsPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.AnyMember(httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Create a dashboard",
 		Description: "Makes a dashboard of your own, with its cards. Send `id`, a dashboard ID the client made, to " +
 			"make it safely from a queue: the same ID and body again answers the dashboard it made (200), never a " +
@@ -106,20 +106,20 @@ func (s *Service) registerDashboards(api huma.API) {
 	}), s.createDashboard)
 	huma.Register(api, huma.Operation{
 		OperationID: "dashboard-changes", Method: http.MethodGet, Path: dashboardsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "Dashboards changed since a cursor",
 		Description: "Every dashboard you see made, changed or deleted after the cursor, in the order the changes " +
 			"were made, deleted ones as tombstones (`deleted_at` set). `Link` always names where to ask next.",
 	}, s.dashboardChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-dashboard", Method: http.MethodGet, Path: dashboardsPath + "/{dashboardId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:     "Get a dashboard",
 		Description: "The workspace's default or one of your own. Another member's, or another workspace's, is 404.",
 	}, s.getDashboard)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-dashboard", Method: http.MethodPatch, Path: dashboardsPath + "/{dashboardId}",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(),
+		Tags: tags, Security: write, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Update a dashboard",
 		Description: "Renames a dashboard or replaces its cards, as a merge patch: what's left out is left alone. " +
 			"Send its version as `If-Match` to refuse the change (412) if it changed since. The default is changed " +
@@ -127,15 +127,16 @@ func (s *Service) registerDashboards(api huma.API) {
 	}, s.updateDashboard)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-dashboard", Method: http.MethodDelete, Path: dashboardsPath + "/{dashboardId}",
-		Tags: tags, Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.Tool(),
+		Tags: tags, Security: write, DefaultStatus: http.StatusNoContent, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Delete a dashboard",
 		Description: "Deletes one of your own dashboards, kept as a tombstone in the changes feed. The default " +
 			"can't be deleted (409). Idempotent: one already gone is 204.",
 	}, s.deleteDashboard)
 	huma.Register(api, huma.Operation{
 		OperationID: "dashboard-card-values", Method: http.MethodGet,
-		Path: dashboardsPath + "/{dashboardId}/card-values", Tags: tags, Security: read, Extensions: httpapi.Tool(),
-		Summary: "Get a dashboard's numbers",
+		Path: dashboardsPath + "/{dashboardId}/card-values", Tags: tags, Security: read,
+		Extensions: httpapi.Permission("reports:read", httpapi.Tool()),
+		Summary:    "Get a dashboard's numbers",
 		Description: "Each of a dashboard's cards answered, in its order: the measure over its range, and, broken " +
 			"down as it says, its series. A card whose report can't be asked here says so (`available` false), " +
 			"its value 0.",

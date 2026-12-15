@@ -36,6 +36,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	_ "github.com/flagon-io/harbinger/services/reporting/client" // its permissions, registered as it loads
 	"github.com/flagon-io/harbinger/services/reporting/internal/store"
 )
 

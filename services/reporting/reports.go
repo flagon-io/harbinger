@@ -33,7 +33,7 @@ func (s *Service) registerReports(api huma.API) {
 	tags := []string{"Reports"}
 	huma.Register(api, huma.Operation{
 		OperationID: "list-reports", Method: http.MethodGet, Path: reportsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("reports:read", httpapi.Tool()),
 		Summary:    "List reports",
 		Description: "Every report, each a versioned definition: its measures, each saying what it counts and on " +
 			"which clock, the groupings and filters it allows, and whether it can be asked here (`available`, " +
@@ -41,7 +41,7 @@ func (s *Service) registerReports(api huma.API) {
 	}, s.listReports)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-report", Method: http.MethodGet, Path: reportsPath + "/{reportId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.Permission("reports:read", httpapi.Tool()),
 		Summary: "Run a report",
 		Description: "Answers a report over a window of days (`from` to `to`, both included; the last 30 days " +
 			"unless it says), its rows grouped as `group_by` says (the report's default unless it does), narrowed " +
@@ -51,8 +51,9 @@ func (s *Service) registerReports(api huma.API) {
 	}, s.getReport)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-report-csv", Method: http.MethodGet, Path: reportsPath + "/{reportId}/report.csv",
-		Tags: tags, Security: read, Extensions: httpapi.NotTool("a file to download, for a person to keep"),
-		Summary: "Download a report as CSV",
+		Tags: tags, Security: read,
+		Extensions: httpapi.Permission("reports:export", httpapi.NotTool("a file to download, for a person to keep")),
+		Summary:    "Download a report as CSV",
 		Description: "The same report as `GET /reports/{reportId}` with the same query, as CSV (text/csv): a header " +
 			"row, a row for each of the report's rows, then a Total row. Each measure is a column, its unit in " +
 			"its header; money is in major units with its currency in the header; every row carries the " +
