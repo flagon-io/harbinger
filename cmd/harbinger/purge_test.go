@@ -64,13 +64,34 @@ func TestDeletingAWorkspacePurgesItEverywhere(t *testing.T) {
 			<-running
 		}
 	}()
+	// A subscription with no cursor yet starts at the producer's head, as a service deployed today does: a deletion
+	// relayed before a purger first claims its cursor is behind it, and never purged. In production every cursor is
+	// made long before a workspace is deleted; here, the database is new, so the test waits for each one.
+	owed := purged(a.p.services())
+	deadline := time.Now().Add(30 * time.Second)
+	for _, name := range owed {
+		for {
+			var claimed bool
+			if err := a.p.pools.of(name).QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM `+
+				pgx.Identifier{name, "event_subscriptions"}.Sanitize()+` WHERE name = $1)`,
+				"platform.workspace_purges").Scan(&claimed); err != nil {
+				t.Fatal(err)
+			}
+			if claimed {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s's purger never made its cursor", name)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 
 	if rec := a.do(alice.Token, http.MethodDelete, "/workspaces/"+doomed.ID.String()+"?confirm="+doomed.Slug,
 		""); rec.Code != http.StatusNoContent {
 		t.Fatalf("deleting Doomed: %d %s", rec.Code, rec.Body)
 	}
-	owed := purged(a.p.services())
-	deadline := time.Now().Add(60 * time.Second)
+	deadline = time.Now().Add(60 * time.Second)
 	for {
 		var confirmed []string
 		rows, err := a.p.pools.of("tenants").Query(t.Context(), `SELECT service FROM tenants.workspace_purges
@@ -144,13 +165,19 @@ func rowsOf(t *testing.T, schemas []string, workspace uuid.UUID) map[string]int 
 }
 
 // purgeDiagnosis logs, for a purge that never finished, where the workspace's deletion got to: tenants' log, then each
-// service's subscription to it and its purge job.
+// service's subscription to it and its purge job. Tenants' outbox and log are read as a superuser, past their policies,
+// which hide every workspace's rows from a reader in none.
 func purgeDiagnosis(t *testing.T, a *platformAPI, owed []string, workspace uuid.UUID) {
 	t.Helper()
 	ctx := context.WithoutCancel(t.Context())
-	db := a.p.pools.of("tenants")
+	db, err := pgx.Connect(ctx, databasetest.SuperuserURL())
+	if err != nil {
+		t.Logf("tenants: connecting as a superuser: %v", err)
+		return
+	}
+	defer func() { _ = db.Close(ctx) }()
 	var head, horizon, outbox, deleted int64
-	err := db.QueryRow(ctx, `SELECT (SELECT position FROM tenants.event_head), (SELECT position FROM tenants.event_horizon),
+	err = db.QueryRow(ctx, `SELECT (SELECT position FROM tenants.event_head), (SELECT position FROM tenants.event_horizon),
 		(SELECT count(*) FROM tenants.event_outbox),
 		(SELECT coalesce(max(position), -1) FROM tenants.events WHERE type = 'workspace.deleted' AND tenant_id = $1)`,
 		workspace).Scan(&head, &horizon, &outbox, &deleted)
