@@ -2,7 +2,6 @@ package migrate_test
 
 import (
 	"context"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -16,8 +15,6 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/migrate"
 )
-
-func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 // A table with a tenant_id but without forced row-level security stops migrate, naming it; once it's isolated,
 // migrate passes. Each case gets its own schema, dropped afterwards.
@@ -54,7 +51,7 @@ func TestUpRefusesUnprotectedTenantTables(t *testing.T) {
 			src := migrate.Source{Schema: c.schema, FS: fstest.MapFS{
 				"00001_things.sql": {Data: []byte("-- +goose Up\n" + c.ddl + "\n")},
 			}}
-			err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), []migrate.Source{src})
+			err := databasetest.Up(t.Context(), []migrate.Source{src})
 			if c.wantErr != (err != nil) {
 				t.Fatalf("Up: %v, want an error: %v", err, c.wantErr)
 			}
@@ -98,7 +95,7 @@ func TestUpRefusesWorkerPoliciesOutsideThePlatformTables(t *testing.T) {
 			src := migrate.Source{Schema: c.schema, FS: fstest.MapFS{
 				"00001_things.sql": {Data: []byte("-- +goose Up\n" + c.ddl + "\n")},
 			}}
-			err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), []migrate.Source{src})
+			err := databasetest.Up(t.Context(), []migrate.Source{src})
 			if c.wantErr != (err != nil) {
 				t.Fatalf("Up: %v, want an error: %v", err, c.wantErr)
 			}
@@ -119,7 +116,7 @@ func TestUpRecordsHistoryInTheServicesSchema(t *testing.T) {
 		"00001_a.sql": {Data: []byte("-- +goose Up\nCREATE TABLE migrate_test_history.a (id int PRIMARY KEY);\n")},
 	}}
 	for range 2 {
-		if err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), []migrate.Source{src}); err != nil {
+		if err := databasetest.Up(t.Context(), []migrate.Source{src}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -220,11 +217,11 @@ func TestUpAppliesTimestampedAfterNumbered(t *testing.T) {
 		"00002_name.sql":   addColumn(schema, "name"),
 	}
 	src := []migrate.Source{{Schema: schema, FS: files}}
-	if err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), src); err != nil {
+	if err := databasetest.Up(t.Context(), src); err != nil {
 		t.Fatal(err)
 	}
 	files["20261210120000_note.sql"] = addColumn(schema, "note")
-	if err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), src); err != nil {
+	if err := databasetest.Up(t.Context(), src); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := applied(t, schema), []int64{1, 2, 20261210120000}; !slices.Equal(got, want) {
@@ -246,11 +243,11 @@ func TestUpAppliesMigrationsOutOfOrder(t *testing.T) {
 		"20261210130000_later.sql": addColumn(schema, "later"),
 	}
 	src := []migrate.Source{{Schema: schema, FS: files}}
-	if err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), src); err != nil {
+	if err := databasetest.Up(t.Context(), src); err != nil {
 		t.Fatal(err)
 	}
 	files["20261210120000_earlier.sql"] = addColumn(schema, "earlier")
-	if err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), src); err != nil {
+	if err := databasetest.Up(t.Context(), src); err != nil {
 		t.Fatalf("the earlier migration, landing later: %v", err)
 	}
 	if got, want := applied(t, schema), []int64{1, 20261210130000, 20261210120000}; !slices.Equal(got, want) {
@@ -260,7 +257,7 @@ func TestUpAppliesMigrationsOutOfOrder(t *testing.T) {
 
 	files["20261210110000_open.sql"] = &fstest.MapFile{Data: []byte(
 		"-- +goose Up\nCREATE TABLE " + schema + ".open (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);\n")}
-	err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), src)
+	err := databasetest.Up(t.Context(), src)
 	if err == nil || !strings.Contains(err.Error(), schema+".open") {
 		t.Errorf("Up: %v, want it to refuse %s.open, made out of order without row-level security", err, schema)
 	}

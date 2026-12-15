@@ -91,15 +91,23 @@ func migrateOnce(ctx context.Context, sources []migrate.Source) error {
 	if migrated[key] {
 		return nil
 	}
+	if err := Up(ctx, sources); err != nil {
+		return err
+	}
+	migrated[key] = true
+	return nil
+}
+
+// Up is migrate.Up into the test database as the owner, waiting its turn for up to two minutes. Other test binaries
+// migrate the same database side by side, and wait on migrate's lock together: a wait past migrate.LockTimeout fails,
+// which for a deploy is right, but here only means another package was first, so Up tries again. Any other error is
+// migrate.Up's own. A test of migrate itself calls this rather than migrate.Up.
+func Up(ctx context.Context, sources []migrate.Source) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 	for {
 		err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources)
-		if err == nil {
-			migrated[key] = true
-			return nil
-		}
-		// Other test binaries migrate the same database side by side, and wait on migrate's lock together: a wait
-		// past migrate.LockTimeout fails, which for a deploy is right, but here only means another package was first.
-		if !lockTimedOut(err) || ctx.Err() != nil {
+		if err == nil || !lockTimedOut(err) || ctx.Err() != nil {
 			return err
 		}
 		select {
