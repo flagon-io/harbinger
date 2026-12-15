@@ -155,7 +155,7 @@ func (s *Service) registerTemplates(api huma.API) {
 	read, write := auth.Workspace(scope.MessagesRead), auth.Workspace(scope.MessagesWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-message-template", Method: http.MethodPost, Path: path, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("messaging.template:create", httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Add a message template",
 		Description: "Adds a template, for the workspace's owners and admins: what a kind of message says by email, " +
 			"by text or both, with `{{ variable }}` placeholders a message fills, and its purpose, which never " +
@@ -165,27 +165,28 @@ func (s *Service) registerTemplates(api huma.API) {
 	}), s.createTemplate)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-templates", Method: http.MethodGet, Path: path, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("messaging.template:read", httpapi.Tool()),
 		Summary:    "List message templates",
 		Description: "The workspace's templates, by key, a page at a time, each with its current version's words " +
 			"and the variables they use. Reads only; changes nothing.",
 	}, s.listTemplates)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-message-template", Method: http.MethodGet, Path: path + "/{templateId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.Permission("messaging.template:read", httpapi.Tool()),
 		Summary: "Get a message template",
 		Description: "One of the workspace's templates, by its ID, with its current version's words; any other, " +
 			"another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getTemplate)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-template-versions", Method: http.MethodGet,
-		Path: path + "/{templateId}/versions", Tags: tags, Security: read, Extensions: httpapi.Tool(),
+		Path: path + "/{templateId}/versions", Tags: tags, Security: read,
+		Extensions:  httpapi.Permission("messaging.template:read", httpapi.Tool()),
 		Summary:     "List a message template's versions",
 		Description: "Every version of a template's words, newest first, a page at a time: what each message rendered from. Reads only; changes nothing.",
 	}, s.templateVersions)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-message-template", Method: http.MethodPatch, Path: path + "/{templateId}", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(),
+		Security: write, Extensions: httpapi.Permission("messaging.template:edit", httpapi.Tool()),
 		Summary: "Change a message template",
 		Description: "Changes only the fields sent, as a JSON merge patch, for the workspace's owners and admins. A " +
 			"change to its words is a new version, which messages made from now on use; those made already keep " +
@@ -194,14 +195,15 @@ func (s *Service) registerTemplates(api huma.API) {
 	}), s.updateTemplate)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-message-template", Method: http.MethodDelete, Path: path + "/{templateId}",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent,
-		Summary: "Remove a message template",
+		Tags: tags, Security: write, Extensions: httpapi.Permission("messaging.template:delete", httpapi.Tool()),
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Remove a message template",
 		Description: "Removes a template, for the workspace's owners and admins: messages made from it keep their " +
 			"words, and its key is free again. It's idempotent: one already gone is 204 too.",
 	}), s.deleteTemplate)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-template-changes", Method: http.MethodGet, Path: path + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.Permission("messaging.template:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the message templates",
 		Description: "Every template added, changed or removed since the cursor, each once, as it is now: one " +
 			"removed is its tombstone, with `deleted_at` set. Start with no cursor, then follow `Link` " +

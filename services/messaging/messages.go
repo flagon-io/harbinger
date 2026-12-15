@@ -231,7 +231,7 @@ func (s *Service) registerMessages(api huma.API) {
 	read, write := auth.Workspace(scope.MessagesRead), auth.Workspace(scope.MessagesWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "send-message", Method: http.MethodPost, Path: path, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusAccepted,
+		Extensions: httpapi.Permission("messaging.message:create", httpapi.Tool()), DefaultStatus: http.StatusAccepted,
 		Summary: "Send a message",
 		Description: "Makes a message, by email or text, to a contact or an address, from a template (its key or ID, " +
 			"with the values of its variables) or written out, about a record when it says. It isn't sent in the " +
@@ -245,34 +245,35 @@ func (s *Service) registerMessages(api huma.API) {
 	}), s.sendOp)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-messages", Method: http.MethodGet, Path: path, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("messaging.message:read", httpapi.Tool()),
 		Summary:    "List messages",
 		Description: "The workspace's messages, newest first, a page at a time: a contact's (`contact_id`), a " +
 			"record's (`record_object` and `record_id`), in a `state`, on a `channel`. Reads only; changes nothing.",
 	}, s.listMessages)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-message", Method: http.MethodGet, Path: path + "/{messageId}", Tags: tags, Security: read,
-		Extensions:  httpapi.Tool(),
+		Extensions:  httpapi.Permission("messaging.message:read", httpapi.Tool()),
 		Summary:     "Get a message",
 		Description: "One of the workspace's messages, by its ID, with where it stands and why; any other, another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getMessage)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-events", Method: http.MethodGet, Path: path + "/{messageId}/events", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.Permission("messaging.message:read", httpapi.Tool()),
 		Summary:     "Get a message's log",
 		Description: "Every step in a message's life, oldest first: queued, held and why, sent, delivered, failed. Reads only; changes nothing.",
 	}, s.messageLog)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "cancel-message", Method: http.MethodPost, Path: path + "/{messageId}/cancellations",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(),
+		Tags: tags, Security: write, Extensions: httpapi.Permission("messaging.message:edit", httpapi.Tool()),
 		Summary: "Cancel a message",
 		Description: "Cancels a message that hasn't gone yet, queued or held: it's never sent. One sent, or " +
 			"cancelled already, is 409. Answers with the message. Send an `Idempotency-Key` to retry safely.",
 	}), s.cancelMessage)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "resend-message", Method: http.MethodPost, Path: path + "/{messageId}/resends", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusAccepted,
-		Summary: "Send a message again",
+		Security: write, Extensions: httpapi.Permission("messaging.message:create", httpapi.Tool()),
+		DefaultStatus: http.StatusAccepted,
+		Summary:       "Send a message again",
 		Description: "Makes a new message with what one said, to the same address from the same sender, which goes " +
 			"through every check again: for one that failed, was blocked, expired or was cancelled, or one sent " +
 			"that should go again. Answers 202 with the new message, its `resend_of` the first. Send `id` to name " +
@@ -280,7 +281,7 @@ func (s *Service) registerMessages(api huma.API) {
 	}), s.resendMessage)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-message-changes", Method: http.MethodGet, Path: path + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.Permission("messaging.message:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the messages",
 		Description: "Every message made or moved on since the cursor, each once, as it is now. Messages are never " +
 			"deleted, so there are no tombstones. Start with no cursor, then follow `Link` (rel=\"next\"), on every " +
