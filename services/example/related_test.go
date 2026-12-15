@@ -218,8 +218,8 @@ func TestRelatedWithinAService(t *testing.T) {
 	}
 }
 
-// What a related condition refuses through the edge, each 422 at its place: a restricted field on the far side, a
-// second hop, more than three, and an object the caller can't see.
+// What a related condition refuses through the edge, each 422 at its place: a restricted field on the far side to a
+// member who can't read it (an admin can), a second hop, more than three, and an object the caller can't see.
 func TestRelatedRefusesThroughTheEdge(t *testing.T) {
 	t.Parallel()
 	r := newRelated(t)
@@ -228,8 +228,8 @@ func TestRelatedRefusesThroughTheEdge(t *testing.T) {
 		user        uuid.UUID
 		filter, key string
 	}{
-		{r.alice, `{"field": "parent.secret", "op": "eq", "value": "s3cret"}`, "filter/field"},
-		{r.alice, `{"has": {"object": "example.note", "via": "parent", "where": {"field": "secret", "op": "eq",
+		{r.carol, `{"field": "parent.secret", "op": "eq", "value": "s3cret"}`, "filter/field"},
+		{r.carol, `{"has": {"object": "example.note", "via": "parent", "where": {"field": "secret", "op": "eq",
 			"value": "s3cret"}}}`, "filter/has/where/field"},
 		{r.alice, `{"field": "parent.parent.code", "op": "eq", "value": "x"}`, "filter/field"},
 		{r.alice, `{"has": {"object": "example.note", "via": "parent", "where": {"field": "parent.code",
