@@ -11,7 +11,7 @@
 # a month is kept for months), and that file's SHA-256.
 ARG VALHALLA=ghcr.io/valhalla/valhalla:3.9.3
 
-FROM alpine:3.23 AS extract
+FROM alpine:3.25 AS extract
 ARG OSM_REGION=north-america/us/delaware
 ARG OSM_EXTRACT=delaware-261201
 ARG OSM_SHA256=1ff7570dc5dc8dcde2462c88cf2adf3f2ac3355c3db91d97cb19c0efeb7c017f
