@@ -638,10 +638,12 @@ async function everyPage<T>(path: string): Promise<Result<T[]>> {
 }
 
 /**
- * Every permission the install declares (GET /permissions, every page): what a role or a team is made of. A restricted
- * field's permissions aren't among them: they're granted by name.
+ * Every permission a workspace's roles and teams may grant (GET /workspaces/{id}/permissions, every page): the
+ * install's, and its installed apps' own. A restricted field's permissions aren't among them: they're granted by name.
  */
-export const permissionCatalog = cache(() => everyPage<Permission>("/permissions"));
+export const permissionCatalog = cache((workspaceId: string) =>
+  everyPage<Permission>(`/workspaces/${workspaceId}/permissions`),
+);
 
 /** Every one of a workspace's teams (GET /workspaces/{id}/teams, every page): for their tree. */
 export const allTeams = cache((workspaceId: string) => everyPage<Team>(`/workspaces/${workspaceId}/teams`));

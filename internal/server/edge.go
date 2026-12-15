@@ -273,20 +273,28 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 // membership's access is its role's and its teams' (access.Compile): a built-in role's, or the published grants of the
 // workspace's own role, widened by what the member's teams grant, all of which the membership carries. It's compiled afresh each request from the membership the edge just read, so
 // a role's change, or a role's new version published, takes effect on the member's next request. An operator is no member: permit let them
-// by their roles, and they carry no access.
+// by their roles, and they carry no access. An installed app's access is its scopes' permissions and its app's own
+// (access.Installation).
 func withAccess(ctx context.Context, op *huma.Operation) (context.Context, int, string) {
 	m, ok := auth.MembershipFrom(ctx)
 	if !ok {
 		return ctx, 0, ""
 	}
 	a := access.Compile(m)
-	if p, ok := auth.PrincipalFrom(ctx); ok && !p.AsWorkspace() {
+	p, ok := auth.PrincipalFrom(ctx)
+	installation := ok && p.AsInstallation()
+	if installation {
+		a = access.Installation(p.Scopes, p.Permissions) // its app's own permissions too, which no membership carries
+	} else if ok && !p.AsWorkspace() {
 		a.User = p.User
 	}
 	ctx = access.WithAccess(ctx, a)
 	switch name := httpapi.PermissionOf(op); {
 	case name == "" || name == httpapi.AnyMemberPermission || a.Holds(name):
 		return ctx, 0, ""
+	case installation:
+		return ctx, http.StatusForbidden, "This needs the " + name + " permission, which this installation's " +
+			"token doesn't hold: its scopes don't cover it."
 	default:
 		return ctx, http.StatusForbidden, access.Refusal(name)
 	}
@@ -438,9 +446,9 @@ func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (in
 		return http.StatusUnauthorized, "Sign in to continue."
 	}
 	if !req.Takes(p.Kind) && p.AsWorkspace() && len(req.Kinds) > 1 {
-		hctx.SetHeader("WWW-Authenticate",
-			httpapi.ScopeChallenge(resourceMetadata, "This acts as a person: a workspace's token can't do it."))
-		return http.StatusForbidden, "Only a person can do this, not a workspace access token."
+		hctx.SetHeader("WWW-Authenticate", httpapi.ScopeChallenge(resourceMetadata,
+			"This acts as a person: a workspace's or an installed app's token can't do it."))
+		return http.StatusForbidden, "Only a person can do this, not a workspace access token or an installation token."
 	}
 	if !req.Takes(p.Kind) {
 		hctx.SetHeader("WWW-Authenticate",
@@ -479,6 +487,12 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 	}
 	if p.AsWorkflow() {
 		return e.asWorkflow(ctx, p, id)
+	}
+	if p.AsInstallation() {
+		// An installed app acts with what its scopes cover (access.Installation), carried as its membership's grants,
+		// so a service compiling the membership (access.Compile) holds the same set, its app's own aside.
+		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id,
+			Grants: access.Installation(p.Scopes, p.Permissions).Map()}), id), 0, ""
 	}
 	if p.AsWorkspace() {
 		if !p.WithinLifetime(p.MaxTokenLifetime) {

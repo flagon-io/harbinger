@@ -93,11 +93,15 @@ type Result struct {
 }
 
 // Caller is who a request is counted against: its user, by a session or any token of theirs alike, so making tokens
-// buys no more allowance; a workspace acting as itself, by its own access tokens, all of them together, for the same
-// reason; else the client network.
+// buys no more allowance; an installed app, by its installation tokens, all of them together, its own budget apart from
+// its workspace's; a workspace acting as itself, by its own access tokens, all of them together, for the same reason;
+// else the client network.
 func Caller(ctx context.Context) string {
 	if user, ok := auth.UserFrom(ctx); ok {
 		return "user:" + user.String()
+	}
+	if p, ok := auth.PrincipalFrom(ctx); ok && p.AsInstallation() {
+		return "installation:" + p.Installation.String()
 	}
 	if p, ok := auth.PrincipalFrom(ctx); ok && p.AsWorkspace() {
 		return "workspace:" + p.Workspace.String()

@@ -54,7 +54,7 @@ export default async function TeamPermissionsPage({ params }: PageProps<"/[works
   }
   const workspaceId = workspace.data.id;
   const [catalog, teams, manages] = await Promise.all([
-    permissionCatalog(),
+    permissionCatalog(workspaceId),
     allTeams(workspaceId),
     signedInHolds(workspaceId, "teams:manage"),
   ]);

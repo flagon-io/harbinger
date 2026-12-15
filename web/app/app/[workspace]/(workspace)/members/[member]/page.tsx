@@ -84,7 +84,7 @@ export default async function MemberAccessPage({ params }: PageProps<"/[workspac
     );
   }
   const [catalog, teams, roles] = await Promise.all([
-    permissionCatalog(),
+    permissionCatalog(workspaceId),
     allTeams(workspaceId),
     api<Role[]>("GET", `/workspaces/${workspaceId}/roles?limit=100`),
   ]);

@@ -41,18 +41,20 @@ func badRequest(code, description string) *oauthError {
 	return &oauthError{status: http.StatusBadRequest, Code: code, Description: description}
 }
 
-// tokenResponse is a successful exchange (RFC 6749 §5.1).
+// tokenResponse is a successful exchange (RFC 6749 §5.1): with no refresh token for an installation token, which the
+// app mints again instead.
 type tokenResponse struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int    `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
+	RefreshToken string `json:"refresh_token,omitempty"`
 	Scope        string `json:"scope"`
 }
 
-// token is POST /oauth/token: a code exchanged for tokens (OAuth 2.1 §3.2), form-encoded, from a public client. Its
-// answers are never cached by anyone (no-store), and readable from any origin: a browser-based client calls it, and
-// it takes no cookie.
+// token is POST /oauth/token: a code exchanged for tokens (OAuth 2.1 §3.2), or a refresh token for new ones, from a
+// public client or a confidential one; or an installation token minted by an app's confidential client
+// (client_credentials, mintInstallationToken). Form-encoded. Its answers are never cached by anyone (no-store), and
+// readable from any origin: a browser-based client calls it, and it takes no cookie.
 func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
@@ -65,10 +67,13 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 			res, oerr = s.exchangeCode(r.Context(), form)
 		case "refresh_token":
 			res, oerr = s.refresh(r.Context(), form)
+		case "client_credentials":
+			res, oerr = s.mintInstallationToken(r.Context(), form)
 		case "":
 			oerr = badRequest("invalid_request", "Send grant_type.")
 		default:
-			oerr = badRequest("unsupported_grant_type", "The grant types are authorization_code and refresh_token.")
+			oerr = badRequest("unsupported_grant_type", "The grant types are authorization_code, refresh_token and "+
+				"client_credentials.")
 		}
 	}
 	if oerr != nil {

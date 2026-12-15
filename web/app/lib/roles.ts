@@ -17,6 +17,8 @@ export type Permission = {
   reaches: Exclude<Reach, "none">[];
   admins: Reach;
   members: Reach;
+  /** the installed app that declares it, by slug, or null: one of the install's services does */
+  app?: string | null;
 };
 
 /** A permission a role or a team grants, at its reach. */

@@ -150,26 +150,27 @@ type InstallScope struct {
 
 // InstallableApp is an app as someone deciding whether to install it sees it.
 type InstallableApp struct {
-	ID            typeid.AppID        `json:"id" doc:"The app's ID."`
-	Slug          string              `json:"slug" doc:"Its handle." example:"field-scheduler"`
-	Name          string              `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
-	Description   string              `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
-	HomepageURL   string              `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
-	WorkspaceID   *typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it, or null for one of Harbinger's own apps that the install owns."`
-	WorkspaceName string              `json:"workspace_name" doc:"That workspace's name, as the install screen shows who's behind the app, or empty for one the install owns." example:"Acme Supply"`
-	ByHarbinger   bool                `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps: in the binary, from Harbinger's repository, which every install has." example:"false"`
-	Kind          string              `json:"kind" enum:"app,bundle" doc:"app; or bundle: apps put together for a kind of business, which installing installs." example:"app"`
-	Area          string              `json:"area" doc:"For one of Harbinger's own apps, the area of a business it serves, by the official catalog's slug; otherwise empty." example:"sales"`
-	Progress      string              `json:"progress" enum:",planned,in-development,available" doc:"For one of Harbinger's own apps, how far along it is: planned, when it does nothing yet and can't be installed; in-development, when it works once installed and more is still to come; or available, when it's finished. A bundle is planned when its apps all are, and otherwise as far along as the least finished of those that aren't. Empty for anyone else's." example:""`
-	Requires      []RequiredApp       `json:"requires" nullable:"false" doc:"The apps it builds on, which install with it: foundation apps, which every workspace has, and those it brings."`
-	Configuration *int                `json:"configuration_version" doc:"The version of the configuration it installs as data, or null for none." example:"1"`
-	Visibility    string              `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
-	Verified      bool                `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	Version       AppVersionRef       `json:"version" doc:"Its current version: what installing it accepts."`
-	Scopes        []InstallScope      `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
-	Events        []string            `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
-	WebhookURL    string              `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Tools         []ToolSummary       `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server, each called on its own servers with what a person's token sends it; empty for none."`
+	ID            typeid.AppID           `json:"id" doc:"The app's ID."`
+	Slug          string                 `json:"slug" doc:"Its handle." example:"field-scheduler"`
+	Name          string                 `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
+	Description   string                 `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
+	HomepageURL   string                 `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
+	WorkspaceID   *typeid.WorkspaceID    `json:"workspace_id" doc:"The workspace that owns it, or null for one of Harbinger's own apps that the install owns."`
+	WorkspaceName string                 `json:"workspace_name" doc:"That workspace's name, as the install screen shows who's behind the app, or empty for one the install owns." example:"Acme Supply"`
+	ByHarbinger   bool                   `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps: in the binary, from Harbinger's repository, which every install has." example:"false"`
+	Kind          string                 `json:"kind" enum:"app,bundle" doc:"app; or bundle: apps put together for a kind of business, which installing installs." example:"app"`
+	Area          string                 `json:"area" doc:"For one of Harbinger's own apps, the area of a business it serves, by the official catalog's slug; otherwise empty." example:"sales"`
+	Progress      string                 `json:"progress" enum:",planned,in-development,available" doc:"For one of Harbinger's own apps, how far along it is: planned, when it does nothing yet and can't be installed; in-development, when it works once installed and more is still to come; or available, when it's finished. A bundle is planned when its apps all are, and otherwise as far along as the least finished of those that aren't. Empty for anyone else's." example:""`
+	Requires      []RequiredApp          `json:"requires" nullable:"false" doc:"The apps it builds on, which install with it: foundation apps, which every workspace has, and those it brings."`
+	Configuration *int                   `json:"configuration_version" doc:"The version of the configuration it installs as data, or null for none." example:"1"`
+	Visibility    string                 `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
+	Verified      bool                   `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	Version       AppVersionRef          `json:"version" doc:"Its current version: what installing it accepts."`
+	Scopes        []InstallScope         `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
+	Events        []string               `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
+	WebhookURL    string                 `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Tools         []ToolSummary          `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server, each called on its own servers with what a person's token sends it; empty for none."`
+	Permissions   []PermissionDefinition `json:"permissions" nullable:"false" doc:"Its own permissions, which the workspace's roles and teams may grant once it's installed, and its installation holds; empty for none."`
 	// What a workspace's own list (GET /workspaces/{workspaceId}/available-apps) adds: whether it's installed there,
 	// and which of its installed apps build on it.
 	InstallationID *typeid.InstallationID `json:"installation_id" doc:"In a workspace's list, its installation there, or null when it isn't installed. Null elsewhere."`
@@ -422,6 +423,12 @@ func toInstallable(a installable, owners map[uuid.UUID]string) InstallableApp {
 		out.Events = append(out.Events, in.Events...)
 	}
 	out.Tools = toolSummaries(a.m)
+	out.Permissions = []PermissionDefinition{}
+	if a.m != nil {
+		for _, p := range a.m.Permissions {
+			out.Permissions = append(out.Permissions, PermissionDefinition(p))
+		}
+	}
 	return out
 }
 
