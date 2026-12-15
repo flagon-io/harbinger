@@ -69,6 +69,10 @@ const (
 	// dashboards (services/reporting).
 	ReportsRead     = "reports:read"
 	DashboardsWrite = "dashboards:write"
+	// ViewsRead and ViewsWrite are a workspace's saved views: those a member sees, and running them, and making and
+	// changing them (services/search).
+	ViewsRead  = "views:read"
+	ViewsWrite = "views:write"
 	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
 	RoutesRead  = "routes:read"
 	RoutesWrite = "routes:write"
@@ -283,6 +287,10 @@ var catalog = []Scope{
 		"dashboard and your own, with their cards' numbers.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: DashboardsWrite, Description: "Make, rename, change and delete your own dashboards, and, as an owner or " +
 		"admin, the workspace's default.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ViewsRead, Description: "Read the saved views you see, the workspace's, your teams' and your own, and " +
+		"list each one's records, as far as you may read them.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ViewsWrite, Description: "Make, change and delete your own saved views, and, if your role shares views, " +
+		"the workspace's and your teams'.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the occurrences they promise and " +
 		"how each went.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, and " +

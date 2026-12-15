@@ -12,7 +12,8 @@ This is a design, built as far as its [delivery plan](#delivery-plan) says: `int
 compiles to SQL and matches a filter, each type's operators are `internal/fields`', and a test proves the SQL and the
 match agree for every operator; `filter.List` serves an object's list through its three doors, and the example
 service's notes list through it, reaching related records and paths through references within the service and, through
-a client, in another. It's the fourth of
+a client, in another; and `search` keeps saved views and runs each through its object's list as the person opening
+it. It's the fourth of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [one filter and expression language](../product/universal-capabilities.md#one-filter-and-expression-language), the
 product's decision, with [saved views](../product/universal-capabilities.md#saved-views). Every rule in
@@ -323,10 +324,23 @@ A view is how a person comes back to a list: its filter, its sort, its columns, 
 - **Defaults.** An object declares its default view, and a workspace may choose another; a person may pin their own.
 
 Views live in `search`, [as decided](../product/universal-capabilities.md#saved-views):
-`search.views (tenant_id, id, object, owner_kind, owner_id, name, version, definition jsonb, ...)`, tenant-owned, its
-policy also showing a personal view to its maker alone. Their API is
-`/workspaces/{workspaceId}/views`, filtered by `object`, with `GET .../views/{viewId}/records` running one: the same
-answer as the object's list with the view's query, through the object's owner.
+`search.views (tenant_id, id, object, owner_kind, owner_id, name, definition jsonb, created_by, version, ...)`,
+tenant-owned. Who sees one is Postgres's to say, not the code's: beside the tenant's policy, a restrictive one shows
+the workspace's views to everyone, a member's own to them alone, and a team's to its members (and those of the teams
+above it), read through the record level's functions (`internal/recordaccess`), so a transaction without the
+request's access is refused. It isn't the record level itself (`access.ProtectRecords`): a view isn't an object's
+record, and the record level's reach of all would let an owner or admin into another member's personal views, which
+are their maker's alone whatever anyone's role.
+
+Their API is `/workspaces/{workspaceId}/views`, filtered by `object`, offline-ready (a client-made `view_` ID,
+`Idempotency-Key`, `version` as the `ETag` with `If-Match`, soft deletes, `.../views/changes`), with
+`POST .../views/{viewId}/copies` making a member's own copy of one they see. Saving checks the definition against
+the object's, through the objects service's client: the filter, its `time_zone` and the sort as the list would
+(`filter.CheckQuery`), and each column, the grouping and the layout naming a field that fits, so a view that can't
+run is 422 then. `GET .../views/{viewId}/records` runs one: the object's list by `QUERY` with the view's filter, sort
+and time zone, through the API's own router as the person opening it (`server.Handler.ListAs`, which the edge takes
+for an object's list alone, checked as any request of theirs), its page's cursor carried into the view's own `Link`.
+A list they may not read is its refusal, and an object with no list yet is 409.
 
 ## Where else it's spoken
 
@@ -377,7 +391,13 @@ Each is one pull request, with its tests.
    other notes through a reference, and another service's object through its client, proved against a protected
    table. What's left: the services that keep objects serve `filter.ServeIDs` as their lists come onto `filter.List`
    (the records service's custom objects first), and each client package hands it to the lists that reach them.
-5. `feat(search)`: saved views: the table, the API, running a view as its viewer.
+5. `feat(search)`: saved views: the table, the API, running a view as its viewer. Done: `search.views` under the
+   tenant's and an owner policy, the API with copies and the changes feed, `views:share`, definitions checked when
+   saved, and `.../records` through the object's list as the viewer. Still to come: a shared view's history of
+   versions and its export in a workspace's configuration and bundles; an archived field's condition skipped with a
+   notice when a view runs (it's 422 today, from the list); defaults (an object's, a workspace's choice, a person's
+   pin); a group's collapsed state per person; a shared view's time zone defaulting to the workspace's; and running a
+   view where the API isn't in the process (`search` in a process of its own answers 503).
 6. `feat(app)`: the list's filter builder and the views bar, laid out as list and board first; calendar, map and
    timeline as the objects that need them arrive.
 
