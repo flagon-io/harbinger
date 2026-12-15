@@ -30,9 +30,9 @@ var CoreParts = struct {
 		"records", "applicationrecords", "files", "documents", "tasks", "activity", "messaging", "places", "payments",
 		"workflows", "reporting", "search"},
 	// _crm is the records' shared pieces (headers, pickers, owners) every app's record pages use; _files, a record's
-	// files, on any record's page; _places is capturing an address, which any app's form with one uses;
-	// application-records is the applicationrecords service's office side.
-	Pages: []string{"[...missing]", "_crm", "_files", "_places", "application-records", "apps", "dashboards",
+	// files, on any record's page; _places is capturing an address, which any app's form with one uses; _views is a
+	// list's filter builder and views bar, on any object's list; application-records is the applicationrecords service's office side.
+	Pages: []string{"[...missing]", "_crm", "_files", "_places", "_views", "application-records", "apps", "dashboards",
 		"members", "objects", "reports", "tasks", "teams", "workflows"},
 }
 

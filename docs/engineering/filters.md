@@ -413,9 +413,8 @@ Each is one pull request, with its tests.
    references), and/or groups one level deep, shown as chips; sort and columns pickers; list and board (by a status
    or select field) layouts; a views bar with yours, your teams' and the workspace's views, save as new, save with
    `If-Match` (a 412 says it changed elsewhere), copy, rename and delete, sharing offered to owners and admins; the
-   open view in the address as `?view=`, the filter itself never; and pages by `Link`, with a "Load more". What's
-   left: the records service's list onto `filter.List`, which turns these controls on, then the other objects' lists
-   as they come onto it; `views:share` from the caller's own permissions rather than their role; `has` and reference
+   open view in the address as `?view=`, the filter itself never; and pages by `Link`, with a "Load more". Custom objects' lists answer it (the records service's list is on `filter.List`), so their controls are on. What's
+   left: the other objects' lists as they come onto it; `views:share` from the caller's own permissions rather than their role; `has` and reference
    paths in the builder (a view holding one shows its filter locked); inputs for addresses, places, areas,
    recurrences, quantities and rates; a board's counts beyond the loaded pages, and moving a card between columns;
    and calendar, map and timeline.
