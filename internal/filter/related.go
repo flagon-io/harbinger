@@ -211,6 +211,8 @@ func (b binder) path(n Node, path string) *relation {
 		cond.Op, rel.negated = fields.Eq, true
 	case fields.NotIn:
 		cond.Op, rel.negated = fields.In, true
+	default:
+		// Every other operator reads as it's written.
 	}
 	rel.where = b.sub(r).bind(cond, path)
 	rel.raw, _ = json.Marshal(cond, json.Deterministic(true))
