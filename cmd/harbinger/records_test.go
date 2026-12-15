@@ -12,6 +12,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
@@ -37,6 +39,7 @@ import (
 type recordsAPI struct {
 	t    *testing.T
 	mux  *http.ServeMux
+	api  huma.API
 	recs *records.Service
 	user uuid.UUID
 }
@@ -57,6 +60,7 @@ func newRecordsAPI(t *testing.T) *recordsAPI {
 		Records: recordsclient.New(rpc.InProcess("records", r.Internal(), servicetoken.Ephemeral()))})
 	a := &recordsAPI{t: t, mux: http.NewServeMux(), recs: r, user: uuid.NewV7()}
 	h := httpapi.New(a.mux, "", config.Sites{})
+	a.api = h
 	o.Register(h)
 	r.Register(h)
 	e.Register(h)
@@ -65,6 +69,13 @@ func newRecordsAPI(t *testing.T) *recordsAPI {
 
 // do sends a request in ws, as one of its admins, with header's name and value pairs.
 func (a *recordsAPI) do(ws uuid.UUID, method, path, body string, header ...string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.doAs(auth.RoleAdmin, ws, method, path, body, header...)
+}
+
+// doAs sends a request in ws as one of its members with role, a built-in role, with header's name and value pairs.
+func (a *recordsAPI) doAs(role auth.Role, ws uuid.UUID, method, path, body string,
+	header ...string) *httptest.ResponseRecorder {
 	a.t.Helper()
 	if !strings.HasPrefix(path, "/workspaces/") {
 		path = "/workspaces/" + typeid.WorkspaceID(ws).String() + path
@@ -82,9 +93,9 @@ func (a *recordsAPI) do(ws uuid.UUID, method, path, body string, header ...strin
 	}
 	ctx := tenancy.WithTenant(auth.WithPrincipal(req.Context(), auth.Principal{User: a.user, Kind: credential.Session,
 		CredentialID: uuid.NewV7()}), ws)
-	// Served without the edge: the context is as it would leave it, an admin's membership and what it may do.
-	ctx = access.WithAccess(auth.WithMembership(ctx, auth.Membership{Workspace: ws, Role: auth.RoleAdmin}),
-		access.Builtin(auth.RoleAdmin))
+	// Served without the edge: the context is as it would leave it, the role's membership and what it may do.
+	ctx = access.WithAccess(auth.WithMembership(ctx, auth.Membership{Workspace: ws, Role: role}),
+		access.Builtin(role))
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req.WithContext(ctx))
 	return rec

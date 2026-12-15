@@ -23,8 +23,11 @@ type Field struct {
 	Unique bool `json:"unique,omitzero"`
 	// Filterable: its values are kept in the typed index table, so lists filter and sort by it.
 	Filterable bool `json:"filterable,omitzero"`
-	// Restricted: seen only by roles granted it (the permissions design decides who).
+	// Restricted: read and changed only by whoever holds its own permissions, <object>.<field>:read and :edit
+	// (docs/engineering/permissions.md#the-field-level): owners, admins unless OwnersOnly, and roles granted them.
 	Restricted bool `json:"restricted,omitzero"`
+	// OwnersOnly: a restricted field admins don't hold by their role, only owners and roles granted it.
+	OwnersOnly bool `json:"owners_only,omitzero"`
 	// Sensitive: never in events, logs, analytics or history.
 	Sensitive bool `json:"sensitive,omitzero"`
 	// EffectiveDated: its value is kept by period, never on the row.
@@ -226,6 +229,9 @@ func (f Field) Check() error {
 	}
 	if f.EffectiveDated && (f.Filterable || f.Unique) {
 		ps.add("effective_dated", "can't be set on a filterable or unique field yet")
+	}
+	if f.OwnersOnly && !f.Restricted {
+		ps.add("owners_only", "can only be set on a restricted field")
 	}
 	checkSettings(&ps, f, info)
 	if len(ps) > 0 {

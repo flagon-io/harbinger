@@ -21,6 +21,10 @@ const (
 	EditNotes = "example.note:edit"
 	// DeleteNotes is deleting notes.
 	DeleteNotes = "example.note:delete"
+	// ShareNotes is sharing a note with a member or a team, beyond what their reach gives them.
+	ShareNotes = "example.note:share"
+	// AssignNotes is handing a note to someone else: a new owner or team.
+	AssignNotes = "example.note:assign"
 )
 
 // Permissions are the example service's permissions, registered with the catalog when the package loads.
@@ -40,7 +44,15 @@ func Permissions() []access.Permission {
 		note(CreateNotes, "Write new notes.", scope.RecordsWrite, access.Create),
 		note(EditNotes, "Change notes and their fields.", scope.RecordsWrite, access.Edit),
 		note(DeleteNotes, "Delete notes.", scope.RecordsWrite, access.Delete),
+		note(ShareNotes, "Share notes with members and teams.", scope.RecordsWrite, access.Share),
+		note(AssignNotes, "Hand notes to another member or team.", scope.RecordsWrite, access.Assign),
 	}
 }
 
-func init() { access.Register(Permissions()...) }
+// Notes have the record level (docs/engineering/permissions.md#the-record-level): a member reaches a note by its
+// owner, its team, a share, or a reach of all. Every built-in role reaches all of them, so it shows only where a
+// workspace's own role grants less.
+func init() {
+	access.Register(Permissions()...)
+	access.ProtectRecords(access.Protected{Object: Note.Key, Table: "example.notes"})
+}

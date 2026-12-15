@@ -305,9 +305,9 @@ func (b binder) bind(n Node, path string) checked {
 	return c
 }
 
-// readable reports whether a holds what reading f of def takes: a restricted field's own permission.
+// readable reports whether a may read f of def: a restricted field takes its own permission (fields.Readable).
 func readable(def fields.Object, a access.Access, f fields.Field) bool {
-	return !f.Restricted || a.Holds(def.Key+"."+f.Key+":read")
+	return fields.Readable(a, def.Key, f)
 }
 
 func (b binder) list(nodes []Node, path string) []checked {

@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -32,7 +34,8 @@ import (
 // The notes' list is the reference every object's list follows (internal/filter, docs/engineering/filters.md#proof):
 // these tests go through the edge, as the API serves it, each with two workspaces holding the same notes.
 
-// custom are the workspace's fields on notes in these tests: every one filterable, one restricted.
+// custom are the workspace's fields on notes in these tests: every one filterable, two restricted, one of them kept
+// for owners.
 var custom = []fields.Field{
 	{Key: "code", Label: "Code", Type: fields.Text, Filterable: true},
 	{Key: "summary", Label: "Summary", Type: fields.Text, Filterable: true,
@@ -43,6 +46,7 @@ var custom = []fields.Field{
 		Options: []fields.Option{{Key: "later", Label: "Later"}, {Key: "now", Label: "Now"}, {Key: "done", Label: "Done"}}}},
 	{Key: "owner", Label: "Owner", Type: fields.Member, Filterable: true},
 	{Key: "secret", Label: "Secret", Type: fields.Text, Filterable: true, Restricted: true},
+	{Key: "pay", Label: "Pay", Type: fields.Number, Filterable: true, Restricted: true, OwnersOnly: true},
 	{Key: "notes", Label: "Notes", Type: fields.LongText},
 }
 
@@ -62,22 +66,29 @@ func (everyone) MissingRecords(context.Context, []fields.Ref) ([]fields.Ref, err
 func (everyone) MissingMembers(context.Context, []uuid.UUID) ([]uuid.UUID, error)   { return nil, nil }
 func (everyone) MissingTeams(context.Context, []uuid.UUID) ([]uuid.UUID, error)     { return nil, nil }
 
-// lists is the service through the edge, with a member in each of two workspaces.
+// lists is the service through the edge, with a member in each of two workspaces, and an owner (carol) and an admin
+// (dave) of the first, and erin, whose role is the workspace's own: she may read notes' secret, never change it.
 type lists struct {
-	t          *testing.T
-	h          *server.Handler
-	pool       *pgxpool.Pool
-	alice, bob uuid.UUID
-	acme, glob uuid.UUID
+	t           *testing.T
+	h           *server.Handler
+	pool        *pgxpool.Pool
+	alice, bob  uuid.UUID
+	carol, dave uuid.UUID
+	erin        uuid.UUID
+	acme, glob  uuid.UUID
 }
 
 func newLists(t *testing.T) *lists {
 	t.Helper()
 	svc := example.New(nil)
 	pool := databasetest.Open(t, sources(svc)...)
-	l := &lists{t: t, pool: pool, alice: uuid.NewV7(), bob: uuid.NewV7(), acme: databasetest.NewTenant(),
-		glob: databasetest.NewTenant()}
-	edge := members{l.alice: l.acme, l.bob: l.glob}
+	l := &lists{t: t, pool: pool, alice: uuid.NewV7(), bob: uuid.NewV7(), carol: uuid.NewV7(), dave: uuid.NewV7(),
+		erin: uuid.NewV7(),
+		acme: databasetest.NewTenant(), glob: databasetest.NewTenant()}
+	edge := staffed{members{l.alice: l.acme, l.bob: l.glob, l.carol: l.acme, l.dave: l.acme, l.erin: l.acme},
+		map[uuid.UUID]auth.Role{l.carol: auth.RoleOwner, l.dave: auth.RoleAdmin},
+		map[uuid.UUID]map[string]string{l.erin: {exampleclient.ReadNotes: "all", exampleclient.EditNotes: "all",
+			"example.note.secret:read": "all"}}}
 	l.h = server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{Credentials: edge, Workspaces: edge}, example.New(pool).WithObjects(definitions{}, everyone{}))
 	return l
@@ -334,9 +345,9 @@ func TestStoredQueries(t *testing.T) {
 	body := `{"filter": {"and": [{"field": "priority", "op": "gte", "value": 1}]}, "sort": "-priority,code"}`
 	rec := l.send(l.alice, httpapiQuery, "/notes?limit=3&count=true", body)
 	loc := rec.Header().Get("Location")
-	if rec.Code != http.StatusOK || !strings.HasPrefix(loc, workspace(l.acme)+"/notes/queries/query_") ||
+	if rec.Code != http.StatusOK || !strings.HasPrefix(loc, workspace(l.acme)+"/notes?query_id=query_") ||
 		rec.Header().Get("Cache-Control") != "private, no-store" || rec.Header().Get("Accept-Query") != "application/json" ||
-		!strings.HasPrefix(next(rec), loc+"?") || rec.Header().Get("Total-Count") != "6" {
+		!strings.HasPrefix(next(rec), workspace(l.acme)+"/notes?") || !strings.Contains(next(rec), "query_id=query_") || rec.Header().Get("Total-Count") != "6" {
 		t.Fatalf("QUERY: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
 	// The same query, in another order and spacing, is the same stored query; by the override too.
@@ -348,19 +359,19 @@ func TestStoredQueries(t *testing.T) {
 		t.Errorf("the override, the same query: %d %v %s", again.Code, again.Header(), again.Body)
 	}
 	byQuery, _ := l.walk(l.alice, httpapiQuery, "/notes?limit=3", body, nil)
-	byURL, answers := l.walk(l.alice, http.MethodGet, loc+"?limit=3", "", nil)
+	byURL, answers := l.walk(l.alice, http.MethodGet, loc+"&limit=3", "", nil)
 	if !slices.Equal(byQuery, byURL) || len(byURL) != 6 || answers[0].Header().Get("Accept-Query") != "application/json" {
 		t.Errorf("the stored query: %v, want %v", byURL, byQuery)
 	}
 	// Not bob's: his own workspace's path to it, or hers, is 404.
-	id := loc[strings.LastIndex(loc, "/")+1:]
-	for _, path := range []string{"/notes/queries/" + id, loc} {
+	id := loc[strings.LastIndex(loc, "=")+1:]
+	for _, path := range []string{"/notes?query_id=" + id, loc} {
 		if rec := l.send(l.bob, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 			t.Errorf("bob's GET %s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
 	// Gone after 24 hours unused.
-	err := database.InTenant(t.Context(), l.pool, l.acme, func(tx pgx.Tx) error {
+	err := database.InTenant(access.AsSystem(t.Context()), l.pool, l.acme, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE example.stored_queries SET used_at = now() - interval '25 hours'`)
 		return err
 	})
@@ -371,8 +382,14 @@ func TestStoredQueries(t *testing.T) {
 		t.Errorf("an expired stored query: %d %s", rec.Code, rec.Body)
 	}
 	// Another prefix's ID is 422, as every ID is.
-	if rec := l.send(l.alice, http.MethodGet, "/notes/queries/"+typeid.NoteID(uuid.NewV7()).String(), ""); rec.Code != 422 {
+	if rec := l.send(l.alice, http.MethodGet, "/notes?query_id="+typeid.NoteID(uuid.NewV7()).String(), ""); rec.Code != 422 {
 		t.Errorf("a note's ID for a query's: %d", rec.Code)
+	}
+	// A stored query carries its own filter and sort: with another, it's 422.
+	for _, extra := range []string{"&priority=1", "&sort=code", "&time_zone=UTC"} {
+		if rec := l.send(l.alice, http.MethodGet, loc+extra, ""); rec.Code != 422 {
+			t.Errorf("a stored query with %s: %d %s", extra, rec.Code, rec.Body)
+		}
 	}
 }
 
@@ -456,7 +473,7 @@ func TestCount(t *testing.T) {
 			t.Errorf("GET %s: Total-Count %q, want %q", path, rec.Header().Get("Total-Count"), want)
 		}
 	}
-	err := database.InTenant(t.Context(), l.pool, l.glob, func(tx pgx.Tx) error {
+	err := database.InTenant(access.AsSystem(t.Context()), l.pool, l.glob, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `INSERT INTO example.notes (body) SELECT 'bulk' FROM generate_series(1, 10001)`)
 		return err
 	})
@@ -515,7 +532,7 @@ func TestListInjection(t *testing.T) {
 		}
 	}
 	var n int
-	err := database.InTenant(t.Context(), l.pool, l.acme, func(tx pgx.Tx) error {
+	err := database.InTenant(access.AsSystem(t.Context()), l.pool, l.acme, func(tx pgx.Tx) error {
 		return tx.QueryRow(t.Context(), `SELECT count(*) FROM example.notes`).Scan(&n)
 	})
 	if err != nil || n != 3 {
@@ -529,7 +546,7 @@ func TestListInjection(t *testing.T) {
 func TestWhatAListRefuses(t *testing.T) {
 	t.Parallel()
 	l := newLists(t)
-	l.create(l.alice, "one", `"secret": "s3cret"`)
+	l.create(l.carol, "one", `"secret": "s3cret"`)
 	for _, tc := range []struct{ method, path, body, key string }{
 		{http.MethodGet, "/notes?secret=s3cret", "", "secret"},
 		{http.MethodGet, "/notes?sort=secret", "", "sort"},
@@ -605,7 +622,7 @@ func TestListIsDocumented(t *testing.T) {
 	}
 	item := doc.Paths["/workspaces/{workspaceId}/notes"]
 	if item["get"] == nil || item["x-query"] == nil || item["post"] == nil ||
-		doc.Paths["/workspaces/{workspaceId}/notes/queries/{queryId}"]["get"] == nil {
+		!strings.Contains(string(item["get"]), `"query_id"`) {
 		t.Errorf("the notes' paths: %v", slices.Collect(maps.Keys(item)))
 	}
 	if !strings.Contains(string(item["x-query"]), `"query-notes"`) || !strings.Contains(string(item["x-query"]), "filter") {

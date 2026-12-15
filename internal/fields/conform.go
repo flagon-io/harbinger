@@ -19,7 +19,7 @@ import (
 //   - its records' prefix is one internal/typeid gives out, given to it alone, or rec for an object whose records the
 //     records service keeps (the workspace's, and a configured app's);
 //   - its labels, description, numbering and display field are good (Object.Check), and its display field names a
-//     live field of a type that can name a record;
+//     live field of a type that can name a record, never a restricted one;
 //   - each field is definable and good (Field.Check), its key unique on the object, and an app's own keys never
 //     contain two underscores, which keep apart the fields an app adds to another's object;
 //   - a reference's targets are objects of objs, or of known (the objects that exist beside them).
@@ -63,6 +63,9 @@ func Conform(owner string, objs []Object, known func(key string) bool) error {
 		} else if f, ok := o.Field(o.DisplayField); ok && !names(f.Type) {
 			ps.add(at+".display_field", "must be a field that can name a record: text, long text, email, phone, "+
 				"number, select or status")
+		} else if ok && f.Restricted {
+			ps.add(at+".display_field", "can't be a restricted field: a record's name is shown wherever it's "+
+				"referred to, to whoever can see the reference")
 		}
 		seen := map[string]bool{}
 		for j, f := range slices.Concat(o.Fields, o.Custom) {
