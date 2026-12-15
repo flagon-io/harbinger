@@ -16,7 +16,7 @@ export const customerJobsSection = {
   description: "The work done or to do for this customer, newest first.",
 };
 
-// A customer's jobs (GET .../jobs?customer_id=), on the customer's page: each with where it stands, where it is, who
+// A customer's jobs (GET .../jobs?customer=), on the customer's page: each with where it stands, where it is, who
 // does it and when. Nothing when the workspace hasn't installed Field service, which answers 404.
 export async function CustomerJobs({
   slug,
@@ -29,7 +29,7 @@ export async function CustomerJobs({
 }) {
   const res = await api<Job[]>(
     "GET",
-    `${jobsPath(workspaceId)}?${new URLSearchParams({ customer_id: customer.id, limit: "10" })}`,
+    `${jobsPath(workspaceId)}?${new URLSearchParams({ customer: customer.id, limit: "10" })}`,
   );
   if (!res.ok) {
     return res.status === 404 ? null : (

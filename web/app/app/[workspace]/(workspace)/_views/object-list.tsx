@@ -10,6 +10,7 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { type FilterState, fieldOf, filterableFields, sortableFields } from "@/lib/filters";
 import type { FieldType, ObjectDef } from "@/lib/objects";
 import {
+  type ListParams,
   type ListState,
   type View,
   type Viewer,
@@ -17,6 +18,7 @@ import {
   changed,
   defaultState,
   definitionOf,
+  paramsOf,
   queryOf,
   stateOf,
 } from "@/lib/views";
@@ -49,6 +51,7 @@ export function ObjectList({
   teams,
   myTeams,
   rowActions,
+  params = {},
 }: {
   workspaceId: string;
   object: ObjectDef;
@@ -64,6 +67,8 @@ export function ObjectList({
   /** The teams the viewer is in, to share a view with one. */
   myTeams: readonly Choice[];
   rowActions?: (record: ListRecord) => ReactNode;
+  /** The list's own parameters, beside its filter (a job's technician): they narrow whatever it shows, a view too. */
+  params?: ListParams;
 }) {
   const makeId = () => crypto.randomUUID();
   const [views, setViews] = useState<View[]>([...initialViews]);
@@ -89,6 +94,9 @@ export function ObjectList({
   };
   const query = JSON.stringify(queryOf(state, typeOf));
   const edited = changed(state, start, typeOf);
+  const narrowing = paramsOf(params);
+  // A view runs as itself unless it's changed, or the list's own parameters narrow it: then by the list's QUERY.
+  const asView = selected !== undefined && !edited && narrowing === "";
   // Drawn again by the server (a record made or deleted beside the list): the list runs again as it stands.
   const [reload, setReload] = useState(0);
   const drawn = useRef(first);
@@ -98,12 +106,12 @@ export function ObjectList({
       setReload((r) => r + 1);
     }
   }, [first]);
-  const ran = useRef(`0|${selected?.id ?? ""}|${query}`);
+  const ran = useRef(`0|${selected?.id ?? ""}|${query}|${narrowing}`);
 
   // The list runs again whenever its query changes, a moment after the last change; an older answer arriving late
   // is dropped. The open view, unchanged, runs as the view.
   useEffect(() => {
-    const at = `${reload}|${selected?.id ?? ""}|${query}`;
+    const at = `${reload}|${selected?.id ?? ""}|${query}|${narrowing}`;
     if (at === ran.current) {
       return;
     }
@@ -111,9 +119,9 @@ export function ObjectList({
     const timer = setTimeout(async () => {
       setLoading(true);
       const res =
-        selected && !edited
+        selected && asView
           ? await runView(workspaceId, selected.id)
-          : await queryList(workspaceId, object.key, JSON.parse(query));
+          : await queryList(workspaceId, object.key, JSON.parse(query), params);
       if (n !== asked.current) {
         return;
       }
@@ -125,7 +133,9 @@ export function ObjectList({
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [reload, query, selected, edited, workspaceId, object.key]);
+    // params is read through narrowing, its text, so a new object with the same parameters asks nothing again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reload, query, selected, asView, narrowing, workspaceId, object.key]);
 
   function open(view: View | undefined) {
     const next = view ? stateOf(view.definition, object, makeId) : defaultState(object);
@@ -146,7 +156,7 @@ export function ObjectList({
       return;
     }
     setMore(true);
-    const res = await nextListPage(workspaceId, object.key, page.next, selected && !edited ? selected.id : undefined);
+    const res = await nextListPage(workspaceId, object.key, page.next, selected && asView ? selected.id : undefined);
     setMore(false);
     setPage(res.ok ? { ...res, total: res.total ?? page.total } : res);
     if (res.ok) {
@@ -176,7 +186,7 @@ export function ObjectList({
             // Saved: the view is what the list shows, so nothing's left unsaved and nothing needs running again.
             setSelected(view);
             setStart(state);
-            ran.current = `${reload}|${view.id}|${query}`;
+            ran.current = `${reload}|${view.id}|${query}|${narrowing}`;
             const url = new URL(window.location.href);
             url.searchParams.set("view", view.id);
             window.history.replaceState(null, "", url);

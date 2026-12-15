@@ -58,9 +58,19 @@ SET summary = coalesce(sqlc.narg(summary), summary),
     priority = coalesce(sqlc.narg(priority), priority),
     locked = coalesce(sqlc.narg(locked), locked),
     pinned_resource_id = CASE WHEN @set_pin::boolean THEN sqlc.narg(pinned_resource_id) ELSE pinned_resource_id END,
+    custom_fields = coalesce(sqlc.narg(custom_fields)::jsonb, custom_fields),
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by), updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
+
+-- name: SetJobCustomFields :one
+-- A job's custom values, as its create writes them, in the create's own transaction: its version stays.
+UPDATE fieldservice.work_jobs SET custom_fields = @custom_fields WHERE id = @id AND deleted_at IS NULL
+RETURNING *;
+
+-- name: ListedJobs :many
+-- A page of the jobs' list, by ID: those out of the trash.
+SELECT * FROM fieldservice.work_jobs WHERE id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
 -- name: SetJobVisit :one
 -- The job's technician, its visit's booking and its status, as scheduling or unscheduling it leaves them.

@@ -401,7 +401,13 @@ func (c *changeSet) check(ctx context.Context) error {
 		if own != nil && own.archived {
 			continue // archived: nothing reads it to write, and it may come back only as it conforms again
 		}
-		if err := fields.Conform(owner, []fields.Object{check}, c.known); err != nil {
+		known := c.known
+		if cat != nil {
+			// Its own references were checked as its app's catalog was taken: an app's object they point at is
+			// known to the catalog, not this directory.
+			known = func(key string) bool { return c.known(key) || builtInTarget(cat, key) }
+		}
+		if err := fields.Conform(owner, []fields.Object{check}, known); err != nil {
 			c.problems = append(c.problems, problemsAt(key, err)...)
 		}
 	}
@@ -423,6 +429,11 @@ func (c *changeSet) loadTargets(ctx context.Context, obj fields.Object) error {
 func (c *changeSet) known(key string) bool {
 	d := c.defs[defKey(KindObject, key)]
 	return d != nil && !d.archived
+}
+
+// builtInTarget says whether one of an app's object's own fields, as its catalog declares them, points at key.
+func builtInTarget(cat *fields.Object, key string) bool {
+	return slices.ContainsFunc(cat.Fields, func(f fields.Field) bool { return slices.Contains(f.Settings.Targets, key) })
 }
 
 func (c *changeSet) ownedBy(f fields.Field, object, owner string) bool {

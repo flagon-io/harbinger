@@ -36,6 +36,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -44,6 +45,7 @@ import (
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	"github.com/flagon-io/harbinger/services/fieldservice/internal/store"
+	objectsclient "github.com/flagon-io/harbinger/services/objects/client"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
 )
 
@@ -81,6 +83,16 @@ type (
 			error)
 		SubjectBookings(ctx context.Context, object string, from, until time.Time) ([]schedulingclient.Booking, error)
 	}
+	// Definitions is the objects service's client: a job's definitions in a workspace, its built-in fields and the
+	// workspace's own, and those of the objects its references reach.
+	Definitions interface {
+		Schema(ctx context.Context, workspace uuid.UUID, object string) (objectsclient.Schema, error)
+	}
+	// customerIDs is the Customers app's client once it answers other services' lists about its customers
+	// (filter.RemoteIDs): a job's filter then reaches its customer's fields (customer.<field>).
+	customerIDs interface {
+		IDs(ctx context.Context, q filter.IDsQuery) ([]uuid.UUID, error)
+	}
 )
 
 // Service is the field service.
@@ -91,12 +103,25 @@ type Service struct {
 	customers  Customers
 	catalog    Catalog
 	scheduling Scheduling
+	// values keeps a job's custom values; objects and check are where their definitions come from and how what they
+	// point at is checked (WithObjects): with none, a job takes no custom fields.
+	values  fields.Store
+	objects Definitions
+	check   fields.Checker
 }
 
 // New returns the service, querying through pool as the app role. Its clients come with Using.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, keys: idempotency.New(pool, Name),
+	return &Service{pool: pool, keys: idempotency.New(pool, Name), values: fields.NewStore(Name),
 		events: events.NewLog(pool, Name, fieldserviceclient.EventTypes()...)}
+}
+
+// WithObjects sets where a job's definitions in a workspace come from, the workspace's fields on it among them, and
+// how their values' references are checked: the objects service's client, and the records service's checker
+// (services/records/client).
+func (s *Service) WithObjects(o Definitions, check fields.Checker) *Service {
+	s.objects, s.check = o, check
+	return s
 }
 
 // Using gives the service the clients of the services it calls.

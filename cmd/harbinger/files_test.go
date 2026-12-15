@@ -61,10 +61,12 @@ func newFilesAPI(t *testing.T, bucket *storage.Bucket) *filesAPI {
 	sources = append(append(sources, f.Components()...), migrate.Source{Schema: f.Name(), FS: f.Migrations()})
 	pool := databasetest.Open(t, sources...)
 	o, r, f = objects.New(pool), records.New(pool), filesservice.New(pool)
-	for owner, objs := range map[string]func() []fields.Object{
-		fieldserviceclient.App: fieldserviceclient.Objects, customersclient.App: customersclient.Objects,
-	} {
-		if _, err := o.WithCatalog(owner, objs()...); err != nil {
+	// Customers first: a job's customer is one of theirs.
+	for _, app := range []struct {
+		owner string
+		objs  func() []fields.Object
+	}{{customersclient.App, customersclient.Objects}, {fieldserviceclient.App, fieldserviceclient.Objects}} {
+		if _, err := o.WithCatalog(app.owner, app.objs()...); err != nil {
 			t.Fatal(err)
 		}
 	}

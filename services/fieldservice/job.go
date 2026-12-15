@@ -8,6 +8,10 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/offline"
@@ -66,6 +70,7 @@ type Job struct {
 	Locked           bool               `json:"locked" doc:"Whether its visits' technician and time are fixed: a route plan works around them and never moves them. A single visit is locked with PATCH /visits/{visitId}." example:"false"`
 	PinnedResourceID *typeid.ResourceID `json:"pinned_resource_id" nullable:"true" doc:"The technician it must go to, whatever the time; null for anyone who can do it."`
 	RoutePosition    *int32             `json:"route_position" nullable:"true" doc:"Its latest visit's place in its technician's day, from 1; null when it has none." example:"3"`
+	CustomFields     fields.Values      `json:"custom_fields" doc:"The workspace's fields' values, by key (GET /workspaces/{workspaceId}/objects/fieldservice.job): a restricted one only to whoever may read it."`
 	Version          int32              `json:"version" doc:"How many times it's been written: 1 when made. Send it in If-Match." example:"3"`
 	CreatedAt        time.Time          `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
 	UpdatedAt        time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
@@ -200,8 +205,19 @@ func assemble(ctx context.Context, q *store.Queries, rows []store.FieldserviceJo
 }
 
 // present turns jobs as stored into what the API answers: each visit's time and technician as Scheduling has them,
-// looked up together.
+// looked up together, and the workspace's fields' values as of today.
 func (s *Service) present(ctx context.Context, views []view) ([]Job, error) {
+	return s.presentAs(ctx, nil, views, "", nil)
+}
+
+// presentAs is present, the custom values read in tx (in a transaction of their own when nil) as of asOf (today when
+// ""), against def (the workspace's definitions when nil).
+func (s *Service) presentAs(ctx context.Context, tx pgx.Tx, views []view, asOf string, def *filter.Definition) ([]Job,
+	error) {
+	custom, err := s.customOf(ctx, tx, views, asOf, def)
+	if err != nil {
+		return nil, err
+	}
 	var all []store.FieldserviceVisit
 	for _, v := range views {
 		all = append(all, v.visits...)
@@ -215,6 +231,9 @@ func (s *Service) present(ctx context.Context, views []view) ([]Job, error) {
 		j, err := toJob(v)
 		if err != nil {
 			return nil, err
+		}
+		if c, ok := custom[v.row.ID]; ok {
+			j.CustomFields = c
 		}
 		for _, r := range v.visits {
 			j.Visits = append(j.Visits, sched.visit(r))
@@ -319,7 +338,7 @@ func toJob(v view) (Job, error) {
 	j := Job{ID: typeid.JobID(r.ID), Summary: r.Summary, Notes: r.Notes, Status: r.Status, Source: r.Source,
 		Customer: JobCustomer{ID: typeid.CustomerID(r.CustomerID), Name: r.CustomerName},
 		Place:    JobPlace{ID: typeid.PlaceID(r.PlaceID), Label: r.PlaceLabel},
-		Visits:   []Visit{}, Lines: make([]JobLine, 0, len(v.lines)), Totals: []money.Amount{},
+		Visits:   []Visit{}, Lines: make([]JobLine, 0, len(v.lines)), Totals: []money.Amount{}, CustomFields: fields.Values{},
 		Version: r.Version, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
 	if r.AgreementID != nil && r.OccurrenceID != nil {
 		a, o := typeid.AgreementID(*r.AgreementID), typeid.OccurrenceID(*r.OccurrenceID)

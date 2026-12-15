@@ -6,28 +6,27 @@ import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 
-import { filtered, JOB_STATUSES, type JobFilter, statusLabel } from "@/lib/jobs";
-
-/** The statuses of work still to do, which a filter offers together. */
-const OPEN = "new,scheduled,in_progress";
-
-// The jobs' filters: which statuses, whose, and words in the summary or the customer's name, in a search form over the
-// list, in the page's address (?status=&technician=&q=), so a filtered list is drawn by the server and can be linked
-// to, and works before the page's script has loaded. Clear goes back to everything.
+// What the jobs' list keeps beside its filter: whose they are (a technician, on a visit) and words in the summary or
+// the customer's name, in a search form over the list, in the page's address (?technician=&q=), so a narrowed list is
+// drawn by the server and can be linked to, and works before the page's script has loaded. The open view stays open;
+// Clear goes back to it, or to everything.
 export function JobsFilter({
   slug,
   value,
+  view,
   technicians,
 }: {
   slug: string;
-  value: JobFilter;
+  value: { technician?: string; q?: string };
+  view?: string;
   technicians: { id: string; name: string }[];
 }) {
-  const status = value.status?.join(",") ?? "";
+  const clear = `/${slug}/jobs${view ? `?${new URLSearchParams({ view })}` : ""}`;
   return (
     <Form action={`/${slug}/jobs`} role="search" aria-label="Jobs" className="flex flex-wrap gap-2">
+      {view && <input type="hidden" name="view" value={view} />}
       <label htmlFor="jobs-filter" className="sr-only">
-        Filter jobs by summary or customer
+        Find jobs by summary or customer
       </label>
       <Input
         id="jobs-filter"
@@ -35,25 +34,10 @@ export function JobsFilter({
         type="search"
         defaultValue={value.q}
         maxLength={200}
-        placeholder="Filter by summary or customer"
+        placeholder="Find by summary or customer"
         autoComplete="off"
         className="min-w-48 flex-1 sm:max-w-xs"
       />
-      <label htmlFor="jobs-status" className="sr-only">
-        Status
-      </label>
-      <NativeSelect id="jobs-status" name="status" defaultValue={status}>
-        <NativeSelectOption value="">Any status</NativeSelectOption>
-        <NativeSelectOption value={OPEN}>Open</NativeSelectOption>
-        {JOB_STATUSES.map((s) => (
-          <NativeSelectOption key={s} value={s}>
-            {statusLabel(s)}
-          </NativeSelectOption>
-        ))}
-        {status !== "" && status !== OPEN && !(JOB_STATUSES as readonly string[]).includes(status) && (
-          <NativeSelectOption value={status}>{value.status?.map(statusLabel).join(", ")}</NativeSelectOption>
-        )}
-      </NativeSelect>
       <label htmlFor="jobs-technician" className="sr-only">
         Technician
       </label>
@@ -67,10 +51,10 @@ export function JobsFilter({
       </NativeSelect>
       <Button type="submit" variant="outline">
         <SearchIcon aria-hidden data-icon="inline-start" />
-        Filter
+        Find
       </Button>
-      {filtered(value) && (
-        <Link href={`/${slug}/jobs`} className={buttonVariants({ variant: "ghost" })}>
+      {(value.technician !== undefined || value.q !== undefined) && (
+        <Link href={clear} className={buttonVariants({ variant: "ghost" })}>
           Clear
         </Link>
       )}

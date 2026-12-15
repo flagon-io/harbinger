@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -24,9 +25,12 @@ import (
 // Internal is the service's internal endpoints, for other services through its client
 // (services/fieldservice/client), in process or over the private network: never on the public API. Each acts in the
 // workspace the call's service token carries, as the request it's made for does, but a creation, which names its own:
-// it's made for a customer's acceptance, which comes with no session.
+// it's made for a customer's acceptance, which comes with no session. Other services' lists' related conditions on
+// jobs are answered as their caller (filter.ServeIDs).
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("POST "+filter.IDsPath, filter.ServeIDs(map[string]filter.IDs{
+		fieldserviceclient.JobObject.Key: s.jobsList().Answer}))
 	mux.HandleFunc("POST "+fieldserviceclient.JobLookupsPath, s.jobLookupsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.DoneJobsPath, s.doneJobsEndpoint)
 	mux.HandleFunc("POST "+fieldserviceclient.OccurrenceJobsPath, s.occurrenceJobsEndpoint)
@@ -153,7 +157,7 @@ func (s *Service) createSold(ctx context.Context, in fieldserviceclient.JobCreat
 			Quantity: quantity, Unit: l.UnitPrice.Per, UnitPriceAmount: price, UnitPriceCurrency: l.UnitPrice.Currency,
 			TaxBehavior: l.TaxBehavior, TaxCode: l.TaxCode, Duration: l.Duration})
 	}
-	return s.insertJob(ctx, params, lines)
+	return s.insertJob(ctx, params, lines, nil)
 }
 
 // clientJob is a job as another service reads it.

@@ -11,7 +11,7 @@ reviewed: 2026-12-10
 This is a design, built as far as its [delivery plan](#delivery-plan) says: `internal/filter` parses, checks,
 compiles to SQL and matches a filter, each type's operators are `internal/fields`', and a test proves the SQL and the
 match agree for every operator; `filter.List` serves an object's list through its three doors, and the example
-service's notes and the records service's custom objects list through it, reaching related records and paths through
+service's notes, the records service's custom objects and Field service's jobs list through it, reaching related records and paths through
 references within the service and, through a client, in another; and `search` keeps saved views and runs each through
 its object's list as the person opening it. It's the fourth of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
@@ -160,7 +160,8 @@ query model, three doors, as the playbook's HTTP `QUERY` sets out.
 
 The query string's form is a shorthand for the language, parsed into the same node: `field=a` is `eq`,
 `field=a,b` is `in`, `field_gte` and `_lte` are `gte` and `lte`, and `_after` and `_before` are `gt` and `lt` on a date
-or a time (`created_after` is `created_at`'s, as the playbook names a time's operators). Every door reaches one handler,
+or a time (`created_after` is `created_at`'s, as the playbook names a time's operators). A reference to one object's
+records takes its record's ID alone (`customer=customer_01...`). Every door reaches one handler,
 so they can't drift. A `QUERY` answers `Location` with its stored query's URL, the list's own `GET` with its ID
 (`.../deals?query_id={queryId}`, from a hash of the normalized body, kept
 24 hours from its last use), and `Link`'s next page points there, so paging is a plain `GET` and the filter never
@@ -207,6 +208,13 @@ listing the one its path's `{objectId}` names: the records service's, at `.../ob
 custom object. Its `Listing` names the objects it's the list of as a pattern (`custom.*`, in `x-object`, which the
 house rule and `ListAs` read) and the column naming each record's object, and each request's base condition, index
 rows and stored queries are its object's alone.
+
+A condition an object's fields can't say is a list's own parameter, declared in its `Listing`'s `Params` with the SQL
+it compiles to, every value a parameter: a job's technician, read from its visits; the agreement that made it; the jobs
+named by ID; and `q`, its words in its summary or its customer's name, which the playbook documents per list. Every door
+takes them in its query string, a stored query keeps them, and they're part of the result set's identity, as the filter
+is: a cursor is good only with them, and a stored query's `GET` takes no other. They're documented as the list's
+parameters, and a saved view doesn't hold them: they narrow whatever the list shows.
 
 ## Compiling to SQL
 
@@ -388,8 +396,10 @@ Each is one pull request, with its tests.
    house rule; the example service's notes listing through it as the reference. Done: the notes list through it,
    with stored queries, any sort of filterable fields with empty values last, keyset cursors bound to the query,
    `Total-Count`, the 3-second budget, and a custom text's patterns reading its whole value. The records service's
-   custom objects list through it too, one list of many objects, each request's object named in its path. The
-   customers' and jobs' lists, and sorting by distance, come onto it with the objects that need them.
+   custom objects list through it too, one list of many objects, each request's object named in its path. So do
+   Field service's jobs: a job's summary, status, customer, priority and times are filterable built-in fields, beside
+   the workspace's own fields on jobs, and its technician, agreement, IDs and words are the list's own parameters
+   (`Params`). The customers' list, and sorting by distance, come onto it with the objects that need them.
 4. `feat(filter)`: related records and reference paths, within a service and through a client. Done: `has` (with
    `count`) and one-hop paths, at most 3 a filter, compile to an `EXISTS` within a service and, through a client, to
    the IDs the owner answers as the caller, at most 10,000; `Match` refuses both. The example service's notes reach
@@ -397,8 +407,11 @@ Each is one pull request, with its tests.
    table. The records service serves `filter.ServeIDs` for every custom object, and its client's `IDs` is what a list
    in another service reaching them is given; within it, a custom object's filter reaches another's records through
    a reference in the same table, read under `records.record:read`, the permission custom objects' records share
-   (`Related`'s `Permission`). What's left: the customers' and jobs' services serve it as their lists come onto
-   `filter.List`, and each client package hands it to the lists that reach them.
+   (`Related`'s `Permission`). Field service serves it for jobs, and its client's `IDs` is what a list reaching jobs
+   is given; within it, a job's filter reaches other jobs through a reference in the same table, and its customer's
+   fields (`customer.tier`) through the Customers app's client once that client answers `IDs`. What's left: the
+   customers' service serves it as its list comes onto `filter.List`, and each client package hands it to the lists
+   that reach them.
 5. `feat(search)`: saved views: the table, the API, running a view as its viewer. Done: `search.views` under the
    tenant's and an owner policy, the API with copies and the changes feed, `views:share`, definitions checked when
    saved, and `.../records` through the object's list as the viewer. Still to come: a shared view's history of
@@ -413,7 +426,10 @@ Each is one pull request, with its tests.
    references), and/or groups one level deep, shown as chips; sort and columns pickers; list and board (by a status
    or select field) layouts; a views bar with yours, your teams' and the workspace's views, save as new, save with
    `If-Match` (a 412 says it changed elsewhere), copy, rename and delete, sharing offered to owners and admins; the
-   open view in the address as `?view=`, the filter itself never; and pages by `Link`, with a "Load more". Custom objects' lists answer it (the records service's list is on `filter.List`), so their controls are on. What's
+   open view in the address as `?view=`, the filter itself never; and pages by `Link`, with a "Load more". Custom objects' lists answer it (the records service's list is on `filter.List`), so their controls are on, and so
+   do jobs': the jobs' page draws the same controls, each row opening its job, with the list's own technician and
+   words in a form beside them, in the address, narrowing whatever it shows, an open view too. Which lists answer is
+   the app's to know (`listPathOf`: a workspace's own objects, and each app object's list by its path). What's
    left: the other objects' lists as they come onto it; `views:share` from the caller's own permissions rather than their role; `has` and reference
    paths in the builder (a view holding one shows its filter locked); inputs for addresses, places, areas,
    recurrences, quantities and rates; a board's counts beyond the loaded pages, and moving a card between columns;

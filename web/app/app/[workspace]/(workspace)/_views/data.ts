@@ -1,5 +1,5 @@
 import { type Member, type Team, api, currentUser } from "@/lib/api";
-import { FIRST_PAGE, type View, listPathOf, viewRecordsPath } from "@/lib/views";
+import { FIRST_PAGE, type ListParams, type View, listPathOf, paramsOf, viewRecordsPath } from "@/lib/views";
 import { can } from "@/lib/workspaces";
 
 import type { ListPage, ListRecord } from "./list-page";
@@ -27,13 +27,15 @@ const notFilterable = (status: number) => status === 405 || status === 409;
 /**
  * An object's list's first page and what its controls need. The first page is the open view's (`view`, one the
  * viewer sees) or every record, by the list's QUERY: a list that doesn't take one yet is `filterable: false`, and the
- * page shows it as it did, unfiltered.
+ * page shows it as it did, unfiltered. A list's own parameters (`params`, a job's technician) narrow either, the
+ * view then run by the list's QUERY with them.
  */
 export async function listData(
   workspaceId: string,
   role: string,
   object: string,
   view: string | undefined,
+  params: ListParams = {},
 ): Promise<ListData> {
   const path = listPathOf(workspaceId, object);
   if (!path) {
@@ -42,14 +44,22 @@ export async function listData(
   const ws = `/workspaces/${encodeURIComponent(workspaceId)}`;
   const views = await api<View[]>("GET", `${ws}/views?object=${encodeURIComponent(object)}&limit=100`);
   const open = views.ok ? views.data.find((v) => v.id === view) : undefined;
-  const first = open
-    ? await api<ListRecord[]>("GET", `${viewRecordsPath(workspaceId, open.id)}${FIRST_PAGE}`)
-    : await api<ListRecord[]>(
-        "POST",
-        `${path}${FIRST_PAGE}`,
-        { filter: { and: [] } },
-        { "X-HTTP-Method-Override": "QUERY" },
-      );
+  const narrowed = paramsOf(params) !== "";
+  const first =
+    open && !narrowed
+      ? await api<ListRecord[]>("GET", `${viewRecordsPath(workspaceId, open.id)}${FIRST_PAGE}`)
+      : await api<ListRecord[]>(
+          "POST",
+          `${path}${FIRST_PAGE}${paramsOf(params)}`,
+          open
+            ? {
+                filter: open.definition.filter ?? { and: [] },
+                sort: open.definition.sort,
+                time_zone: open.definition.time_zone,
+              }
+            : { filter: { and: [] } },
+          { "X-HTTP-Method-Override": "QUERY" },
+        );
   // A list that doesn't take the filter language is drawn as it was, and nothing more is asked.
   if (!first.ok && notFilterable(first.status)) {
     return { filterable: false };

@@ -393,7 +393,8 @@ func (p platform) wire() {
 	p.webhooks.WithHolds(p.tenantsClient)
 	p.records.WithObjects(p.objectsClient).WithPeople(p.tenantsClient)
 	p.connectors.WithMembers(p.tenantsClient)
-	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
+	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient).WithObjects(p.objectsClient,
+		recordsclient.Checker{Records: p.recordsClient, People: p.tenantsClient})
 	p.payments.WithCustomers(p.customersClient)
 	p.invoicing.Using(p.customersClient, p.catalogClient, p.paymentsClient, p.fieldserviceClient, p.agreementsClient)
 	p.quotes.Using(p.customersClient, p.contactsClient, p.catalogClient, p.agreementsClient, p.fieldserviceClient,
@@ -485,7 +486,7 @@ var calls = map[string][]string{
 	"records":      {"objects", "tenants", "customers", "contacts", "sales", "fieldservice"},
 	"routing":      {"fieldservice", "scheduling"},
 	"agreements":   {"customers", "catalog", "fieldservice"},
-	"fieldservice": {"customers", "catalog", "scheduling"},
+	"fieldservice": {"customers", "catalog", "scheduling", "objects", "records", "tenants"},
 	"payments":     {"customers"},
 	"invoicing":    {"customers", "catalog", "payments", "fieldservice", "agreements"},
 	"tasks":        {"tenants", "customers", "contacts", "sales", "fieldservice", "records"},

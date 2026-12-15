@@ -257,14 +257,32 @@ export function valueOf(record: Record<string, unknown>, key: string): unknown {
   return record[key];
 }
 
+/** The lists of an app's objects that take the filter language, by object, each at its path in a workspace. */
+const APP_LISTS: Readonly<Record<string, string>> = {
+  "fieldservice.job": "jobs",
+};
+
 /**
- * Where an object's list is, in a workspace: a workspace's own object's records. Another object's list is its app's,
- * and comes here as it takes the filter language.
+ * Where an object's list is, in a workspace: a workspace's own object's records, or an app's object's own list once it
+ * takes the filter language (APP_LISTS).
  */
 export function listPathOf(workspaceId: string, object: string): string | undefined {
-  return object.startsWith("custom.")
-    ? `/workspaces/${encodeURIComponent(workspaceId)}/objects/${encodeURIComponent(object)}/records`
-    : undefined;
+  const ws = `/workspaces/${encodeURIComponent(workspaceId)}`;
+  if (object.startsWith("custom.")) {
+    return `${ws}/objects/${encodeURIComponent(object)}/records`;
+  }
+  return Object.hasOwn(APP_LISTS, object) ? `${ws}/${APP_LISTS[object]}` : undefined;
+}
+
+/** A list's own parameters, beside its filter, by name (a job's technician): each a value, or empty for none. */
+export type ListParams = Readonly<Record<string, string | undefined>>;
+
+/** A list's own parameters given a value, in a stable order, as the rest of a query string: "&a=1&b=2", or "". */
+export function paramsOf(params: ListParams): string {
+  const given = Object.entries(params)
+    .filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== "")
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return given.length === 0 ? "" : `&${new URLSearchParams(given).toString()}`;
 }
 
 /** A list's first page as a QUERY's address asks for it: a page of 25, with its count. */

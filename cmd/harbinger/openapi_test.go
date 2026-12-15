@@ -93,7 +93,6 @@ func TestOpenAPIHouseRules(t *testing.T) {
 // object's does.
 var listsWithoutFilters = map[string]string{
 	"customers.customer": "its list moves onto filter.List with its own filterable fields, in a change of its own",
-	"fieldservice.job":   "its list moves onto filter.List with its own filterable fields, in a change of its own",
 }
 
 // objectListProblems: every object a service declares has its list (internal/filter's filter.List): a GET naming
