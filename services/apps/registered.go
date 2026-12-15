@@ -385,7 +385,7 @@ func (s *Service) administers(ctx context.Context, p auth.Principal, workspace u
 	}
 	// The request names no workspace (its path is the app's), so the edge compiled no access for this one: compile
 	// the membership's here, as the edge would for a request in it.
-	return access.Builtin(m.Role).Holds(permission), nil
+	return access.Compile(m).Holds(permission), nil
 }
 
 func (s *Service) createWorkspaceApp(ctx context.Context, in *createWorkspaceAppInput) (*appOutput, error) {

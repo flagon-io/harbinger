@@ -296,7 +296,7 @@ func (s *Service) setupPlansEndpoint(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		var saved SetupPlan
 		// No edge compiled this request's access: compile the membership's here, as the edge would.
-		manages := access.Builtin(m.Role).Holds(tenantsclient.ManageApps)
+		manages := access.Compile(m).Holds(tenantsclient.ManageApps)
 		if saved, err = s.savePlan(ctx, in.Workspace.UUID(), in.User.UUID(), manages, plan); err == nil {
 			writeJSON(w, http.StatusOK, saved)
 			return
