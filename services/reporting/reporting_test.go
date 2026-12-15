@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -117,6 +118,8 @@ func (w *world) do(c caller, method, path, body string, headers ...string) *http
 	ctx := tenancy.WithTenant(req.Context(), c.workspace)
 	ctx = auth.WithUser(ctx, c.user)
 	ctx = auth.WithMembership(ctx, auth.Membership{Workspace: c.workspace, Role: c.role})
+	// What the edge would compile from the membership, here without the edge.
+	ctx = access.WithAccess(ctx, access.Builtin(c.role))
 	rec := httptest.NewRecorder()
 	w.mux.ServeHTTP(rec, req.WithContext(ctx))
 	return rec

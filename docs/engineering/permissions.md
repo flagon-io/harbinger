@@ -456,8 +456,8 @@ Each is one pull request, with its tests.
    membership cache, so there's nothing to evict: a version published takes effect on each member's next request.
    Roles' paths name a role by its ID, or a built-in role by its key. Done. Left for later: invitations and directory
    sync give built-in roles alone; roles aren't yet exported and imported with the workspace's definitions;
-   `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8); and reporting's default
-   dashboard still asks for the admin role, until the catalog names a permission for it.
+   and `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8). Reporting's default
+   dashboard is changed with `reports.dashboard:manage-default`, which owners and admins hold.
 5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events. A team's
    grants are set whole (`PUT .../teams/{teamId}/grants`, asking for a recent sign-in) by someone who holds what it
    grants now and what it would; a team is put in another (`PATCH .../teams/{teamId}` with `parent_id`) by someone with
