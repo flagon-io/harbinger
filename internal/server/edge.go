@@ -255,9 +255,36 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 					return
 				}
 			}
+			if ctx, status, msg = withAccess(ctx, hctx.Operation()); status != 0 {
+				_ = huma.WriteErr(api, hctx, status, msg)
+				return
+			}
 			e.meter(ctx, asserted)
 		}
 		next(huma.WithContext(hctx, ctx))
+	}
+}
+
+// withAccess returns ctx carrying what the request's membership may do (access.FromContext), and refuses an operation
+// whose permission it doesn't hold: 403 naming the permission, since the caller knows the workspace exists. A
+// membership's access is its built-in role's (access.Builtin), compiled afresh each request from the membership the
+// edge just read, so a role's change takes effect as the membership's does. An operator is no member: permit let them
+// by their roles, and they carry no access.
+func withAccess(ctx context.Context, op *huma.Operation) (context.Context, int, string) {
+	m, ok := auth.MembershipFrom(ctx)
+	if !ok {
+		return ctx, 0, ""
+	}
+	a := access.Builtin(m.Role)
+	if p, ok := auth.PrincipalFrom(ctx); ok && !p.AsWorkspace() {
+		a.User = p.User
+	}
+	ctx = access.WithAccess(ctx, a)
+	switch name := httpapi.PermissionOf(op); {
+	case name == "" || name == httpapi.AnyMemberPermission || a.Holds(name):
+		return ctx, 0, ""
+	default:
+		return ctx, http.StatusForbidden, access.Refusal(name)
 	}
 }
 

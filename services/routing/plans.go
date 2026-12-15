@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -20,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/offline"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
+	routingclient "github.com/flagon-io/harbinger/services/routing/client"
 	"github.com/flagon-io/harbinger/services/routing/internal/store"
 )
 
@@ -202,6 +204,12 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	b := in.Body
 	if _, err := time.Parse(dateLayout, b.Day); err != nil {
 		return nil, invalid("body.day", "is a date, such as 2027-01-12")
+	}
+	// Planning is routing.route_plan:create, the edge's; booking what it plans at once is applying it too.
+	if b.Apply == nil || *b.Apply {
+		if err := access.Require(ctx, routingclient.ApplyRoutePlans); err != nil {
+			return nil, err
+		}
 	}
 	start, end := minutes(b.ShiftStart, "00:00"), minutes(b.ShiftEnd, "24:00")
 	if start >= end {

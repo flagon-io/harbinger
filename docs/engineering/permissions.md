@@ -9,7 +9,7 @@ reviewed: 2026-12-10
 ---
 
 This is a design, built as far as its [delivery plan](#delivery-plan) says: the catalog and every operation's
-permission are built, checked as the API starts; nothing enforces them yet. It's the third of
+permission are built, checked as the API starts, and the edge enforces them with the built-in roles. It's the third of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [how fine permissions go](../product/universal-capabilities.md#how-fine-permissions-go), the product's decision, and
 [roles and permissions](../product/universal-capabilities.md#roles-and-permissions). Every rule in
@@ -436,13 +436,20 @@ Each is one pull request, with its tests.
    conflicts; `httpapi.Permission` and `AnyMember`, and the house rule; every service's permissions declared and every
    workspace operation naming one, and tenants' `can` reading the compiled set of the three built-in roles. No
    behavior changes. Done.
-3. `feat(server)`: the edge compiling access with the membership, checking an operation's permission after the
-   workspace, `access.FromContext`, the service token carrying it, and the cache's eviction by tenants' events.
-   With it, the handlers whose one operation does what two permissions name ask `access.Can` for the second:
-   `create-route-plan` applying at once (`routing.route_plan:apply`), an invoice's status change voiding or writing
-   off and a batch issuing (`invoicing.invoice:issue`), and `create-record-batch` by each write's own action.
+3. `feat(server)`: the edge compiling each request's access from the membership it reads (the built-in role's, until
+   custom roles), carrying it in the context (`access.FromContext`), and refusing an operation whose permission it
+   doesn't hold: 403 naming the permission (`access.Refusal`). A split service's edge compiles the same set from the
+   membership its service token carries, and a role's change takes effect as the membership's does, so there's no
+   cache of its own to evict yet. The handlers whose one operation does what two permissions name ask for the second
+   with `access.Require`: `create-route-plan` applying at once (`routing.route_plan:apply`), a batch of invoices
+   issuing (`invoicing.invoice:issue`, which voiding and writing off already need as the status change's own), and
+   `create-record-batch`, each write by its own operation's permission. Done.
 4. `feat(tenants)`: custom roles: definitions, versions, publishing, the API, the security log, "nobody grants above
-   themselves", and the member's access explained.
+   themselves", and the member's access explained. The service token carries the compiled access then, and the
+   membership cache's eviction by tenants' events comes with it. The handlers that still ask a role (`auth.RoleOwner`,
+   `auth.RoleAdmin`) for what a permission names ask `access.Can` instead: ai, apps, billing, connectors, exports,
+   invoicing's settings, messaging, objects, payments, reporting, webhooks, workflows and the security log, so a
+   custom role holding the permission passes them.
 5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events
    ([what teams wait for](open-work.md#what-teams-wait-for), its first two items).
 6. `feat(database)`: the record level: `InTenant` setting the access, `AsSystem`, the migration source with its
