@@ -531,74 +531,6 @@ func (q *Queries) HeldRole(ctx context.Context, arg HeldRoleParams) (CustomersRo
 	return i, err
 }
 
-const listCustomers = `-- name: ListCustomers :many
-SELECT id, tenant_id, contact_id, kind, name, currency, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.customers c
-WHERE c.deleted_at IS NULL
-  AND (cardinality($1::uuid[]) = 0 OR c.id = ANY($1::uuid[]))
-  AND ($2::uuid IS NULL OR c.contact_id = $2::uuid
-    OR EXISTS (SELECT 1 FROM customers.roles r
-               WHERE r.customer_id = c.id AND r.contact_id = $2::uuid AND r.deleted_at IS NULL))
-  AND ($3::text IS NULL OR strpos(lower(c.name), lower($3::text)) > 0)
-  AND ($4::text IS NULL
-    OR (lower(c.name), c.id) > ($4::text, $5::uuid))
-ORDER BY lower(c.name), c.id
-LIMIT $6
-`
-
-type ListCustomersParams struct {
-	Ids       []uuid.UUID
-	ContactID *uuid.UUID
-	Q         *string
-	AfterName *string
-	AfterID   *uuid.UUID
-	RowLimit  int32
-}
-
-// By name, then ID, a page after the cursor's. contact_id finds the customers a contact holds or has a role on.
-func (q *Queries) ListCustomers(ctx context.Context, arg ListCustomersParams) ([]CustomersCustomer, error) {
-	rows, err := q.db.Query(ctx, listCustomers,
-		arg.Ids,
-		arg.ContactID,
-		arg.Q,
-		arg.AfterName,
-		arg.AfterID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CustomersCustomer
-	for rows.Next() {
-		var i CustomersCustomer
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.ContactID,
-			&i.Kind,
-			&i.Name,
-			&i.Currency,
-			&i.OwnerID,
-			&i.CustomFields,
-			&i.Version,
-			&i.CreateDigest,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.CreatedBy,
-			&i.UpdatedBy,
-			&i.DeletedAt,
-			&i.ChangeXid,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listPlaces = `-- name: ListPlaces :many
 SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude, address_id, point_precision, point_source, zone FROM customers.places
 WHERE customer_id = $1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR id > $2::uuid)
@@ -802,6 +734,7 @@ const lookupCustomers = `-- name: LookupCustomers :many
 SELECT id, tenant_id, contact_id, kind, name, currency, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.customers WHERE id = ANY($1::uuid[])
 `
 
+// By ID, in the trash or not: a lookup's, and a page of the list's.
 func (q *Queries) LookupCustomers(ctx context.Context, ids []uuid.UUID) ([]CustomersCustomer, error) {
 	rows, err := q.db.Query(ctx, lookupCustomers, ids)
 	if err != nil {

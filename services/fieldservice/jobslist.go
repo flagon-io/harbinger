@@ -45,56 +45,50 @@ var jobsTable = fields.Table{Alias: "t", Object: fieldserviceclient.JobObject.Ke
 		"customer": {Name: "customer_id"}, "priority": {Name: "priority"}, "created_at": {Name: "created_at"},
 		"updated_at": {Name: "updated_at"}}}
 
-// maxParamIDs is the most IDs one of the list's own parameters takes.
-const maxParamIDs = 100
-
 // jobParams are what the jobs' list keeps beside its filter, for what a job's fields can't say: its technician (on a
 // visit, in Scheduling), the agreement whose occurrence made it, the jobs named, and words in it.
 var jobParams = []filter.Param{
-	{Name: "technician", Example: "resource_01kc54x3swfmn9p7jcbnq7z2mv",
+	{Name: "technician", Many: true, Example: "resource_01kc54x3swfmn9p7jcbnq7z2mv",
 		Description: "Only the jobs with a visit, not cancelled, that's one of these technicians': resource_ " +
-			"TypeIDs, comma-separated.",
-		Where: func(v string, arg func(any) string) (string, error) {
-			ids, err := idsOf("resource", v)
+			"TypeIDs, repeated or comma-separated, at most 100.",
+		Where: func(v []string, arg func(any) string) (string, error) {
+			ids, err := idsOf("technician", "resource", v)
 			return "EXISTS (SELECT 1 FROM fieldservice.visits v WHERE v.tenant_id = t.tenant_id AND v.job_id = t.id " +
 				"AND v.resource_id = ANY(" + arg(ids) + "::uuid[]) AND v.status <> 'cancelled')", err
 		}},
-	{Name: "agreement_id", Example: "agreement_01kc54x3swfmn9p7jcbnq7z2mv",
-		Description: "Only the jobs these agreements' occurrences made: agreement_ TypeIDs, comma-separated.",
-		Where: func(v string, arg func(any) string) (string, error) {
-			ids, err := idsOf("agreement", v)
+	{Name: "agreement_id", Many: true, Example: "agreement_01kc54x3swfmn9p7jcbnq7z2mv",
+		Description: "Only the jobs these agreements' occurrences made: agreement_ TypeIDs, repeated or " +
+			"comma-separated, at most 100.",
+		Where: func(v []string, arg func(any) string) (string, error) {
+			ids, err := idsOf("agreement_id", "agreement", v)
 			return "t.agreement_id = ANY(" + arg(ids) + "::uuid[])", err
 		}},
-	{Name: "id", Example: "job_01kc54x3swfmn9p7jcbnq7z2mv",
-		Description: "Only these jobs: job_ TypeIDs, comma-separated, at most 100.",
-		Where: func(v string, arg func(any) string) (string, error) {
-			ids, err := idsOf("job", v)
+	{Name: "id", Many: true, Example: "job_01kc54x3swfmn9p7jcbnq7z2mv",
+		Description: "Only these jobs: job_ TypeIDs, repeated or comma-separated, at most 100.",
+		Where: func(v []string, arg func(any) string) (string, error) {
+			ids, err := idsOf("id", "job", v)
 			return "t.id = ANY(" + arg(ids) + "::uuid[])", err
 		}},
 	{Name: "q", Example: "tune-up",
 		Description: "Only the jobs whose summary or customer's name has this in it, case aside: at most 200 " +
 			"characters.",
-		Where: func(v string, arg func(any) string) (string, error) {
-			v = strings.TrimSpace(v)
-			if v == "" || len([]rune(v)) > 200 {
-				return "", errors.New("must be 1 to 200 characters")
+		Where: func(v []string, arg func(any) string) (string, error) {
+			q := strings.TrimSpace(v[0])
+			if q == "" || len([]rune(q)) > 200 {
+				return "", httpapi.Invalid("query.q", "must be 1 to 200 characters")
 			}
-			p := arg(strings.ToLower(v)) + "::text"
+			p := arg(strings.ToLower(q)) + "::text"
 			return "(strpos(lower(t.summary), " + p + ") > 0 OR strpos(lower(t.customer_name), " + p + ") > 0)", nil
 		}},
 }
 
-// idsOf reads comma-separated TypeIDs, each starting prefix_, at most maxParamIDs.
-func idsOf(prefix, v string) ([]uuid.UUID, error) {
-	parts := strings.Split(v, ",")
-	if len(parts) > maxParamIDs {
-		return nil, errors.New("may name at most 100")
-	}
-	out := make([]uuid.UUID, 0, len(parts))
-	for _, p := range parts {
-		id, err := typeid.Decode(prefix, strings.TrimSpace(p))
+// idsOf reads a parameter's TypeIDs, each starting prefix_.
+func idsOf(name, prefix string, values []string) ([]uuid.UUID, error) {
+	out := make([]uuid.UUID, 0, len(values))
+	for _, v := range values {
+		id, err := typeid.Decode(prefix, strings.TrimSpace(v))
 		if err != nil {
-			return nil, errors.New("must be " + prefix + "_ TypeIDs, comma-separated")
+			return nil, httpapi.Invalid("query."+name, "must be "+prefix+"_ TypeIDs, comma-separated")
 		}
 		out = append(out, id)
 	}
@@ -171,11 +165,10 @@ func (s *Service) related(ctx context.Context, object string) (filter.Related, e
 	switch object {
 	case fieldserviceclient.JobObject.Key:
 	case customersclient.CustomerObject.Key:
-		c, ok := s.customers.(customerIDs)
-		if !ok {
+		if s.customers == nil {
 			return filter.Related{}, filter.ErrUnreachable
 		}
-		ids = c.IDs
+		ids = s.customers.IDs
 	default:
 		return filter.Related{}, filter.ErrUnreachable
 	}

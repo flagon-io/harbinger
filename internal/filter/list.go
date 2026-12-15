@@ -121,21 +121,29 @@ type Listing[T any] struct {
 	// object it doesn't list), and its stored queries are its own. Table's Object is left empty.
 	Objects      string
 	ObjectColumn string
-	// Params are the list's own query parameters, for conditions its object's fields can't say (Param).
+	// Params are the query parameters it takes besides the shorthand's fields, each documented by the list: q, free
+	// text searched as the list says, kept apart from the filter as the playbook keeps search, or a narrowing the
+	// filter language can't say (a job's technician, read from its visits). Every door takes them in its query
+	// string, and a QUERY's stored query keeps them.
 	Params []Param
 }
 
-// Param is a query parameter a list keeps beside its filter, for a condition its object's fields can't say: a job's
-// technician, read from its visits, or its words (q), where its summary or its customer's name has them. Every door
-// takes it in its query string, a QUERY's stored query keeps it, and, like the filter, it's part of the result set's
-// identity, so a cursor is good only with it.
+// Param is a query parameter a list takes besides the shorthand's (Listing.Params), by every door. Where compiles its values
+// to a condition on the owner's table, by Table's alias, from the owner's constants, every value through arg (which
+// returns its placeholder) and never into the statement; its error, the request's (httpapi.Invalid at
+// query.<name>), refuses the request. Its values are part of the result set's identity, as a filter is, so a page's
+// cursor is good only with them.
 type Param struct {
-	// Name is the parameter's, Description and Example its documentation's.
-	Name, Description, Example string
-	// Where is the condition value asks for, on Table's alias, each value given through arg, which returns its
-	// placeholder: never written into the statement. An error is the value's problem, 422 at query.<Name>, its text
-	// the message.
-	Where func(value string, arg func(any) string) (string, error)
+	// Name is its query parameter's, snake_case, none of the list's own (limit, sort and the rest) nor a field's key.
+	Name string
+	// Description and Example document it.
+	Description string
+	Example     string
+	// Many: it may be repeated, or its values separated by commas; MaxValues the most it takes then (100 if zero).
+	// Otherwise it's given once, its value whole, commas and all.
+	Many      bool
+	MaxValues int
+	Where     func(values []string, arg func(any) string) (string, error)
 }
 
 type objectKey struct{}
@@ -234,8 +242,13 @@ func List[T any](api huma.API, l Listing[T]) {
 	get.Method = http.MethodGet
 	get.Extensions = httpapi.Object(cmp.Or(l.Objects, l.Table.Object), get.Extensions)
 	get.Description = strings.TrimSpace(get.Description + "\n\n" + doors(what))
-	get.Middlewares = append(slices.Clone(get.Middlewares), x.shorthandParams)
-	get.Parameters = append(slices.Clone(get.Parameters), x.paramDocs()...)
+	get.Middlewares = append(slices.Clone(get.Middlewares), shorthandParams)
+	for _, p := range l.Params {
+		if slices.Contains(declared, p.Name) || p.Where == nil {
+			panic("filter: " + l.Operation.OperationID + "'s parameter " + p.Name + " is the list's own, or has no Where")
+		}
+		get.Parameters = append(slices.Clone(get.Parameters), p.param())
+	}
 	if l.Objects == "" {
 		huma.Register(api, get, x.list)
 	} else {
@@ -262,8 +275,10 @@ func List[T any](api huma.API, l Listing[T]) {
 		"private, no-store`."
 	query.Extensions = maps.Clone(l.Operation.Extensions)
 	query.MaxBodyBytes = maxBody
-	query.Middlewares = append(slices.Clone(l.Operation.Middlewares), x.ownParams)
-	query.Parameters = append(slices.Clone(query.Parameters), x.paramDocs()...)
+	query.Middlewares = append(slices.Clone(l.Operation.Middlewares), x.queryParams)
+	for _, p := range l.Params {
+		query.Parameters = append(slices.Clone(query.Parameters), p.param())
+	}
 	if l.Objects == "" {
 		httpapi.RegisterQuery(api, query, x.query)
 		return
@@ -292,107 +307,112 @@ func doors(what string) string {
 		" are newest first unless `sort` says."
 }
 
+// param is p as the GET's OpenAPI documents it.
+func (p Param) param() *huma.Param {
+	schema := &huma.Schema{Type: huma.TypeString, MaxLength: new(maxParam)}
+	out := &huma.Param{Name: p.Name, In: "query", Description: p.Description, Schema: schema, Example: p.Example}
+	if p.Many {
+		out.Explode = new(true)
+		out.Schema = &huma.Schema{Type: huma.TypeArray, Items: schema, MaxItems: new(p.most())}
+		out.Example = []any{p.Example}
+	}
+	return out
+}
+
+// maxParam is the longest one value of a Param may be.
+const maxParam = 1000
+
+func (p Param) most() int {
+	if p.MaxValues > 0 {
+		return p.MaxValues
+	}
+	return 100
+}
+
+// params takes the list's own parameters (Params) out of the shorthand's conditions: their values, by name, each
+// checked against its Param's shape and compiled once, so a request they refuse never reaches the database.
+func (x *lister[T]) params(conditions url.Values) (url.Values, error) {
+	own := url.Values{}
+	for _, p := range x.Params {
+		values, ok := conditions[p.Name]
+		if !ok {
+			continue
+		}
+		delete(conditions, p.Name)
+		at := "query." + p.Name
+		if p.Many {
+			var split []string
+			for _, v := range values {
+				split = append(split, strings.Split(v, ",")...)
+			}
+			values = split
+			if len(values) > p.most() {
+				return nil, httpapi.Invalid(at, "can take at most "+strconv.Itoa(p.most())+" values")
+			}
+		} else if len(values) > 1 {
+			return nil, httpapi.Invalid(at, "can be given once")
+		}
+		for _, v := range values {
+			if len(v) > maxParam {
+				return nil, httpapi.Invalid(at, "can be at most "+strconv.Itoa(maxParam)+" characters")
+			}
+		}
+		if _, err := p.Where(values, func(any) string { return "NULL" }); err != nil {
+			return nil, err
+		}
+		own[p.Name] = values
+	}
+	return own, nil
+}
+
+// narrow is the conditions the request's own parameters compile to, ANDed, or TRUE: their values through arg.
+func (x *lister[T]) narrow(own url.Values, arg func(any) string) string {
+	conds := []string{"TRUE"}
+	for _, p := range x.Params {
+		if values, ok := own[p.Name]; ok {
+			cond, _ := p.Where(values, arg) // checked when the request was read (params)
+			conds = append(conds, "("+cond+")")
+		}
+	}
+	return strings.Join(conds, " AND ")
+}
+
 // The query parameters a list's GET declares; any other is a condition of the shorthand.
 var declared = []string{"limit", "cursor", "sort", "count", "time_zone", "as_of", "query_id"}
 
-type (
-	shorthandKey struct{}
-	paramsKey    struct{}
-)
+type shorthandKey struct{}
 
 // shorthandParams takes the GET's conditions out of the query string before Huma reads it, which refuses a parameter
-// it wasn't told of, and the workspace's fields can't be told of: the list reads them back (shorthand). The list's
-// own parameters (Params) it takes out too, for the list to read (ownParams).
-func (x *lister[T]) shorthandParams(ctx huma.Context, next func(huma.Context)) {
+// it wasn't told of, and the workspace's fields can't be told of: the list reads them back (shorthand), and its own
+// parameters from them (params).
+func shorthandParams(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
 	q := r.URL.Query()
-	conditions, own := url.Values{}, map[string]string{}
+	conditions := url.Values{}
 	for name, values := range q {
-		switch {
-		case x.param(name) != nil:
-			own[name] = strings.Join(values, ",")
-			q.Del(name)
-		case !slices.Contains(declared, name):
+		if !slices.Contains(declared, name) {
 			conditions[name] = values
 			q.Del(name)
 		}
 	}
 	r.URL.RawQuery = q.Encode()
-	c := context.WithValue(context.WithValue(ctx.Context(), shorthandKey{}, conditions), paramsKey{}, own)
-	next(huma.WithContext(ctx, c))
+	next(huma.WithContext(ctx, context.WithValue(ctx.Context(), shorthandKey{}, conditions)))
 }
 
-// ownParams takes a QUERY's own parameters (Params) out of its query string, for the list to read, as
-// shorthandParams does a GET's.
-func (x *lister[T]) ownParams(ctx huma.Context, next func(huma.Context)) {
+// queryParams takes a QUERY's own parameters (Params) out of its query string before Huma reads it, for the list to
+// read (params), as shorthandParams does a GET's; any other stays, for Huma to refuse.
+func (x *lister[T]) queryParams(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
 	q := r.URL.Query()
-	own := map[string]string{}
-	for name, values := range q {
-		if x.param(name) != nil {
-			own[name] = strings.Join(values, ",")
-			q.Del(name)
+	own := url.Values{}
+	for _, p := range x.Params {
+		if values, ok := q[p.Name]; ok {
+			own[p.Name] = values
+			q.Del(p.Name)
 		}
 	}
 	r.URL.RawQuery = q.Encode()
-	next(huma.WithContext(ctx, context.WithValue(ctx.Context(), paramsKey{}, own)))
-}
-
-// param is the list's own parameter named name, or nil.
-func (x *lister[T]) param(name string) *Param {
-	for i := range x.Params {
-		if x.Params[i].Name == name {
-			return &x.Params[i]
-		}
-	}
-	return nil
-}
-
-// paramDocs are the list's own parameters, as its operations document them.
-func (x *lister[T]) paramDocs() []*huma.Param {
-	out := make([]*huma.Param, 0, len(x.Params))
-	for _, p := range x.Params {
-		out = append(out, &huma.Param{Name: p.Name, In: "query", Description: p.Description, Example: p.Example,
-			Schema: &huma.Schema{Type: huma.TypeString, MaxLength: new(maxParam)}})
-	}
-	return out
-}
-
-// maxParam is the longest a list's own parameter's value may be.
-const maxParam = 4000
-
-// own is the request's own parameters (Params), those given with a value.
-func own(ctx context.Context) map[string]string {
-	given, _ := ctx.Value(paramsKey{}).(map[string]string)
-	out := map[string]string{}
-	for k, v := range given {
-		if v != "" {
-			out[k] = v
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// paramSQL is the conditions the request's own parameters ask for, each " AND (...)", their values through arg, in
-// the order the list declares them.
-func (x *lister[T]) paramSQL(params map[string]string, arg func(any) string) (string, error) {
-	var b strings.Builder
-	for _, p := range x.Params {
-		v, ok := params[p.Name]
-		if !ok {
-			continue
-		}
-		cond, err := p.Where(v, arg)
-		if err != nil {
-			return "", httpapi.NewError(http.StatusUnprocessableEntity, "validation failed",
-				&huma.ErrorDetail{Location: "query." + p.Name, Message: err.Error()})
-		}
-		b.WriteString(" AND (" + cond + ")")
-	}
-	return b.String(), nil
+	next(huma.WithContext(ctx, context.WithValue(ctx.Context(), shorthandKey{}, own)))
 }
 
 // ListInput is a list's GET: the page, the sort, the context and the count. Its conditions are the query string's
@@ -479,8 +499,8 @@ type request struct {
 	sort, zone, on string
 	page           httpapi.Page
 	count          bool
-	// params are the list's own parameters given (Params), by name.
-	params map[string]string
+	// own are the list's own parameters' values (Listing.Params), by name, whichever door they came by.
+	own url.Values
 	// before runs in the list's transaction, first: a QUERY's storing.
 	before func(tx pgx.Tx) error
 	// next is the link to the page after cursor.
@@ -493,9 +513,17 @@ func (x *lister[T]) list(ctx context.Context, in *ListInput) (*output[T], error)
 		return nil, err
 	}
 	conditions, _ := ctx.Value(shorthandKey{}).(url.Values)
-	params := own(ctx)
+	conditions = maps.Clone(conditions)
+	own, err := x.params(conditions)
+	if err != nil {
+		return nil, err
+	}
 	if !in.QueryID.IsZero() {
-		if len(conditions) > 0 || len(params) > 0 || in.Sort != "" || in.TimeZone != "" || in.AsOf != "" {
+		if len(own) > 0 {
+			return nil, httpapi.Invalid("query.query_id",
+				"A stored query carries its own filter and sort: send query_id with no other parameter.")
+		}
+		if len(conditions) > 0 || in.Sort != "" || in.TimeZone != "" || in.AsOf != "" {
 			return nil, httpapi.Invalid("query.query_id",
 				"A stored query carries its own filter and sort: send query_id with no other filter, sort, time_zone or as_of.")
 		}
@@ -503,7 +531,7 @@ func (x *lister[T]) list(ctx context.Context, in *ListInput) (*output[T], error)
 	}
 	raw, names := shorthand(conditions, d.Object)
 	rq := request{raw: raw, sortAt: "query.sort", sort: in.Sort, zone: in.TimeZone, on: in.AsOf, page: in.Page,
-		count: in.Count, params: params}
+		count: in.Count, own: own}
 	rq.at = func(path string) string {
 		switch path {
 		case "time_zone", "as_of":
@@ -533,8 +561,13 @@ func (x *lister[T]) query(ctx context.Context, in *QueryInput) (*output[T], erro
 	if len(raw) == 0 || raw.Kind() == 'n' {
 		raw = jsontext.Value(`{"and":[]}`)
 	}
+	given, _ := ctx.Value(shorthandKey{}).(url.Values)
+	own, err := x.params(maps.Clone(given))
+	if err != nil {
+		return nil, err
+	}
 	rq := request{raw: raw, at: bodyAt, sortAt: "body.sort", sort: in.Body.Sort, zone: in.Body.TimeZone,
-		on: in.Body.AsOf, page: in.Page, count: in.Count, params: own(ctx)}
+		on: in.Body.AsOf, page: in.Page, count: in.Count, own: own}
 	id, canonical, err := x.identity(rq)
 	if err != nil {
 		return nil, err
@@ -573,7 +606,7 @@ func (x *lister[T]) stored(ctx context.Context, d Definition, in *ListInput) (*o
 		return nil, err
 	}
 	rq := request{raw: q.Filter, at: bodyAt, sortAt: "body.sort", sort: q.Sort, zone: q.TimeZone, on: q.AsOf,
-		page: in.Page, count: in.Count, params: q.Params}
+		page: in.Page, count: in.Count, own: q.Params}
 	rq.next = func(cursor string) string {
 		return httpapi.PageLink(ctx, "", x.pageQuery(in.QueryID, cursor, in.Page, in.Count))
 	}
@@ -640,17 +673,21 @@ func (x *lister[T]) related(ctx context.Context) func(object string) (Related, e
 
 // stored is a stored query: the query normalized, with its defaults, as its ID is the hash of.
 type stored struct {
-	Filter   jsontext.Value    `json:"filter"`
-	Sort     string            `json:"sort"`
-	TimeZone string            `json:"time_zone"`
-	AsOf     string            `json:"as_of"`
-	Params   map[string]string `json:"params,omitzero"`
+	Filter   jsontext.Value `json:"filter"`
+	Sort     string         `json:"sort"`
+	TimeZone string         `json:"time_zone"`
+	AsOf     string         `json:"as_of"`
+	// Params are the list's own parameters (Listing.Params), part of its identity.
+	Params url.Values `json:"params,omitzero"`
 }
 
 // normalized is rq's query with its defaults, in one form: the filter's members ordered, its whitespace gone, its
 // numbers as they were written.
 func (x *lister[T]) normalized(rq request) (stored, error) {
-	q := stored{Filter: rq.raw.Clone(), Sort: rq.sort, TimeZone: rq.zone, AsOf: rq.on, Params: rq.params}
+	q := stored{Filter: rq.raw.Clone(), Sort: rq.sort, TimeZone: rq.zone, AsOf: rq.on}
+	if len(rq.own) > 0 {
+		q.Params = rq.own
+	}
 	if q.Sort == "" {
 		q.Sort = x.Sort
 	}
@@ -754,8 +791,7 @@ type statement struct {
 	width int
 }
 
-func (x *lister[T]) statement(c Checked, keys []key, idDesc bool, after *cursor, limit int,
-	params map[string]string) statement {
+func (x *lister[T]) statement(c Checked, own url.Values, keys []key, idDesc bool, after *cursor, limit int) statement {
 	var st statement
 	arg := func(v any) string {
 		st.args = append(st.args, v)
@@ -787,8 +823,8 @@ func (x *lister[T]) statement(c Checked, keys []key, idDesc bool, after *cursor,
 	where, fargs := c.SQL(x.Table, len(st.args)+1)
 	st.args = append(st.args, fargs...)
 	conds := []string{"(" + x.base() + ")", where}
-	if own, _ := x.paramSQL(params, arg); own != "" {
-		conds = append(conds, strings.TrimPrefix(own, " AND "))
+	if len(own) > 0 {
+		conds = append(conds, x.narrow(own, arg))
 	}
 	if after != nil {
 		beyond := func(desc bool) string {
@@ -860,9 +896,6 @@ func (x *lister[T]) run(ctx context.Context, d Definition, rq request) (*output[
 	if sort == "" {
 		sort = x.Sort
 	}
-	if _, err := x.paramSQL(rq.params, func(any) string { return "NULL" }); err != nil {
-		return nil, err
-	}
 	keys, idDesc, err := sorts(d.Object, a, sort)
 	if err != nil {
 		return nil, httpapi.NewError(http.StatusUnprocessableEntity, "validation failed",
@@ -893,7 +926,7 @@ func (x *lister[T]) run(ctx context.Context, d Definition, rq request) (*output[
 	if limit == 0 {
 		limit = httpapi.DefaultLimit
 	}
-	st := x.statement(c, keys, idDesc, after, limit+1, rq.params)
+	st := x.statement(c, rq.own, keys, idDesc, after, limit+1)
 	var rows []row
 	var total string
 	var shown []T
@@ -924,10 +957,13 @@ func (x *lister[T]) run(ctx context.Context, d Definition, rq request) (*output[
 		}
 		if rq.count {
 			where, args := c.SQL(x.Table, 1)
-			mine, _ := x.paramSQL(rq.params, func(v any) string {
-				args = append(args, v)
-				return "$" + strconv.Itoa(len(args))
-			})
+			mine := ""
+			if len(rq.own) > 0 {
+				mine = " AND " + x.narrow(rq.own, func(v any) string {
+					args = append(args, v)
+					return "$" + strconv.Itoa(len(args))
+				})
+			}
 			alias := pgx.Identifier{x.Table.Alias}.Sanitize()
 			var n int
 			if err := tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM "+x.From+" "+alias+" WHERE ("+x.base()+

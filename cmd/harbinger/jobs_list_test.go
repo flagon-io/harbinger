@@ -49,8 +49,8 @@ func newJobsWorld(t *testing.T, a *platformAPI, w seed.Workspace) *jobsWorld {
 	j.technician = a.created(owner.Token, j.base+"/resources", `{"name":"Morgan Hale","calendar":{"zone":`+
 		`"America/New_York","weekly":{"mon":`+hours+`,"tue":`+hours+`,"wed":`+hours+`,"thu":`+hours+`,"fri":`+hours+
 		`},"exceptions":[]}}`)
-	for i, name := range []string{"Avery Sample", "Blake Example"} {
-		contact := a.created(owner.Token, j.base+"/contacts", `{"kind":"person","name":"`+name+`"}`)
+	for i, c := range [][2]string{{"person", "Avery Sample"}, {"organization", "Blake Example"}} {
+		contact := a.created(owner.Token, j.base+"/contacts", `{"kind":"`+c[0]+`","name":"`+c[1]+`"}`)
 		j.customers[i] = a.created(owner.Token, j.base+"/customers", `{"contact_id":"`+contact+`","currency":"USD"}`)
 		j.places[i] = a.created(owner.Token, j.base+"/customers/"+j.customers[i]+"/places", `{"label":"Home",`+
 			`"address":{"country":"US","lines":["10 Sample Street"],"locality":"Wilmington","region":"DE",`+
@@ -228,9 +228,24 @@ func TestJobsListThroughTheFilter(t *testing.T) {
 			[]string{"Alpha", "Charlie"}},
 		{"words", http.MethodGet, "/jobs?q=LPH", "", []string{"Alpha"}},
 		{"a customer's name", http.MethodGet, "/jobs?q=blake", "", []string{"Charlie"}},
+		{"an organization's, through its customer", httpapi.QueryMethod, "/jobs", `{"filter": {"field":
+			"customer.kind", "op": "eq", "value": "organization"}}`, []string{"Charlie"}},
+		{"a person's, through its customer", httpapi.QueryMethod, "/jobs", `{"filter": {"and": [{"field":
+			"customer.kind", "op": "eq", "value": "person"}, {"field": "status", "op": "neq", "value": "cancelled"}]},
+			"sort": "summary"}`, []string{"Alpha", "Bravo", "Echo"}},
+		{"through its customer's name, and words", httpapi.QueryMethod, "/jobs?q=a", `{"filter": {"field":
+			"customer.name", "op": "contains", "value": "avery"}, "sort": "summary"}`,
+			[]string{"Alpha", "Bravo", "Delta", "Echo"}},
 	} {
 		if got := summaries(t, acme.send(c.method, c.path, c.body)); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.what, got, c.want)
+		}
+	}
+	// The count is of what the list's own parameters keep, by either door.
+	for _, rec := range []*httptest.ResponseRecorder{acme.send(http.MethodGet, "/jobs?q=LPH&count=true", ""),
+		acme.send(httpapi.QueryMethod, "/jobs?q=blake&count=true", `{}`)} {
+		if got, want := rec.Header().Get("Total-Count"), "1"; got != want || len(summaries(t, rec)) != 1 {
+			t.Errorf("Total-Count %q with q, want %q", got, want)
 		}
 	}
 	// A technician's stored query keeps its technician.
@@ -274,6 +289,10 @@ func TestJobsListThroughTheFilter(t *testing.T) {
 	}
 	if got := summaries(t, acme.send(http.MethodGet, "/jobs?id="+theirs.ID.String(), "")); len(got) != 0 {
 		t.Errorf("globex's job by ID, in acme: %v", got)
+	}
+	if got := summaries(t, globex.send(httpapi.QueryMethod, "/jobs", `{"filter": {"field": "customer.kind",
+		"op": "eq", "value": "person"}}`)); !slices.Equal(got, []string{"Theirs"}) {
+		t.Errorf("globex's jobs through its customers: %v", got)
 	}
 	if rec := acme.send(http.MethodGet, globex.base+"/jobs", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("globex's jobs, by acme's owner: %d", rec.Code)

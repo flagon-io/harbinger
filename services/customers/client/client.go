@@ -1,6 +1,7 @@
 // Package client is the customers service's client, for other services: its internal endpoints, over HTTP
 // (internal/rpc), in process or remote. It holds the endpoints' wire format, which the service answers in. Sales
-// checks a deal's customer through it; apps that work at a customer's places (jobs, visits) read the places here.
+// checks a deal's customer through it; apps that work at a customer's places (jobs, visits) read the places here;
+// and a list in another service reaches customers' records for a related condition through IDs.
 package client
 
 import (
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/typeid"
 )
@@ -126,6 +128,12 @@ func (c *Client) Lookup(ctx context.Context, workspace uuid.UUID, ids []uuid.UUI
 		out[cu.ID.UUID()] = cu
 	}
 	return out, nil
+}
+
+// IDs answers another service's list about customers, for a related condition (filter.IDsQuery), as the caller in
+// ctx: what a list reaching customers from another service is given (filter.Related's IDs).
+func (c *Client) IDs(ctx context.Context, q filter.IDsQuery) ([]uuid.UUID, error) {
+	return filter.RemoteIDs(c.rpc)(ctx, q)
 }
 
 // Places finds the workspace's places of ids, and every place of customers, at most MaxLookup of each.

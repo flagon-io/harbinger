@@ -677,8 +677,7 @@ Each is one pull request, with its tests.
 4. With the event spine's producer side ([its plan](events.md#delivery-plan)): the `record.*` and definition events
    recorded, the directory fed by every owner's events, `on_delete`, the trash's purge and `record.period_started`.
 5. With [the filter language](open-work.md#the-foundations-designs): every list filtering and sorting by the index
-   table. Notes', custom objects' and jobs' lists do, jobs taking a workspace's fields too; the customers' list comes
-   next.
+   table. Notes', custom objects', customers' and jobs' lists do, jobs taking a workspace's fields too.
 6. With the expression language and files: `formula`, `rollup` and `file` definable.
 
 ## Decided, and when to revisit

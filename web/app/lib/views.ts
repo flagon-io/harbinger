@@ -257,21 +257,26 @@ export function valueOf(record: Record<string, unknown>, key: string): unknown {
   return record[key];
 }
 
-/** The lists of an app's objects that take the filter language, by object, each at its path in a workspace. */
-const APP_LISTS: Readonly<Record<string, string>> = {
+/**
+ * The lists of an app's objects that take the filter language, by object key: each its resource under the workspace.
+ * An object joins as its app's list comes onto it.
+ */
+export const APP_LISTS: Readonly<Record<string, string>> = {
+  "customers.customer": "customers",
   "fieldservice.job": "jobs",
 };
 
 /**
- * Where an object's list is, in a workspace: a workspace's own object's records, or an app's object's own list once it
- * takes the filter language (APP_LISTS).
+ * Where an object's list is, in a workspace: a workspace's own object's records, or an app's list that takes the
+ * filter language (APP_LISTS). Any other object's has none here yet.
  */
 export function listPathOf(workspaceId: string, object: string): string | undefined {
   const ws = `/workspaces/${encodeURIComponent(workspaceId)}`;
   if (object.startsWith("custom.")) {
     return `${ws}/objects/${encodeURIComponent(object)}/records`;
   }
-  return Object.hasOwn(APP_LISTS, object) ? `${ws}/${APP_LISTS[object]}` : undefined;
+  const resource = Object.hasOwn(APP_LISTS, object) ? APP_LISTS[object] : undefined;
+  return resource ? `${ws}/${resource}` : undefined;
 }
 
 /** A list's own parameters, beside its filter, by name (a job's technician): each a value, or empty for none. */

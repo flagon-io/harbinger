@@ -52,6 +52,7 @@ export function ObjectList({
   myTeams,
   rowActions,
   params = {},
+  recordHref,
 }: {
   workspaceId: string;
   object: ObjectDef;
@@ -69,6 +70,8 @@ export function ObjectList({
   rowActions?: (record: ListRecord) => ReactNode;
   /** The list's own parameters, beside its filter (a job's technician): they narrow whatever it shows, a view too. */
   params?: ListParams;
+  /** Where a record's own page is, when it has one: its name links there. */
+  recordHref?: (record: ListRecord) => string;
 }) {
   const makeId = () => crypto.randomUUID();
   const [views, setViews] = useState<View[]>([...initialViews]);
@@ -269,6 +272,7 @@ export function ObjectList({
           columns={state.columns}
           directory={directory}
           complete={!page.next}
+          recordHref={recordHref}
         />
       ) : (
         <RecordsTable
@@ -277,6 +281,7 @@ export function ObjectList({
           columns={state.columns}
           directory={directory}
           rowActions={rowActions}
+          recordHref={recordHref}
         />
       )}
       {page.ok && page.next && (

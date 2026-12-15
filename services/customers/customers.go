@@ -39,6 +39,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/geo"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -148,14 +149,7 @@ func (s *Service) Register(api huma.API) {
 			"create again answers the customer as it is (200), a different one with that ID is 409. Send an " +
 			"`Idempotency-Key` to retry safely. Answers the customer, its path in `Location`.",
 	}), s.createCustomer)
-	huma.Register(api, reg(huma.Operation{
-		OperationID: "list-customers", Method: http.MethodGet, Path: customers,
-		Extensions: httpapi.Permission("customers.customer:read"),
-		Summary:    "List customers",
-		Description: "The workspace's customers, by name (A to Z), a page at a time, the next page's URL in `Link`. " +
-			"`q` finds names containing it, case aside; `contact_id` keeps the customers that contact holds or " +
-			"has a role on; `id`, repeated, fetches up to 100 by ID. Changes nothing.",
-	}), s.listCustomers)
+	filter.List(api, s.list())
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-customer-changes", Method: http.MethodGet, Path: customers + "/changes",
 		Extensions: httpapi.Permission("customers.customer:read"),
@@ -379,19 +373,6 @@ type customerOutput struct {
 	Body     Customer
 }
 
-type listCustomersInput struct {
-	httpapi.InWorkspace
-	httpapi.Page
-	Q         string   `query:"q" maxLength:"100" doc:"Finds names containing it, case aside." example:"bright"`
-	ContactID string   `query:"contact_id" doc:"Only the customers this contact holds or has a role on." example:"contact_01kc5d0ksweqhgkcb9mqsmyq4v"`
-	ID        []string `query:"id,explode" maxItems:"100" doc:"Only these customers, by ID: repeat it, up to 100." example:"customer_01kc5d0ksweqhgkcb9mqsmyq4v"`
-}
-
-type listCustomersOutput struct {
-	Link string     `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
-	Body []Customer `nullable:"false"`
-}
-
 type customerInput struct {
 	httpapi.InWorkspace
 	CustomerID typeid.CustomerID `path:"customerId" doc:"The customer's ID."`
@@ -519,59 +500,6 @@ func (s *Service) createCustomer(ctx context.Context, in *createCustomerInput) (
 	}
 	return &customerOutput{Status: status, Location: workspacePath(tenant) + "/customers/" + out.ID.String(),
 		ETag: httpapi.VersionTag(out.Version), Body: out}, nil
-}
-
-func (s *Service) listCustomers(ctx context.Context, in *listCustomersInput) (*listCustomersOutput, error) {
-	var after struct {
-		Name string    `json:"n"`
-		ID   uuid.UUID `json:"i"`
-	}
-	ok, err := in.After(ctx, &after)
-	if err != nil {
-		return nil, err
-	}
-	params := store.ListCustomersParams{RowLimit: in.Fetch(), Ids: []uuid.UUID{}}
-	if ok {
-		params.AfterName, params.AfterID = &after.Name, &after.ID
-	}
-	if q := strings.TrimSpace(in.Q); q != "" {
-		params.Q = &q
-	}
-	if in.ContactID != "" {
-		c, err := typeid.Parse[typeid.ContactID](in.ContactID)
-		if err != nil {
-			return nil, httpapi.Invalid("query.contact_id", "must be a contact ID")
-		}
-		params.ContactID = new(c.UUID())
-	}
-	for i, raw := range in.ID {
-		id, err := typeid.Parse[typeid.CustomerID](raw)
-		if err != nil {
-			return nil, httpapi.Invalid("query.id["+strconv.Itoa(i)+"]", "must be a customer ID")
-		}
-		params.Ids = append(params.Ids, id.UUID())
-	}
-	var rows []store.CustomersCustomer
-	var link string
-	err = s.read(ctx, func(q *store.Queries) (err error) {
-		rows, err = q.ListCustomers(ctx, params)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	rows, link, err = httpapi.Paginate(ctx, in.Page, rows, func(c store.CustomersCustomer) any {
-		after.Name, after.ID = strings.ToLower(c.Name), c.ID
-		return after
-	})
-	if err != nil {
-		return nil, err
-	}
-	out, err := mapAll(rows, toCustomer)
-	if err != nil {
-		return nil, err
-	}
-	return &listCustomersOutput{Link: link, Body: out}, nil
 }
 
 func (s *Service) customerChanges(ctx context.Context, in *changesInput) (*customerChangesOutput, error) {
@@ -1350,10 +1278,13 @@ var (
 	errNoPlace    = huma.Error404NotFound("There's no such place.")
 )
 
-// Internal is the service's internal handler, for other services through its client, and its part of a workspace's
-// export and import, by the contract every part keeps (internal/export).
+// Internal is the service's internal handler, for other services through its client: their lookups, their lists'
+// related conditions on customers, answered as their caller (filter.ServeIDs), and its part of a workspace's export
+// and import, by the contract every part keeps (internal/export).
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("POST "+filter.IDsPath, filter.ServeIDs(map[string]filter.IDs{
+		customersclient.CustomerObject.Key: s.list().Answer}))
 	mux.HandleFunc("POST "+customersclient.LookupsPath, s.lookupEndpoint)
 	mux.HandleFunc("POST "+customersclient.PlaceLookupsPath, s.placeLookupEndpoint)
 	kinds := s.exportKinds()

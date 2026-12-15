@@ -63,11 +63,13 @@ var migrations embed.FS
 
 // The services it reads and books through, by their clients.
 type (
-	// Customers is the Customers app's client: who the customer is and where its places are.
+	// Customers is the Customers app's client: who the customer is and where its places are, and which customers
+	// match a filter, for a job's filter reaching its customer's fields (customer.<field>).
 	Customers interface {
 		Lookup(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]customersclient.Customer,
 			error)
 		Places(ctx context.Context, workspace uuid.UUID, ids, customers []uuid.UUID) ([]customersclient.Place, error)
+		IDs(ctx context.Context, q filter.IDsQuery) ([]uuid.UUID, error)
 	}
 	// Catalog is the Catalog's client: what a line sells, and its price.
 	Catalog interface {
@@ -87,11 +89,6 @@ type (
 	// workspace's own, and those of the objects its references reach.
 	Definitions interface {
 		Schema(ctx context.Context, workspace uuid.UUID, object string) (objectsclient.Schema, error)
-	}
-	// customerIDs is the Customers app's client once it answers other services' lists about its customers
-	// (filter.RemoteIDs): a job's filter then reaches its customer's fields (customer.<field>).
-	customerIDs interface {
-		IDs(ctx context.Context, q filter.IDsQuery) ([]uuid.UUID, error)
 	}
 )
 

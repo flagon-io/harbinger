@@ -4,7 +4,7 @@ import { type ActionResult, failure } from "@/app/(account)/settings/_settings/a
 import { api } from "@/lib/api";
 import type { FilterNode } from "@/lib/filters";
 import { idempotencyHeader } from "@/lib/forms";
-import { type ObjectDef, type ObjectRecord, recordName } from "@/lib/objects";
+import { type ObjectDef, displayValue } from "@/lib/objects";
 import {
   type ListParams,
   type OwnerKind,
@@ -16,6 +16,7 @@ import {
   listPathOf,
   pageOf,
   paramsOf,
+  valueOf,
   viewChangeMessage,
   viewRecordsPath,
 } from "@/lib/views";
@@ -140,8 +141,9 @@ export async function deleteView(workspaceId: string, viewId: string): Promise<A
 }
 
 /**
- * The records a reference field can point at, for its condition's choices: the newest hundred of a workspace's own
- * object, by name. Another object's records are its app's to list, so a condition on one takes an ID.
+ * The records a reference field can point at, for its condition's choices: the first hundred in its list's own order
+ * (a workspace's own object's newest, customers by name), each by its name, wherever its list puts it. An object
+ * whose list isn't here takes an ID.
  */
 export async function referenceChoices(
   workspaceId: string,
@@ -153,10 +155,15 @@ export async function referenceChoices(
   }
   const [def, records] = await Promise.all([
     api<ObjectDef>("GET", `/workspaces/${encodeURIComponent(workspaceId)}/objects/${encodeURIComponent(object)}`),
-    api<ObjectRecord[]>("GET", `${path}?limit=100`),
+    api<ListRecord[]>("GET", `${path}?limit=100`),
   ]);
   if (!def.ok || !records.ok) {
     return undefined;
   }
-  return records.data.map((r) => ({ id: r.id, label: recordName(def.data, r) }));
+  const named = def.data.fields.find((f) => f.key === def.data.display_field);
+  return records.data.map((r) => ({
+    id: r.id,
+    label:
+      displayValue(named, valueOf(r, def.data.display_field)) || (typeof r.number === "string" && r.number) || r.id,
+  }));
 }

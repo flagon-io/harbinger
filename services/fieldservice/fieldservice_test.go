@@ -17,6 +17,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -52,6 +53,11 @@ func (c *customers) Lookup(_ context.Context, ws uuid.UUID, ids []uuid.UUID) (ma
 		}
 	}
 	return out, nil
+}
+
+// IDs answers no filter: these tests' jobs don't filter by their customer's fields.
+func (c *customers) IDs(context.Context, filter.IDsQuery) ([]uuid.UUID, error) {
+	return nil, filter.ErrUnreachable
 }
 
 func (c *customers) Places(_ context.Context, ws uuid.UUID, ids, _ []uuid.UUID) ([]customersclient.Place, error) {
