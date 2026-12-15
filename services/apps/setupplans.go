@@ -57,8 +57,8 @@ func (s *Service) registerSetup(api huma.API) {
 	tags := []string{"Setup"}
 	huma.Register(api, huma.Operation{
 		OperationID: "create-setup-recommendation", Method: http.MethodPost, Path: recommendationsPath, Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Recommend a setup",
+		Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
+		Summary: "Recommend a setup",
 		Description: "The official catalog's recommendation for the interview's answers: the bundles that fit, best " +
 			"first, at most three, and apps beside them, each with a one-line reason. Deterministic, from the " +
 			"catalog's own data: the same answers get the same recommendation, with the assistant or without it. " +
@@ -67,14 +67,14 @@ func (s *Service) registerSetup(api huma.API) {
 	}, s.recommend)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-setup-plan", Method: http.MethodGet, Path: setupPlanPath, Tags: tags,
-		Security:    auth.SessionOnly(),
+		Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
 		Summary:     "Get the workspace's setup plan",
 		Description: "What the workspace chose to start with. Any member may read it. 404 until one is saved.",
 	}, s.getPlan)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-setup-plan", Method: http.MethodPut, Path: setupPlanPath, Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Save the workspace's setup plan",
+		Security: auth.SessionOnly(), Extensions: httpapi.Permission("apps:manage"),
+		Summary: "Save the workspace's setup plan",
 		Description: "Saves what the workspace starts with, replacing any plan it had: its owners and admins only " +
 			"(403 for anyone else). Bundles and apps are the official catalog's, by slug; one it doesn't have is " +
 			"422. Nothing is installed: the plan is kept, and shown on the workspace's overview. Recorded in the " +

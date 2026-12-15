@@ -12,6 +12,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -119,15 +120,16 @@ func (whoService) Register(api huma.API) {
 		Description: "For a test.", Extensions: httpapi.Tool()}, who)
 	huma.Register(api, huma.Operation{OperationID: "get-workspace-who", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/who", Security: auth.User(scope.WorkspacesRead), Summary: "Who, in a workspace",
-		Description: "For a test.", Extensions: httpapi.Tool()},
+		Description: "For a test.", Extensions: httpapi.AnyMember(httpapi.Tool())},
 		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
 	huma.Register(api, huma.Operation{OperationID: "get-pipeline-who", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/pipeline/who", Security: auth.User(scope.WorkspacesRead),
-		Summary: "Who, in an app", Description: "For a test.", Extensions: httpapi.App("pipeline")},
+		Summary: "Who, in an app", Description: "For a test.", Extensions: httpapi.App("pipeline", httpapi.AnyMember())},
 		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
 	huma.Register(api, huma.Operation{OperationID: "get-workspace-member-who", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/members/who", Security: auth.Workspace(scope.MembersRead),
-		Summary: "Who, in a workspace, or the workspace itself", Description: "For a test."},
+		Summary: "Who, in a workspace, or the workspace itself", Description: "For a test.",
+		Extensions: httpapi.AnyMember()},
 		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
 }
 
@@ -281,6 +283,61 @@ func (undeclaredService) Register(api huma.API) {
 		Path: "/workspaces/{workspaceId}/open", Summary: "Open", Description: "For a test."},
 		func(context.Context, *wsInput) (*struct{}, error) { return nil, nil })
 }
+
+// Every operation under a workspace names the permission it needs, or says any member may call it; the permission is
+// one a service declared, its scope is the one the operation's tokens need, and nothing outside a workspace names one.
+func TestWorkspaceOperationsNameAPermission(t *testing.T) {
+	t.Parallel()
+	type wsInput = struct{ httpapi.InWorkspace }
+	for name, op := range map[string]huma.Operation{
+		"none": {Path: "/workspaces/{workspaceId}/open", Security: auth.User(scope.TeamsRead)},
+		"undeclared": {Path: "/workspaces/{workspaceId}/open", Security: auth.User(scope.TeamsRead),
+			Extensions: httpapi.Permission("nobody:declared")},
+		"another scope": {Path: "/workspaces/{workspaceId}/open", Security: auth.User(scope.TeamsRead),
+			Extensions: httpapi.Permission(testPermission)},
+		"outside a workspace": {Path: "/open", Security: auth.User(scope.TeamsRead),
+			Extensions: httpapi.AnyMember()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if recover() == nil {
+					t.Errorf("an operation naming %s was registered", name)
+				}
+			}()
+			op.OperationID, op.Method, op.Summary, op.Description = "get-open", http.MethodGet, "Open", "For a test."
+			New(discard(), testConfig, Edge{}, oneOperation{op: op, handler: func(context.Context, *wsInput) (*struct{}, error) {
+				return nil, nil
+			}})
+		})
+	}
+	// Its permission, with the operation's own scope: it starts.
+	op := huma.Operation{OperationID: "get-open", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/open",
+		Summary: "Open", Description: "For a test.", Security: auth.User(scope.TeamsWrite),
+		Extensions: httpapi.Permission(testPermission)}
+	New(discard(), testConfig, Edge{}, oneOperation{op: op, handler: func(context.Context, *wsInput) (*struct{}, error) {
+		return nil, nil
+	}})
+}
+
+// testPermission is a permission declared for the house rules' tests, with teams' write scope.
+const testPermission = "servertest.thing:edit"
+
+func init() {
+	access.Register(access.Permission{Name: testPermission, Description: "Edit things, for a test.",
+		Scope: scope.TeamsWrite, Object: "servertest.thing", Action: access.Edit, Members: access.All,
+		Admins: access.All})
+}
+
+// oneOperation is a service with one operation, for the house rules' tests.
+type oneOperation struct {
+	op      huma.Operation
+	handler func(context.Context, *struct{ httpapi.InWorkspace }) (*struct{}, error)
+}
+
+func (oneOperation) Name() string            { return "undeclared" }
+func (oneOperation) Migrations() fs.FS       { return nil }
+func (o oneOperation) Register(api huma.API) { huma.Register(api, o.op, o.handler) }
 
 // The document declares a scheme for each kind of credential, and which operations need a caller: those declaring
 // it, and no others, with the scopes a token needs.

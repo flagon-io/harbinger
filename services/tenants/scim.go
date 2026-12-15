@@ -70,7 +70,7 @@ func (s *Service) Routes(mux service.Mux) {
 func (s *Service) registerSCIMTokens(api huma.API, tags []string) {
 	path := "/workspaces/{workspaceId}/scim-tokens"
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-scim-tokens", Security: auth.SessionOnly(),
+		OperationID: "list-workspace-scim-tokens", Extensions: httpapi.Permission("domains:see"), Security: auth.SessionOnly(),
 		Method: http.MethodGet, Path: path, Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "List a workspace's directory sync tokens",
@@ -78,7 +78,7 @@ func (s *Service) registerSCIMTokens(api huma.API, tags []string) {
 			"newest first, for its owners and admins: never a token itself, only its `hint`. At most five.",
 	}, s.listSCIMTokens)
 	huma.Register(api, httpapi.RecentSignIn(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-scim-token", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-scim-token", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: path, Tags: tags,
 		Middlewares:   httpapi.NoStore(),
 		DefaultStatus: http.StatusCreated,
@@ -90,7 +90,7 @@ func (s *Service) registerSCIMTokens(api huma.API, tags []string) {
 			"Its making is in the workspace's security log.",
 	}, idempotency.WithoutField("token"))), s.createSCIMToken)
 	huma.Register(api, huma.Operation{
-		OperationID: "delete-workspace-scim-token", Security: auth.SessionOnly(),
+		OperationID: "delete-workspace-scim-token", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodDelete, Path: path + "/{scimTokenId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Revoke a directory sync token",

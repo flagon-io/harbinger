@@ -104,7 +104,7 @@ func (s *Service) registerPlans(api huma.API, tags []string) {
 			"counted, each meter's monthly allowance, and what happens past an allowance (`unlimited`, `pause` or " +
 			"`bill`). Every check the API makes asks these. Where the installation doesn't bill, every limit and " +
 			"allowance is null: unlimited. A workspace over a limit keeps what it has; only adding more is refused.",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 	}, s.getEntitlements)
 }
 

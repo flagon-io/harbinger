@@ -41,7 +41,7 @@ func (s *Service) registerConnections(api huma.API) {
 	read, write := auth.User(scope.ConnectionsRead), auth.User(scope.ConnectionsWrite)
 	s.registerCatalog(api)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-connections", Security: read, Extensions: httpapi.Tool(),
+		OperationID: "list-workspace-connections", Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method: http.MethodGet, Path: connections, Tags: tags,
 		Summary: "List connections",
 		Description: "The workspace's connections to other systems, newest first: for owners and admins every one, " +
@@ -53,7 +53,7 @@ func (s *Service) registerConnections(api huma.API) {
 			"100 at most), and the next page's URL in `Link`.",
 	}, s.listConnections)
 	huma.Register(api, huma.Operation{
-		OperationID: "get-workspace-connection", Security: read, Extensions: httpapi.Tool(),
+		OperationID: "get-workspace-connection", Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method: http.MethodGet, Path: connections + "/{connectionId}", Tags: tags,
 		Summary: "Get a connection",
 		Description: "One connection: its connector, its account, how it stands (`health`, `last_error` saying why " +
@@ -62,7 +62,7 @@ func (s *Service) registerConnections(api huma.API) {
 	}, s.getConnection)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-connection-changes", Security: read,
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Method:     http.MethodGet, Path: connections + "/changes", Tags: tags,
 		Summary: "List changes to connections",
 		Description: "Every connection the caller may see that changed after `cursor`, disconnected ones included as " +
@@ -73,7 +73,8 @@ func (s *Service) registerConnections(api huma.API) {
 	}, s.connectionChanges)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-connection-request", Security: auth.SessionOnly(),
-		Method: http.MethodPost, Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/connection-requests", Tags: tags,
+		Extensions: httpapi.AnyMember(),
+		Method:     http.MethodPost, Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/connection-requests", Tags: tags,
 		Middlewares:   httpapi.NoStore(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Start connecting an account",
@@ -87,7 +88,8 @@ func (s *Service) registerConnections(api huma.API) {
 	}), s.requestConnection)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-connection-callback", Security: auth.SessionOnly(),
-		Method: http.MethodPost, Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/connection-callbacks", Tags: tags,
+		Extensions: httpapi.AnyMember(),
+		Method:     http.MethodPost, Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/connection-callbacks", Tags: tags,
 		Middlewares:   httpapi.NoStore(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Finish connecting an account",
@@ -99,7 +101,7 @@ func (s *Service) registerConnections(api huma.API) {
 	}), s.callback)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-workspace-connection", Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method:     http.MethodDelete, Path: connections + "/{connectionId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Disconnect a connection",
@@ -110,7 +112,7 @@ func (s *Service) registerConnections(api huma.API) {
 			"have refuses it (412) if the connection changed since. Idempotent: one already disconnected is 204.",
 	}), s.deleteConnection)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-connection-sync", Security: write, Extensions: httpapi.Tool(),
+		OperationID: "create-workspace-connection-sync", Security: write, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method: http.MethodPost, Path: connections + "/{connectionId}/syncs", Tags: tags,
 		DefaultStatus: http.StatusAccepted,
 		Summary:       "Sync a connection now",
@@ -120,8 +122,9 @@ func (s *Service) registerConnections(api huma.API) {
 			"member it's theirs.",
 	}), s.syncNow)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-connection-activity", Security: read, Extensions: httpapi.Tool(),
-		Method: http.MethodGet, Path: connections + "/{connectionId}/activities", Tags: tags,
+		OperationID: "list-workspace-connection-activity", Security: read,
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
+		Method:     http.MethodGet, Path: connections + "/{connectionId}/activities", Tags: tags,
 		Summary: "List a connection's recent activity",
 		Description: "What the connection did lately, newest first (why did sync fail?): each sync, test, import, " +
 			"connect and disconnect, when, how it ended (`succeeded` or `failed`) and a plain sentence saying what " +

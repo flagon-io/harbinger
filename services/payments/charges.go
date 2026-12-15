@@ -121,8 +121,9 @@ func (s *Service) registerPayments(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-payment", Method: http.MethodPost, Path: paymentsPath, Tags: tags, Security: write,
 		DefaultStatus: http.StatusCreated,
-		Extensions:    httpapi.Extensions(httpapi.NotTool("takes a customer's money: a person decides it")),
-		Summary:       "Take a payment",
+		Extensions: httpapi.Permission("payments.payment:charge",
+			httpapi.NotTool("takes a customer's money: a person decides it")),
+		Summary: "Take a payment",
 		Description: "Charges a customer's method on file, or their default when none is named, through the " +
 			"workspace's payment provider. The payment is recorded before the provider is asked, with a key, so " +
 			"a retry, or an answer lost on the way, never charges twice: send an `Idempotency-Key`. It answers " +
@@ -133,14 +134,14 @@ func (s *Service) registerPayments(api huma.API) {
 	}), s.createPayment)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-payments", Method: http.MethodGet, Path: paymentsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Extensions(httpapi.Tool()),
+		Extensions: httpapi.Permission("payments.payment:read", httpapi.Tool()),
 		Summary:    "List payments",
 		Description: "Payments taken, newest first, each with its method as it's shown and its refunds. Filter by " +
 			"`customer_id` and by `status`, which may repeat. Reads only.",
 	}, s.listPayments)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-payment-changes", Method: http.MethodGet, Path: paymentsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.NotTool(httpapi.ChangesFeed)),
+		Security: read, Extensions: httpapi.Permission("payments.payment:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "Follow changes to payments",
 		Description: "Every payment made or moved since the cursor, in the order they were made: start with no " +
 			"cursor, then follow `Link`, on every page: an empty page means you're caught up. Payments are never " +
@@ -148,15 +149,16 @@ func (s *Service) registerPayments(api huma.API) {
 	}, s.paymentChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-payment", Method: http.MethodGet, Path: paymentsPath + "/{paymentId}", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.Tool()),
+		Security: read, Extensions: httpapi.Permission("payments.payment:read", httpapi.Tool()),
 		Summary:     "Get a payment",
 		Description: "A payment, with its method as it's shown and its refunds. Another workspace's is 404. Reads only.",
 	}, s.getPayment)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-payment-refund", Method: http.MethodPost, Path: paymentsPath + "/{paymentId}/refunds",
 		Tags: tags, Security: write, DefaultStatus: http.StatusCreated,
-		Extensions: httpapi.Extensions(httpapi.NotTool("gives a customer's money back: a person decides it")),
-		Summary:    "Refund a payment",
+		Extensions: httpapi.Permission("payments.payment:refund",
+			httpapi.NotTool("gives a customer's money back: a person decides it")),
+		Summary: "Refund a payment",
 		Description: "Gives money back on a succeeded payment, all of it or part, never more than is left of it. " +
 			"A refund is its own record; the payment keeps what it was. Send `id` to give it the ID you made, and " +
 			"an `Idempotency-Key` to retry safely.",

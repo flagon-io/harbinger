@@ -282,7 +282,8 @@ func (s *Service) MonthFor(ctx context.Context, workspace uuid.UUID, now time.Ti
 func (s *Service) registerMonth(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-current-billing-period", Security: auth.SessionOnly(),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/billing-periods/current", Tags: tags,
+		Extensions: httpapi.Permission("billing:see"),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/billing-periods/current", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "Get a workspace's month so far",
 		Description: "The workspace's usage this month, meter by meter, from its own count, and what it comes to, for " +

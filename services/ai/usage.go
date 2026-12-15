@@ -146,7 +146,8 @@ func (s *Service) registerUsage(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-current-ai-usage-period", Method: http.MethodGet, Path: usagePeriodsPath,
 		Tags: tags, Security: auth.SessionOnly(), Middlewares: httpapi.NoStore(),
-		Summary: "Get the workspace's AI this month",
+		Extensions: httpapi.Permission("ai-usage:read"),
+		Summary:    "Get the workspace's AI this month",
 		Description: "What the workspace's AI used and cost this month (a calendar month, in UTC, as billing's), for " +
 			"its owners and admins: every model call's tokens and cost at the providers' published prices, the " +
 			"workspace's own work (metered) apart from setup and help (not metered: free to the workspace on every " +

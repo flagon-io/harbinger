@@ -88,7 +88,7 @@ func (s *Service) registerTerritories(api huma.API) {
 	tags := []string{"Territories"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-territory", Method: http.MethodPost, Path: territoriesPath, Tags: tags, Security: write,
-		Extensions:    httpapi.Tool(),
+		Extensions:    httpapi.Permission("routing.territory:create", httpapi.Tool()),
 		DefaultStatus: http.StatusCreated, Summary: "Create a territory",
 		Description: "Makes a territory: an area (postal codes, a drawn area, or both) its technicians work on the " +
 			"weekdays it names, from its depot. Planning a day for it plans the visits in it. Send `id`, a " +
@@ -97,13 +97,13 @@ func (s *Service) registerTerritories(api huma.API) {
 	}), s.createTerritory)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-territories", Method: http.MethodGet, Path: territoriesPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("routing.territory:read", httpapi.Tool()),
 		Summary:    "List territories", Description: "The workspace's territories, by name, a page at a time. " +
 			"Changes nothing.",
 	}, s.listTerritories)
 	huma.Register(api, huma.Operation{
 		OperationID: "territory-changes", Method: http.MethodGet, Path: territoriesPath + "/changes", Tags: tags,
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.Permission("routing.territory:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Security:   read, Summary: "Territories changed since a cursor",
 		Description: "Every territory made, changed or deleted after the cursor, in the order the changes were " +
 			"made, deleted ones as tombstones. Changes nothing. The Link header always names the next page; an " +
@@ -111,13 +111,13 @@ func (s *Service) registerTerritories(api huma.API) {
 	}, s.territoryChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-territory", Method: http.MethodGet, Path: territoriesPath + "/{territoryId}", Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("routing.territory:read", httpapi.Tool()),
 		Security:   read, Summary: "Get a territory",
 		Description: "One of the workspace's territories. Another workspace's is 404. Changes nothing.",
 	}, s.getTerritory)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-territory", Method: http.MethodPatch, Path: territoriesPath + "/{territoryId}",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("routing.territory:edit", httpapi.Tool()),
 		Tags:       tags, Security: write, Summary: "Change a territory",
 		Description: "Changes what's sent of a territory (a merge patch): its name, colour, postal codes, area, " +
 			"route days, technicians or depot. A list sent replaces the list; an area with no rings removes it. " +
@@ -126,7 +126,7 @@ func (s *Service) registerTerritories(api huma.API) {
 	}), s.updateTerritory)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-territory", Method: http.MethodDelete, Path: territoriesPath + "/{territoryId}",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("routing.territory:delete", httpapi.Tool()),
 		Tags:       tags, Security: write, DefaultStatus: http.StatusNoContent, Summary: "Delete a territory",
 		Description: "Deletes a territory: its visits are planned in no territory until another takes them. Its " +
 			"plans are kept. It stays as a tombstone in the changes feed. Idempotent.",

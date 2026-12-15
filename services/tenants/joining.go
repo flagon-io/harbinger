@@ -37,7 +37,7 @@ import (
 
 func (s *Service) registerJoining(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "update-workspace-domain", Security: auth.SessionOnly(),
+		OperationID: "update-workspace-domain", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}/domains/{domainId}", Tags: tags,
 		Summary: "Open a domain to joining, or close it",
 		Description: "Lets anyone with a verified address at a verified domain, or a name under it, join the " +

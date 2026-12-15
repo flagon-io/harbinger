@@ -23,7 +23,7 @@ func (s *Service) registerVisits(api huma.API) {
 	write := auth.Workspace(scope.JobsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "schedule-job", Method: http.MethodPut, Path: jobs + "/{jobId}/visit", Tags: tags,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions: httpapi.Permission("fieldservice.job:edit", httpapi.Extensions(httpapi.App(App), httpapi.Tool())),
 		Security:   write,
 		Summary:    "Schedule or move a job's visit",
 		Description: "Assigns the job's visit under way to a technician (`resource_id`, a resource in Scheduling) and " +
@@ -39,7 +39,7 @@ func (s *Service) registerVisits(api huma.API) {
 	}), s.scheduleJob)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "unschedule-job", Method: http.MethodDelete, Path: jobs + "/{jobId}/visit", Tags: tags,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions: httpapi.Permission("fieldservice.job:edit", httpapi.Extensions(httpapi.App(App), httpapi.Tool())),
 		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Unschedule a job",
 		Description: "Takes the job's visit off its technician's schedule, freeing their time: the visit stays, with " +

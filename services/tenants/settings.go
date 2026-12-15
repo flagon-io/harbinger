@@ -25,7 +25,7 @@ import (
 // workspace as someone, whatever it was granted.
 func (s *Service) registerSettings(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "update-workspace", Security: auth.SessionOnly(),
+		OperationID: "update-workspace", Extensions: httpapi.AnyMember(), Security: auth.SessionOnly(),
 		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}", Tags: tags,
 		Summary: "Change a workspace's name or slug",
 		Description: "Changes what's sent, as a JSON merge patch: `name` (owners and admins), 1 to 100 characters, " +
@@ -40,7 +40,7 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 			"held by how long ago the person last authorized it. Answers with the workspace.",
 	}, s.updateWorkspace)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
-		OperationID: "delete-workspace", Security: auth.SessionOnly(),
+		OperationID: "delete-workspace", Extensions: httpapi.Permission("workspace:administer"), Security: auth.SessionOnly(),
 		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Delete a workspace",

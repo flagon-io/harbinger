@@ -299,8 +299,9 @@ func (s *Service) registerInvoices(api huma.API) {
 	read, write := auth.Workspace(scope.InvoicesRead), auth.Workspace(scope.InvoicesWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-invoice", Method: http.MethodPost, Path: invoicesPath, Tags: tags, Security: write,
-		DefaultStatus: http.StatusCreated, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
-		Summary: "Create an invoice",
+		DefaultStatus: http.StatusCreated,
+		Extensions:    httpapi.Permission("invoicing.invoice:create", httpapi.App(App), httpapi.Tool()),
+		Summary:       "Create an invoice",
 		Description: "Makes a draft invoice to a customer: lines from catalog items (their name, price and tax code " +
 			"unless given) or written in, or every line of a done job (`job_id`), each at the price it was added " +
 			"at. Each line's tax is worked out where the work was done (the place given, or the customer's first), " +
@@ -310,15 +311,18 @@ func (s *Service) registerInvoices(api huma.API) {
 	}), s.createInvoice)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-invoices", Method: http.MethodGet, Path: invoicesPath, Tags: tags, Security: read,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool(), httpapi.AppPage("invoices")),
-		Summary:    "List invoices",
+		Extensions: httpapi.Permission("invoicing.invoice:read", httpapi.App(App), httpapi.Tool(),
+			httpapi.AppPage("invoices")),
+		Summary: "List invoices",
 		Description: "Invoices, newest first, each with its lines, payments and credit notes. Filter by `status`, " +
 			"which may repeat, by `customer_id`, by `overdue` (open and past due today), or by `q`, in the " +
 			"number or the customer's name. Reads only.",
 	}, s.listInvoices)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-invoice-changes", Method: http.MethodGet, Path: invoicesPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.NotTool(httpapi.ChangesFeed)),
+		Security: read,
+		Extensions: httpapi.Permission("invoicing.invoice:read", httpapi.App(App),
+			httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "Follow changes to invoices",
 		Description: "Every invoice made or changed since the cursor, in the order they were made, a deleted draft " +
 			"as a tombstone (`deleted_at` set): start with no cursor, then follow `Link`, on every page: an empty " +
@@ -326,13 +330,13 @@ func (s *Service) registerInvoices(api huma.API) {
 	}, s.invoiceChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-invoice", Method: http.MethodGet, Path: invoicesPath + "/{invoiceId}", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Security: read, Extensions: httpapi.Permission("invoicing.invoice:read", httpapi.App(App), httpapi.Tool()),
 		Summary:     "Get an invoice",
 		Description: "An invoice, with its lines, payments, credit notes and charges. Another workspace's is 404. Reads only.",
 	}, s.getInvoice)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-invoice", Method: http.MethodPatch, Path: invoicesPath + "/{invoiceId}", Tags: tags,
-		Security: write, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Security: write, Extensions: httpapi.Permission("invoicing.invoice:edit", httpapi.App(App), httpapi.Tool()),
 		Summary: "Change a draft invoice",
 		Description: "Changes a draft, as a JSON merge patch: its memo, due date, place, or its lines, which " +
 			"replace them all and are taxed again. An issued invoice never changes: revise it with a credit note " +
@@ -341,7 +345,7 @@ func (s *Service) registerInvoices(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-invoice", Method: http.MethodDelete, Path: invoicesPath + "/{invoiceId}", Tags: tags,
 		Security: write, DefaultStatus: http.StatusNoContent,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions: httpapi.Permission("invoicing.invoice:delete", httpapi.App(App), httpapi.Tool()),
 		Summary:    "Delete a draft invoice",
 		Description: "Deletes a draft: what it was made from may be invoiced again. An issued invoice is voided " +
 			"instead (422). Idempotent: one already gone is 204.",

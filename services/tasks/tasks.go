@@ -123,7 +123,7 @@ func (s *Service) Register(api huma.API) {
 	read, write := auth.Workspace(scope.TasksRead), auth.Workspace(scope.TasksWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-task", Method: http.MethodPost, Path: tasksPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("tasks.task:create", httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Create a task",
 		Description: "Makes a task: a title, an assignee who's a member of the workspace (422 otherwise), a due " +
 			"day (`due_on`) or time (`due_at`), never both, and the record it's on, by its object's key and ID, " +
@@ -133,7 +133,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.createTask)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-tasks", Method: http.MethodGet, Path: tasksPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("tasks.task:read", httpapi.Tool()),
 		Summary:    "List tasks",
 		Description: "The workspace's tasks you may see, soonest due first and undated last, a page at a time. " +
 			"`assignee` keeps one member's (`me` for yours, `none` for nobody's), `status` those in stages " +
@@ -142,14 +142,14 @@ func (s *Service) Register(api huma.API) {
 	}, s.listTasks)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-task", Method: http.MethodGet, Path: taskPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("tasks.task:read", httpapi.Tool()),
 		Summary:    "Get a task",
 		Description: "One task, with the `version` to send in `If-Match` when changing it. One you may not see, or " +
 			"another workspace's, is 404. Reads only; changes nothing.",
 	}, s.getTask)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-task", Method: http.MethodPatch, Path: taskPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("tasks.task:edit", httpapi.Tool()),
 		Summary:    "Change a task",
 		Description: "Changes only the fields sent, as a JSON merge patch: its title, description, status (done or " +
 			"won't do completes it; to do or doing opens it again), assignee (null for nobody) and due day or time " +
@@ -158,14 +158,14 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateTask)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-task", Method: http.MethodDelete, Path: taskPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.Permission("tasks.task:delete", httpapi.Tool()), DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a task",
 		Description: "Deletes a task: the changes feed reports it removed. It's idempotent: one already gone, or " +
 			"never there, is 204 too. Send `If-Match` with the version you saw to be refused (412) if it changed since.",
 	}), s.deleteTask)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-task-changes", Method: http.MethodGet, Path: tasksPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.Permission("tasks.task:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the tasks",
 		Description: "Every task made, changed or deleted since the cursor, in the order the changes happened, each " +
 			"once, as it is now: one deleted is its tombstone, with `deleted_at` set. Follow `Link` (rel=\"next\"), " +
@@ -173,7 +173,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.taskChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-record-tasks", Method: http.MethodGet, Path: recordTasksPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("tasks.task:read", httpapi.Tool()),
 		Summary:    "List a record's tasks",
 		Description: "The tasks on one record, of any object, soonest due first, a page at a time; `status` as on " +
 			"the workspace's list. A record you may not read, or another workspace's, is 404. Reads only; changes " +
@@ -181,15 +181,16 @@ func (s *Service) Register(api huma.API) {
 	}, s.listRecordTasks)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-record-task", Method: http.MethodPost, Path: recordTasksPath, Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
-		Summary: "Create a task on a record",
+		Security: write, DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("tasks.task:create", httpapi.Tool()),
+		Summary:    "Create a task on a record",
 		Description: "Makes a task on one record, of any object, as POST /tasks does with its `record`: a follow-up " +
 			"on a customer, a job or a deal. A record you may not read is 404. Send an `Idempotency-Key` to retry " +
 			"safely.",
 	}), s.createRecordTask)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-task-batch", Method: http.MethodPost, Path: batchesPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("tasks.task:edit", httpapi.Tool()),
 		Summary:    "Change tasks in a batch",
 		Description: "Sets the same status, or the same assignee (null for nobody), or both, on up to 100 tasks at " +
 			"once: completing a day's tasks, or handing someone's to another. Each answers on its own, with its " +

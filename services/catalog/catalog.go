@@ -79,7 +79,7 @@ func (s *Service) Register(api huma.API) {
 	read, write := auth.Workspace(scope.CatalogItemsRead), auth.Workspace(scope.CatalogItemsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-catalog-item", Method: http.MethodPost, Path: items, Tags: tags, Security: write,
-		Extensions:    httpapi.Tool(),
+		Extensions:    httpapi.Permission("catalog.item:create", httpapi.Tool()),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a catalog item",
 		Description: "Adds a service or a product to the workspace's catalog, with its price per unit: an exact " +
@@ -94,7 +94,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.createItem)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-catalog-items", Method: http.MethodGet, Path: items, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("catalog.item:read", httpapi.Tool()),
 		Summary:    "List catalog items",
 		Description: "The workspace's catalog, by name, a page at a time: `limit` of them (25 unless it says, 100 at " +
 			"most), and, when there are more, the next page's URL in `Link` (rel=\"next\"). `kind` keeps services " +
@@ -104,7 +104,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listItems)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-catalog-item", Method: http.MethodGet, Path: items + "/{itemId}", Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("catalog.item:read", httpapi.Tool()),
 		Security:   read,
 		Summary:    "Get a catalog item",
 		Description: "One of the workspace's catalog items, by its ID, with its price and the `version` to send in " +
@@ -112,7 +112,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.getItem)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-catalog-item", Method: http.MethodPatch, Path: items + "/{itemId}", Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("catalog.item:edit", httpapi.Tool()),
 		Security:   write,
 		Summary:    "Change a catalog item",
 		Description: "Changes only the fields sent, as a JSON merge patch: a field left out is left as it is. " +
@@ -123,7 +123,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateItem)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-catalog-item", Method: http.MethodDelete, Path: items + "/{itemId}", Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("catalog.item:delete", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a catalog item",
 		Description: "Deletes an item: it leaves the catalog, and the changes feed reports it removed. What priced " +
@@ -132,7 +132,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.deleteItem)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-catalog-item-changes", Method: http.MethodGet,
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.Permission("catalog.item:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Path:       items + "/changes", Tags: tags, Security: read,
 		Summary: "List what changed in the catalog",
 		Description: "Every item made, changed or deleted since the cursor, in the order the changes happened, each " +

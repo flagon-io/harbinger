@@ -39,20 +39,23 @@ func (s *Service) Register(api huma.API) {
 			"precision and source, the time zone there, and suggestions while typing one."})
 	tags := []string{"Addresses"}
 	reg := func(op huma.Operation) huma.Operation {
-		op.Tags, op.Security, op.Extensions = tags, auth.User(scope.AddressesWrite), httpapi.Tool()
+		op.Tags, op.Security = tags, auth.User(scope.AddressesWrite)
 		if op.Method == http.MethodGet || op.OperationID == "search-addresses" {
 			op.Security = auth.User(scope.AddressesRead)
 		}
+		tool := httpapi.Tool()
 		if strings.HasSuffix(op.Path, "/changes") {
-			op.Extensions = httpapi.NotTool(httpapi.ChangesFeed)
+			tool = httpapi.NotTool(httpapi.ChangesFeed)
 		}
+		op.Extensions = httpapi.Extensions(op.Extensions, tool)
 		return op
 	}
 	writes := func(op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(op)) }
 
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "get-address-suggestions", Method: http.MethodGet, Path: suggestions,
-		Summary: "Suggest addresses",
+		Extensions: httpapi.Permission("places.address:read"),
+		Summary:    "Suggest addresses",
 		Description: "Addresses matching what someone has typed so far (`q`), from the workspace's geocoder, for the " +
 			"first step of capturing an address: each with its parts in its country's shape, best first, at most " +
 			"`limit`, and the `attribution` the geocoder's data asks shown beside them. `country` keeps one " +
@@ -63,7 +66,8 @@ func (s *Service) Register(api huma.API) {
 	}), s.suggest)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "create-address", Method: http.MethodPost, Path: addresses, DefaultStatus: http.StatusCreated,
-		Summary: "Add an address",
+		Extensions: httpapi.Permission("places.address:create"),
+		Summary:    "Add an address",
 		Description: "Finds the workspace's address by the entered address's match key (its country, lines and unit, " +
 			"written one way), or adds it (201): one address per place, which every customer's place or site there " +
 			"shares. A new one is geocoded once, in the request, for the point a person confirms a pin on " +
@@ -75,14 +79,16 @@ func (s *Service) Register(api huma.API) {
 	}), s.createAddress)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-addresses", Method: http.MethodGet, Path: addresses,
-		Summary: "List addresses",
+		Extensions: httpapi.Permission("places.address:read"),
+		Summary:    "List addresses",
 		Description: "The workspace's addresses, oldest first, a page at a time, the next page's URL in `Link`. With " +
 			"`near_latitude`, `near_longitude` and `within_metres`, only those whose stored point is that close. " +
 			"Changes nothing.",
 	}), s.listAddresses)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "search-addresses", Method: http.MethodPost, Path: searches,
-		Summary: "Find the addresses in an area",
+		Extensions: httpapi.Permission("places.address:read"),
+		Summary:    "Find the addresses in an area",
 		Description: "The workspace's addresses whose stored point is inside `within`, a GeoJSON Polygon or " +
 			"MultiPolygon ([longitude, latitude] positions, rings closed), oldest first, a page at a time: a " +
 			"territory's or a service area's places. Points too coarse to route to are included: each says its " +
@@ -90,19 +96,22 @@ func (s *Service) Register(api huma.API) {
 	}), s.searchAddresses)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-address-changes", Method: http.MethodGet, Path: addresses + "/changes",
-		Summary: "List changes to addresses",
+		Extensions: httpapi.Permission("places.address:read"),
+		Summary:    "List changes to addresses",
 		Description: "The changes feed, for keeping a copy in step: every address added or placed since `cursor`, at " +
 			"its current version, in the order written. Follow `Link`; an empty page means you're caught up, and its " +
 			"`Link` is where to ask again. Changes nothing.",
 	}), s.addressChanges)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "get-address", Method: http.MethodGet, Path: address,
+		Extensions:  httpapi.Permission("places.address:read"),
 		Summary:     "Get an address",
 		Description: "One of the workspace's addresses, its version in `ETag`. Another workspace's is 404. Changes nothing.",
 	}), s.getAddress)
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "update-address", Method: http.MethodPatch, Path: address,
-		Summary: "Pin or confirm an address",
+		Extensions: httpapi.Permission("places.address:edit"),
+		Summary:    "Pin or confirm an address",
 		Description: "A person's word on where the address is, or what it is. `pin` is a point a person placed: " +
 			"it becomes the address's own point (`source` `person_pin`) where nothing else places it (no point, or " +
 			"one too coarse to hold a pin), or anywhere with `on_site`, a person there confirming it; otherwise it's " +
@@ -113,7 +122,8 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateAddress)
 	huma.Register(api, reg(huma.Operation{
 		OperationID: "list-address-geocodes", Method: http.MethodGet, Path: address + "/geocodes",
-		Summary: "List what placed an address",
+		Extensions: httpapi.Permission("places.address:read"),
+		Summary:    "List what placed an address",
 		Description: "Each source's answer for the address, newest first, a page at a time: its point, precision, " +
 			"reference and standardized form, whether its license lets it be the stored point, and until when it may " +
 			"be kept. Changes nothing.",

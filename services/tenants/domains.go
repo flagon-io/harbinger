@@ -43,7 +43,7 @@ const (
 
 func (s *Service) registerDomains(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-domains", Security: auth.SessionOnly(),
+		OperationID: "list-workspace-domains", Extensions: httpapi.Permission("domains:see"), Security: auth.SessionOnly(),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/domains", Tags: tags,
 		Summary: "List a workspace's domains",
 		Description: "The domains the workspace has added, verified or not, by name, for its owners and admins: each " +
@@ -52,7 +52,7 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 			"there are more, the next page's URL in `Link` (rel=\"next\").",
 	}, s.listDomains)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-domain", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-domain", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/domains", Tags: tags,
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a domain",
@@ -63,7 +63,7 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 			"verify it. A workspace has up to 100. Send an `Idempotency-Key` to retry safely.",
 	}), s.createDomain)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-domain-verification", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-domain-verification", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/domains/{domainId}/verifications", Tags: tags,
 		DefaultStatus: http.StatusOK,
 		Summary:       "Verify a domain",
@@ -77,7 +77,7 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 			"retry safely.",
 	}), s.verifyDomain)
 	huma.Register(api, huma.Operation{
-		OperationID: "delete-workspace-domain", Security: auth.SessionOnly(),
+		OperationID: "delete-workspace-domain", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/domains/{domainId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Remove a domain",

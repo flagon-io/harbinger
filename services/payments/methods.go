@@ -114,8 +114,8 @@ func (s *Service) registerMethods(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-customer-payment-setup", Method: http.MethodPost, Path: setupsPath, Tags: tags,
 		Security: write, DefaultStatus: http.StatusCreated,
-		Extensions: httpapi.Extensions(httpapi.NotTool("a method is added in the provider's hosted fields, in a " +
-			"person's browser")),
+		Extensions: httpapi.Permission("payments.payment_method:create",
+			httpapi.NotTool("a method is added in the provider's hosted fields, in a person's browser")),
 		Summary: "Start adding a payment method",
 		Description: "Opens a setup at the workspace's payment provider for a customer's card or bank account. " +
 			"Its `client_secret` loads the provider's hosted fields in the browser, which take the details and " +
@@ -128,8 +128,8 @@ func (s *Service) registerMethods(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-customer-payment-method", Method: http.MethodPost, Path: methodsPath, Tags: tags,
 		Security: write, DefaultStatus: http.StatusCreated,
-		Extensions: httpapi.Extensions(httpapi.NotTool("a method is added in the provider's hosted fields, in a " +
-			"person's browser")),
+		Extensions: httpapi.Permission("payments.payment_method:create",
+			httpapi.NotTool("a method is added in the provider's hosted fields, in a person's browser")),
 		Summary: "Add a payment method",
 		Description: "Puts on file the method a setup's hosted fields completed: the provider's token, and what's " +
 			"shown of it (a card's brand, last four and expiry; a bank account's bank and last four). With the " +
@@ -138,29 +138,30 @@ func (s *Service) registerMethods(api huma.API) {
 	}), s.createMethod)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-customer-payment-methods", Method: http.MethodGet, Path: methodsPath, Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.Tool()),
+		Security: read, Extensions: httpapi.Permission("payments.payment_method:read", httpapi.Tool()),
 		Summary: "List payment methods on file",
 		Description: "Customers' cards and bank accounts on file, oldest first, each as it's shown: never its " +
 			"number, which only the provider has. Filter by `customer_id`, which may repeat. Reads only.",
 	}, s.listMethods)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-customer-payment-method-changes", Method: http.MethodGet, Path: methodsPath + "/changes",
-		Tags: tags, Security: read, Extensions: httpapi.Extensions(httpapi.NotTool(httpapi.ChangesFeed)),
-		Summary: "Follow changes to payment methods",
+		Tags: tags, Security: read,
+		Extensions: httpapi.Permission("payments.payment_method:read", httpapi.NotTool(httpapi.ChangesFeed)),
+		Summary:    "Follow changes to payment methods",
 		Description: "Every method added, changed or taken off file since the cursor, in the order they were " +
 			"made, a method taken off as a tombstone (`deleted_at` set): start with no cursor, then follow `Link`, " +
 			"on every page: an empty page means you're caught up.",
 	}, s.methodChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-customer-payment-method", Method: http.MethodGet, Path: methodsPath + "/{paymentMethodId}",
-		Tags: tags, Security: read, Extensions: httpapi.Extensions(httpapi.Tool()),
+		Tags: tags, Security: read, Extensions: httpapi.Permission("payments.payment_method:read", httpapi.Tool()),
 		Summary:     "Get a payment method",
 		Description: "A payment method on file. One taken off, or another workspace's, is 404. Reads only.",
 	}, s.getMethod)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-customer-payment-method", Method: http.MethodPatch,
 		Path: methodsPath + "/{paymentMethodId}", Tags: tags, Security: write,
-		Extensions: httpapi.Extensions(httpapi.Tool()),
+		Extensions: httpapi.Permission("payments.payment_method:edit", httpapi.Tool()),
 		Summary:    "Make a payment method the default",
 		Description: "Makes the method its customer's default, the one charged when none is named, autopay's " +
 			"included; the customer's other methods stop being it. Send `is_default: true`, as a JSON merge patch. " +
@@ -169,8 +170,8 @@ func (s *Service) registerMethods(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-customer-payment-method", Method: http.MethodDelete,
 		Path: methodsPath + "/{paymentMethodId}", Tags: tags, Security: write, DefaultStatus: http.StatusNoContent,
-		Extensions: httpapi.Extensions(httpapi.NotTool("takes a customer's card or bank account off file at the " +
-			"provider: a person decides it")),
+		Extensions: httpapi.Permission("payments.payment_method:delete",
+			httpapi.NotTool("takes a customer's card or bank account off file at the provider: a person decides it")),
 		Summary: "Take a payment method off file",
 		Description: "Takes the method off file, here and at the provider, which forgets it. Payments made from it " +
 			"stay. Idempotent: one already gone is 204.",

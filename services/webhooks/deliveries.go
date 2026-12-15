@@ -22,6 +22,8 @@ import (
 func (s *Service) registerDeliveries(api huma.API) {
 	tags := []string{"Webhooks"}
 	deliveries := webhooks + "/{webhookId}/deliveries"
+	// A change to where the workspace's data is sent isn't an AI tool: a person decides it.
+	personDecides := httpapi.NotTool("changes where the workspace's data is sent: a person decides it")
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-webhook-deliveries", Security: auth.User(scope.WebhooksRead),
 		Method: http.MethodGet, Path: deliveries, Tags: tags,
@@ -30,7 +32,7 @@ func (s *Service) registerDeliveries(api huma.API) {
 			"sent, the body as sent, where it stands, and its last attempt, the request's headers and the " +
 			"receiver's answer. Deliveries are kept 30 days. A page at a time: `limit` of them (25 unless it " +
 			"says, 100 at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("webhooks:see", httpapi.Tool()),
 	}, s.listDeliveries)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-webhook-delivery", Security: auth.User(scope.WebhooksRead),
@@ -38,7 +40,7 @@ func (s *Service) registerDeliveries(api huma.API) {
 		Summary: "Get a delivery",
 		Description: "One of the webhook's deliveries, with every attempt at it, first to last. Another webhook's, " +
 			"or another workspace's, is 404.",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("webhooks:see", httpapi.Tool()),
 	}, s.getDelivery)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook-delivery-redelivery", Security: auth.User(scope.WebhooksWrite),
@@ -49,7 +51,7 @@ func (s *Service) registerDeliveries(api huma.API) {
 			"same body, with the same `webhook-id`, so a receiver that handled it already can tell, and its own " +
 			"attempts on the schedule. Answers with the new delivery, pending. An inactive webhook is 422. Send an " +
 			"`Idempotency-Key` to retry safely.",
-		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
+		Extensions: httpapi.Permission("webhooks:manage", personDecides),
 	}), s.redeliver)
 }
 

@@ -1,54 +1,33 @@
 package tenants
 
 import (
-	"slices"
-
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/services/tenants/client"
 )
 
-// permission is something a member may do in a workspace. Operations ask whether a membership has one (can), never
-// which role it is, so roles a workspace defines, and permissions an app registers, can come later without the
-// operations changing (docs/engineering/workspaces.md#roles).
-type permission string
+// permission is something a member may do in a workspace, as tenants declares it (client.Permissions). Operations
+// ask whether a membership has one (can), never which role it is, so roles a workspace defines, and permissions an app
+// registers, come without the operations changing (docs/engineering/permissions.md).
+type permission = string
 
 const (
-	// manageMembers is inviting people as admins or members, and changing or removing admins and members.
-	manageMembers permission = "members:manage"
-	// manageOwners is inviting owners, making anyone an owner, and demoting or removing an owner.
-	manageOwners permission = "owners:manage"
-	// renameWorkspace is changing the workspace's name.
-	renameWorkspace permission = "workspace:rename"
-	// administer is changing the workspace's slug, and deleting it.
-	administer permission = "workspace:administer"
-	// seeDomains is seeing the workspace's domains, verified or not: who invites people sees which are verified.
-	seeDomains permission = "domains:see"
-	// manageDomains is adding, verifying and removing the workspace's domains: who may sign in to it hangs on them.
-	manageDomains permission = "domains:manage"
-	// manageTeams is creating, changing and deleting any of the workspace's teams, and choosing who's in each. A
-	// team's maintainers manage that team's details and members without it, but don't delete it (teams.go).
-	manageTeams permission = "teams:manage"
-	// manageAccessTokens is making, listing and revoking the workspace's own access tokens.
-	manageAccessTokens permission = "access-tokens:manage"
-	// manageApps is managing the apps that reach the workspace, members' grants and installations, and hearing of
-	// them: who the roster names as its managers (apps' emails of an install, a request for more, a new secret).
-	manageApps permission = "apps:manage"
-	// manageLegalHolds is seeing, placing and releasing the workspace's legal holds, which keep its data past its
-	// retention and the workspace itself from deletion.
-	manageLegalHolds permission = "legal-holds:manage"
+	manageMembers      = client.ManageMembers
+	manageOwners       = client.ManageOwners
+	renameWorkspace    = client.RenameWorkspace
+	administer         = client.Administer
+	seeDomains         = client.SeeDomains
+	manageDomains      = client.ManageDomains
+	manageTeams        = client.ManageTeams
+	manageAccessTokens = client.ManageAccessTokens
+	manageApps         = client.ManageApps
+	manageLegalHolds   = client.ManageLegalHolds
 )
 
-// roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
-var roles = map[auth.Role][]permission{
-	auth.RoleOwner: {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains, manageTeams,
-		manageAccessTokens, manageApps, manageLegalHolds},
-	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams, manageAccessTokens, manageApps},
-	auth.RoleMember: {},
-}
-
-// can reports whether a member with role has p.
-func can(role auth.Role, p permission) bool { return slices.Contains(roles[role], p) }
+// can reports whether a member with role has p: what the built-in role holds (access.Builtin).
+func can(role auth.Role, p permission) bool { return access.Builtin(role).Holds(p) }
 
 // canManage reports whether a member with role may give someone the role to, or change or remove someone who has
 // the role from: owners need manageOwners, anyone else manageMembers.
@@ -62,7 +41,9 @@ func canManage(role, from, to auth.Role) bool {
 }
 
 // validRole reports whether r is one of the built-in roles.
-func validRole(r auth.Role) bool { _, ok := roles[r]; return ok }
+func validRole(r auth.Role) bool {
+	return r == auth.RoleOwner || r == auth.RoleAdmin || r == auth.RoleMember
+}
 
 // errForbidden is a member asking for what their role doesn't allow: 403, since they know the workspace exists.
 func errForbidden(what string) error {

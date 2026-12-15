@@ -34,9 +34,11 @@ const webhooks = "/workspaces/{" + httpapi.WorkspaceParam + "}/webhooks"
 func (s *Service) registerEndpoints(api huma.API) {
 	tags := []string{"Webhooks"}
 	read, write := auth.User(scope.WebhooksRead), auth.User(scope.WebhooksWrite)
+	// A change to where the workspace's data is sent isn't an AI tool: a person decides it.
+	personDecides := httpapi.NotTool("changes where the workspace's data is sent: a person decides it")
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-webhooks", Security: read,
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/webhooks"), httpapi.Tool()),
+		Extensions: httpapi.Permission("webhooks:see", httpapi.AppPage("settings/webhooks"), httpapi.Tool()),
 		Method:     http.MethodGet, Path: webhooks, Tags: tags,
 		Summary: "List a workspace's webhooks",
 		Description: "The workspace's webhooks, newest first, for its owners and admins: never a secret, only its " +
@@ -45,7 +47,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 	}, s.listEndpoints)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook", Security: write,
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/webhooks/{id}"), httpapi.NotTool("changes where the workspace's data is sent: a person decides it")),
+		Extensions: httpapi.Permission("webhooks:manage", httpapi.AppPage("settings/webhooks/{id}"), personDecides),
 		Method:     http.MethodPost, Path: webhooks, Tags: tags,
 		Middlewares:   httpapi.NoStore(),
 		DefaultStatus: http.StatusCreated,
@@ -62,14 +64,14 @@ func (s *Service) registerEndpoints(api huma.API) {
 	}, idempotency.WithoutField("secret")), s.createEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-webhook", Security: read,
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/webhooks/{webhookId}"), httpapi.Tool()),
+		Extensions: httpapi.Permission("webhooks:see", httpapi.AppPage("settings/webhooks/{webhookId}"), httpapi.Tool()),
 		Method:     http.MethodGet, Path: webhooks + "/{webhookId}", Tags: tags,
 		Summary:     "Get a webhook",
 		Description: "One of the workspace's webhooks, for its owners and admins. Another workspace's is 404.",
 	}, s.getEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-webhook", Security: write,
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/webhooks/{webhookId}"), httpapi.NotTool("changes where the workspace's data is sent: a person decides it")),
+		Extensions: httpapi.Permission("webhooks:manage", httpapi.AppPage("settings/webhooks/{webhookId}"), personDecides),
 		Method:     http.MethodPatch, Path: webhooks + "/{webhookId}", Tags: tags,
 		Summary: "Change a webhook",
 		Description: "Changes what's sent, as a JSON merge patch, for owners and admins: `url`, `description` " +
@@ -87,7 +89,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"sent to it. It's idempotent: one already gone, or never there, is 204 too, and another workspace's is " +
 			"left alone, the answer the same. Send its `version` in `If-Match` to remove it only as you last saw " +
 			"it: 412 if it has changed since.",
-		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
+		Extensions: httpapi.Permission("webhooks:manage", personDecides),
 	}, s.deleteEndpoint)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook-secret", Security: write,
@@ -100,7 +102,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"each delivery meanwhile carries two signatures, and a receiver can move to the new secret without " +
 			"missing one. A secret already on its way out stops at once. Send an `Idempotency-Key` to retry " +
 			"safely: a retry gets the first answer again, without `secret`.",
-		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
+		Extensions: httpapi.Permission("webhooks:manage", personDecides),
 	}, idempotency.WithoutField("secret")), s.rotateSecret)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook-ping", Security: write,
@@ -111,7 +113,7 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"deliveries: a `ping` event, signed like any other. Answers with the delivery, pending: its attempts " +
 			"follow at `.../deliveries/{deliveryId}`. An inactive webhook is 422. Send an `Idempotency-Key` to " +
 			"retry safely.",
-		Extensions: httpapi.NotTool("changes where the workspace's data is sent: a person decides it"),
+		Extensions: httpapi.Permission("webhooks:manage", personDecides),
 	}), s.ping)
 }
 

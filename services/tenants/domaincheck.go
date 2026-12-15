@@ -12,6 +12,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -25,7 +26,7 @@ var domainChecksByDomain = limit{name: "domain-checks-by-domain", limit: 10, win
 
 func (s *Service) registerDomainChecks(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "create-workspace-domain-check", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-domain-check", Extensions: httpapi.Permission("domains:see"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/domains/{domainId}/checks", Tags: tags,
 		DefaultStatus: http.StatusOK,
 		Summary:       "Check a verified domain now",

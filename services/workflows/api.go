@@ -95,7 +95,8 @@ func (s *Service) registerWorkflows(api huma.API) {
 	tags := []string{"Workflows"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workflow", Method: http.MethodPost, Path: workflowsPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated, Summary: "Create a workflow",
+		Extensions:    httpapi.Permission("workflows.workflow:create", httpapi.Tool()),
+		DefaultStatus: http.StatusCreated, Summary: "Create a workflow",
 		Description: "Makes a workflow, for owners and admins: a trigger (an event of a type GET " +
 			"/workflow-triggers lists, or a date on the record such an event is about, some days before or " +
 			"after), conditions on the event that must all hold, and actions from GET /workflow-actions, taken in " +
@@ -105,24 +106,27 @@ func (s *Service) registerWorkflows(api huma.API) {
 	}), s.createWorkflow)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workflows", Method: http.MethodGet, Path: workflowsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(), Summary: "List workflows",
+		Extensions: httpapi.Permission("workflows.workflow:read", httpapi.Tool()), Summary: "List workflows",
 		Description: "The workspace's workflows, newest first, a page at a time, narrowed to a status.",
 	}, s.listWorkflows)
 	huma.Register(api, huma.Operation{
 		OperationID: "workflow-changes", Method: http.MethodGet, Path: workflowsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed), Summary: "Workflows changed since a cursor",
+		Security: read, Summary: "Workflows changed since a cursor",
+		Extensions: httpapi.Permission("workflows.workflow:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Description: "Every workflow made, changed or deleted after the cursor, in the order the changes were " +
 			"made, deleted ones as tombstones: what an offline client keeps its copy current with. The Link header " +
 			"always names the next page; an empty page means caught up.",
 	}, s.workflowChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow", Method: http.MethodGet, Path: workflowsPath + "/{workflowId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(), Summary: "Get a workflow",
+		Security: read, Summary: "Get a workflow",
+		Extensions:  httpapi.Permission("workflows.workflow:read", httpapi.Tool()),
 		Description: "One of the workspace's workflows. Another workspace's is 404.",
 	}, s.getWorkflow)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-workflow", Method: http.MethodPatch, Path: workflowsPath + "/{workflowId}", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), Summary: "Change a workflow",
+		Security: write, Summary: "Change a workflow",
+		Extensions: httpapi.Permission("workflows.workflow:edit", httpapi.Tool()),
 		Description: "Changes what's sent of a workflow (a merge patch), for owners and admins: its name and " +
 			"description; `status`, paused to start no more runs or active to start them again; and its trigger, " +
 			"conditions and actions, each sent whole, which numbers a new definition: runs already started finish " +
@@ -131,7 +135,8 @@ func (s *Service) registerWorkflows(api huma.API) {
 	}), s.updateWorkflow)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-workflow", Method: http.MethodDelete, Path: workflowsPath + "/{workflowId}", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent, Summary: "Delete a workflow",
+		Security: write, DefaultStatus: http.StatusNoContent, Summary: "Delete a workflow",
+		Extensions: httpapi.Permission("workflows.workflow:delete", httpapi.Tool()),
 		Description: "Deletes a workflow, for owners and admins: it starts no more runs, its timers are taken away, " +
 			"and it stays as a tombstone in the changes feed; its runs stay in their history. Idempotent.",
 	}), s.deleteWorkflow)

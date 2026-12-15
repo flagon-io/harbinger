@@ -51,7 +51,7 @@ func (p probe) Register(api huma.API) {
 		func(context.Context, *struct{}) (*probeOutput, error) { return p.reached(), nil })
 	huma.Register(api, huma.Operation{OperationID: "get-workspace-probe", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/probes", Security: auth.User(scope.WorkspacesRead), Summary: "Probe",
-		Description: "A workspace's."},
+		Description: "A workspace's.", Extensions: httpapi.AnyMember()},
 		func(context.Context, *struct{ httpapi.InWorkspace }) (*probeOutput, error) { return p.reached(), nil })
 }
 

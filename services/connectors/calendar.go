@@ -77,8 +77,9 @@ func (s *Service) registerCalendar(api huma.API) {
 	read, write := auth.User(scope.CalendarRead), auth.User(scope.CalendarWrite)
 	base := "/workspaces/{" + httpapi.WorkspaceParam + "}"
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-busy-times", Security: auth.Workspace(scope.CalendarRead), Extensions: httpapi.Tool(),
-		Method: http.MethodGet, Path: base + "/busy-times", Tags: tags,
+		OperationID: "list-workspace-busy-times", Security: auth.Workspace(scope.CalendarRead),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
+		Method:     http.MethodGet, Path: base + "/busy-times", Tags: tags,
 		Summary: "List when a member is busy",
 		Description: "When `member_id` is busy between `start_at` and `end_at` (at most 62 days apart; the next 7 " +
 			"days unless it says), by every calendar they connected, earliest first: the times alone, never what " +
@@ -88,7 +89,7 @@ func (s *Service) registerCalendar(api huma.API) {
 	}, s.listBusyTimes)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-busy-time-changes", Security: auth.Workspace(scope.CalendarRead),
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Method:     http.MethodGet, Path: base + "/busy-times/changes", Tags: tags,
 		Summary: "List changes to busy times",
 		Description: "Every busy time that changed after `cursor`, ended ones as tombstones (`deleted_at` set), " +
@@ -97,7 +98,7 @@ func (s *Service) registerCalendar(api huma.API) {
 			"caught up. None is ever skipped. Up to `limit` (100 unless it says, 500 at most) a page.",
 	}, s.busyTimeChanges)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-calendar-entries", Security: read, Extensions: httpapi.Tool(),
+		OperationID: "list-workspace-calendar-entries", Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method: http.MethodGet, Path: base + "/calendar-entries", Tags: tags,
 		Summary: "List what's on a member's calendar from Harbinger",
 		Description: "The entries apps put on `member_id`'s calendar (the caller's own unless it says) between " +
@@ -106,7 +107,7 @@ func (s *Service) registerCalendar(api huma.API) {
 	}, s.listEntries)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-calendar-entry-changes", Security: read,
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Method:     http.MethodGet, Path: base + "/calendar-entries/changes", Tags: tags,
 		Summary: "List changes to calendar entries",
 		Description: "Every calendar entry that changed after `cursor`, removed ones as tombstones, oldest change " +
@@ -115,14 +116,14 @@ func (s *Service) registerCalendar(api huma.API) {
 	}, s.entryChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-calendar-entry", Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method:     http.MethodGet, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
 		Summary:     "Get a calendar entry",
 		Description: "One entry: the member's own, or any for owners and admins. Removed ones are 404.",
 	}, s.getEntry)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "put-workspace-calendar-entry", Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method:     http.MethodPut, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
 		Summary: "Put an entry on a member's calendar",
 		Description: "Puts an entry on a member's calendar by an ID the caller chose, or changes it: made with 201, " +
@@ -134,7 +135,7 @@ func (s *Service) registerCalendar(api huma.API) {
 	}), s.putEntry)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-workspace-calendar-entry", Security: write,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method:     http.MethodDelete, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Take an entry off a member's calendar",

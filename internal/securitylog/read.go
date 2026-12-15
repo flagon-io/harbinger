@@ -93,7 +93,7 @@ func (r *Reader) Register(api huma.API) {
 	}, r.listMine)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-security-events", Security: auth.User(scope.SecurityEventsRead),
-		Extensions: httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing(), httpapi.Tool()),
+		Extensions: httpapi.Permission("security-log:read", httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing(), httpapi.Tool())),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/security-events", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "List a workspace's security events",

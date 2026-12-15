@@ -62,7 +62,8 @@ func (s *Service) registerApps(api huma.API) {
 			"two. Its fields are its first draft, version 1: publish it (`PATCH " +
 			"/apps/{appId}/versions/{versionId}`) for anyone to use it. Its OAuth client's ID is `client_id`; " +
 			"make a client secret for it with `POST /apps/{appId}/client-secrets`.",
-		Extensions: httpapi.NotTool("changing an app reaches every workspace with it installed: its developers do it"),
+		Extensions: httpapi.Permission("apps.app:create",
+			httpapi.NotTool("changing an app reaches every workspace with it installed: its developers do it")),
 	}), s.createWorkspaceApp)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-apps", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/apps",
@@ -70,7 +71,7 @@ func (s *Service) registerApps(api huma.API) {
 		Summary: "List a workspace's apps",
 		Description: "The apps the workspace owns, the newest first, for its owners and admins: a member who's " +
 			"neither is 403. A page at a time, as every list.",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("apps.app:read", httpapi.Tool()),
 	}, s.listWorkspaceApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-app", Method: http.MethodGet, Path: "/apps/{appId}", Tags: tags,

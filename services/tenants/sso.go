@@ -70,7 +70,7 @@ func defaultOIDC() *oidc { return newOIDC(fetch.New(providerDocument, providerTi
 func (s *Service) registerSSO(api huma.API, tags []string) {
 	connection := "/workspaces/{workspaceId}/sso-connection"
 	huma.Register(api, huma.Operation{
-		OperationID: "get-workspace-sso-connection", Security: auth.SessionOnly(),
+		OperationID: "get-workspace-sso-connection", Extensions: httpapi.Permission("domains:see"), Security: auth.SessionOnly(),
 		Method: http.MethodGet, Path: connection, Tags: tags,
 		Summary: "Get a workspace's single sign-on",
 		Description: "The workspace's connection to its identity provider, for its owners and admins: its issuer and " +
@@ -79,7 +79,7 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 			"members haven't signed in through it yet. 404 when there's none.",
 	}, s.getSSO)
 	huma.Register(api, huma.Operation{
-		OperationID: "put-workspace-sso-connection", Security: auth.SessionOnly(),
+		OperationID: "put-workspace-sso-connection", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPut, Path: connection, Tags: tags,
 		Summary: "Save a workspace's single sign-on",
 		Description: "Saves the workspace's connection to its identity provider, for its owners, by OpenID Connect " +
@@ -99,7 +99,7 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 			"they replace the old, untested.",
 	}, s.putSSO)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
-		OperationID: "update-workspace-sso-connection", Security: auth.SessionOnly(),
+		OperationID: "update-workspace-sso-connection", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPatch, Path: connection, Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "Require single sign-on, or not",
@@ -111,7 +111,7 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 			"emailed code into the workspace for an hour, should the provider fail. Stopping removes every owner's.",
 	}), s.patchSSO)
 	huma.Register(api, huma.Operation{
-		OperationID: "delete-workspace-sso-connection", Security: auth.SessionOnly(),
+		OperationID: "delete-workspace-sso-connection", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodDelete, Path: connection, Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Remove a workspace's single sign-on",
@@ -119,7 +119,7 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 			"as they otherwise do, and every recovery code is removed.",
 	}, s.deleteSSO)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
-		OperationID: "create-workspace-sso-connection-recovery-code", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-sso-connection-recovery-code", Extensions: httpapi.Permission("domains:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: connection + "/recovery-codes", Tags: tags,
 		Middlewares:   httpapi.NoStore(),
 		DefaultStatus: http.StatusCreated,

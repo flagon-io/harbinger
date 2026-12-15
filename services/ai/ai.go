@@ -127,8 +127,8 @@ func (s *Service) Register(api huma.API) {
 	tags := []string{tag}
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-ai-policy", Method: http.MethodGet, Path: policyPath, Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Get the workspace's AI policy",
+		Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
+		Summary: "Get the workspace's AI policy",
 		Description: "Whether the workspace's members have the assistant (the workspace's own switch, which its " +
 			"owners turn off, and whether it's available now, which also needs the installation to have a model " +
 			"provider), and the model its metered AI work runs on: its owners' choice, or its plan's default, with " +
@@ -138,8 +138,8 @@ func (s *Service) Register(api huma.API) {
 	}, s.getPolicy)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-ai-policy", Method: http.MethodPut, Path: policyPath, Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Set the workspace's AI policy",
+		Security: auth.SessionOnly(), Extensions: httpapi.Permission("ai-policy:manage"),
+		Summary: "Set the workspace's AI policy",
 		Description: "Turns the assistant on or off for every member of the workspace, chooses the model its " +
 			"metered AI work runs on, or both; a field left out keeps its value. Only its owners may: anyone else " +
 			"is 403. Turned off, nothing of the workspace is sent to a model provider. The model is a role (fast, " +

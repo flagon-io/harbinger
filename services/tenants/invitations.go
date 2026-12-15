@@ -42,7 +42,7 @@ func (s *Service) WithLayout(l mail.Layout) *Service {
 func (s *Service) registerInvitations(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-invitations", Security: auth.Workspace(scope.InvitationsRead),
-		Extensions: httpapi.Extensions(httpapi.AppPage("members/invitations"), httpapi.Briefing(), httpapi.Tool()),
+		Extensions: httpapi.Permission("invitations:see", httpapi.Extensions(httpapi.AppPage("members/invitations"), httpapi.Briefing(), httpapi.Tool())),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/invitations", Tags: tags,
 		Summary: "List a workspace's invitations",
 		Description: "The invitations waiting for an answer, newest first, expired ones included (`expires_at` " +
@@ -64,7 +64,7 @@ func (s *Service) registerInvitations(api huma.API, tags []string) {
 			"422 too. A workspace may send 50 invitations a day, resends included: past that, 429 with " +
 			"`Retry-After`. An address gets at most 5 a day from every workspace together; past that it's invited, " +
 			"answered the same, and not emailed, unless it's at a domain the workspace has verified. Send an `Idempotency-Key` to retry safely.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.Permission("invitations:manage", httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}), s.createInvitation)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-invitation-send", Security: auth.User(scope.InvitationsWrite),
@@ -73,7 +73,7 @@ func (s *Service) registerInvitations(api huma.API, tags []string) {
 		Summary:       "Resend an invitation",
 		Description: "Emails an invitation again, expired or not, and starts its seven days over. Counts against " +
 			"the workspace's 50 a day. Answers with the invitation. Send an `Idempotency-Key` to retry safely.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.Permission("invitations:manage", httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}), s.resendInvitation)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-invitation", Security: auth.User(scope.InvitationsWrite),
@@ -81,7 +81,7 @@ func (s *Service) registerInvitations(api huma.API, tags []string) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Revoke an invitation",
 		Description:   "Withdraws an invitation: its link no longer works. Owners and admins; only owners revoke an owner's.",
-		Extensions:    httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions:    httpapi.Permission("invitations:manage", httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.revokeInvitation)
 }
 

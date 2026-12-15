@@ -27,7 +27,7 @@ func (s *Service) registerJurisdictions(api huma.API) {
 	tags := []string{"Jurisdictions"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-jurisdiction", Method: http.MethodPost, Path: jurisdictionsPath, Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("applicationrecords.jurisdiction:create", httpapi.Tool()),
 		Security:   write, DefaultStatus: http.StatusCreated,
 		Summary: "Create a jurisdiction",
 		Description: "Adds a jurisdiction to the workspace: the `code` its application records name it by (such as " +
@@ -39,14 +39,14 @@ func (s *Service) registerJurisdictions(api huma.API) {
 	}), s.createJurisdiction)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-jurisdictions", Method: http.MethodGet, Path: jurisdictionsPath, Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("applicationrecords.jurisdiction:read", httpapi.Tool()),
 		Security:   read, Summary: "List jurisdictions",
 		Description: "Reads the workspace's jurisdictions, deleted ones left out, by code, a page at a time: each " +
 			"one's code, name, required fields and retention. Changes nothing.",
 	}, s.listJurisdictions)
 	huma.Register(api, huma.Operation{
 		OperationID: "jurisdiction-changes", Method: http.MethodGet, Path: jurisdictionsPath + "/changes",
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.Permission("applicationrecords.jurisdiction:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Tags:       tags, Security: read, Summary: "Jurisdictions changed since a cursor",
 		Description: "Reads every jurisdiction made, changed or deleted after the cursor, in the order the changes " +
 			"were made, deleted ones as tombstones (`deleted_at` set): what an offline client keeps its copy " +
@@ -54,14 +54,14 @@ func (s *Service) registerJurisdictions(api huma.API) {
 	}, s.jurisdictionChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-jurisdiction", Method: http.MethodGet, Path: jurisdictionsPath + "/{jurisdictionId}",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("applicationrecords.jurisdiction:read", httpapi.Tool()),
 		Tags:       tags, Security: read, Summary: "Get a jurisdiction",
 		Description: "Reads one of the workspace's jurisdictions, with its version as its ETag. A deleted one, or " +
 			"another workspace's, is 404. Changes nothing.",
 	}, s.getJurisdiction)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-jurisdiction", Method: http.MethodPatch, Path: jurisdictionsPath + "/{jurisdictionId}",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("applicationrecords.jurisdiction:edit", httpapi.Tool()),
 		Tags:       tags, Security: write, Summary: "Change a jurisdiction",
 		Description: "Changes what's sent of a jurisdiction (a merge patch): its `name`, its `required_fields` " +
 			"(replaced whole) and its `retention_years`. Its code never changes, since records name it by its " +
@@ -70,7 +70,7 @@ func (s *Service) registerJurisdictions(api huma.API) {
 	}), s.updateJurisdiction)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-jurisdiction", Method: http.MethodDelete, Path: jurisdictionsPath + "/{jurisdictionId}",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("applicationrecords.jurisdiction:delete", httpapi.Tool()),
 		Tags:       tags, Security: write, DefaultStatus: http.StatusNoContent, Summary: "Delete a jurisdiction",
 		Description: "Deletes a jurisdiction: no record can name its code after, until another takes it. Records " +
 			"already made under it are kept as they are, and still reported. It stays as a tombstone in the " +

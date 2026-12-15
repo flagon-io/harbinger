@@ -8,7 +8,8 @@ owner: "@syntaqx"
 reviewed: 2026-12-10
 ---
 
-This is a design: nothing here is built yet but the three built-in roles. It's the third of
+This is a design, built as far as its [delivery plan](#delivery-plan) says: the catalog and every operation's
+permission are built, checked as the API starts; nothing enforces them yet. It's the third of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [how fine permissions go](../product/universal-capabilities.md#how-fine-permissions-go), the product's decision, and
 [roles and permissions](../product/universal-capabilities.md#roles-and-permissions). Every rule in
@@ -79,9 +80,16 @@ func Register(ps ...Permission)
 ```
 
 Each service declares its own in its client package (`services/tenants/client/permissions.go`), as it declares its
-events, and the composition (`cmd/harbinger`) registers every hosted service's. Start refuses a name declared twice,
-a name outside its declarer's namespace, a scope not in the catalog, a conflict naming an unknown permission, and an
-object's permission for an object the service doesn't register.
+events, and registers them as the package loads (`func init() { access.Register(Permissions()...) }`), so a service's
+own tests hold the same catalog the API does. Start refuses a name declared twice, a malformed name, a scope not in
+the catalog, a reach other than all or none on a permission with no object, and a conflict naming an unknown
+permission. Still to come: refusing a name outside its declarer's namespace, and an object's permission for an
+object the service doesn't register, once every service registers its objects.
+
+The names follow one pattern: an object's actions are `<app>.<object>:<action>` (`invoicing.invoice:read`,
+`routing.route_plan:apply`); a resource that isn't an object's, `<resource>:<action>` (`webhooks:manage`,
+`invitations:see`), with `see` for reading what only some may see and `manage` for changing it. A permission's scope is
+the one its operations' tokens need, so a read and a write of one thing are two permissions.
 
 - **An object gets its actions for free.** Registering an object in `objects` declares its five standard
   permissions: `<object>:read`, `:create`, `:edit`, `:delete` and `:export`, and, for an object with
@@ -425,10 +433,14 @@ Each is one pull request, with its tests.
 
 1. `docs(engineering): design permissions`: this page.
 2. `feat(access)`: `internal/access`: the catalog and `Register`, `Permission`, `Reach`, `Access` and `Can`,
-   conflicts; `httpapi.Permission` and `AnyMember`, and the house rule; tenants' permissions declared, and `can` reading
-   the compiled set of the three built-in roles. No behavior changes.
+   conflicts; `httpapi.Permission` and `AnyMember`, and the house rule; every service's permissions declared and every
+   workspace operation naming one, and tenants' `can` reading the compiled set of the three built-in roles. No
+   behavior changes. Done.
 3. `feat(server)`: the edge compiling access with the membership, checking an operation's permission after the
    workspace, `access.FromContext`, the service token carrying it, and the cache's eviction by tenants' events.
+   With it, the handlers whose one operation does what two permissions name ask `access.Can` for the second:
+   `create-route-plan` applying at once (`routing.route_plan:apply`), an invoice's status change voiding or writing
+   off and a batch issuing (`invoicing.invoice:issue`), and `create-record-batch` by each write's own action.
 4. `feat(tenants)`: custom roles: definitions, versions, publishing, the API, the security log, "nobody grants above
    themselves", and the member's access explained.
 5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events

@@ -43,7 +43,7 @@ func (s *Service) WithApps(apps *appsclient.Client) *Service {
 func (s *Service) registerMembers(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-members", Security: auth.Workspace(scope.MembersRead),
-		Extensions: httpapi.Extensions(httpapi.AppPage("members"), httpapi.Tool()),
+		Extensions: httpapi.AnyMember(httpapi.Extensions(httpapi.AppPage("members"), httpapi.Tool())),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/members", Tags: tags,
 		Summary: "List a workspace's members",
 		Description: "Everyone in the workspace, by when they joined, oldest first: their name, primary address, " +
@@ -58,7 +58,7 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 			"only an owner makes someone an owner or changes an owner's role. Anyone may lower their own role. The " +
 			"last owner can't be demoted: 422. A member who isn't in the workspace is 404. Takes effect on their " +
 			"next request. The workspace's own access token changes roles as an admin would: never an owner's.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.AnyMember(httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.updateMember)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-member", Security: auth.Workspace(scope.MembersWrite),
@@ -71,7 +71,7 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 			"their account and their other workspaces are as they were. Their apps lose the workspace for good: " +
 			"should they join again, no app reaches it until they grant it anew. The workspace's own access token " +
 			"removes people as an admin would: never an owner.",
-		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
+		Extensions: httpapi.AnyMember(httpapi.NotTool("changes who or what may reach the workspace: a person decides it")),
 	}, s.deleteMember)
 }
 

@@ -41,7 +41,7 @@ const testsPerHour = 10
 func (s *Service) registerTests(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "test-workspace-connection", Security: auth.User(scope.ConnectionsWrite),
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method:     http.MethodPost, Path: connections + "/{connectionId}/tests", Tags: []string{"Connections"},
 		Middlewares: httpapi.NoStore(),
 		Summary:     "Test a connection",

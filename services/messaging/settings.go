@@ -61,8 +61,9 @@ func (s *Service) registerSettings(api huma.API) {
 	path := workspacePath("messaging-settings")
 	huma.Register(api, huma.Operation{
 		OperationID: "get-messaging-settings", Method: http.MethodGet, Path: path, Tags: tags,
-		Security: auth.Workspace(scope.MessagesRead), Extensions: httpapi.Tool(),
-		Summary: "Get the workspace's messaging settings",
+		Security:   auth.Workspace(scope.MessagesRead),
+		Extensions: httpapi.Permission("messaging-settings:see", httpapi.Tool()),
+		Summary:    "Get the workspace's messaging settings",
 		Description: "The hours of the recipient's day the workspace's messages that aren't urgent may go out in, " +
 			"the time zone of a recipient whose own isn't known, the most it sends a minute, and the postal address " +
 			"its marketing email carries. Until changed they're the defaults: 08:00 to 20:00, no zone, 60 a minute, " +
@@ -70,8 +71,9 @@ func (s *Service) registerSettings(api huma.API) {
 	}, s.getSettings)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-messaging-settings", Method: http.MethodPatch, Path: path, Tags: tags,
-		Security: auth.Workspace(scope.MessagesWrite), Extensions: httpapi.Tool(),
-		Summary: "Change the workspace's messaging settings",
+		Security:   auth.Workspace(scope.MessagesWrite),
+		Extensions: httpapi.Permission("messaging-settings:manage", httpapi.Tool()),
+		Summary:    "Change the workspace's messaging settings",
 		Description: "Changes only the fields sent, as a JSON merge patch, for the workspace's owners and admins. " +
 			"The window applies to messages checked from now on, held ones included; the rules' own hours for " +
 			"marketing apply as well, the narrower winning. Send `If-Match` with the version you saw to be refused " +

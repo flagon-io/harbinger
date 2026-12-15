@@ -27,7 +27,7 @@ const (
 func (s *Service) registerSlots(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-open-slots", Method: http.MethodGet, Path: openSlots, Tags: []string{"Scheduling"},
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("scheduling.booking:read", httpapi.Tool()),
 		Security:   auth.Workspace(scope.BookingsRead, scope.ResourcesRead),
 		Summary:    "Find open slots",
 		Description: "Times a resource could be booked for `duration` seconds between `from` and `to` (instants, " +
