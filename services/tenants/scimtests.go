@@ -58,7 +58,7 @@ func (s *Service) WithSCIMProbe(d Doer) *Service {
 
 func (s *Service) registerSCIMTests(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "test-workspace-directory-sync", Security: auth.SessionOnly(),
+		OperationID: "test-workspace-directory-sync", Extensions: httpapi.Permission("domains:see"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/scim-tests", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "Test a workspace's directory sync",
@@ -71,7 +71,7 @@ func (s *Service) registerSCIMTests(api huma.API, tags []string) {
 			"(`GET .../scim-requests`), as the test's. Ten an hour (429 past that).",
 	}, s.testSCIM)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-scim-requests", Security: auth.SessionOnly(),
+		OperationID: "list-workspace-scim-requests", Extensions: httpapi.Permission("domains:see"), Security: auth.SessionOnly(),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/scim-requests", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "List a workspace's recent directory sync requests",

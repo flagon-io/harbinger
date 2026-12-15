@@ -49,7 +49,7 @@ func (s *Service) registerAccessTokens(api huma.API) {
 	tags := []string{"Workspace access tokens"}
 	noStore := httpapi.NoStore()
 	huma.Register(api, httpapi.RecentSignIn(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-access-token", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-access-token", Extensions: httpapi.Permission("access-tokens:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/access-tokens", Tags: tags,
 		Middlewares:   noStore,
 		DefaultStatus: http.StatusCreated,
@@ -70,7 +70,7 @@ func (s *Service) registerAccessTokens(api huma.API) {
 			"again, without `token`, which is never shown twice.",
 	}, idempotency.WithoutField("token"))), s.createAccessToken)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-access-tokens", Security: auth.SessionOnly(),
+		OperationID: "list-workspace-access-tokens", Extensions: httpapi.Permission("access-tokens:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/access-tokens", Tags: tags,
 		Middlewares: noStore,
 		Summary:     "List a workspace's access tokens",
@@ -80,7 +80,7 @@ func (s *Service) registerAccessTokens(api huma.API) {
 			"(rel=\"next\").",
 	}, s.listAccessTokens)
 	huma.Register(api, huma.Operation{
-		OperationID: "get-workspace-access-token", Security: auth.SessionOnly(),
+		OperationID: "get-workspace-access-token", Extensions: httpapi.Permission("access-tokens:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/access-tokens/{accessTokenId}", Tags: tags,
 		Middlewares: noStore,
 		Summary:     "Get a workspace access token",
@@ -88,7 +88,7 @@ func (s *Service) registerAccessTokens(api huma.API) {
 			"workspace's, is 404, whether or not it exists. Owners and admins alone, from a session.",
 	}, s.getAccessToken)
 	huma.Register(api, huma.Operation{
-		OperationID: "delete-workspace-access-token", Security: auth.SessionOnly(),
+		OperationID: "delete-workspace-access-token", Extensions: httpapi.Permission("access-tokens:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/access-tokens/{accessTokenId}", Tags: tags,
 		Middlewares:   noStore,
 		DefaultStatus: http.StatusNoContent,

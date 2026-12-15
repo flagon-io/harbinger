@@ -44,7 +44,7 @@ func (s *Service) registerLegalHolds(api huma.API) {
 			"release it."})
 	tags := []string{"Legal holds"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-legal-hold", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-legal-hold", Extensions: httpapi.Permission("legal-holds:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/legal-holds", Tags: tags,
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Place a legal hold",
@@ -61,17 +61,17 @@ func (s *Service) registerLegalHolds(api huma.API) {
 		Description: "The workspace's legal holds, the newest first: in force and released, or `state` narrows it " +
 			"to one. Owners alone. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when " +
 			"there are more, the next page's URL in `Link` (rel=\"next\").",
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("legal-holds:see", httpapi.Tool()),
 	}, s.listLegalHolds)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-legal-hold", Security: auth.User(scope.LegalHoldsRead),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/legal-holds/{legalHoldId}", Tags: tags,
 		Summary:     "Get a legal hold",
 		Description: "One of the workspace's legal holds, in force or released, by its ID. Owners alone.",
-		Extensions:  httpapi.Tool(),
+		Extensions:  httpapi.Permission("legal-holds:see", httpapi.Tool()),
 	}, s.getLegalHold)
 	huma.Register(api, httpapi.RecentSignIn(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-workspace-legal-hold-release", Security: auth.SessionOnly(),
+		OperationID: "create-workspace-legal-hold-release", Extensions: httpapi.Permission("legal-holds:manage"), Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/legal-holds/{legalHoldId}/releases", Tags: tags,
 		Summary: "Release a legal hold",
 		Description: "Ends the hold: what it kept goes at retention's next turn, unless another hold covers it, and " +

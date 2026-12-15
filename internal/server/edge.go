@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -347,6 +349,38 @@ func requireSecurity(_ *huma.OpenAPI, op *huma.Operation) {
 	if !inWorkspace(op) && req.Takes(credential.WorkspaceAccessToken) {
 		panic("server: operation " + op.OperationID + " takes a workspace access token outside a workspace: it " +
 			"needs {workspaceId} in its path, or Security: auth.User(...)")
+	}
+	requirePermission(op, req, operator)
+}
+
+// requirePermission refuses an operation under a workspace that doesn't name the permission it needs
+// (httpapi.Permission) or say any member may call it (httpapi.AnyMember), or names a permission nobody declared
+// (internal/access), or one whose scope its tokens don't need: the permission and the scope can't disagree. An
+// operation outside a workspace, or an operator's, names none.
+func requirePermission(op *huma.Operation, req auth.Requirement, operator bool) {
+	name := httpapi.PermissionOf(op)
+	if !inWorkspace(op) || operator {
+		if name != "" {
+			panic("server: operation " + op.OperationID + " names a permission outside a workspace: only a " +
+				"member's operation needs one")
+		}
+		return
+	}
+	switch name {
+	case "":
+		panic("server: operation " + op.OperationID + " acts in a workspace: it needs Extensions: " +
+			"httpapi.Permission(...), or httpapi.AnyMember() when every member may call it")
+	case httpapi.AnyMemberPermission:
+		return
+	}
+	p, ok := access.Lookup(name)
+	if !ok {
+		panic("server: operation " + op.OperationID + " needs " + name + ", which no service declares " +
+			"(its client package's permissions)")
+	}
+	if scopes := req.Scopes[credential.PersonalAccessToken]; len(scopes) > 0 && !slices.Contains(scopes, p.Scope) {
+		panic("server: operation " + op.OperationID + " needs " + name + ", whose scope is " + p.Scope +
+			", but its tokens need " + strings.Join(scopes, ", ") + ": the permission and the scope disagree")
 	}
 }
 

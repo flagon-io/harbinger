@@ -152,7 +152,7 @@ func (s *Service) Register(api huma.API) {
 			"the next page's URL in `Link` (rel=\"next\").",
 	}, s.listWorkspaces)
 	huma.Register(api, huma.Operation{
-		OperationID: "get-workspace", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.Tool(),
+		OperationID: "get-workspace", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}", Tags: tags,
 		Summary: "Get a workspace",
 		Description: "A workspace the caller belongs to, by its ID. Any other is 404, whether or not it exists. " +
