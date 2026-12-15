@@ -253,8 +253,7 @@ func TestConcurrentInstallAndRemove(t *testing.T) {
 		"requires": []map[string]string{{"app": "pipeline", "version": ">=1"}}})
 	d.publish(session(d.alice, time.Minute), planner)
 	for _, c := range []struct{ owner, workspace uuid.UUID }{{d.alice, d.acme}, {d.bob, d.globex}} {
-		var list []InstallableApp
-		d.do(session(c.owner, time.Minute), http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
+		list := d.available(session(c.owner, time.Minute), c.workspace)
 		pipeline, addOn := availableApp(t, list, "pipeline"), availableApp(t, list, planner.Slug)
 		post := func(a InstallableApp) int {
 			return d.do(session(c.owner, time.Minute), http.MethodPost, ws(c.workspace)+"/installations",

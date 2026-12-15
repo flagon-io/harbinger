@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"net/http"
 	"slices"
@@ -169,18 +170,20 @@ func TestInstallingFirstParty(t *testing.T) {
 	d.publishFirstParty()
 	alice, carol, bob := session(d.alice, time.Minute), session(d.carol, time.Minute), session(d.bob, time.Minute)
 
-	var list []InstallableApp
-	if rec := d.do(alice, http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list); rec.Code != 200 {
-		t.Fatalf("listing: %d %s", rec.Code, rec.Body)
-	}
-	// A page at a time, by name: the pages follow on, with nothing twice.
+	list := d.available(alice, d.acme)
+	// A page at a time, by name: the pages follow on, with nothing twice. Other tests publish public apps beside this
+	// one, so the pages are checked against each other, not against the listing above.
 	var first, second []InstallableApp
 	rec := d.do(alice, http.MethodGet, ws(d.acme)+"/available-apps?limit=5", nil, &first)
 	link := rec.Header().Get("Link")
 	next, _, _ := strings.Cut(strings.TrimPrefix(link, "<"+testAPI), ">")
 	d.do(alice, http.MethodGet, next, nil, &second)
-	if len(first) != 5 || len(second) != 5 || first[4].Name > second[0].Name || first[0].Name != list[0].Name ||
-		second[0].ID != list[5].ID {
+	byName := func(a, b InstallableApp) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID.UUID().String(), b.ID.UUID().String()))
+	}
+	pages := append(slices.Clone(first), second...)
+	if len(first) != 5 || len(second) != 5 || !slices.IsSortedFunc(pages, byName) ||
+		len(slices.CompactFunc(slices.Clone(pages), func(a, b InstallableApp) bool { return a.ID == b.ID })) != 10 {
 		t.Errorf("paging: %d then %d, from %q", len(first), len(second), link)
 	}
 	bundle := availableApp(t, list, "crm-bundle")
@@ -257,12 +260,11 @@ func TestInstallingFirstParty(t *testing.T) {
 		t.Errorf("globex has acme's apps on: %v", theirs)
 	}
 
-	d.do(alice, http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list)
+	list = d.available(alice, d.acme)
 	if p := availableApp(t, list, "pipeline"); p.InstallationID == nil || !slices.Equal(p.UsedBy, []string{"CRM"}) {
 		t.Errorf("pipeline in acme's list: %+v", p)
 	}
-	var globexList []InstallableApp
-	d.do(bob, http.MethodGet, ws(d.globex)+"/available-apps?limit=100", nil, &globexList)
+	globexList := d.available(bob, d.globex)
 	if p := availableApp(t, globexList, "pipeline"); p.InstallationID != nil || len(p.UsedBy) != 0 {
 		t.Errorf("globex's list shows acme's installations: %+v", p)
 	}
@@ -305,8 +307,7 @@ func TestPlannedAppsAreNotInstalled(t *testing.T) {
 	d := newDevs(t)
 	d.publishFirstParty()
 	for _, c := range []struct{ owner, workspace uuid.UUID }{{d.alice, d.acme}, {d.bob, d.globex}} {
-		var list []InstallableApp
-		d.do(session(c.owner, time.Minute), http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
+		list := d.available(session(c.owner, time.Minute), c.workspace)
 		for _, slug := range []string{"forecasting", "team-bundle"} {
 			a := availableApp(t, list, slug)
 			if a.Progress != "planned" {
@@ -323,8 +324,7 @@ func TestPlannedAppsAreNotInstalled(t *testing.T) {
 			}
 		}
 	}
-	var list []InstallableApp
-	d.do(session(d.carol, time.Minute), http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list)
+	list := d.available(session(d.carol, time.Minute), d.acme)
 	forecasting := availableApp(t, list, "forecasting")
 	if rec := d.do(session(d.carol, time.Minute), http.MethodPost, ws(d.acme)+"/installation-requests",
 		map[string]string{"app_id": forecasting.ID.String()}, nil); rec.Code != http.StatusConflict ||
@@ -384,8 +384,7 @@ func TestFoundationAppsAreUnlisted(t *testing.T) {
 		owner, member, workspace uuid.UUID
 	}{{d.alice, d.carol, d.acme}, {d.bob, d.dave, d.globex}} {
 		owner := session(c.owner, time.Minute)
-		var list []InstallableApp
-		d.do(owner, http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
+		list := d.available(owner, c.workspace)
 		if len(list) == 0 || slices.ContainsFunc(list, foundation) {
 			t.Errorf("the workspace's list: %d apps, with a foundation app: %v", len(list),
 				slices.ContainsFunc(list, foundation))
