@@ -43,6 +43,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	_ "github.com/flagon-io/harbinger/services/workflows/client" // its permissions, registered as it loads
 )
 
 // Name is the service's name and its schema's.
