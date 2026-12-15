@@ -114,7 +114,7 @@ func (s *Service) registerPlans(api huma.API) {
 	tags := []string{"Route plans"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-route-plan", Method: http.MethodPost, Path: plansPath, Tags: tags, Security: write,
-		Extensions:    httpapi.Tool(),
+		Extensions:    httpapi.Permission("routing.route_plan:create", httpapi.Tool()),
 		DefaultStatus: http.StatusCreated, Summary: "Plan a day's routes",
 		Description: "Plans one day of Field service's visits: those booked that day, and those not yet booked with " +
 			"an arrival window that day (in `territory_id`, or all of them). It plans them for the resources on the " +
@@ -134,7 +134,7 @@ func (s *Service) registerPlans(api huma.API) {
 	}), s.createPlan)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "apply-route-plan", Method: http.MethodPut, Path: plansPath + "/{routePlanId}/application",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(),
+		Tags: tags, Security: write, Extensions: httpapi.Permission("routing.route_plan:apply", httpapi.Tool()),
 		Summary: "Apply a route plan",
 		Description: "Applies a plan made with `apply` false, once its routes have been looked over: books each " +
 			"visit it placed with its technician, its place in their day and its start. A visit whose job changed " +
@@ -145,21 +145,21 @@ func (s *Service) registerPlans(api huma.API) {
 	}), s.applyPlan)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-route-plans", Method: http.MethodGet, Path: plansPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("routing.route_plan:read", httpapi.Tool()),
 		Summary:    "List route plans",
 		Description: "The workspace's route plans, newest first, narrowed to a day and a territory: the first is " +
 			"the day's current plan. Changes nothing.",
 	}, s.listPlans)
 	huma.Register(api, huma.Operation{
 		OperationID: "route-plan-changes", Method: http.MethodGet, Path: plansPath + "/changes", Tags: tags,
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.Permission("routing.route_plan:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Security:   read, Summary: "Route plans made or applied since a cursor",
 		Description: "Every route plan made, or applied, after the cursor, in that order. Changes nothing. The " +
 			"Link header always names the next page; an empty page means caught up.",
 	}, s.planChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-route-plan", Method: http.MethodGet, Path: plansPath + "/{routePlanId}", Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("routing.route_plan:read", httpapi.Tool()),
 		Security:   read, Summary: "Get a route plan",
 		Description: "One of the workspace's route plans, with each technician's stops in order. Changes nothing.",
 	}, s.getPlan)

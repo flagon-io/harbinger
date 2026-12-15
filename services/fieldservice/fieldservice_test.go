@@ -12,6 +12,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -28,8 +31,6 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The services a job reads and books through stand in here, answering as their clients do: a service never imports

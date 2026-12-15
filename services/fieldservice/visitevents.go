@@ -29,8 +29,10 @@ func (s *Service) registerVisitEvents(api huma.API) {
 	ext := httpapi.Extensions(httpapi.App(App), httpapi.Tool())
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "record-visit-event", Method: http.MethodPost, Path: visitsPath + "/{visitId}/events",
-		Tags: tags, Security: auth.Workspace(scope.JobsWrite), Extensions: ext, DefaultStatus: http.StatusCreated,
-		Summary: "Record something at a visit",
+		Tags: tags, Security: auth.Workspace(scope.JobsWrite),
+		Extensions:    httpapi.Permission("fieldservice.job:record-visits", ext),
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Record something at a visit",
 		Description: "Appends what the technician did at a visit, with when and where their device says it was: " +
 			"`en_route` (on the way), `arrived` (on site: its job is in progress), `completed` (the work done, with " +
 			"the customer's signature if they signed: its job is done), `not_completed` (nothing could be done, " +
@@ -42,7 +44,8 @@ func (s *Service) registerVisitEvents(api huma.API) {
 	}), s.recordVisitEvent)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-visit-events", Method: http.MethodGet, Path: visitsPath + "/{visitId}/events",
-		Tags: tags, Security: auth.Workspace(scope.JobsRead), Extensions: ext,
+		Tags: tags, Security: auth.Workspace(scope.JobsRead),
+		Extensions:  httpapi.Permission("fieldservice.job:read", ext),
 		Summary:     "What was recorded at a visit",
 		Description: "Everything recorded at a visit, in the order it was done, a page at a time. Reads only.",
 	}, s.listVisitEvents)

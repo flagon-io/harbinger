@@ -31,7 +31,7 @@ func (s *Service) registerDayVisits(api huma.API) {
 	ext := httpapi.Extensions(httpapi.App(App), httpapi.Tool())
 	huma.Register(api, huma.Operation{
 		OperationID: "list-visits", Method: http.MethodGet, Path: visitsPath, Tags: tags, Security: read,
-		Extensions: ext,
+		Extensions: httpapi.Permission("fieldservice.job:read", ext),
 		Summary:    "List visits in a period",
 		Description: "The visits starting between `from` and `until` (instants, half-open), every job's, by start, a " +
 			"page at a time, each with its job's summary, customer and place: everyone's, one technician's " +
@@ -41,7 +41,9 @@ func (s *Service) registerDayVisits(api huma.API) {
 	}, s.listDayVisits)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-visit-changes", Method: http.MethodGet, Path: visitsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.NotTool(httpapi.ChangesFeed)),
+		Security: read,
+		Extensions: httpapi.Permission("fieldservice.job:read",
+			httpapi.Extensions(httpapi.App(App), httpapi.NotTool(httpapi.ChangesFeed))),
 		Summary: "List what changed in the visits",
 		Description: "Every visit made or changed since the cursor, in the order the changes happened, each once, as " +
 			"it is now: what a technician's device keeps its day current with. Visits are never deleted: an ended " +
@@ -50,14 +52,14 @@ func (s *Service) registerDayVisits(api huma.API) {
 	}, s.visitChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-visit", Method: http.MethodGet, Path: visitsPath + "/{visitId}", Tags: tags,
-		Security: read, Extensions: ext,
+		Security: read, Extensions: httpapi.Permission("fieldservice.job:read", ext),
 		Summary: "Get a visit",
 		Description: "One visit, with its job's summary, customer and place, its time and window, its technician and " +
 			"place in their day, and where it stands. Another workspace's is 404. Reads only; changes nothing.",
 	}, s.getDayVisit)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-visit", Method: http.MethodPatch, Path: visitsPath + "/{visitId}", Tags: tags,
-		Security: write, Extensions: ext,
+		Security: write, Extensions: httpapi.Permission("fieldservice.job:edit", ext),
 		Summary: "Order, pin or promise a visit",
 		Description: "Changes only what's sent, as a JSON merge patch: its place in its technician's day " +
 			"(`route_position`, null for none), whether route planning must leave it where it is (`is_locked`), and " +

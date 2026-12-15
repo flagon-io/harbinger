@@ -22,7 +22,8 @@ func (s *Service) registerOccurrences(api huma.API) {
 	tags := []string{"Occurrences"}
 	huma.Register(api, huma.Operation{
 		OperationID: "list-occurrences", Method: http.MethodGet, Path: occurrencesPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(), Summary: "List occurrences in a period",
+		Extensions: httpapi.Permission("agreements.occurrence:read", httpapi.Tool()),
+		Summary:    "List occurrences in a period",
 		Description: "The occurrences agreements promise that are due between `from` and `until` (instants, " +
 			"half-open), in order, a page at a time, narrowed to statuses and agreements if it says: what's owed " +
 			"(`upcoming`, `open`, `booked`), what was done, skipped or missed. With `first`, only each agreement's " +
@@ -31,7 +32,9 @@ func (s *Service) registerOccurrences(api huma.API) {
 	}, s.listOccurrences)
 	huma.Register(api, huma.Operation{
 		OperationID: "occurrence-changes", Method: http.MethodGet, Path: occurrencesPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed), Summary: "Occurrences changed since a cursor",
+		Security:   read,
+		Extensions: httpapi.Permission("agreements.occurrence:read", httpapi.NotTool(httpapi.ChangesFeed)),
+		Summary:    "Occurrences changed since a cursor",
 		Description: "Every occurrence made, changed or taken back after the cursor, in the order the changes were " +
 			"made, taken-back ones as tombstones: what an offline client keeps its copy current with. Changes " +
 			"nothing. The Link header always names the next page: follow it now while pages come back full, and " +
@@ -39,7 +42,9 @@ func (s *Service) registerOccurrences(api huma.API) {
 	}, s.occurrenceChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-occurrence", Method: http.MethodGet, Path: occurrencesPath + "/{occurrenceId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(), Summary: "Get an occurrence",
+		Security:   read,
+		Extensions: httpapi.Permission("agreements.occurrence:read", httpapi.Tool()),
+		Summary:    "Get an occurrence",
 		Description: "One occurrence: when it's due, what's done, where, for whom, where it stands, and its job in " +
 			"Field service. Another workspace's is 404.",
 	}, s.getOccurrence)

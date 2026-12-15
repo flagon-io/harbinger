@@ -40,7 +40,8 @@ func (s *Service) Register(api huma.API) {
 		&huma.Tag{Name: "Occurrences", Description: "The visits agreements promise, each with its own state, and its job in Field service."})
 	tags := []string{"Agreements"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-agreement", Method: http.MethodPost, Path: agreementsPath, Tags: tags, Security: write, Extensions: httpapi.Tool(),
+		OperationID: "create-agreement", Method: http.MethodPost, Path: agreementsPath, Tags: tags, Security: write,
+		Extensions:    httpapi.Permission("agreements.agreement:create", httpapi.Tool()),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create an agreement",
 		Description: "Makes a service agreement for one of Customers' customers at one of its places, providing one " +
@@ -50,15 +51,17 @@ func (s *Service) Register(api huma.API) {
 			"agreement it made, never a second. An `Idempotency-Key` works too.",
 	}), s.createAgreement)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-agreements", Method: http.MethodGet, Path: agreementsPath, Tags: tags, Security: read, Extensions: httpapi.Tool(),
-		Summary: "List agreements",
+		OperationID: "list-agreements", Method: http.MethodGet, Path: agreementsPath, Tags: tags, Security: read,
+		Extensions: httpapi.Permission("agreements.agreement:read", httpapi.Tool()),
+		Summary:    "List agreements",
 		Description: "The workspace's agreements, newest first, a page at a time, narrowed to a customer, a status " +
 			"or a search of the customer, the service and the address.",
 	}, s.listAgreements)
 	huma.Register(api, huma.Operation{
 		OperationID: "agreement-changes", Method: http.MethodGet, Path: agreementsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
-		Summary: "Agreements changed since a cursor",
+		Security:   read,
+		Extensions: httpapi.Permission("agreements.agreement:read", httpapi.NotTool(httpapi.ChangesFeed)),
+		Summary:    "Agreements changed since a cursor",
 		Description: "Every agreement made, changed or deleted after the cursor, in the order the changes were " +
 			"made, deleted ones as tombstones: what an offline client keeps its copy current with. Changes nothing. " +
 			"The Link header always names the next page: follow it now while pages come back full, and later to " +
@@ -66,12 +69,16 @@ func (s *Service) Register(api huma.API) {
 	}, s.agreementChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-agreement", Method: http.MethodGet, Path: agreementsPath + "/{agreementId}", Tags: tags,
-		Security: read, Extensions: httpapi.Tool(), Summary: "Get an agreement",
+		Security:    read,
+		Extensions:  httpapi.Permission("agreements.agreement:read", httpapi.Tool()),
+		Summary:     "Get an agreement",
 		Description: "One of the workspace's agreements. Another workspace's is 404.",
 	}, s.getAgreement)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-agreement", Method: http.MethodPatch, Path: agreementsPath + "/{agreementId}",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(), Summary: "Change an agreement",
+		Tags: tags, Security: write,
+		Extensions: httpapi.Permission("agreements.agreement:edit", httpapi.Tool()),
+		Summary:    "Change an agreement",
 		Description: "Changes what's sent of an agreement (a merge patch). A change to its recurrence, service, " +
 			"customer, place, price or arrival window takes back the occurrences nobody is booked for yet, and " +
 			"their jobs, and makes them again as it now says. Send If-Match with the version it was made against: " +
@@ -79,8 +86,9 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateAgreement)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "change-agreement-status", Method: http.MethodPost,
-		Path: agreementsPath + "/{agreementId}/status-changes", Tags: tags, Security: write, Extensions: httpapi.Tool(),
-		Summary: "Pause, resume or cancel an agreement",
+		Path: agreementsPath + "/{agreementId}/status-changes", Tags: tags, Security: write,
+		Extensions: httpapi.Permission("agreements.agreement:edit", httpapi.Tool()),
+		Summary:    "Pause, resume or cancel an agreement",
 		Description: "Moves an agreement to `status`, keeping `reason` in its history. `paused` (from active, with " +
 			"a reason, and `until`, the day it resumes on its own, if it says) cancels its occurrences not yet done, " +
 			"and their jobs in Field service, and makes none while paused. `active` (from paused) resumes it: its " +
@@ -91,19 +99,25 @@ func (s *Service) Register(api huma.API) {
 	}), s.changeStatus)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-agreement", Method: http.MethodDelete, Path: agreementsPath + "/{agreementId}",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent, Summary: "Delete an agreement",
+		Tags: tags, Security: write,
+		Extensions:    httpapi.Permission("agreements.agreement:delete", httpapi.Tool()),
+		DefaultStatus: http.StatusNoContent, Summary: "Delete an agreement",
 		Description: "Deletes an agreement made in error, and its occurrences not yet done, withdrawing their jobs: it stays as a tombstone in " +
 			"the changes feed. Cancel one that ended instead, which keeps its history. Idempotent.",
 	}), s.deleteAgreement)
 	huma.Register(api, huma.Operation{
 		OperationID: "agreement-history", Method: http.MethodGet, Path: agreementsPath + "/{agreementId}/events",
-		Tags: tags, Security: read, Extensions: httpapi.Tool(), Summary: "An agreement's history",
+		Tags: tags, Security: read,
+		Extensions: httpapi.Permission("agreements.agreement:read", httpapi.Tool()),
+		Summary:    "An agreement's history",
 		Description: "What happened to an agreement, newest first: made, changed, paused, resumed and cancelled, " +
 			"with who and why.",
 	}, s.agreementHistory)
 	huma.Register(api, huma.Operation{
 		OperationID: "agreement-occurrences", Method: http.MethodGet, Path: agreementsPath + "/{agreementId}/occurrences",
-		Tags: tags, Security: read, Extensions: httpapi.Tool(), Summary: "An agreement's occurrences",
+		Tags: tags, Security: read,
+		Extensions: httpapi.Permission("agreements.occurrence:read", httpapi.Tool()),
+		Summary:    "An agreement's occurrences",
 		Description: "The occurrences an agreement has made, past and to come, by when they're due, each with " +
 			"where it stands and its job in Field service.",
 	}, s.agreementOccurrences)
