@@ -132,8 +132,10 @@ func objectListProblems(doc *huma.OpenAPI, services []service.Service) []string 
 				problems = append(problems, path+": an object's list takes QUERY with the filter and sort "+
 					"(filter.Query)")
 			}
-			if s := doc.Paths[path+"/queries/{queryId}"]; s == nil || s.Get == nil {
-				problems = append(problems, path+": an object's list serves its stored queries")
+			if !slices.ContainsFunc(item.Get.Parameters, func(p *huma.Param) bool {
+				return p.In == "query" && p.Name == "query_id"
+			}) {
+				problems = append(problems, "GET "+path+": an object's list runs its stored queries (query_id)")
 			}
 		}
 	}

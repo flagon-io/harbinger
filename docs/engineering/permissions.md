@@ -486,9 +486,10 @@ Each is one pull request, with its tests.
    service's notes turning it on as the reference. The platform's half is done: `access.ProtectRecords` and
    `Settings`, `InTenant` setting them, `AsSystem` with the boundaries test listing its callers,
    `internal/recordaccess` (its component, its policies, its shares) and `database.UnprotectedRecords` in
-   `harbinger migrate`; the example's notes carry their owner and team. Left, a deploy apart since a policy can't run
-   beside code that sets no reach: notes calling `protect_records`, registered as protected, with their share
-   operations.
+   `harbinger migrate`; the example's notes carry their owner and team. Then, a deploy apart since a policy can't run
+   beside code that sets no reach, notes call `protect_records`, are registered as protected, and serve their shares
+   (`.../notes/{noteId}/shares`, shared and removed with `example.note:share`). A note out of read reach is 404; one
+   read but out of reach to change or delete is 403. Done.
 7. `feat(fields)`: the field level in `internal/fields`' projection, filters, exports and public events, and its house
    rule test. With objects and fields' first object.
 8. `feat(apps)`: installation tokens' permissions from their scopes, and apps' declared permissions in the manifest.
