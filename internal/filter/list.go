@@ -121,6 +121,28 @@ type Listing[T any] struct {
 	// object it doesn't list), and its stored queries are its own. Table's Object is left empty.
 	Objects      string
 	ObjectColumn string
+	// Params are the query parameters its GET takes besides the shorthand's fields, each documented by the list: q,
+	// free text searched as the list says, kept apart from the filter as the playbook keeps search, or a narrowing the
+	// filter language can't say. A QUERY can't send them, and a stored query has none.
+	Params []Param
+}
+
+// Param is a query parameter a list's GET takes besides the shorthand's (Listing.Params). Where compiles its values
+// to a condition on the owner's table, by Table's alias, from the owner's constants, every value through arg (which
+// returns its placeholder) and never into the statement; its error, the request's (httpapi.Invalid at
+// query.<name>), refuses the request. Its values are part of the result set's identity, as a filter is, so a page's
+// cursor is good only with them.
+type Param struct {
+	// Name is its query parameter's, snake_case, none of the list's own (limit, sort and the rest) nor a field's key.
+	Name string
+	// Description and Example document it.
+	Description string
+	Example     string
+	// Many: it may be repeated, or its values separated by commas; MaxValues the most it takes then (100 if zero).
+	// Otherwise it's given once, its value whole, commas and all.
+	Many      bool
+	MaxValues int
+	Where     func(values []string, arg func(any) string) (string, error)
 }
 
 type objectKey struct{}
@@ -220,6 +242,12 @@ func List[T any](api huma.API, l Listing[T]) {
 	get.Extensions = httpapi.Object(cmp.Or(l.Objects, l.Table.Object), get.Extensions)
 	get.Description = strings.TrimSpace(get.Description + "\n\n" + doors(what))
 	get.Middlewares = append(slices.Clone(get.Middlewares), shorthandParams)
+	for _, p := range l.Params {
+		if slices.Contains(declared, p.Name) || p.Where == nil {
+			panic("filter: " + l.Operation.OperationID + "'s parameter " + p.Name + " is the list's own, or has no Where")
+		}
+		get.Parameters = append(slices.Clone(get.Parameters), p.param())
+	}
 	if l.Objects == "" {
 		huma.Register(api, get, x.list)
 	} else {
@@ -273,6 +301,76 @@ func doors(what string) string {
 		"A filter or sort that can't run is 422, each problem keyed by where it is; one too " +
 		"broad to answer within its time is 422 too, naming the condition most likely at fault. The " + what +
 		" are newest first unless `sort` says."
+}
+
+// param is p as the GET's OpenAPI documents it.
+func (p Param) param() *huma.Param {
+	schema := &huma.Schema{Type: huma.TypeString, MaxLength: new(maxParam)}
+	out := &huma.Param{Name: p.Name, In: "query", Description: p.Description, Schema: schema, Example: p.Example}
+	if p.Many {
+		out.Explode = new(true)
+		out.Schema = &huma.Schema{Type: huma.TypeArray, Items: schema, MaxItems: new(p.most())}
+		out.Example = []any{p.Example}
+	}
+	return out
+}
+
+// maxParam is the longest one value of a Param may be.
+const maxParam = 1000
+
+func (p Param) most() int {
+	if p.MaxValues > 0 {
+		return p.MaxValues
+	}
+	return 100
+}
+
+// params takes the list's own parameters (Params) out of the shorthand's conditions: their values, by name, each
+// checked against its Param's shape and compiled once, so a request they refuse never reaches the database.
+func (x *lister[T]) params(conditions url.Values) (url.Values, error) {
+	own := url.Values{}
+	for _, p := range x.Params {
+		values, ok := conditions[p.Name]
+		if !ok {
+			continue
+		}
+		delete(conditions, p.Name)
+		at := "query." + p.Name
+		if p.Many {
+			var split []string
+			for _, v := range values {
+				split = append(split, strings.Split(v, ",")...)
+			}
+			values = split
+			if len(values) > p.most() {
+				return nil, httpapi.Invalid(at, "can take at most "+strconv.Itoa(p.most())+" values")
+			}
+		} else if len(values) > 1 {
+			return nil, httpapi.Invalid(at, "can be given once")
+		}
+		for _, v := range values {
+			if len(v) > maxParam {
+				return nil, httpapi.Invalid(at, "can be at most "+strconv.Itoa(maxParam)+" characters")
+			}
+		}
+		if _, err := p.Where(values, func(any) string { return "NULL" }); err != nil {
+			return nil, err
+		}
+		own[p.Name] = values
+	}
+	return own, nil
+}
+
+// narrow is the conditions the request's own parameters compile to, ANDed, or TRUE: their values through arg.
+func (x *lister[T]) narrow(own url.Values, arg func(any) string) string {
+	conds := []string{"TRUE"}
+	for _, p := range x.Params {
+		if values, ok := own[p.Name]; ok {
+			cond, _ := p.Where(values, arg) // checked when the request was read (params)
+			conds = append(conds, "("+cond+")")
+		}
+	}
+	return strings.Join(conds, " AND ")
 }
 
 // The query parameters a list's GET declares; any other is a condition of the shorthand.
@@ -380,6 +478,8 @@ type request struct {
 	sort, zone, on string
 	page           httpapi.Page
 	count          bool
+	// own are the list's own parameters' values (Listing.Params), by name: a GET's.
+	own url.Values
 	// before runs in the list's transaction, first: a QUERY's storing.
 	before func(tx pgx.Tx) error
 	// next is the link to the page after cursor.
@@ -392,7 +492,16 @@ func (x *lister[T]) list(ctx context.Context, in *ListInput) (*output[T], error)
 		return nil, err
 	}
 	conditions, _ := ctx.Value(shorthandKey{}).(url.Values)
+	conditions = maps.Clone(conditions)
+	own, err := x.params(conditions)
+	if err != nil {
+		return nil, err
+	}
 	if !in.QueryID.IsZero() {
+		if len(own) > 0 {
+			return nil, httpapi.Invalid("query.query_id",
+				"A stored query carries its own filter and sort: send query_id with no other parameter.")
+		}
 		if len(conditions) > 0 || in.Sort != "" || in.TimeZone != "" || in.AsOf != "" {
 			return nil, httpapi.Invalid("query.query_id",
 				"A stored query carries its own filter and sort: send query_id with no other filter, sort, time_zone or as_of.")
@@ -401,7 +510,7 @@ func (x *lister[T]) list(ctx context.Context, in *ListInput) (*output[T], error)
 	}
 	raw, names := shorthand(conditions, d.Object)
 	rq := request{raw: raw, sortAt: "query.sort", sort: in.Sort, zone: in.TimeZone, on: in.AsOf, page: in.Page,
-		count: in.Count}
+		count: in.Count, own: own}
 	rq.at = func(path string) string {
 		switch path {
 		case "time_zone", "as_of":
@@ -542,12 +651,18 @@ type stored struct {
 	Sort     string         `json:"sort"`
 	TimeZone string         `json:"time_zone"`
 	AsOf     string         `json:"as_of"`
+	// Params are a GET's own parameters (Listing.Params), part of its identity; a QUERY, and so a stored query, has
+	// none.
+	Params url.Values `json:"params,omitzero"`
 }
 
 // normalized is rq's query with its defaults, in one form: the filter's members ordered, its whitespace gone, its
 // numbers as they were written.
 func (x *lister[T]) normalized(rq request) (stored, error) {
 	q := stored{Filter: rq.raw.Clone(), Sort: rq.sort, TimeZone: rq.zone, AsOf: rq.on}
+	if len(rq.own) > 0 {
+		q.Params = rq.own
+	}
 	if q.Sort == "" {
 		q.Sort = x.Sort
 	}
@@ -651,7 +766,7 @@ type statement struct {
 	width int
 }
 
-func (x *lister[T]) statement(c Checked, keys []key, idDesc bool, after *cursor, limit int) statement {
+func (x *lister[T]) statement(c Checked, own url.Values, keys []key, idDesc bool, after *cursor, limit int) statement {
 	var st statement
 	arg := func(v any) string {
 		st.args = append(st.args, v)
@@ -683,6 +798,9 @@ func (x *lister[T]) statement(c Checked, keys []key, idDesc bool, after *cursor,
 	where, fargs := c.SQL(x.Table, len(st.args)+1)
 	st.args = append(st.args, fargs...)
 	conds := []string{"(" + x.base() + ")", where}
+	if len(own) > 0 {
+		conds = append(conds, x.narrow(own, arg))
+	}
 	if after != nil {
 		beyond := func(desc bool) string {
 			if desc {
@@ -783,7 +901,7 @@ func (x *lister[T]) run(ctx context.Context, d Definition, rq request) (*output[
 	if limit == 0 {
 		limit = httpapi.DefaultLimit
 	}
-	st := x.statement(c, keys, idDesc, after, limit+1)
+	st := x.statement(c, rq.own, keys, idDesc, after, limit+1)
 	var rows []row
 	var total string
 	var shown []T

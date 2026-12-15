@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
@@ -37,19 +38,35 @@ export function Cell({ field, value, directory }: { field?: ObjectField; value: 
   return <>{displayValue(field, value)}</>;
 }
 
-/** The records as a table: the view's columns, in order; a column whose field is gone says so. */
+/** A record's first value, linked to the record's own page when it has one. */
+function Named({ href, children }: { href?: string; children: ReactNode }) {
+  return href ? (
+    <Link href={href} className="underline-offset-4 hover:underline">
+      {children}
+    </Link>
+  ) : (
+    children
+  );
+}
+
+/**
+ * The records as a table: the view's columns, in order; a column whose field is gone says so. The first column links
+ * to a record's page when the list says where that is (recordHref).
+ */
 export function RecordsTable({
   object,
   records,
   columns,
   directory,
   rowActions,
+  recordHref,
 }: {
   object: Pick<ObjectDef, "plural_label" | "fields">;
   records: readonly ListRecord[];
   columns: readonly Column[];
   directory: Directory;
   rowActions?: (record: ListRecord) => ReactNode;
+  recordHref?: (record: ListRecord) => string;
 }) {
   const fields = columns.map((c) => ({ key: c.field, width: c.width, field: fieldOf(object, c.field) }));
   return (
@@ -76,7 +93,9 @@ export function RecordsTable({
                 key={c.key}
                 className={i === 0 ? "max-w-64 truncate font-medium" : "max-w-64 truncate text-muted-foreground"}
               >
-                <Cell field={c.field} value={valueOf(record, c.key)} directory={directory} />
+                <Named href={i === 0 ? recordHref?.(record) : undefined}>
+                  <Cell field={c.field} value={valueOf(record, c.key)} directory={directory} />
+                </Named>
               </TableCell>
             ))}
             {rowActions && <TableCell className="text-right">{rowActions(record)}</TableCell>}
@@ -98,6 +117,7 @@ export function RecordsBoard({
   columns,
   directory,
   complete,
+  recordHref,
 }: {
   object: Pick<ObjectDef, "fields">;
   field: ObjectField;
@@ -106,6 +126,7 @@ export function RecordsBoard({
   directory: Directory;
   /** Whether every record is loaded, so a column's count is its whole count. */
   complete: boolean;
+  recordHref?: (record: ListRecord) => string;
 }) {
   const lanes = boardColumns(field, records, (r) => valueOf(r, field.key));
   const [title, ...rest] = columns.filter((c) => c.field !== field.key);
@@ -152,11 +173,13 @@ export function RecordsBoard({
                   <Card size="sm">
                     <CardHeader>
                       <CardTitle className="truncate text-sm">
-                        {titleField ? (
-                          <Cell field={titleField} value={valueOf(record, title.field)} directory={directory} />
-                        ) : (
-                          record.id
-                        )}
+                        <Named href={recordHref?.(record)}>
+                          {titleField ? (
+                            <Cell field={titleField} value={valueOf(record, title.field)} directory={directory} />
+                          ) : (
+                            record.id
+                          )}
+                        </Named>
                       </CardTitle>
                     </CardHeader>
                     {rest.length > 0 && (

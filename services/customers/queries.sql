@@ -27,20 +27,6 @@ SET deleted_at = now(), updated_by = sqlc.narg(updated_by), version = version + 
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
 
--- name: ListCustomers :many
--- By name, then ID, a page after the cursor's. contact_id finds the customers a contact holds or has a role on.
-SELECT * FROM customers.customers c
-WHERE c.deleted_at IS NULL
-  AND (cardinality(@ids::uuid[]) = 0 OR c.id = ANY(@ids::uuid[]))
-  AND (sqlc.narg(contact_id)::uuid IS NULL OR c.contact_id = sqlc.narg(contact_id)::uuid
-    OR EXISTS (SELECT 1 FROM customers.roles r
-               WHERE r.customer_id = c.id AND r.contact_id = sqlc.narg(contact_id)::uuid AND r.deleted_at IS NULL))
-  AND (sqlc.narg(q)::text IS NULL OR strpos(lower(c.name), lower(sqlc.narg(q)::text)) > 0)
-  AND (sqlc.narg(after_name)::text IS NULL
-    OR (lower(c.name), c.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid))
-ORDER BY lower(c.name), c.id
-LIMIT @row_limit;
-
 -- name: CustomerChanges :many
 -- The changes feed, as contacts' is: transactions older than every one still running, in their order.
 SELECT * FROM customers.customers c
@@ -50,6 +36,7 @@ ORDER BY c.change_xid, c.id
 LIMIT @row_limit;
 
 -- name: LookupCustomers :many
+-- By ID, in the trash or not: a lookup's, and a page of the list's.
 SELECT * FROM customers.customers WHERE id = ANY(@ids::uuid[]);
 
 -- name: CreatePlace :one
