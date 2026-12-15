@@ -123,7 +123,7 @@ func (s *Service) Register(api huma.API) {
 	read, write := auth.Workspace(scope.CommentsRead), auth.User(scope.CommentsWrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-record-comments", Method: http.MethodGet, Path: recordCommentsPath, Tags: tags,
-		Security: read, Extensions: httpapi.Tool(),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "List a record's comments",
 		Description: "The comments on one record, of any object, oldest first, replies carrying their thread's " +
 			"`thread_id`, deleted ones in their places with an empty body, a page at a time. A record you may not " +
@@ -131,7 +131,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.listRecordComments)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-record-comment", Method: http.MethodPost, Path: recordCommentsPath, Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Security: write, Extensions: httpapi.AnyMember(httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Comment on a record",
 		Description: "Starts a thread on a record of any object you may read. The body is CommonMark; mention a " +
 			"member or a team with a link to it, `[@Avery Stone](mention:user_01kc…)`, and they're told. Mentioning " +
@@ -141,21 +141,21 @@ func (s *Service) Register(api huma.API) {
 	}), s.createRecordComment)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-comment-reply", Method: http.MethodPost, Path: commentPath + "/replies", Tags: tags,
-		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated,
+		Security: write, Extensions: httpapi.AnyMember(httpapi.Tool()), DefaultStatus: http.StatusCreated,
 		Summary: "Reply to a comment",
 		Description: "Replies in a comment's thread: threads are one level deep, so a reply to a reply joins the " +
 			"same thread. Mentions and IDs as a comment's. Send an `Idempotency-Key` to retry safely.",
 	}), s.createReply)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-comment", Method: http.MethodGet, Path: commentPath, Tags: tags, Security: read,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "Get a comment",
 		Description: "One comment, as it is now: its latest revision. One on a record you may not read, or " +
 			"another workspace's, is 404. Reads only; changes nothing.",
 	}, s.getComment)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-comment-revision", Method: http.MethodPost, Path: commentPath + "/revisions",
-		Tags: tags, Security: write, Extensions: httpapi.Tool(),
+		Tags: tags, Security: write, Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "Edit a comment",
 		Description: "Writes a new revision of your own comment: it shows the new body, marked edited, and the old " +
 			"one is kept. Only its author edits it (403 otherwise), and a deleted one can't be (409). Send " +
@@ -164,7 +164,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.reviseComment)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-comment", Method: http.MethodDelete, Path: commentPath, Tags: tags, Security: write,
-		Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.AnyMember(httpapi.Tool()), DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a comment",
 		Description: "Deletes your own comment: it stays in its thread as deleted, its body and every revision " +
 			"cleared. Only its author deletes it (403 otherwise). It's idempotent: one already deleted, or never " +
@@ -172,14 +172,14 @@ func (s *Service) Register(api huma.API) {
 	}), s.deleteComment)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-comments", Method: http.MethodGet, Path: commentsPath, Tags: tags, Security: auth.User(scope.CommentsRead),
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary:    "List where you were mentioned",
 		Description: "The comments mentioning you (`mentions=me`), across every record you may read, newest first, " +
 			"a page at a time: what to catch up on. Reads only; changes nothing.",
 	}, s.listMentions)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-comment-changes", Method: http.MethodGet, Path: commentsPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security: read, Extensions: httpapi.AnyMember(httpapi.NotTool(httpapi.ChangesFeed)),
 		Summary: "List what changed in the comments",
 		Description: "Every comment written, edited or deleted since the cursor on records you may read, in the " +
 			"order the changes happened, each once, as it is now: a deleted one with `deleted_at` set and its body " +
@@ -187,7 +187,7 @@ func (s *Service) Register(api huma.API) {
 	}, s.commentChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-record-timeline", Method: http.MethodGet, Path: timelinePath, Tags: tags,
-		Security: auth.Workspace(scope.TimelineRead), Extensions: httpapi.Tool(),
+		Security: auth.Workspace(scope.TimelineRead), Extensions: httpapi.AnyMember(httpapi.Tool()),
 		Summary: "List a record's timeline",
 		Description: "What happened on and around one record, of any object, newest first: its comments and the " +
 			"entries other apps' events put on it (a task made, assigned, completed or reopened), narrowed by " +
