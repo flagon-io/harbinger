@@ -153,7 +153,8 @@ func toRecord(r store.RecordsRecord, values fields.Values, asOf string) Record {
 	return out
 }
 
-// show is rows as the API shows them, their dated fields as of asOf as believed at knownAt.
+// show is rows as the API shows them, their dated fields as of asOf as believed at knownAt, and without the restricted
+// fields the caller may not read (fields.Project).
 func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, rows []store.RecordsRecord, asOf string,
 	knownAt *time.Time) ([]Record, error) {
 	stored := make(map[uuid.UUID]fields.Values, len(rows))
@@ -170,7 +171,7 @@ func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, 
 	}
 	out := make([]Record, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toRecord(r, wire[r.ID], asOf))
+		out = append(out, toRecord(r, fields.Project(ctx, sc.Object, wire[r.ID]), asOf))
 	}
 	return out, nil
 }
@@ -776,10 +777,10 @@ type periodsOutput struct {
 	Body []Period `nullable:"false"`
 }
 
-// datedField is the dated field of the request's object, or 404.
-func datedField(sc objectsclient.Schema, key string) (fields.Field, error) {
+// datedField is the dated field of the request's object, or 404: so is a restricted one the caller may not read.
+func datedField(ctx context.Context, sc objectsclient.Schema, key string) (fields.Field, error) {
 	f, ok := fieldOf(sc.Object.Custom, key)
-	if !ok || !f.EffectiveDated {
+	if !ok || !f.EffectiveDated || !fields.CanRead(ctx, sc.Object.Key, f) {
 		return fields.Field{}, errNoField
 	}
 	return f, nil
@@ -807,7 +808,7 @@ func (s *Service) listPeriods(ctx context.Context, in *listPeriodsInput) (*perio
 	if err != nil {
 		return nil, err
 	}
-	f, err := datedField(sc, in.FieldID)
+	f, err := datedField(ctx, sc, in.FieldID)
 	if err != nil {
 		return nil, err
 	}
@@ -874,9 +875,13 @@ func (s *Service) createPeriod(ctx context.Context, in *createPeriodInput) (*cre
 	if err := writable(sc); err != nil {
 		return nil, err
 	}
-	f, err := datedField(sc, in.FieldID)
+	f, err := datedField(ctx, sc, in.FieldID)
 	if err != nil {
 		return nil, err
+	}
+	if !fields.CanEdit(ctx, sc.Object.Key, f) {
+		return nil, httpapi.NewError(http.StatusUnprocessableEntity, "validation failed",
+			&huma.ErrorDetail{Location: "path.fieldId", Message: "is restricted: your role can't change it"})
 	}
 	v, err := ifMatch(in.IfMatch)
 	if err != nil {

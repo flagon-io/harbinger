@@ -25,7 +25,8 @@
 //   - Custom fields (docs/engineering/objects-and-fields.md#how-a-service-defines-its-objects): it declares its
 //     object in its client package (client.Note), takes the workspace's fields on it from the objects service's client,
 //     and keeps their values in a jsonb column through internal/fields (Store.Write and Store.Read), validated on every
-//     write, with the index table and the periods as components in its schema: the way every app keeps them.
+//     write, with the index table and the periods as components in its schema: the way every app keeps them. A
+//     restricted one is shown only to whoever may read it (fields.Project) and set only by whoever may edit it.
 //   - Tests against real Postgres, each with two tenants (example_test.go).
 //
 // It's never hosted or deployed: the API doesn't wire it, and no environment has its schema. Its tests run locally
@@ -226,7 +227,8 @@ func (s *Service) show(ctx context.Context, tx pgx.Tx, sc objectsclient.Schema, 
 	return s.showAsOf(ctx, tx, sc.Object.Custom, sc.Prefix, notes, "")
 }
 
-// showAsOf is notes as the API shows them, their dated custom fields as of asOf, today when "".
+// showAsOf is notes as the API shows them, their dated custom fields as of asOf, today when "", and without the
+// restricted ones the caller may not read.
 func (s *Service) showAsOf(ctx context.Context, tx pgx.Tx, custom []fields.Field, prefix func(string) string,
 	notes []store.ExampleNote, asOf string) ([]Note, error) {
 	if asOf == "" {
@@ -244,9 +246,12 @@ func (s *Service) showAsOf(ctx context.Context, tx pgx.Tx, custom []fields.Field
 	if err != nil {
 		return nil, err
 	}
+	// What the caller may not read of a note's restricted fields is left out (docs/engineering/permissions.md#the-field-level).
+	obj := exampleclient.Note
+	obj.Custom = custom
 	out := make([]Note, 0, len(notes))
 	for _, n := range notes {
-		out = append(out, toNote(n, wire[n.ID]))
+		out = append(out, toNote(n, fields.Project(ctx, obj, wire[n.ID])))
 	}
 	return out, nil
 }

@@ -184,14 +184,15 @@ A field's **key** is `^[a-z][a-z0-9_]{0,39}$`, unique on its object, and never c
 position do. A field an app adds to an object it doesn't own is keyed with the app's key and two underscores
 (`projects__priority`); a workspace's own keys may not contain two underscores. So neither can take the other's key.
 
-| Flag              | Means                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `required`        | A create must give it, and a change can't clear it. A record made before it was required isn't refused an unrelated change. |
-| `unique`          | No two records of the object share its value, trashed ones included (text, email, phone, number, decimal and url).          |
-| `filterable`      | Projected into the index table, so lists filter and sort by it.                                                             |
-| `restricted`      | Seen only by roles granted it: [the field level](permissions.md#the-field-level) decides who.                               |
-| `sensitive`       | Never in events, logs, analytics or history: redacted wherever a value would be copied.                                     |
-| `effective_dated` | Its value is kept by period ([effective dating](#effective-dating)).                                                        |
+| Flag              | Means                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `required`        | A create must give it, and a change can't clear it. A record made before it was required isn't refused an unrelated change.    |
+| `unique`          | No two records of the object share its value, trashed ones included (text, email, phone, number, decimal and url).             |
+| `filterable`      | Projected into the index table, so lists filter and sort by it.                                                                |
+| `restricted`      | Seen only by roles granted it: [the field level](permissions.md#the-field-level) decides who. Never an object's display field. |
+| `owners_only`     | A restricted field kept from admins too: only owners and roles granted it see it.                                              |
+| `sensitive`       | Never in events, logs, analytics or history: redacted wherever a value would be copied.                                        |
+| `effective_dated` | Its value is kept by period ([effective dating](#effective-dating)).                                                           |
 
 Every object has system fields from `internal/fields`, never in `custom_fields`: `id`, `created_at`, `updated_at`,
 `created_by`, `updated_by`, and, where it has them, `owner` (a member), `team`, `number` and `deleted_at`.
@@ -642,20 +643,21 @@ public record event needs the object's read scope.
 What must always hold, and the test that holds it. Every test runs against real Postgres, through the pooler in
 transaction mode, with two workspaces wherever there's one.
 
-| Invariant                                                                                                 | Test                                                                  |
-| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| A workspace's objects, fields, revisions, records, feed and periods are invisible to another (404).       | `TestCustomObjects`, `TestRecords`, `TestOfflineSync`                 |
-| A reference never points into another workspace, at a record that isn't there, or at one in the trash.    | `TestRecords`, `TestAppObjectCustomFields`                            |
-| Every value is valid for its type, normalized, and round-trips between its stored and wire forms.         | `TestEveryType`, `TestValidate` (`internal/fields`)                   |
-| A unique value is one record's, under concurrent writes too (the index's unique constraint).              | `TestRecords`, `TestAppObjectCustomFields`                            |
-| A change set applies whole or not at all; a version, once written, never changes (a trigger refuses it).  | `TestVersionedConfiguration`                                          |
-| The set as of any revision is readable; a revert or an import is a new revision.                          | `TestVersionedConfiguration`                                          |
-| Every app's objects conform: namespace, prefix, display field, types, references.                         | `TestCatalogConforms` (`services/objects`), `fields.Conform` at start |
-| A dated value's periods never overlap; the past is never rewritten, and what was believed stays readable. | `TestApplyPeriods`, `TestRecords`, `TestAppObjectCustomFields`        |
-| Gapless numbers: every one taken once, none skipped, per workspace, under concurrent creates.             | `TestGaplessNumbers`                                                  |
-| A write against a stale version changes nothing; of racing writes against one version, exactly one lands. | `TestOfflineSync`                                                     |
-| A create sent twice with its ID, or a batch with its key, makes nothing twice.                            | `TestOfflineSync`                                                     |
-| The feed returns every change after a cursor, in the order they became visible, tombstones included.      | `TestOfflineSync`                                                     |
+| Invariant                                                                                                               | Test                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A workspace's objects, fields, revisions, records, feed and periods are invisible to another (404).                     | `TestCustomObjects`, `TestRecords`, `TestOfflineSync`                 |
+| A reference never points into another workspace, at a record that isn't there, or at one in the trash.                  | `TestRecords`, `TestAppObjectCustomFields`                            |
+| Every value is valid for its type, normalized, and round-trips between its stored and wire forms.                       | `TestEveryType`, `TestValidate` (`internal/fields`)                   |
+| A unique value is one record's, under concurrent writes too (the index's unique constraint).                            | `TestRecords`, `TestAppObjectCustomFields`                            |
+| A change set applies whole or not at all; a version, once written, never changes (a trigger refuses it).                | `TestVersionedConfiguration`                                          |
+| The set as of any revision is readable; a revert or an import is a new revision.                                        | `TestVersionedConfiguration`                                          |
+| Every app's objects conform: namespace, prefix, display field, types, references.                                       | `TestCatalogConforms` (`services/objects`), `fields.Conform` at start |
+| A dated value's periods never overlap; the past is never rewritten, and what was believed stays readable.               | `TestApplyPeriods`, `TestRecords`, `TestAppObjectCustomFields`        |
+| Gapless numbers: every one taken once, none skipped, per workspace, under concurrent creates.                           | `TestGaplessNumbers`                                                  |
+| A write against a stale version changes nothing; of racing writes against one version, exactly one lands.               | `TestOfflineSync`                                                     |
+| A create sent twice with its ID, or a batch with its key, makes nothing twice.                                          | `TestOfflineSync`                                                     |
+| The feed returns every change after a cursor, in the order they became visible, tombstones included.                    | `TestOfflineSync`                                                     |
+| A restricted field never comes back to a caller without its read, from any operation; nor is it filtered or set by one. | `TestRestrictedFieldsNeverComeBack`, `TestRestrictedFields`           |
 
 ## Delivery plan
 

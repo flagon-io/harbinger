@@ -177,8 +177,11 @@ type Access struct {
 	User uuid.UUID
 	// Teams are the teams whose records they reach at team level.
 	Teams []uuid.UUID
-	// Grants is every permission held, by name, at its reach. One that isn't here isn't held.
+	// Grants is every permission held, by name, at its reach. One that isn't here isn't held. A restricted field's
+	// permissions (FieldPermission) are here when they're granted by name, always at All.
 	Grants map[string]Reach
+	// Fields is the restricted fields held beyond those granted by name: a built-in role's (Field).
+	Fields FieldLevel
 }
 
 // Reach is how much of p's object the access covers: None when p isn't held.
@@ -204,10 +207,18 @@ func (a Access) Conflicts() [][2]string {
 	return out
 }
 
-// Builtin is what a built-in role holds: an owner every permission at All; an admin and a member each permission's
-// Admins and Members reach. A role that isn't built in holds nothing.
+// Builtin is what a built-in role holds: an owner every permission at All, and every restricted field; an admin and a
+// member each permission's Admins and Members reach, and an admin every restricted field not kept for owners. A role
+// that isn't built in holds nothing.
 func Builtin(role auth.Role) Access {
 	a := Access{Grants: map[string]Reach{}}
+	switch role {
+	case auth.RoleOwner:
+		a.Fields = AllFields
+	case auth.RoleAdmin:
+		a.Fields = AdminFields
+	case auth.RoleMember:
+	}
 	for _, p := range Declared() {
 		r := None
 		switch role {
@@ -236,13 +247,15 @@ func ParseReach(s string) (Reach, bool) {
 }
 
 // Compile is what a membership may do: its role's grants, a workspace's own role's or a built-in role's (Builtin),
-// widened by what its teams grant, each permission at the widest reach any of them gives. A grant of a permission
-// nobody declares, or at a reach that isn't one, is no grant: what a role or a team grants is checked as it's given
+// widened by what its teams grant, each permission at the widest reach any of them gives. A workspace's own role holds
+// restricted fields only by name (NoFields). A grant of a permission nobody declares, other than a restricted field's
+// at all, or at a reach that isn't one, is no grant: what a role or a team grants is checked as it's given
 // (CheckGrants), and a permission an app took away is simply gone.
 func Compile(m auth.Membership) Access {
 	a := Access{Grants: map[string]Reach{}, Teams: m.Teams}
 	if m.Grants == nil {
-		a.Grants = Builtin(m.Role).Grants
+		b := Builtin(m.Role)
+		a.Grants, a.Fields = b.Grants, b.Fields
 	} else {
 		widen(a, m.Grants)
 	}
@@ -254,7 +267,7 @@ func Compile(m auth.Membership) Access {
 func widen(a Access, grants map[string]string) {
 	for name, reach := range grants {
 		r, ok := ParseReach(reach)
-		if _, declared := Lookup(name); declared && ok && r > a.Grants[name] {
+		if _, declared := Lookup(name); (declared || fieldGrant(name, r)) && ok && r > a.Grants[name] {
 			a.Grants[name] = r
 		}
 	}
@@ -272,11 +285,24 @@ func (a Access) Map() map[string]string {
 }
 
 // Within is the access holding what both a and b hold, each at the narrower of their reaches: what someone acting
-// for another, with a reach of their own, may do (a workflow, for its owner).
+// for another, with a reach of their own, may do (a workflow, for its owner). A restricted field granted by name to
+// one is held when the other is granted it too, or holds every restricted field; an admin's level, which depends on
+// the field's definition, holds none here.
 func Within(a, b Access) Access {
-	out := Access{User: a.User, Teams: a.Teams, Grants: map[string]Reach{}}
+	out := Access{User: a.User, Teams: a.Teams, Grants: map[string]Reach{}, Fields: fieldsHeld(a.Fields, b.Fields)}
 	for name, r := range a.Grants {
+		if IsFieldPermission(name) {
+			if b.holdsField(name) {
+				out.Grants[name] = r
+			}
+			continue
+		}
 		if r = min(r, b.Grants[name]); r > None {
+			out.Grants[name] = r
+		}
+	}
+	for name, r := range b.Grants {
+		if IsFieldPermission(name) && a.Fields == AllFields {
 			out.Grants[name] = r
 		}
 	}
@@ -284,22 +310,40 @@ func Within(a, b Access) Access {
 }
 
 // Beyond is the first permission, by name, that a holds wider than by does, and false when it holds none: nobody grants
-// what they don't hold, so a role published or given by by must have none.
+// what they don't hold, so a role published or given by by must have none. A restricted field granted by name is held
+// by by when it's granted it too or holds every restricted field; and a's level of restricted fields wider than by's
+// is named "restricted fields".
 func (a Access) Beyond(by Access) (string, bool) {
 	for _, name := range slices.Sorted(maps.Keys(a.Grants)) {
+		if IsFieldPermission(name) {
+			if a.Grants[name] > None && !by.holdsField(name) {
+				return name, true
+			}
+			continue
+		}
 		if a.Grants[name] > by.Grants[name] {
 			return name, true
 		}
+	}
+	if a.Fields > by.Fields {
+		return fieldsLevelName, true
 	}
 	return "", false
 }
 
 // CheckGrants refuses grants a role can't hold, each by its permission's name: one nobody declares, a reach that isn't
-// one, or a reach other than all for a permission without an object.
+// one, or a reach other than all for a permission without an object or for a restricted field's (FieldPermission).
 func CheckGrants(grants map[string]string) (Access, error) {
 	a := Access{Grants: map[string]Reach{}}
 	for _, name := range slices.Sorted(maps.Keys(grants)) {
 		p, ok := Lookup(name)
+		if !ok && IsFieldPermission(name) {
+			if r, _ := ParseReach(grants[name]); r != All {
+				return Access{}, fmt.Errorf("%s: a restricted field's permission, so its reach is all", name)
+			}
+			a.Grants[name] = All
+			continue
+		}
 		if !ok {
 			return Access{}, fmt.Errorf("%s: no app on the install declares it", name)
 		}

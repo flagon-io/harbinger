@@ -239,7 +239,10 @@ type ObjectOut struct {
 	Schema       map[string]any    `json:"schema" doc:"A record's fields' JSON Schema (2020-12)." example:"{\"type\":\"object\"}"`
 }
 
-func (s *Service) toObject(o fields.Object, revision int64) ObjectOut {
+// toObject is o as the API shows it to the request's caller: without the restricted fields they may not read, in its
+// fields and its records' schema alike (docs/engineering/permissions.md#the-field-level).
+func (s *Service) toObject(ctx context.Context, o fields.Object, revision int64) ObjectOut {
+	o = fields.Visible(ctx, o)
 	out := ObjectOut{Key: o.Key, Label: o.Label, PluralLabel: o.PluralLabel, Description: o.Description,
 		Owner: o.Owner, Prefix: o.Prefix, DisplayField: o.DisplayField, CustomFields: o.CustomFields,
 		Numbering: o.Numbering, Archived: o.Archived, Revision: revision, Fields: []FieldOut{}}
@@ -320,7 +323,7 @@ func (s *Service) listObjects(ctx context.Context, in *listObjectsInput) (*listO
 		}
 		objs, err := s.objectsOf(ctx, q, keys)
 		for _, o := range objs {
-			out = append(out, s.toObject(o, head))
+			out = append(out, s.toObject(ctx, o, head))
 		}
 		return err
 	})
@@ -351,7 +354,7 @@ func (s *Service) getObject(ctx context.Context, in *InObject) (*objectOutput, e
 		if !found {
 			return errNoObject
 		}
-		out = s.toObject(o, head)
+		out = s.toObject(ctx, o, head)
 		return nil
 	})
 	if err != nil {
@@ -391,7 +394,7 @@ func (s *Service) change(ctx context.Context, key string, changes []Change, clai
 		if !found {
 			return errNoObject
 		}
-		out = s.toObject(o, applied.Head)
+		out = s.toObject(ctx, o, applied.Head)
 		return nil
 	})
 	return out, applyError(err)
@@ -579,6 +582,9 @@ func (s *Service) createField(ctx context.Context, in *createFieldInput) (*field
 		return nil, bodyPaths(err, map[string]string{"changes.0.field": "", "changes.0.key": "key", "changes.0": ""}, "")
 	}
 	field := fieldOf(out, f.Key)
+	if field.Key == "" { // a restricted field the manager may not read: its definition is theirs to see
+		field = FieldOut{Field: f, Owner: fields.Workspace}
+	}
 	return &fieldOutput{Location: objectLocation(ctx, in.ObjectID) + "/fields/" + f.Key, Body: field}, nil
 }
 
@@ -594,7 +600,8 @@ type updateFieldInput struct {
 		Label       httpapi.Patch[string] `json:"label" required:"false" maxLength:"100" doc:"What it's called." example:"Budget"`
 		Description httpapi.Patch[string] `json:"description" required:"false" maxLength:"1000" doc:"What it's for; null clears it." example:"What the client has approved."`
 		Required    httpapi.Patch[bool]   `json:"required" required:"false" doc:"Whether a create must give it and a change can't clear it." example:"true"`
-		Restricted  httpapi.Patch[bool]   `json:"restricted" required:"false" doc:"Whether only roles granted it see it." example:"false"`
+		Restricted  httpapi.Patch[bool]   `json:"restricted" required:"false" doc:"Whether only owners, admins and roles granted its own permissions (<object>.<field>:read and :edit) see and change it." example:"false"`
+		OwnersOnly  httpapi.Patch[bool]   `json:"owners_only" required:"false" doc:"Whether a restricted field is kept from admins too: only owners and roles granted it." example:"false"`
 		Sensitive   httpapi.Patch[bool]   `json:"sensitive" required:"false" doc:"Whether it's kept out of events, logs and history." example:"false"`
 		Position    httpapi.Patch[int]    `json:"position" required:"false" minimum:"0" doc:"Where it's shown among the object's fields." example:"3"`
 		Settings    *fields.Settings      `json:"settings,omitzero" doc:"Its type's settings, whole: options and stages are archived, never removed."`
@@ -641,6 +648,9 @@ func (s *Service) updateField(ctx context.Context, in *updateFieldInput) (*field
 	if b.Restricted.Sent {
 		f.Restricted = b.Restricted.Value
 	}
+	if b.OwnersOnly.Sent {
+		f.OwnersOnly = b.OwnersOnly.Value
+	}
 	if b.Sensitive.Sent {
 		f.Sensitive = b.Sensitive.Value
 	}
@@ -656,6 +666,9 @@ func (s *Service) updateField(ctx context.Context, in *updateFieldInput) (*field
 		return nil, bodyPaths(err, map[string]string{"changes.0.field": "", "changes.0": ""}, "")
 	}
 	field := fieldOf(out, in.FieldID)
+	if field.Key == "" { // as createField's
+		field = FieldOut{Field: f, Owner: fields.Workspace}
+	}
 	return &fieldOutput{Body: field}, nil
 }
 
