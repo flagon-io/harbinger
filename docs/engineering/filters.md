@@ -158,9 +158,11 @@ query model, three doors, as the playbook's HTTP `QUERY` sets out.
 The query string's form is a shorthand for the language, parsed into the same node: `field=a` is `eq`,
 `field=a,b` is `in`, `field_gte` and `_lte` are `gte` and `lte`, and `_after` and `_before` are `gt` and `lt` on a date
 or a time (`created_after` is `created_at`'s, as the playbook names a time's operators). Every door reaches one handler,
-so they can't drift. A `QUERY` answers `Location` with its stored query's URL (`.../deals/queries/{queryId}`, from a hash of the normalized body, kept
+so they can't drift. A `QUERY` answers `Location` with its stored query's URL, the list's own `GET` with its ID
+(`.../deals?query_id={queryId}`, from a hash of the normalized body, kept
 24 hours from its last use), and `Link`'s next page points there, so paging is a plain `GET` and the filter never
-lands in a URL or a log. Responses to a `QUERY` or an override are `Cache-Control: private, no-store`. Each resource
+lands in a URL or a log. It's a parameter of the list rather than a path under it, so it never collides with a
+record's own paths (`.../deals/{dealId}/shares`). Responses to a `QUERY` or an override are `Cache-Control: private, no-store`. Each resource
 says `Accept-Query: application/json`.
 
 Huma knows only OpenAPI 3.1's methods and refuses to document another, so `httpapi.RegisterQuery` registers a `QUERY`

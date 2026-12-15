@@ -283,8 +283,8 @@ Who may do what, at four levels:
   people in the field only their day's work; placement hides pay rates and margins.
 - **In Harbinger:** tenants keeps roles, teams and permission sets, and answers "what may this membership do" once per
   request at the edge, into the principal. The record level is enforced in Postgres, like tenancy: on an object that
-  turns it on, a second policy reads `app.user_id` and the caller's teams, set in `database.InTenant`, so a forgotten
-  filter fails closed. The field level is the owner's projection, through a helper in `internal/fields`. Search,
+  turns it on, a second policy reads the caller, their teams and their reach (`app.member_id`, `app.team_ids`,
+  `app.reach`), set in `database.InTenant`, so a forgotten filter fails closed. The field level is the owner's projection, through a helper in `internal/fields`. Search,
   reports and AI retrieval index who may see each record and filter before ranking. A token's scopes still bound what
   an app may ask; the person's permissions bound what they may do; both must allow it
   ([what a token may do](../engineering/apps.md#what-a-token-may-do)).

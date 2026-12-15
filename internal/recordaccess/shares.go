@@ -75,7 +75,7 @@ func (s *Shares) Operations(noun, base string, tags []string, read, write []map[
 			"oldest first, each to read it or to edit it. For anyone who may read the " + noun + ". A page at a time: " +
 			"`limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL in " +
 			"`Link` (rel=\"next\").",
-		Extensions: httpapi.Permission(s.object+":"+string(access.Read), httpapi.Tool()),
+		Extensions: httpapi.Permission(s.object + ":" + string(access.Read)),
 	}
 	create = huma.Operation{
 		OperationID: "create-" + noun + "-share", Method: http.MethodPost, Path: base + "/shares", Tags: tags,

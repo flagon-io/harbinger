@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -334,9 +335,9 @@ func TestStoredQueries(t *testing.T) {
 	body := `{"filter": {"and": [{"field": "priority", "op": "gte", "value": 1}]}, "sort": "-priority,code"}`
 	rec := l.send(l.alice, httpapiQuery, "/notes?limit=3&count=true", body)
 	loc := rec.Header().Get("Location")
-	if rec.Code != http.StatusOK || !strings.HasPrefix(loc, workspace(l.acme)+"/notes/queries/query_") ||
+	if rec.Code != http.StatusOK || !strings.HasPrefix(loc, workspace(l.acme)+"/notes?query_id=query_") ||
 		rec.Header().Get("Cache-Control") != "private, no-store" || rec.Header().Get("Accept-Query") != "application/json" ||
-		!strings.HasPrefix(next(rec), loc+"?") || rec.Header().Get("Total-Count") != "6" {
+		!strings.HasPrefix(next(rec), workspace(l.acme)+"/notes?") || !strings.Contains(next(rec), "query_id=query_") || rec.Header().Get("Total-Count") != "6" {
 		t.Fatalf("QUERY: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
 	// The same query, in another order and spacing, is the same stored query; by the override too.
@@ -348,19 +349,19 @@ func TestStoredQueries(t *testing.T) {
 		t.Errorf("the override, the same query: %d %v %s", again.Code, again.Header(), again.Body)
 	}
 	byQuery, _ := l.walk(l.alice, httpapiQuery, "/notes?limit=3", body, nil)
-	byURL, answers := l.walk(l.alice, http.MethodGet, loc+"?limit=3", "", nil)
+	byURL, answers := l.walk(l.alice, http.MethodGet, loc+"&limit=3", "", nil)
 	if !slices.Equal(byQuery, byURL) || len(byURL) != 6 || answers[0].Header().Get("Accept-Query") != "application/json" {
 		t.Errorf("the stored query: %v, want %v", byURL, byQuery)
 	}
 	// Not bob's: his own workspace's path to it, or hers, is 404.
-	id := loc[strings.LastIndex(loc, "/")+1:]
-	for _, path := range []string{"/notes/queries/" + id, loc} {
+	id := loc[strings.LastIndex(loc, "=")+1:]
+	for _, path := range []string{"/notes?query_id=" + id, loc} {
 		if rec := l.send(l.bob, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 			t.Errorf("bob's GET %s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
 	// Gone after 24 hours unused.
-	err := database.InTenant(t.Context(), l.pool, l.acme, func(tx pgx.Tx) error {
+	err := database.InTenant(access.AsSystem(t.Context()), l.pool, l.acme, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE example.stored_queries SET used_at = now() - interval '25 hours'`)
 		return err
 	})
@@ -371,8 +372,14 @@ func TestStoredQueries(t *testing.T) {
 		t.Errorf("an expired stored query: %d %s", rec.Code, rec.Body)
 	}
 	// Another prefix's ID is 422, as every ID is.
-	if rec := l.send(l.alice, http.MethodGet, "/notes/queries/"+typeid.NoteID(uuid.NewV7()).String(), ""); rec.Code != 422 {
+	if rec := l.send(l.alice, http.MethodGet, "/notes?query_id="+typeid.NoteID(uuid.NewV7()).String(), ""); rec.Code != 422 {
 		t.Errorf("a note's ID for a query's: %d", rec.Code)
+	}
+	// A stored query carries its own filter and sort: with another, it's 422.
+	for _, extra := range []string{"&priority=1", "&sort=code", "&time_zone=UTC"} {
+		if rec := l.send(l.alice, http.MethodGet, loc+extra, ""); rec.Code != 422 {
+			t.Errorf("a stored query with %s: %d %s", extra, rec.Code, rec.Body)
+		}
 	}
 }
 
@@ -456,7 +463,7 @@ func TestCount(t *testing.T) {
 			t.Errorf("GET %s: Total-Count %q, want %q", path, rec.Header().Get("Total-Count"), want)
 		}
 	}
-	err := database.InTenant(t.Context(), l.pool, l.glob, func(tx pgx.Tx) error {
+	err := database.InTenant(access.AsSystem(t.Context()), l.pool, l.glob, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `INSERT INTO example.notes (body) SELECT 'bulk' FROM generate_series(1, 10001)`)
 		return err
 	})
@@ -515,7 +522,7 @@ func TestListInjection(t *testing.T) {
 		}
 	}
 	var n int
-	err := database.InTenant(t.Context(), l.pool, l.acme, func(tx pgx.Tx) error {
+	err := database.InTenant(access.AsSystem(t.Context()), l.pool, l.acme, func(tx pgx.Tx) error {
 		return tx.QueryRow(t.Context(), `SELECT count(*) FROM example.notes`).Scan(&n)
 	})
 	if err != nil || n != 3 {
@@ -605,7 +612,7 @@ func TestListIsDocumented(t *testing.T) {
 	}
 	item := doc.Paths["/workspaces/{workspaceId}/notes"]
 	if item["get"] == nil || item["x-query"] == nil || item["post"] == nil ||
-		doc.Paths["/workspaces/{workspaceId}/notes/queries/{queryId}"]["get"] == nil {
+		!strings.Contains(string(item["get"]), `"query_id"`) {
 		t.Errorf("the notes' paths: %v", slices.Collect(maps.Keys(item)))
 	}
 	if !strings.Contains(string(item["x-query"]), `"query-notes"`) || !strings.Contains(string(item["x-query"]), "filter") {

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -68,7 +69,9 @@ func (a *api) doWith(tenant uuid.UUID, method, path, body string, headers http.H
 	}
 	maps.Copy(req.Header, headers)
 	if tenant != uuid.Nil() {
-		req = req.WithContext(tenancy.WithTenant(req.Context(), tenant))
+		// A member, with a member's access: every note in reach (the record level's own tests narrow it).
+		ctx := access.WithAccess(tenancy.WithTenant(req.Context(), tenant), access.Builtin(auth.RoleMember))
+		req = req.WithContext(ctx)
 	}
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req)
@@ -340,7 +343,7 @@ func TestRetriedCreateIsReplayed(t *testing.T) {
 		var notes []example.Note
 		decode(t, a.do(tenant, http.MethodGet, "/notes", ""), &notes)
 		var keys int
-		err := database.InTenant(t.Context(), a.pool, tenant, func(tx pgx.Tx) error {
+		err := database.InTenant(access.AsSystem(t.Context()), a.pool, tenant, func(tx pgx.Tx) error {
 			return tx.QueryRow(t.Context(), `SELECT count(*) FROM example.idempotency_keys`).Scan(&keys)
 		})
 		if len(notes) != 1 || keys != 1 || err != nil {
@@ -430,7 +433,7 @@ func TestRowLevelSecurityFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer used.Release()
-	if err := database.InTenant(t.Context(), used, owner, func(pgx.Tx) error { return nil }); err != nil {
+	if err := database.InTenant(access.AsSystem(t.Context()), used, owner, func(pgx.Tx) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -444,14 +447,14 @@ func TestRowLevelSecurityFailsClosed(t *testing.T) {
 	if _, err := a.pool.Exec(t.Context(), `INSERT INTO example.notes (body) VALUES ('x')`); err == nil {
 		t.Error("inserted a note without a tenant")
 	}
-	err = database.InTenant(t.Context(), a.pool, other, func(tx pgx.Tx) error {
+	err = database.InTenant(access.AsSystem(t.Context()), a.pool, other, func(tx pgx.Tx) error {
 		return tx.QueryRow(t.Context(), `SELECT count(*) FROM example.notes WHERE id = $1`, note.ID.UUID()).Scan(&n)
 	})
 	if err != nil || n != 0 {
 		t.Errorf("another tenant saw the note: %d (%v)", n, err)
 	}
 	// Writing a row into another tenant is refused, not quietly moved.
-	err = database.InTenant(t.Context(), a.pool, other, func(tx pgx.Tx) error {
+	err = database.InTenant(access.AsSystem(t.Context()), a.pool, other, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `INSERT INTO example.notes (tenant_id, body) VALUES ($1, 'x')`, owner)
 		return err
 	})
