@@ -110,10 +110,10 @@ type Listing[T any] struct {
 	Budget time.Duration
 }
 
-// List registers an object's list: its GET at the operation's path, taking the query string's shorthand; its QUERY
-// there (and the POST override, which the server turns into one), whose answer's Location is its stored query; and
-// the stored query's GET at .../queries/{queryId}. All three are the same handler, with the operation's permission,
-// and each says Accept-Query: application/json.
+// List registers an object's list: its GET at the operation's path, taking the query string's shorthand or a stored
+// query's ID (query_id); and its QUERY there (and the POST override, which the server turns into one), whose
+// answer's Location is the GET of its stored query. Both are the same handler, with the operation's permission, and
+// each says Accept-Query: application/json.
 func List[T any](api huma.API, l Listing[T]) {
 	switch {
 	case l.Definition == nil || l.InTenant == nil || l.Load == nil || l.ID == nil:
@@ -148,25 +148,14 @@ func List[T any](api huma.API, l Listing[T]) {
 		"(docs: the filter language), sorted, a page at a time: the same list as `GET` on this path, for a filter " +
 		"too structured or too long for the query string. Send it as `QUERY`, or, where `QUERY` can't be sent, as " +
 		"`POST` with `X-HTTP-Method-Override: QUERY`, handled exactly the same, with no side effects. The answer's " +
-		"`Location` is the query's stored URL, which runs it again by `GET` until it's gone 24 hours unused, and " +
+		"`Location` is the query's stored URL, this path's `GET` with `query_id`, which runs it again until it's " +
+		"gone 24 hours unused, and " +
 		"`Link`'s next page points there, so the filter never lands in a URL. Responses are `Cache-Control: " +
 		"private, no-store`."
 	query.Extensions = maps.Clone(l.Operation.Extensions)
 	query.MaxBodyBytes = maxBody
 	query.Middlewares = slices.Clone(l.Operation.Middlewares)
 	httpapi.RegisterQuery(api, query, x.query)
-
-	stored := l.Operation
-	stored.Method = http.MethodGet
-	stored.OperationID = "get-" + name + "-query"
-	stored.Path = l.Operation.Path + "/queries/{queryId}"
-	stored.Summary = "Run a stored query of " + what
-	stored.Description = "Runs a stored query again, with current results: the URL a `QUERY` of the " + what +
-		" answered with in `Location`, a page at a time, the next in `Link`. It's kept 24 hours from its last " +
-		"use; after that it's 404, and the `QUERY` is sent again. Another workspace's is 404 too."
-	stored.Extensions = maps.Clone(l.Operation.Extensions)
-	stored.Middlewares = slices.Clone(l.Operation.Middlewares)
-	huma.Register(api, stored, x.stored)
 }
 
 // doors is what a list's GET adds to its description: the doors, the shorthand, the sort, paging and the count.
@@ -177,13 +166,15 @@ func doors(what string) string {
 		"language by `QUERY` to this path. Only filterable fields can be filtered or sorted on, and a field the " +
 		"caller can't read can't be either. `sort` is a comma-separated list of fields, `-` for descending, " +
 		"empty values last either way, the ID breaking ties. `count=true` answers the total in `Total-Count`, " +
-		"10000+ beyond 10,000. A filter or sort that can't run is 422, each problem keyed by where it is; one too " +
+		"10000+ beyond 10,000. `query_id` runs a stored query instead, a `QUERY`'s `Location`, with current results " +
+		"and no other filter or sort; it's kept 24 hours from its last use, then 404, and the `QUERY` is sent again. " +
+		"A filter or sort that can't run is 422, each problem keyed by where it is; one too " +
 		"broad to answer within its time is 422 too, naming the condition most likely at fault. The " + what +
 		" are newest first unless `sort` says."
 }
 
 // The query parameters a list's GET declares; any other is a condition of the shorthand.
-var declared = []string{"limit", "cursor", "sort", "count", "time_zone", "as_of"}
+var declared = []string{"limit", "cursor", "sort", "count", "time_zone", "as_of", "query_id"}
 
 type shorthandKey struct{}
 
@@ -212,6 +203,7 @@ type ListInput struct {
 	Count    bool   `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
 	TimeZone string `query:"time_zone" maxLength:"64" doc:"The IANA time zone dates relative to today are read in: UTC unless given." example:"America/Chicago"`
 	AsOf     string `query:"as_of" format:"date" doc:"The day dated fields' values are read as of: today unless given." example:"2027-01-04"`
+	QueryID  typeid.StoredQueryID `query:"query_id" doc:"A stored query to run again, from a QUERY's Location: with no other filter or sort."`
 }
 
 // QueryInput is a list's QUERY: the page and the count, and the query in its body.
@@ -220,14 +212,6 @@ type QueryInput struct {
 	httpapi.Page
 	Count bool `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
 	Body  Query
-}
-
-// StoredInput is a stored query's GET: its ID, the page and the count.
-type StoredInput struct {
-	httpapi.InWorkspace
-	QueryID typeid.StoredQueryID `path:"queryId" doc:"The stored query's ID, from a QUERY's Location."`
-	httpapi.Page
-	Count bool `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
 }
 
 // Query is a QUERY's body: a filter, a sort and the context they're read in. Each is part of the result set's
@@ -311,6 +295,13 @@ func (x *lister[T]) list(ctx context.Context, in *ListInput) (*output[T], error)
 		return nil, err
 	}
 	conditions, _ := ctx.Value(shorthandKey{}).(url.Values)
+	if !in.QueryID.IsZero() {
+		if len(conditions) > 0 || in.Sort != "" || in.TimeZone != "" || in.AsOf != "" {
+			return nil, httpapi.Invalid("query.query_id",
+				"A stored query carries its own filter and sort: send query_id with no other filter, sort, time_zone or as_of.")
+		}
+		return x.stored(ctx, d, in)
+	}
 	raw, names := shorthand(conditions, d.Object)
 	rq := request{raw: raw, sortAt: "query.sort", sort: in.Sort, zone: in.TimeZone, on: in.AsOf, page: in.Page,
 		count: in.Count}
@@ -349,24 +340,24 @@ func (x *lister[T]) query(ctx context.Context, in *QueryInput) (*output[T], erro
 	if err != nil {
 		return nil, err
 	}
-	path := httpapi.RequestPath(ctx) + "/queries/" + typeid.StoredQueryID(id).String()
+	stored := typeid.StoredQueryID(id)
 	rq.before = func(tx pgx.Tx) error { return x.store(ctx, tx, id, canonical) }
-	rq.next = func(cursor string) string { return httpapi.PageLink(ctx, path, x.pageQuery(cursor, in.Page, in.Count)) }
+	rq.next = func(cursor string) string {
+		return httpapi.PageLink(ctx, "", x.pageQuery(stored, cursor, in.Page, in.Count))
+	}
 	out, err := x.run(ctx, d, rq)
 	if err != nil {
 		return nil, err
 	}
-	out.Location, out.CacheControl = path, "private, no-store"
+	out.Location = httpapi.RequestPath(ctx) + "?" + url.Values{"query_id": {stored.String()}}.Encode()
+	out.CacheControl = "private, no-store"
 	return out, nil
 }
 
-func (x *lister[T]) stored(ctx context.Context, in *StoredInput) (*output[T], error) {
-	d, err := x.definition(ctx)
-	if err != nil {
-		return nil, err
-	}
+// stored runs a stored query again: the list's GET with query_id.
+func (x *lister[T]) stored(ctx context.Context, d Definition, in *ListInput) (*output[T], error) {
 	var canonical string
-	err = x.InTenant(ctx, func(tx pgx.Tx) error {
+	err := x.InTenant(ctx, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `UPDATE `+pgx.Identifier{x.Schema, "stored_queries"}.Sanitize()+`
 			SET used_at = now() WHERE id = $1 AND operation = $2 AND used_at > now() - $3::interval
 			RETURNING query`, in.QueryID.UUID(), x.Operation.OperationID, storedFor).Scan(&canonical)
@@ -384,7 +375,9 @@ func (x *lister[T]) stored(ctx context.Context, in *StoredInput) (*output[T], er
 	}
 	rq := request{raw: q.Filter, at: bodyAt, sortAt: "body.sort", sort: q.Sort, zone: q.TimeZone, on: q.AsOf,
 		page: in.Page, count: in.Count}
-	rq.next = func(cursor string) string { return httpapi.PageLink(ctx, "", x.pageQuery(cursor, in.Page, in.Count)) }
+	rq.next = func(cursor string) string {
+		return httpapi.PageLink(ctx, "", x.pageQuery(in.QueryID, cursor, in.Page, in.Count))
+	}
 	return x.run(ctx, d, rq)
 }
 
@@ -403,8 +396,8 @@ func bodyAt(path string) string {
 }
 
 // pageQuery is a stored query's next page's query string.
-func (x *lister[T]) pageQuery(cursor string, p httpapi.Page, count bool) url.Values {
-	q := url.Values{"cursor": {cursor}, "limit": {strconv.Itoa(p.Limit)}}
+func (x *lister[T]) pageQuery(id typeid.StoredQueryID, cursor string, p httpapi.Page, count bool) url.Values {
+	q := url.Values{"query_id": {id.String()}, "cursor": {cursor}, "limit": {strconv.Itoa(p.Limit)}}
 	if count {
 		q.Set("count", "true")
 	}
