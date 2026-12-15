@@ -1,0 +1,837 @@
+package filter
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/base64"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"io/fs"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/flagon-io/harbinger/internal/access"
+	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/typeid"
+)
+
+// This file is every object's list operation (docs/engineering/filters.md#lists-sorting-and-paging): one query model,
+// a filter, a sort and a context, through three doors that reach one handler, GET with the query string's shorthand,
+// QUERY with a body, and POST with X-HTTP-Method-Override: QUERY (httpapi.RegisterQuery); a QUERY kept as a stored
+// query, so its pages are plain GETs; keyset paging over any sort; a count when asked; and a budget.
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Migrations are the stored queries' table a service with an object's list keeps in its own schema: return them from
+// Components, beside fields.Migrations, so they're made before its own migrations and go wherever its data goes.
+func Migrations(schema string) migrate.Source {
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		panic(err) // the directory is embedded above: it's there
+	}
+	return migrate.Source{Schema: schema, FS: sub, Component: "filter"}
+}
+
+// The limits on a list, beside a filter's own.
+const (
+	// MaxSorts is the most fields a sort names.
+	MaxSorts = 5
+	// MaxTotal is the most a count counts: past it, Total-Count is 10000+.
+	MaxTotal = 10000
+	// Budget is how long a page's query may take before it's refused as too broad, inside the app role's 5 seconds.
+	Budget = 3 * time.Second
+	// StoredFor is how long a stored query is kept after it's last used.
+	StoredFor = 24 * time.Hour
+	// maxBody is the most a QUERY's body may be: past it, 413. A filter within it but past MaxBytes is 422.
+	maxBody = 2 * MaxBytes
+)
+
+// System are the fields every record has beside its object's own, which a list filters and sorts by wherever its
+// table names their columns: when it was made, and when it last changed. A field of the object's own with one of
+// their keys is the object's.
+var System = []fields.Field{
+	{Key: "created_at", Label: "Created", Type: fields.DateTime, Filterable: true},
+	{Key: "updated_at", Label: "Updated", Type: fields.DateTime, Filterable: true},
+}
+
+// DefaultSort is a list's order unless its object declares another: newest first.
+const DefaultSort = "-created_at"
+
+// Definition is an object's definition in a workspace, as a list reads it: its built-in fields and the workspace's,
+// and the prefix of each object's records' IDs, for a reference's value.
+type Definition struct {
+	Object fields.Object
+	Prefix func(object string) string
+}
+
+// Listing is an object's list, as its owner gives it to List: its operation, where its records are, and how to show
+// them. The owner writes its base query once, the table and its condition; the filter, sort and page are added to it.
+type Listing[T any] struct {
+	// Operation is the list's GET: its OperationID (list-notes), Path, Tags, Security, Extensions (its Permission)
+	// and Summary ("List notes"); its Description is the owner's first paragraph, to which List adds the doors'.
+	Operation huma.Operation
+	// Definition is the object's definition in the request's workspace.
+	Definition func(ctx context.Context) (Definition, error)
+	// From is the owner's table, schema-qualified (example.notes), as a constant of its code; Where, when there is
+	// one, its base condition on it, by Table's alias (t.deleted_at IS NULL).
+	From  string
+	Where string
+	// Table is how its fields compile: the alias From is read as, its built-in fields' columns (created_at's and
+	// updated_at's among them), the index table's schema, and the column of the records' custom values.
+	Table fields.Table
+	// Schema is the owner's schema, where its stored queries are (Migrations).
+	Schema string
+	// Sort is the order when a request names none: DefaultSort unless it says.
+	Sort string
+	// InTenant runs fn in the request's tenant's transaction (database.InTenant), refusing a request acting for none.
+	InTenant func(ctx context.Context, fn func(pgx.Tx) error) error
+	// Load is the records with ids as the API shows them, in any order, their dated values as of asOf (today when
+	// ""); one gone since its ID was read is left out.
+	Load func(ctx context.Context, tx pgx.Tx, d Definition, ids []uuid.UUID, asOf string) ([]T, error)
+	// ID is a shown record's ID.
+	ID func(T) uuid.UUID
+	// Budget is how long a page's query may take: Budget when zero.
+	Budget time.Duration
+}
+
+// List registers an object's list: its GET at the operation's path, taking the query string's shorthand; its QUERY
+// there (and the POST override, which the server turns into one), whose answer's Location is its stored query; and
+// the stored query's GET at .../queries/{queryId}. All three are the same handler, with the operation's permission,
+// and each says Accept-Query: application/json.
+func List[T any](api huma.API, l Listing[T]) {
+	switch {
+	case l.Definition == nil || l.InTenant == nil || l.Load == nil || l.ID == nil:
+		panic("filter: " + l.Operation.OperationID + " needs Definition, InTenant, Load and ID")
+	case l.From == "" || l.Schema == "" || l.Table.Alias == "" || l.Table.Object == "":
+		panic("filter: " + l.Operation.OperationID + " needs From, Schema, and Table's Alias and Object")
+	case !strings.HasPrefix(l.Operation.OperationID, "list-") || !strings.HasPrefix(l.Operation.Summary, "List "):
+		panic("filter: " + l.Operation.OperationID + " is a list: its ID starts list- and its summary List")
+	}
+	if l.Sort == "" {
+		l.Sort = DefaultSort
+	}
+	if l.Budget == 0 {
+		l.Budget = Budget
+	}
+	x := &lister[T]{Listing: l}
+	what := strings.TrimPrefix(l.Operation.Summary, "List ")
+	name := strings.TrimPrefix(l.Operation.OperationID, "list-")
+
+	get := l.Operation
+	get.Method = http.MethodGet
+	get.Extensions = httpapi.Object(l.Table.Object, get.Extensions)
+	get.Description = strings.TrimSpace(get.Description + "\n\n" + doors(what))
+	get.Middlewares = append(slices.Clone(get.Middlewares), shorthandParams)
+	huma.Register(api, get, x.list)
+
+	query := l.Operation
+	query.Method = httpapi.QueryMethod
+	query.OperationID = "query-" + name
+	query.Summary = "Query " + what
+	query.Description = "The " + what + " that match a filter, in the filter language " +
+		"(docs: the filter language), sorted, a page at a time: the same list as `GET` on this path, for a filter " +
+		"too structured or too long for the query string. Send it as `QUERY`, or, where `QUERY` can't be sent, as " +
+		"`POST` with `X-HTTP-Method-Override: QUERY`, handled exactly the same, with no side effects. The answer's " +
+		"`Location` is the query's stored URL, which runs it again by `GET` until it's gone 24 hours unused, and " +
+		"`Link`'s next page points there, so the filter never lands in a URL. Responses are `Cache-Control: " +
+		"private, no-store`."
+	query.Extensions = maps.Clone(l.Operation.Extensions)
+	query.MaxBodyBytes = maxBody
+	query.Middlewares = slices.Clone(l.Operation.Middlewares)
+	httpapi.RegisterQuery(api, query, x.query)
+
+	stored := l.Operation
+	stored.Method = http.MethodGet
+	stored.OperationID = "get-" + name + "-query"
+	stored.Path = l.Operation.Path + "/queries/{queryId}"
+	stored.Summary = "Run a stored query of " + what
+	stored.Description = "Runs a stored query again, with current results: the URL a `QUERY` of the " + what +
+		" answered with in `Location`, a page at a time, the next in `Link`. It's kept 24 hours from its last " +
+		"use; after that it's 404, and the `QUERY` is sent again. Another workspace's is 404 too."
+	stored.Extensions = maps.Clone(l.Operation.Extensions)
+	stored.Middlewares = slices.Clone(l.Operation.Middlewares)
+	huma.Register(api, stored, x.stored)
+}
+
+// doors is what a list's GET adds to its description: the doors, the shorthand, the sort, paging and the count.
+func doors(what string) string {
+	return "Filter with the query string's shorthand, each condition a parameter named for a field: `field=a` " +
+		"is equal to a, `field=a,b` any of them, `field_gte` and `field_lte` at least and at most, `field_after` and " +
+		"`field_before` after and before (`created_after` for `created_at`). For anything more, send the filter " +
+		"language by `QUERY` to this path. Only filterable fields can be filtered or sorted on, and a field the " +
+		"caller can't read can't be either. `sort` is a comma-separated list of fields, `-` for descending, " +
+		"empty values last either way, the ID breaking ties. `count=true` answers the total in `Total-Count`, " +
+		"10000+ beyond 10,000. A filter or sort that can't run is 422, each problem keyed by where it is; one too " +
+		"broad to answer within its time is 422 too, naming the condition most likely at fault. The " + what +
+		" are newest first unless `sort` says."
+}
+
+// The query parameters a list's GET declares; any other is a condition of the shorthand.
+var declared = []string{"limit", "cursor", "sort", "count", "time_zone", "as_of"}
+
+type shorthandKey struct{}
+
+// shorthandParams takes the GET's conditions out of the query string before Huma reads it, which refuses a parameter
+// it wasn't told of, and the workspace's fields can't be told of: the list reads them back (shorthand).
+func shorthandParams(ctx huma.Context, next func(huma.Context)) {
+	r, _ := humago.Unwrap(ctx)
+	q := r.URL.Query()
+	conditions := url.Values{}
+	for name, values := range q {
+		if !slices.Contains(declared, name) {
+			conditions[name] = values
+			q.Del(name)
+		}
+	}
+	r.URL.RawQuery = q.Encode()
+	next(huma.WithContext(ctx, context.WithValue(ctx.Context(), shorthandKey{}, conditions)))
+}
+
+// ListInput is a list's GET: the page, the sort, the context and the count. Its conditions are the query string's
+// other parameters (shorthandParams).
+type ListInput struct {
+	httpapi.InWorkspace
+	httpapi.Page
+	Sort     string `query:"sort" maxLength:"500" doc:"The fields to sort by, comma-separated, each - for descending: empty values last, the ID breaking ties." example:"-created_at"`
+	Count    bool   `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
+	TimeZone string `query:"time_zone" maxLength:"64" doc:"The IANA time zone dates relative to today are read in: UTC unless given." example:"America/Chicago"`
+	AsOf     string `query:"as_of" format:"date" doc:"The day dated fields' values are read as of: today unless given." example:"2027-01-04"`
+}
+
+// QueryInput is a list's QUERY: the page and the count, and the query in its body.
+type QueryInput struct {
+	httpapi.InWorkspace
+	httpapi.Page
+	Count bool `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
+	Body  Query
+}
+
+// StoredInput is a stored query's GET: its ID, the page and the count.
+type StoredInput struct {
+	httpapi.InWorkspace
+	QueryID typeid.StoredQueryID `path:"queryId" doc:"The stored query's ID, from a QUERY's Location."`
+	httpapi.Page
+	Count bool `query:"count" doc:"Whether to answer the total in Total-Count, 10000+ beyond 10,000." example:"true"`
+}
+
+// Query is a QUERY's body: a filter, a sort and the context they're read in. Each is part of the result set's
+// identity: a page's cursor is good only with the query that gave it.
+type Query struct {
+	Filter   Filter `json:"filter,omitzero" doc:"The filter: a group (and, or, not) or a condition (field, op, value). Every record when left out."`
+	Sort     string `json:"sort,omitzero" maxLength:"500" doc:"The fields to sort by, comma-separated, each - for descending: empty values last, the ID breaking ties. Newest first when left out." example:"-created_at"`
+	TimeZone string `json:"time_zone,omitzero" maxLength:"64" doc:"The IANA time zone dates relative to today are read in: UTC when left out." example:"America/Chicago"`
+	AsOf     string `json:"as_of,omitzero" format:"date" doc:"The day dated fields' values are read as of: today when left out." example:"2027-01-04"`
+}
+
+// Filter is a filter as a body carries it: a node in its JSON form, which Parse reads.
+type Filter struct { //nolint:recvcheck // read through a pointer, as json does; written and described as a value
+	Raw jsontext.Value
+}
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom: the node as it was sent.
+func (f *Filter) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	v, err := dec.ReadValue()
+	f.Raw = v.Clone()
+	return err
+}
+
+// MarshalJSONTo implements json.MarshalerTo.
+func (f Filter) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if len(f.Raw) == 0 {
+		return enc.WriteToken(jsontext.Null)
+	}
+	return enc.WriteValue(f.Raw)
+}
+
+// IsZero reports whether no filter was sent.
+func (f Filter) IsZero() bool { return len(f.Raw) == 0 }
+
+// Schema implements huma.SchemaProvider.
+func (Filter) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeObject, AdditionalProperties: true,
+		Description: "A node of the filter language: a group, {\"and\": [...]}, {\"or\": [...]} or {\"not\": node}, " +
+			"or a condition, {\"field\", \"op\", \"value\"}, the operator one of the field type's (GET /field-types), " +
+			"the value in the field's own form. At most 50 conditions, 5 groups deep, 500 values in a list.",
+		Examples: []any{map[string]any{"and": []any{
+			map[string]any{"field": "stage", "op": "in", "value": []any{"qualified", "proposal"}},
+			map[string]any{"field": "created_at", "op": "in_last", "value": map[string]any{"count": 30, "unit": "day"}},
+		}}}}
+}
+
+// output is every door's answer: a page of records, where the next is, the total when asked, and what a QUERY takes.
+type output[T any] struct {
+	Location     string `header:"Location" doc:"A QUERY's stored query: GET it to run the query again."`
+	CacheControl string `header:"Cache-Control" doc:"private, no-store for a QUERY: nothing may keep it."`
+	Link         string `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	TotalCount   string `header:"Total-Count" doc:"How many records match, when count=true: 10000+ beyond 10,000."`
+	AcceptQuery  string `header:"Accept-Query" doc:"The query formats a QUERY to the list takes: application/json."`
+	Body         []T    `nullable:"false"`
+}
+
+// lister is a Listing, registered.
+type lister[T any] struct {
+	Listing[T]
+}
+
+// request is what a door asks of the list, the same whichever door it came by.
+type request struct {
+	// raw is the filter, as JSON; at turns a problem's path in it (or time_zone, as_of) into its location in the
+	// request; sortAt is the sort's.
+	raw            jsontext.Value
+	at             func(path string) string
+	sortAt         string
+	sort, zone, on string
+	page           httpapi.Page
+	count          bool
+	// before runs in the list's transaction, first: a QUERY's storing.
+	before func(tx pgx.Tx) error
+	// next is the link to the page after cursor.
+	next func(cursor string) string
+}
+
+func (x *lister[T]) list(ctx context.Context, in *ListInput) (*output[T], error) {
+	d, err := x.definition(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conditions, _ := ctx.Value(shorthandKey{}).(url.Values)
+	raw, names := shorthand(conditions, d.Object)
+	rq := request{raw: raw, sortAt: "query.sort", sort: in.Sort, zone: in.TimeZone, on: in.AsOf, page: in.Page,
+		count: in.Count}
+	rq.at = func(path string) string {
+		switch path {
+		case "time_zone", "as_of":
+			return "query." + path
+		}
+		token, _, _ := strings.Cut(strings.TrimPrefix(path, "and/"), "/")
+		if i, err := strconv.Atoi(token); err == nil && i < len(names) {
+			return "query." + names[i]
+		}
+		return "query"
+	}
+	rq.next = func(cursor string) string {
+		q := httpapi.RequestQuery(ctx)
+		q.Set("cursor", cursor)
+		q.Set("limit", strconv.Itoa(in.Limit))
+		return httpapi.PageLink(ctx, "", q)
+	}
+	return x.run(ctx, d, rq)
+}
+
+func (x *lister[T]) query(ctx context.Context, in *QueryInput) (*output[T], error) {
+	d, err := x.definition(ctx)
+	if err != nil {
+		return nil, err
+	}
+	raw := in.Body.Filter.Raw
+	if len(raw) == 0 || raw.Kind() == 'n' {
+		raw = jsontext.Value(`{"and":[]}`)
+	}
+	rq := request{raw: raw, at: bodyAt, sortAt: "body.sort", sort: in.Body.Sort, zone: in.Body.TimeZone,
+		on: in.Body.AsOf, page: in.Page, count: in.Count}
+	id, canonical, err := x.identity(rq)
+	if err != nil {
+		return nil, err
+	}
+	path := httpapi.RequestPath(ctx) + "/queries/" + typeid.StoredQueryID(id).String()
+	rq.before = func(tx pgx.Tx) error { return x.store(ctx, tx, id, canonical) }
+	rq.next = func(cursor string) string { return httpapi.PageLink(ctx, path, x.pageQuery(cursor, in.Page, in.Count)) }
+	out, err := x.run(ctx, d, rq)
+	if err != nil {
+		return nil, err
+	}
+	out.Location, out.CacheControl = path, "private, no-store"
+	return out, nil
+}
+
+func (x *lister[T]) stored(ctx context.Context, in *StoredInput) (*output[T], error) {
+	d, err := x.definition(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var canonical string
+	err = x.InTenant(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `UPDATE `+pgx.Identifier{x.Schema, "stored_queries"}.Sanitize()+`
+			SET used_at = now() WHERE id = $1 AND operation = $2 AND used_at > now() - $3::interval
+			RETURNING query`, in.QueryID.UUID(), x.Operation.OperationID, storedFor).Scan(&canonical)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, huma.Error404NotFound("There's no such query: it's gone unused for 24 hours, or never was. " +
+			"Send the QUERY again.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	var q stored
+	if err := json.Unmarshal([]byte(canonical), &q); err != nil {
+		return nil, err
+	}
+	rq := request{raw: q.Filter, at: bodyAt, sortAt: "body.sort", sort: q.Sort, zone: q.TimeZone, on: q.AsOf,
+		page: in.Page, count: in.Count}
+	rq.next = func(cursor string) string { return httpapi.PageLink(ctx, "", x.pageQuery(cursor, in.Page, in.Count)) }
+	return x.run(ctx, d, rq)
+}
+
+// storedFor is StoredFor, as Postgres reads an interval.
+var storedFor = strconv.Itoa(int(StoredFor/time.Second)) + " seconds"
+
+// bodyAt is where a problem is in a QUERY's body: the filter's, by its JSON Pointer under filter.
+func bodyAt(path string) string {
+	switch path {
+	case "time_zone", "as_of":
+		return "body." + path
+	case "":
+		return "body.filter"
+	}
+	return "body.filter/" + path
+}
+
+// pageQuery is a stored query's next page's query string.
+func (x *lister[T]) pageQuery(cursor string, p httpapi.Page, count bool) url.Values {
+	q := url.Values{"cursor": {cursor}, "limit": {strconv.Itoa(p.Limit)}}
+	if count {
+		q.Set("count", "true")
+	}
+	return q
+}
+
+func (x *lister[T]) definition(ctx context.Context) (Definition, error) {
+	d, err := x.Definition(ctx)
+	if err != nil {
+		return d, err
+	}
+	for _, f := range System {
+		if _, ok := x.Table.Columns[f.Key]; !ok {
+			continue
+		}
+		if _, ok := d.Object.Field(f.Key); !ok {
+			d.Object.Fields = append(slices.Clone(d.Object.Fields), f)
+		}
+	}
+	return d, nil
+}
+
+// stored is a stored query: the query normalized, with its defaults, as its ID is the hash of.
+type stored struct {
+	Filter   jsontext.Value `json:"filter"`
+	Sort     string         `json:"sort"`
+	TimeZone string         `json:"time_zone"`
+	AsOf     string         `json:"as_of"`
+}
+
+// normalized is rq's query with its defaults, in one form: the filter's members ordered, its whitespace gone, its
+// numbers as they were written.
+func (x *lister[T]) normalized(rq request) (stored, error) {
+	q := stored{Filter: rq.raw.Clone(), Sort: rq.sort, TimeZone: rq.zone, AsOf: rq.on}
+	if q.Sort == "" {
+		q.Sort = x.Sort
+	}
+	if q.TimeZone == "" {
+		q.TimeZone = "UTC"
+	}
+	err := q.Filter.Canonicalize(jsontext.CanonicalizeRawInts(false), jsontext.CanonicalizeRawFloats(false))
+	return q, err
+}
+
+// identity is the query's ID, a hash of the list's operation and the normalized query, and the normalized query: the
+// same query to the same list is the same ID, a stored query's and a cursor's.
+func (x *lister[T]) identity(rq request) (uuid.UUID, string, error) {
+	q, err := x.normalized(rq)
+	if err != nil {
+		return uuid.UUID{}, "", err
+	}
+	canonical, err := json.Marshal(q, json.Deterministic(true))
+	if err != nil {
+		return uuid.UUID{}, "", err
+	}
+	// Name-based, as a version 5 UUID is, by SHA-256 (RFC 9562's version 8, appendix B.2).
+	sum := sha256.Sum256(append([]byte(x.Operation.OperationID+"\n"), canonical...))
+	var id uuid.UUID
+	copy(id[:], sum[:16])
+	id[6] = id[6]&0x0f | 0x80
+	id[8] = id[8]&0x3f | 0x80
+	return id, string(canonical), nil
+}
+
+// store keeps a QUERY's query, or marks it used, and clears a few gone unused for StoredFor.
+func (x *lister[T]) store(ctx context.Context, tx pgx.Tx, id uuid.UUID, canonical string) error {
+	table := pgx.Identifier{x.Schema, "stored_queries"}.Sanitize()
+	if _, err := tx.Exec(ctx, `INSERT INTO `+table+` (id, operation, query) VALUES ($1, $2, $3)
+		ON CONFLICT (tenant_id, id) DO UPDATE SET used_at = now()`, id, x.Operation.OperationID, canonical); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE (tenant_id, id) IN (SELECT tenant_id, id FROM `+table+`
+		WHERE used_at < now() - $1::interval ORDER BY used_at LIMIT 10)`, storedFor)
+	return err
+}
+
+// key is one field a list sorts by.
+type key struct {
+	field  fields.Field
+	custom bool
+	desc   bool
+}
+
+// sorts reads a sort against the object's definition and the caller's access: each a field a list may sort by
+// (fields.Field.Sortable) that the caller may read, once, at most MaxSorts; and the ID's direction, the last
+// tiebreak, the last field's unless the sort ends with id.
+func sorts(def fields.Object, a access.Access, sort string) ([]key, bool, error) {
+	var keys []key
+	idDesc, seen := false, map[string]bool{}
+	items := strings.Split(sort, ",")
+	for i, item := range items {
+		item = strings.TrimSpace(item)
+		desc := strings.HasPrefix(item, "-")
+		name := strings.TrimPrefix(item, "-")
+		if name == "id" && i == len(items)-1 {
+			return keys, desc, nil
+		}
+		f, ok := def.Field(name)
+		switch {
+		case name == "":
+			return nil, false, errors.New("must name a field between each comma")
+		case seen[name]:
+			return nil, false, errors.New("names " + name + " twice")
+		case strings.Contains(name, "@"):
+			return nil, false, errors.New("can't sort by distance yet")
+		case !ok || f.Archived:
+			return nil, false, errors.New("names " + name + ", which isn't a field of this object")
+		case !f.Sortable() || !readable(def, a, f):
+			return nil, false, errors.New("can't sort by " + name + ": it isn't sortable")
+		case len(keys) == MaxSorts:
+			return nil, false, errors.New("can sort by at most " + strconv.Itoa(MaxSorts) + " fields")
+		}
+		seen[name] = true
+		custom := !slices.ContainsFunc(def.Fields, func(g fields.Field) bool { return g.Key == f.Key })
+		keys = append(keys, key{field: f, custom: custom, desc: desc})
+		idDesc = desc
+	}
+	return keys, idDesc, nil
+}
+
+// cursor is where a page starts: after the row whose sort values, as text (nil for none), and ID it holds, in the
+// result set its query names.
+type cursor struct {
+	Query  string    `json:"q"`
+	Values []*string `json:"v"`
+	ID     uuid.UUID `json:"i"`
+}
+
+// statement is a page's query: the IDs and sort values of the records the filter selects, in the sort's order, after
+// the cursor's row, limit of them; and its arguments.
+type statement struct {
+	sql  string
+	args []any
+	// width is how many sort values a row has.
+	width int
+}
+
+func (x *lister[T]) statement(c Checked, keys []key, idDesc bool, after *cursor, limit int) statement {
+	var st statement
+	arg := func(v any) string {
+		st.args = append(st.args, v)
+		return "$" + strconv.Itoa(len(st.args))
+	}
+	alias := pgx.Identifier{x.Table.Alias}.Sanitize()
+	dir := func(desc bool) string {
+		if desc {
+			return " DESC"
+		}
+		return " ASC"
+	}
+	var joins, columns, order []string
+	orders := make([]fields.Order, len(keys))
+	for i, k := range keys {
+		o := k.field.Order(x.Table, k.custom, "s"+strconv.Itoa(i), arg)
+		orders[i] = o
+		if o.Join != "" {
+			joins = append(joins, o.Join)
+		}
+		order = append(order, "("+o.Exprs[0]+" IS NULL)")
+		for _, e := range o.Exprs {
+			columns = append(columns, "("+e+")::text")
+			order = append(order, e+dir(k.desc))
+		}
+	}
+	st.width = len(columns)
+	order = append(order, alias+".id"+dir(idDesc))
+	where, fargs := c.SQL(x.Table, len(st.args)+1)
+	st.args = append(st.args, fargs...)
+	conds := []string{"(" + x.base() + ")", where}
+	if after != nil {
+		beyond := func(desc bool) string {
+			if desc {
+				return " < "
+			}
+			return " > "
+		}
+		rest := alias + ".id" + beyond(idDesc) + arg(after.ID.String()) + "::text::uuid"
+		at := st.width
+		for i, k := range slices.Backward(keys) {
+			o := orders[i]
+			at -= len(o.Exprs)
+			vals := after.Values[at : at+len(o.Exprs)]
+			if vals[0] == nil {
+				rest = "(" + o.Exprs[0] + " IS NULL AND " + rest + ")"
+				continue
+			}
+			lex := rest
+			for j, expr := range slices.Backward(o.Exprs) {
+				val := arg(*vals[j]) + "::text::" + o.Types[j]
+				lex = "(" + expr + beyond(k.desc) + val + " OR (" + expr + " = " + val + " AND " + lex + "))"
+			}
+			rest = "(" + o.Exprs[0] + " IS NULL OR " + lex + ")"
+		}
+		conds = append(conds, rest)
+	}
+	st.sql = "SELECT " + strings.Join(append([]string{alias + ".id"}, columns...), ", ") + " FROM " + x.From + " " +
+		alias + " " + strings.Join(joins, " ") + " WHERE " + strings.Join(conds, " AND ") + " ORDER BY " +
+		strings.Join(order, ", ") + " LIMIT " + arg(limit) + "::int"
+	return st
+}
+
+// base is the owner's base condition, or TRUE.
+func (x *lister[T]) base() string {
+	if x.Where == "" {
+		return "TRUE"
+	}
+	return x.Where
+}
+
+// row is a page's row: its ID and its sort values.
+type row struct {
+	id     uuid.UUID
+	values []*string
+}
+
+// run answers a door's request: the filter checked against the object and the caller, the sort read, the cursor
+// checked against the query, then the page's query, within the budget, in the tenant's transaction, and the records
+// shown in its order.
+func (x *lister[T]) run(ctx context.Context, d Definition, rq request) (*output[T], error) {
+	n, err := Parse(rq.raw)
+	if err != nil {
+		return nil, invalid(err, rq.at)
+	}
+	a, _ := access.FromContext(ctx)
+	zone := rq.zone
+	if zone == "" {
+		zone = "UTC"
+	}
+	c, err := Check(n, d.Object, a, Context{TimeZone: zone, AsOf: rq.on, Prefix: d.Prefix})
+	if err != nil {
+		return nil, invalid(err, rq.at)
+	}
+	sort := rq.sort
+	if sort == "" {
+		sort = x.Sort
+	}
+	keys, idDesc, err := sorts(d.Object, a, sort)
+	if err != nil {
+		return nil, httpapi.NewError(http.StatusUnprocessableEntity, "validation failed",
+			&huma.ErrorDetail{Location: rq.sortAt, Message: err.Error()})
+	}
+	id, _, err := x.identity(rq)
+	if err != nil {
+		return nil, err
+	}
+	var after *cursor
+	if rq.page.Cursor != "" {
+		after = &cursor{}
+		raw, err := base64.RawURLEncoding.DecodeString(rq.page.Cursor)
+		if err == nil {
+			err = json.Unmarshal(raw, after)
+		}
+		width := 0
+		for _, k := range keys {
+			width += len(k.field.Order(x.Table, k.custom, "s", func(any) string { return "" }).Exprs)
+		}
+		if err != nil || after.Query != id.String() || len(after.Values) != width {
+			return nil, httpapi.NewError(http.StatusUnprocessableEntity, "validation failed",
+				&huma.ErrorDetail{Location: "query.cursor", Message: "isn't one this list gave out for this " +
+					"filter, sort, time_zone and as_of: follow the Link header of the page before, or start again"})
+		}
+	}
+	limit := rq.page.Limit
+	if limit == 0 {
+		limit = httpapi.DefaultLimit
+	}
+	st := x.statement(c, keys, idDesc, after, limit+1)
+	var rows []row
+	var total string
+	var shown []T
+	err = x.InTenant(ctx, func(tx pgx.Tx) error {
+		if rq.before != nil {
+			if err := rq.before(tx); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = "+strconv.FormatInt(x.Budget.Milliseconds(),
+			10)); err != nil {
+			return err
+		}
+		found, err := tx.Query(ctx, st.sql, st.args...)
+		if err != nil {
+			return err
+		}
+		rows, err = pgx.CollectRows(found, func(r pgx.CollectableRow) (row, error) {
+			out := row{values: make([]*string, st.width)}
+			dest := []any{&out.id}
+			for i := range out.values {
+				dest = append(dest, &out.values[i])
+			}
+			return out, r.Scan(dest...)
+		})
+		if err != nil {
+			return err
+		}
+		if rq.count {
+			where, args := c.SQL(x.Table, 1)
+			alias := pgx.Identifier{x.Table.Alias}.Sanitize()
+			var n int
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM "+x.From+" "+alias+" WHERE ("+x.base()+
+				") AND "+where+" LIMIT "+strconv.Itoa(MaxTotal+1)+") c", args...).Scan(&n); err != nil {
+				return err
+			}
+			total = strconv.Itoa(n)
+			if n > MaxTotal {
+				total = strconv.Itoa(MaxTotal) + "+"
+			}
+		}
+		ids := make([]uuid.UUID, 0, min(len(rows), limit))
+		for _, r := range rows[:min(len(rows), limit)] {
+			ids = append(ids, r.id)
+		}
+		shown, err = x.Load(ctx, tx, d, ids, rq.on)
+		return err
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "57014" { // query_canceled: the budget
+		return nil, tooBroad(c, rq.at, rq.sortAt, keys)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := &output[T]{TotalCount: total, AcceptQuery: "application/json", Body: inOrder(shown, rows, limit, x.ID)}
+	if len(rows) > limit {
+		last := rows[limit-1]
+		raw, err := json.Marshal(cursor{Query: id.String(), Values: last.values, ID: last.id})
+		if err != nil {
+			return nil, err
+		}
+		out.Link = rq.next(base64.RawURLEncoding.EncodeToString(raw))
+	}
+	return out, nil
+}
+
+// inOrder is shown, the records of the page's rows, in the rows' order: one gone since is left out.
+func inOrder[T any](shown []T, rows []row, limit int, id func(T) uuid.UUID) []T {
+	byID := make(map[uuid.UUID]T, len(shown))
+	for _, s := range shown {
+		byID[id(s)] = s
+	}
+	out := make([]T, 0, len(shown))
+	for _, r := range rows[:min(len(rows), limit)] {
+		if s, ok := byID[r.id]; ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// invalid is a filter's problems as a 422, each where at says it is in the request.
+func invalid(err error, at func(string) string) error {
+	ps, ok := errors.AsType[fields.Problems](err)
+	if !ok {
+		return err
+	}
+	details := make([]error, 0, len(ps))
+	for _, p := range ps {
+		details = append(details, &huma.ErrorDetail{Location: at(p.Path), Message: p.Message})
+	}
+	return httpapi.NewError(http.StatusUnprocessableEntity, "validation failed", details...)
+}
+
+// tooBroad is a list past its budget: 422, never a 500, naming the condition most likely at fault, or the sort when
+// there's no condition and it sorts by a custom field.
+func tooBroad(c Checked, at func(string) string, sortAt string, keys []key) error {
+	loc := at(c.suspect())
+	if c.suspect() == "" && slices.ContainsFunc(keys, func(k key) bool { return k.custom }) {
+		loc = sortAt
+	}
+	return httpapi.NewError(http.StatusUnprocessableEntity, "The filter is too broad to answer in time: narrow it, "+
+		"or start it with an exact condition.", &huma.ErrorDetail{Location: loc,
+		Message: "is most likely why it took too long"})
+}
+
+// shorthand reads the GET's conditions into a filter, and each condition's parameter, by its place in the filter's
+// and, for its problems: field=a is eq, field=a,b in, field_gte and field_lte gte and lte, field_after and
+// field_before gt and lt, on a field named so or, for a time, with _at or _on after the name (created_after is
+// created_at's). A value is the field's own form where a query string can say it: a number's or a boolean's as
+// written, anything else as text.
+func shorthand(q url.Values, def fields.Object) (jsontext.Value, []string) {
+	names := slices.Sorted(maps.Keys(q))
+	var conds []any
+	for _, name := range names {
+		value := strings.Join(q[name], ",")
+		field, op := name, fields.Eq
+		if _, ok := def.Field(name); !ok {
+			for suffix, o := range map[string]fields.Operator{"_gte": fields.Gte, "_lte": fields.Lte,
+				"_after": fields.Gt, "_before": fields.Lt} {
+				base, ok := strings.CutSuffix(name, suffix)
+				if !ok {
+					continue
+				}
+				for _, candidate := range []string{base, base + "_at", base + "_on"} {
+					if _, ok := def.Field(candidate); ok {
+						field, op = candidate, o
+						break
+					}
+				}
+			}
+		}
+		f, _ := def.Field(field)
+		cond := map[string]any{"field": field, "op": op}
+		if op == fields.Eq && strings.Contains(value, ",") {
+			var list []any
+			for v := range strings.SplitSeq(value, ",") {
+				list = append(list, literal(f, v))
+			}
+			cond["op"], cond["value"] = fields.In, list
+		} else {
+			cond["value"] = literal(f, value)
+		}
+		conds = append(conds, cond)
+	}
+	if conds == nil {
+		conds = []any{}
+	}
+	raw, _ := json.Marshal(map[string]any{"and": conds}, json.Deterministic(true))
+	return raw, names
+}
+
+// literal is s, from a query string, in f's form where the query string can say it.
+func literal(f fields.Field, s string) any {
+	switch f.Type {
+	case fields.Number, fields.Duration, fields.Boolean:
+		if v := jsontext.Value(s); v.IsValid() && (v.Kind() == '0' || v.Kind() == 't' || v.Kind() == 'f') {
+			return v
+		}
+	default:
+	}
+	return s
+}

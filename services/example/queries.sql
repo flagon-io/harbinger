@@ -5,13 +5,10 @@ RETURNING *;
 -- name: GetNote :one
 SELECT * FROM example.notes WHERE id = @id;
 
--- name: ListNotes :many
--- Newest first: a UUIDv7 sorts by when it was made. A page starts after the cursor's note (keyset pagination), so
--- notes added or deleted elsewhere never shift it, and the index answers every page as fast as the first.
-SELECT * FROM example.notes
-WHERE sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid
-ORDER BY id DESC
-LIMIT @row_limit;
+-- name: ListNotesByID :many
+-- The notes a list's page names (internal/filter, which filters, sorts and pages them): in any order, the list puts
+-- them in its own.
+SELECT * FROM example.notes WHERE id = ANY(@ids::uuid[]);
 
 -- name: LockNote :one
 -- A note, its row locked until the transaction ends: every change to it, its custom values and their periods holds

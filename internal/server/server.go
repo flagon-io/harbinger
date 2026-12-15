@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -219,11 +220,30 @@ func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux
 	} else if h.closed && !open {
 		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
 		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
+	} else if !overridden(r) {
+		httpapi.WriteError(rec, http.StatusBadRequest, "The only method X-HTTP-Method-Override takes is QUERY, on a POST.")
 	} else if _, pattern := mux.Handler(r); pattern == "" {
 		h.unmatched(rec, r, mux, onMCP)
 	} else {
 		mux.ServeHTTP(rec, r)
 	}
+}
+
+// overridden turns a POST with X-HTTP-Method-Override: QUERY into the QUERY it stands for, for a client or a proxy
+// that can't send one (httpapi.RegisterQuery), and reports whether r may go on: a request without the header may, and
+// one with any other override may not, since an override that could turn a request into a DELETE would let a request
+// do what it doesn't say. The header goes once it's done its work, so a forward to a service's process is the QUERY.
+func overridden(r *http.Request) bool {
+	values, ok := r.Header[http.CanonicalHeaderKey(httpapi.MethodOverrideHeader)]
+	if !ok {
+		return true
+	}
+	if r.Method != http.MethodPost || len(values) != 1 || !strings.EqualFold(strings.TrimSpace(values[0]), httpapi.QueryMethod) {
+		return false
+	}
+	r.Method = httpapi.QueryMethod
+	r.Header.Del(httpapi.MethodOverrideHeader)
+	return true
 }
 
 // logRequest writes a request's access log line, with attrs after what every line has.

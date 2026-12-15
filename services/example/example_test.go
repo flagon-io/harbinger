@@ -40,7 +40,7 @@ type api struct {
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	svc := example.New(nil)
-	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
+	pool := databasetest.Open(t, sources(svc)...)
 	mux := http.NewServeMux()
 	example.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, pool: pool, mux: mux}
@@ -73,6 +73,11 @@ func (a *api) doWith(tenant uuid.UUID, method, path, body string, headers http.H
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req)
 	return rec
+}
+
+// sources are the service's migrations, its components' first, as harbinger migrate applies them.
+func sources(svc *example.Service) []migrate.Source {
+	return append(svc.Components(), migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 }
 
 func (a *api) create(tenant uuid.UUID, body string) example.Note {
@@ -178,7 +183,7 @@ func (m members) Membership(_ context.Context, user, workspace uuid.UUID) (auth.
 func TestThroughTheEdge(t *testing.T) {
 	t.Parallel()
 	svc := example.New(nil)
-	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
+	pool := databasetest.Open(t, sources(svc)...)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
 	edge := members{alice: acme, bob: globex}
