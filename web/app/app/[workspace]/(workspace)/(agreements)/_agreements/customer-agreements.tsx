@@ -7,10 +7,10 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
-import { api } from "@/lib/api";
-import { type Agreement, formatPrice, howOften } from "@/lib/agreements";
+import { api, requestTime } from "@/lib/api";
+import { type Agreement, formatLocal, formatPrice, howOften, type Occurrence } from "@/lib/agreements";
 
-import { agreementsPath, query } from "./data";
+import { agreementsPath, occurrencesPath, query } from "./data";
 import { AgreementStatusBadge } from "./status-badge";
 
 export const customerAgreementsSection = {
@@ -39,6 +39,23 @@ export async function CustomerAgreements({
       <LoadError title="Its agreements can't be loaded just now" requestId={res.requestId} />
     );
   }
+  // Each one's next visit owed, however far ahead its occurrences are made.
+  const now = await requestTime();
+  const upcoming =
+    res.data.length > 0
+      ? await api<Occurrence[]>(
+          "GET",
+          `${occurrencesPath(workspaceId)}${query({
+            from: new Date(now).toISOString(),
+            until: new Date(now + 400 * 24 * 60 * 60 * 1000).toISOString(),
+            status: "upcoming,open,booked",
+            agreement_id: res.data.map((a) => a.id).join(","),
+            first: true,
+            limit: 100,
+          })}`,
+        )
+      : null;
+  const next = new Map((upcoming?.ok ? upcoming.data : []).map((o) => [o.agreement_id, o]));
   return (
     <SettingsSection
       {...customerAgreementsSection}
@@ -77,7 +94,13 @@ export async function CustomerAgreements({
                   <AgreementStatusBadge status={a.status} />
                 </>
               }
-              description={`${howOften(a.recurrence.rule)} · ${formatPrice(a.price)}`}
+              description={[
+                howOften(a.recurrence.rule),
+                formatPrice(a.price),
+                next.has(a.id) ? `next ${formatLocal(next.get(a.id)!.due.local)}` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             />
           ))}
         </SettingsList>
