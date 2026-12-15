@@ -430,3 +430,21 @@ func TestPublishing(t *testing.T) {
 		t.Errorf("acme's log has %d app.version.published, want 2", n)
 	}
 }
+
+// available is every app workspace's members may install, every page of it, as p: other tests publish public apps
+// beside these, so one page may not hold the ones a test looks for.
+func (d *devs) available(p auth.Principal, workspace uuid.UUID) []InstallableApp {
+	d.t.Helper()
+	var all []InstallableApp
+	for path := ws(workspace) + "/available-apps?limit=100"; path != ""; {
+		var page []InstallableApp
+		rec := d.do(p, http.MethodGet, path, nil, &page)
+		if rec.Code != http.StatusOK {
+			d.t.Fatalf("listing available apps: %d %s", rec.Code, rec.Body)
+		}
+		all = append(all, page...)
+		link := rec.Header().Get("Link")
+		path, _, _ = strings.Cut(strings.TrimPrefix(link, "<"+testAPI), ">")
+	}
+	return all
+}
