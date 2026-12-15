@@ -11,7 +11,8 @@ reviewed: 2026-12-10
 This is a design, built as far as its [delivery plan](#delivery-plan) says: `internal/filter` parses, checks,
 compiles to SQL and matches a filter, each type's operators are `internal/fields`', and a test proves the SQL and the
 match agree for every operator; `filter.List` serves an object's list through its three doors, and the example
-service's notes list through it. It's the fourth of
+service's notes list through it, reaching related records and paths through references within the service and, through
+a client, in another. It's the fourth of
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [one filter and expression language](../product/universal-capabilities.md#one-filter-and-expression-language), the
 product's decision, with [saved views](../product/universal-capabilities.md#saved-views). Every rule in
@@ -142,7 +143,8 @@ What's deliberately absent:
 
 `neq` and `not_in` match an empty value too, as people mean them ("not Closed" includes "no stage yet"), and the
 compiled SQL says so (`IS DISTINCT FROM`, or `NOT EXISTS` against the index table), rather than leaving three-valued
-logic to surprise anyone.
+logic to surprise anyone. Through a reference the same holds: `customer.tier neq gold` matches a record with no
+customer, or one it can't reach, since it's compiled as the negation of `customer.tier eq gold`.
 
 ## Lists, sorting and paging
 
@@ -219,6 +221,10 @@ func (c Checked) SQL(t fields.Table, next int) (where string, args []any)
 
 // Match evaluates a checked filter against a document, in memory: a record's stored values, by field key.
 func (c Checked) Match(d Document) bool
+
+// Resolve asks the owner of each other service's object the filter reaches, through its client and as the caller,
+// for the IDs that answer its condition there, before SQL compiles it.
+func (c Checked) Resolve(ctx context.Context) error
 ```
 
 Each condition is its type's: `Field.Condition` in `internal/fields` reads the operator's value and compiles it, to a
@@ -249,11 +255,23 @@ What makes it safe:
   `fields.Table.Values`), not the index table, which keeps a text's first 200 characters: a pattern reaches the whole
   value. Every other operator reads the index table.
 - **Related records** compile to `EXISTS (SELECT 1 FROM <related> r WHERE r.<via> = t.id AND <where>)` when the related
-  object is the same service's, so its own policies apply to it too: "has an unpaid invoice" counts only invoices the
-  caller may see. When it's another service's, the owner can't read its tables: it asks that service, through its
-  client, as the caller (the access travels with the request), for the IDs its records reference through `via`,
-  matching `where`, and filters by them. At most 10,000; beyond that, 422, asking for a narrower condition or a
-  segment. A reference path into another service's object (`customer.tier`) is answered the same way.
+  object is the same service's (a count to `(SELECT count(*) ...) >= n`), the related table read under its own base
+  condition in the list's own transaction, so its own policies apply to it too: "has an unpaid invoice" counts only
+  invoices the caller may see. A reference path within the service (`parent.code`) is the same `EXISTS`, the other
+  way round. A `via` or a path's reference that's a custom field is matched through the index table, whose
+  `text_value` holds `<object>/<id>`. A list says where each object is through its `Listing`'s `Related`: its table
+  when it's the service's own, or its owner's client when it's another's.
+- **Through a client.** When the related object is another service's, the owner can't read its tables: before
+  compiling, `Resolve` asks that service, through its client, for the IDs its records reference through `via`,
+  matching `where` (or, for a path such as `customer.tier`, the IDs of its records matching the condition), and the
+  list filters by them. The call carries the caller: its service token asserts their principal and membership, and
+  the owner's `Listing.Answer` compiles their access from it as the edge does, refuses them without the object's
+  read permission, checks the condition against its own definition and their access (a restricted field they can't
+  read is refused there too), and runs the query in its own `database.InTenant` with their reach, so the tenant's
+  and the record level's policies decide which related records count, exactly as on the owner's own list. Every
+  service with a list serves its objects' answers at `filter.IDsPath` on its internal handler (`filter.ServeIDs`),
+  and its client package hands lists `filter.RemoteIDs` over it. At most 10,000 IDs; beyond that, 422 at the
+  condition, asking for a narrower condition or a segment; a condition the owner refuses is 422 where it is.
 - **Every filterable field is indexed.** An app's typed column is marked filterable only with an index that serves its
   operators (the registry checks one exists); a custom field, by the index table's.
 - **A list has a budget.** Its query runs with `SET LOCAL statement_timeout = '3s'`, inside the app role's 5 seconds;
@@ -265,7 +283,9 @@ The compiled filter is a `WHERE` clause on a query that runs in the owner's `dat
 access set ([the record level](permissions.md#the-record-level)). So:
 
 - **It can't widen anything.** The tenant's policy and the record level's restrictive policies apply to the table and
-  to every related table a `has` reads. A filter is ANDed under them, whatever it says.
+  to every related table a `has` or a path reads, in the same transaction; in another service, to its table, read as
+  the caller in its own transaction. A filter is ANDed under them, whatever it says. Reaching another object's
+  records at all takes its read permission, and its restricted fields their own.
 - **It can't learn what it can't see.** Postgres evaluates a table's policies before any operator that isn't marked
   leakproof, so a condition can't raise an error, or take a different time, on a row outside reach. And a restricted
   field the caller can't read can't be filtered or sorted on at all (422, as if it weren't filterable), so its value
@@ -351,7 +371,12 @@ Each is one pull request, with its tests.
    with stored queries, any sort of filterable fields with empty values last, keyset cursors bound to the query,
    `Total-Count`, the 3-second budget, and a custom text's patterns reading its whole value. The customers' and jobs'
    lists, the records service's, and sorting by distance come onto it with the objects that need them.
-4. `feat(filter)`: related records and reference paths, within a service and through a client.
+4. `feat(filter)`: related records and reference paths, within a service and through a client. Done: `has` (with
+   `count`) and one-hop paths, at most 3 a filter, compile to an `EXISTS` within a service and, through a client, to
+   the IDs the owner answers as the caller, at most 10,000; `Match` refuses both. The example service's notes reach
+   other notes through a reference, and another service's object through its client, proved against a protected
+   table. What's left: the services that keep objects serve `filter.ServeIDs` as their lists come onto `filter.List`
+   (the records service's custom objects first), and each client package hands it to the lists that reach them.
 5. `feat(search)`: saved views: the table, the API, running a view as its viewer.
 6. `feat(app)`: the list's filter builder and the views bar, laid out as list and board first; calendar, map and
    timeline as the objects that need them arrive.
@@ -373,4 +398,6 @@ Each is one pull request, with its tests.
 From the playbook, read on 2026-12-10: filters and sort as part of a result set's identity, carried by the cursor;
 sortable and filterable fields allowlisted and indexed, a filter on a hidden field refused since it leaks its value;
 `id` as the last tiebreak; free text in `q`, apart from exact filters; and a structured query in the body by HTTP
-`QUERY`, with the `POST` override and stored queries, rather than a filter language in the URL.
+`QUERY`, with the `POST` override and stored queries, rather than a filter language in the URL. From relationships and
+expansion, read on 2026-12-15: a related record is authorized as a request for it would be, never revealed through
+another's, and how far a request reaches into related records is limited (a related condition reaches one hop).

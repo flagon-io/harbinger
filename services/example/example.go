@@ -21,7 +21,10 @@
 //     the query string's shorthand by GET, and the POST override, one handler; a stored query for each QUERY, in a
 //     table of the platform's in its schema; any sort of its filterable fields; keyset pages, the next page's URL in
 //     Link; a count when asked; and a budget. It gives the list its base query (its table and columns) and how to
-//     show a page's notes; the list adds the rest.
+//     show a page's notes; the list adds the rest. A filter may reach one hop to related records: a note's own
+//     references within the service, by an EXISTS in the same transaction, and another service's object through its
+//     owner's client (WithOwners), as the caller; and the service answers other services' lists about its notes the
+//     same way, on its internal handler (Internal).
 //   - Custom fields (docs/engineering/objects-and-fields.md#how-a-service-defines-its-objects): it declares its
 //     object in its client package (client.Note), takes the workspace's fields on it from the objects service's client,
 //     and keeps their values in a jsonb column through internal/fields (Store.Write and Store.Read), validated on every
@@ -75,6 +78,7 @@ type Service struct {
 	values  fields.Store
 	objects Objects
 	check   fields.Checker
+	owners  map[string]filter.IDs
 }
 
 // Objects is where an object's definitions in a workspace come from: the objects service's client.
@@ -93,6 +97,22 @@ func New(pool *pgxpool.Pool) *Service {
 func (s *Service) WithObjects(o Objects, check fields.Checker) *Service {
 	s.objects, s.check = o, check
 	return s
+}
+
+// WithOwners sets how a list's related conditions ask another service about its objects: by the app owning them, the
+// IDs its client answers (each client package's IDs, over internal/rpc). An object whose owner isn't here can't be
+// reached from a note's filter.
+func (s *Service) WithOwners(owners map[string]filter.IDs) *Service {
+	s.owners = owners
+	return s
+}
+
+// Internal is the service's internal endpoints, for other services through its client (services/example/client):
+// their lists' related conditions on notes, answered as their caller.
+func (s *Service) Internal() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("POST "+filter.IDsPath, filter.ServeIDs(map[string]filter.IDs{exampleclient.Note.Key: s.notes().Answer}))
+	return mux
 }
 
 // Objects implements service.Objects: the objects it declares, owned by it.
@@ -129,23 +149,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "Creates a note in the workspace. Its `Location` header is the new note's path. Send an " +
 			"`Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
 	}), s.createNote)
-	filter.List(api, filter.Listing[Note]{
-		Operation: huma.Operation{
-			OperationID: "list-notes", Path: notes, Tags: tags, Security: auth.SessionOnly(),
-			Extensions: httpapi.Permission(exampleclient.ReadNotes),
-			Summary:    "List notes",
-			Description: "The workspace's notes, a page at a time: `limit` of them (25 unless it says, 100 at most), " +
-				"and, when there are more, the next page's URL in `Link` (rel=\"next\").",
-		},
-		Definition: s.definition,
-		From:       "example.notes",
-		Table: fields.Table{Alias: "t", Object: exampleclient.Note.Key, Index: Name, Values: "custom_fields",
-			Columns: map[string]fields.Column{"created_at": {Name: "created_at"}, "updated_at": {Name: "updated_at"}}},
-		Schema:   Name,
-		InTenant: s.inTenant,
-		Load:     s.load,
-		ID:       func(n Note) uuid.UUID { return n.ID.UUID() },
-	})
+	filter.List(api, s.notes())
 	huma.Register(api, huma.Operation{
 		OperationID: "get-note", Method: http.MethodGet, Path: notes + "/{noteId}", Tags: tags,
 		Security: auth.SessionOnly(), Extensions: httpapi.Permission(exampleclient.ReadNotes),
@@ -224,6 +228,67 @@ type noteSharePath struct {
 
 // notes is where a workspace's notes are: a tenant's resources are always under its workspace, named by its ID.
 const notes = "/workspaces/{" + httpapi.WorkspaceParam + "}/notes"
+
+// notesFrom and notesTable are where a list reads notes, and how their fields compile.
+const notesFrom = "example.notes"
+
+var notesTable = fields.Table{Alias: "t", Object: exampleclient.Note.Key, Index: Name, Values: "custom_fields",
+	Columns: map[string]fields.Column{"created_at": {Name: "created_at"}, "updated_at": {Name: "updated_at"}}}
+
+// notes is the notes' list: what filter.List registers, and what answers other services' lists about notes.
+func (s *Service) notes() filter.Listing[Note] {
+	return filter.Listing[Note]{
+		Operation: huma.Operation{
+			OperationID: "list-notes", Path: notes, Tags: []string{"Notes"}, Security: auth.SessionOnly(),
+			Extensions: httpapi.Permission(exampleclient.ReadNotes),
+			Summary:    "List notes",
+			Description: "The workspace's notes, a page at a time: `limit` of them (25 unless it says, 100 at most), " +
+				"and, when there are more, the next page's URL in `Link` (rel=\"next\").",
+		},
+		Definition: s.definition,
+		From:       notesFrom,
+		Table:      notesTable,
+		Schema:     Name,
+		InTenant:   s.inTenant,
+		Load:       s.load,
+		ID:         func(n Note) uuid.UUID { return n.ID.UUID() },
+		Related:    s.related,
+	}
+}
+
+// related is where a note's filter finds another object's records: notes are this service's, read in the list's own
+// transaction; any other object's are its owning app's, asked through its client (WithOwners).
+func (s *Service) related(ctx context.Context, object string) (filter.Related, error) {
+	tenant, ok := tenancy.FromContext(ctx)
+	if !ok {
+		return filter.Related{}, huma.Error401Unauthorized("Sign in to continue.")
+	}
+	var sc objectsclient.Schema
+	var err error
+	switch {
+	case s.objects != nil:
+		sc, err = s.objects.Schema(ctx, tenant, object)
+	case object == exampleclient.Note.Key:
+		sc = objectsclient.Schema{Object: exampleclient.Note}
+	default:
+		err = objectsclient.ErrNoObject
+	}
+	switch {
+	case errors.Is(err, objectsclient.ErrNoObject):
+		return filter.Related{}, filter.ErrUnreachable
+	case err != nil:
+		return filter.Related{}, err
+	}
+	d := filter.Definition{Object: sc.Object, Prefix: sc.Prefix}
+	if object == exampleclient.Note.Key {
+		return filter.Related{Definition: d, From: notesFrom, Table: notesTable}, nil
+	}
+	ids, ok := s.owners[sc.Object.Owner]
+	if !ok {
+		return filter.Related{}, filter.ErrUnreachable
+	}
+	return filter.Related{Definition: d, IDs: ids}, nil
+}
 
 // MaxBody is the longest a note can be, in characters; the table's notes_body_check holds it too.
 const MaxBody = 10000

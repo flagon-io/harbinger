@@ -48,15 +48,28 @@ var custom = []fields.Field{
 	{Key: "secret", Label: "Secret", Type: fields.Text, Filterable: true, Restricted: true},
 	{Key: "pay", Label: "Pay", Type: fields.Number, Filterable: true, Restricted: true, OwnersOnly: true},
 	{Key: "notes", Label: "Notes", Type: fields.LongText},
+	// A reference to another note, within the service, and to another service's object (related_test.go).
+	{Key: "parent", Label: "Parent", Type: fields.Reference, Filterable: true,
+		Settings: fields.Settings{Targets: []string{exampleclient.Note.Key}}},
+	{Key: "item", Label: "Item", Type: fields.Reference, Filterable: true,
+		Settings: fields.Settings{Targets: []string{item.Key}}},
 }
 
-// definitions answers as the objects service would: the note with the workspace's fields.
+// definitions answers as the objects service would: the note with the workspace's fields, and the other service's
+// object a note's filter reaches (related_test.go).
 type definitions struct{}
 
-func (definitions) Schema(context.Context, uuid.UUID, string) (objectsclient.Schema, error) {
-	obj := exampleclient.Note
-	obj.Custom = custom
-	return objectsclient.Schema{Object: obj}, nil
+func (definitions) Schema(_ context.Context, _ uuid.UUID, object string) (objectsclient.Schema, error) {
+	prefixes := map[string]string{exampleclient.Note.Key: exampleclient.Note.Prefix, item.Key: item.Prefix}
+	switch object {
+	case exampleclient.Note.Key:
+		obj := exampleclient.Note
+		obj.Custom = custom
+		return objectsclient.Schema{Object: obj, Prefixes: prefixes}, nil
+	case item.Key:
+		return objectsclient.Schema{Object: item, Prefixes: prefixes}, nil
+	}
+	return objectsclient.Schema{}, objectsclient.ErrNoObject
 }
 
 // everyone is in the workspace: what a member field's value points at.

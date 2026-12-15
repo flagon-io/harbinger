@@ -1,5 +1,6 @@
-// Package client is what the example service shares with the rest of the platform without being imported: the
-// objects it declares, which the objects service takes into its catalog (cmd/harbinger), as every app's are.
+// Package client is what the example service shares with the rest of the platform without being imported: its client,
+// over its internal endpoints (Client), and the objects it declares, which the objects service takes into its catalog
+// (cmd/harbinger), as every app's are.
 package client
 
 import "github.com/flagon-io/harbinger/internal/fields"
