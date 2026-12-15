@@ -29,6 +29,11 @@ export type Page = {
    * under one ([contactId]/edit) is found by the link to the one it's under.
    */
   from?: string;
+  /**
+   * Where on `from` to look for the link, when a link elsewhere on it (the sidebar's) matches the pattern too: a CSS
+   * selector, the page's main content ("main") most often.
+   */
+  within?: string;
   /** The page's h1, when it says which state it is: a visit that lands elsewhere fails rather than scanning it. */
   heading?: RegExp;
   /** A button to press once the page is in, whose dialog is then scanned with the page under it. */
@@ -193,6 +198,14 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/agents": visit(`/${workspace}/settings/agents`, "member"),
   // Its maximum token lifetime, for its owner, the member: none set, the form to set one.
   "/[workspace]/settings/token-lifetime": visit(`/${workspace}/settings/token-lifetime`, "member"),
+  // Its roles, for its owner, the member: the built-in ones, as nothing seeds one of its own; making one; and the
+  // first listed, the owner's, which never changes, shown as it is.
+  "/[workspace]/settings/roles": visit(`/${workspace}/settings/roles`, "member"),
+  "/[workspace]/settings/roles/new": visit(`/${workspace}/settings/roles/new`, "member"),
+  "/[workspace]/settings/roles/[roleId]": visit(`/${workspace}/settings/roles/[roleId]`, "member", {
+    from: `/${workspace}/settings/roles`,
+    within: "main",
+  }),
   // The marketplace, for its owner, the member: its home's curated sections, a category's listings, a search's
   // results, and a search that finds nothing.
   "/[workspace]/apps": [
@@ -295,6 +308,12 @@ export const productRoutes: Record<string, Say> = {
   }),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
+  // What a member may do and from where, for its owner, the member, who may manage roles: the first in the list,
+  // themselves, linked from the list's rows (the sidebar's Invitations would match too).
+  "/[workspace]/members/[member]": visit(`/${workspace}/members/[member]`, "member", {
+    from: `/${workspace}/members`,
+    within: "main",
+  }),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
   "/[workspace]/settings/domains": [
     { path: `/${workspace}/settings/domains`, as: "member" },
@@ -335,6 +354,10 @@ export const productRoutes: Record<string, Say> = {
   ],
   // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
+  // What that team grants, for its owner, the member, who may manage teams: the editor, nothing granted yet.
+  "/[workspace]/teams/[team]/permissions": visit(`/${workspace}/teams/[team]/permissions`, "member", {
+    from: `/${workspace}/teams`,
+  }),
   // And with the New item dialog open over it.
   "/[workspace]/catalog": [
     { path: `/${workspace}/catalog`, as: "member" },

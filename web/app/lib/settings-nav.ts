@@ -24,6 +24,7 @@ export type SettingsIcon =
   | "agents"
   | "tokens"
   | "token-lifetime"
+  | "roles"
   | "log"
   | "export"
   | "developer-apps"
@@ -50,20 +51,23 @@ export function workspaceSettingsHome(slug: string): string {
 export const SETTINGS_HOME = "/settings/profile";
 
 /**
- * What the workspace pays: its plan and its card, in the Access group. Listed only where the install bills its
- * workspaces, which only the API knows, so the sidebar streams it in.
+ * Who may do what in the workspace, and what it pays: its roles, and its plan and its card. Billing and plans is listed
+ * only where the install bills its workspaces, which only the API knows, so the sidebar streams the group in.
  */
-export function accessGroup(slug: string): SectionGroup<SettingsIcon> {
+export function accessGroup(slug: string, { billing }: { billing: boolean }): SectionGroup<SettingsIcon> {
   return {
     title: "Access",
-    sections: [{ label: "Billing and plans", icon: "billing", href: `/${slug}/settings/billing` }],
+    sections: [
+      ...(billing ? [{ label: "Billing and plans", icon: "billing" as const, href: `/${slug}/settings/billing` }] : []),
+      { label: "Roles", icon: "roles", href: `/${slug}/settings/roles` },
+    ],
   };
 }
 
 /**
  * A workspace's settings, as groups, at its address. Only what configures the workspace: its people and teams are its
  * own pages, in its sidebar. A page gets its href when it exists; until then it's listed with Soon. billing says
- * whether the install bills, and so whether Access is listed.
+ * whether the install bills, and so whether Access lists Billing and plans.
  */
 export function workspaceSettingsGroups(slug: string, { billing }: { billing: boolean }): SectionGroup<SettingsIcon>[] {
   const base = `/${slug}/settings`;
@@ -74,7 +78,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
         { label: "AI", icon: "ai", href: `${base}/ai` },
       ],
     },
-    ...(billing ? [accessGroup(slug)] : []),
+    accessGroup(slug, { billing }),
     // What it says to its own contacts: the email and texts it sends them, who they're from, and their templates.
     {
       title: "Communication",
