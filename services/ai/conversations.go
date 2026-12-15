@@ -32,7 +32,7 @@ const conversationPath = conversationsPath + "/{conversationId}"
 func (s *Service) registerConversations(api huma.API, tags []string) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-conversation", Method: http.MethodPost, Path: conversationsPath, Tags: tags,
-		Security: auth.SessionOnly(), DefaultStatus: http.StatusCreated,
+		Security: auth.SessionOnly(), DefaultStatus: http.StatusCreated, Extensions: httpapi.AnyMember(),
 		Summary: "Start a conversation",
 		Description: "Starts a conversation with the assistant, the signed-in person's own: nobody else, the " +
 			"workspace's owners included, can read it. Its purpose is `assistant`, or `onboarding` for the " +
@@ -42,23 +42,23 @@ func (s *Service) registerConversations(api huma.API, tags []string) {
 	}), s.createConversation)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-conversations", Method: http.MethodGet, Path: conversationsPath, Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "List your conversations",
+		Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
+		Summary: "List your conversations",
 		Description: "The signed-in person's conversations with the assistant in the workspace, newest first, a page " +
 			"at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next " +
 			"page's URL in `Link` (rel=\"next\"). Nobody else's are listed.",
 	}, s.listConversations)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-conversation", Method: http.MethodGet, Path: conversationPath, Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "Get a conversation",
+		Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
+		Summary: "Get a conversation",
 		Description: "One of the signed-in person's conversations, with its messages, oldest first: what they " +
 			"asked, and the assistant's replies with the links it gave. Another person's, or another workspace's, " +
 			"is 404.",
 	}, s.getConversation)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-conversation", Method: http.MethodDelete, Path: conversationPath, Tags: tags,
-		Security: auth.SessionOnly(), DefaultStatus: http.StatusNoContent,
+		Security: auth.SessionOnly(), DefaultStatus: http.StatusNoContent, Extensions: httpapi.AnyMember(),
 		Summary: "Delete a conversation",
 		Description: "Forgets one of the signed-in person's conversations and its messages. It's idempotent: one " +
 			"already gone, or never theirs, is 204 too, and another person's is left alone. What its replies " +
@@ -66,7 +66,7 @@ func (s *Service) registerConversations(api huma.API, tags []string) {
 	}, s.deleteConversation)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-conversation-message", Method: http.MethodPost, Path: conversationPath + "/messages",
-		Tags: tags, Security: auth.SessionOnly(),
+		Tags: tags, Security: auth.SessionOnly(), Extensions: httpapi.AnyMember(),
 		Summary: "Send a message",
 		Description: "Sends the person's message and answers with the assistant's reply as it's written, a stream " +
 			"of server-sent events (`text/event-stream`): `text`, a piece of the reply; `tool`, a tool it's " +
