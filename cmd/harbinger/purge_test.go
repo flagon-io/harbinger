@@ -49,10 +49,12 @@ func TestDeletingAWorkspacePurgesItEverywhere(t *testing.T) {
 	defer cancel()
 	running := make(chan struct{}, 8)
 	var run []func()
+	var purgers []*purge.Purger
 	run = append(run, func() { _ = a.p.tenants.EventLog().Run(ctx) })
 	for _, name := range purged(a.p.services()) {
 		pr := purge.New(a.p.pools.of(name), name, a.p.tenantsClient.Events(), tenantsclient.WorkspaceDeleted.Declared(),
 			a.p.tenantsClient.ConfirmPurge).WithPacer(nil)
+		purgers = append(purgers, pr)
 		run = append(run, func() { _ = pr.Run(ctx) })
 	}
 	for _, fn := range run {
@@ -64,34 +66,16 @@ func TestDeletingAWorkspacePurgesItEverywhere(t *testing.T) {
 			<-running
 		}
 	}()
-	// A subscription with no cursor yet starts at the producer's head, as a service deployed today does: a deletion
-	// relayed before a purger first claims its cursor is behind it, and never purged. In production every cursor is
-	// made long before a workspace is deleted; here, the database is new, so the test waits for each one.
 	owed := purged(a.p.services())
-	deadline := time.Now().Add(30 * time.Second)
-	for _, name := range owed {
-		for {
-			var claimed bool
-			if err := a.p.pools.of(name).QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM `+
-				pgx.Identifier{name, "event_subscriptions"}.Sanitize()+` WHERE name = $1)`,
-				"platform.workspace_purges").Scan(&claimed); err != nil {
-				t.Fatal(err)
-			}
-			if claimed {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("%s's purger never made its cursor", name)
-			}
-			time.Sleep(50 * time.Millisecond)
-		}
+	for i, name := range owed {
+		waitForCursors(t, a.p.pools.of(name), name, purgers[i].Subscription())
 	}
 
 	if rec := a.do(alice.Token, http.MethodDelete, "/workspaces/"+doomed.ID.String()+"?confirm="+doomed.Slug,
 		""); rec.Code != http.StatusNoContent {
 		t.Fatalf("deleting Doomed: %d %s", rec.Code, rec.Body)
 	}
-	deadline = time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for {
 		var confirmed []string
 		rows, err := a.p.pools.of("tenants").Query(t.Context(), `SELECT service FROM tenants.workspace_purges

@@ -9,8 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	workflowsservice "github.com/flagon-io/harbinger/services/workflows"
 )
 
@@ -80,6 +84,8 @@ func TestWorkflowTagsAndMakesTasks(t *testing.T) {
 		<-done
 		<-done
 	}()
+	waitForCursors(t, a.p.pools.of("workflows"), "workflows", a.p.workflows.EventFollower().Subscriptions()...)
+	waitForCursors(t, a.p.pools.of("activity"), "activity", a.p.activity.EventFollower().Subscriptions()...)
 
 	for _, w := range []struct{ token, path string }{{owner, ws}, {stranger, theirs}} {
 		if rec := a.do(w.token, http.MethodPost, w.path+record+"/tasks", `{"title":"Fix the gate"}`); rec.Code !=
@@ -92,6 +98,7 @@ func TestWorkflowTagsAndMakesTasks(t *testing.T) {
 	deadline := time.Now().Add(30 * time.Second)
 	for len(runs) == 0 || runs[0].Status != "succeeded" {
 		if time.Now().After(deadline) {
+			workflowDiagnosis(t)
 			t.Fatalf("the workflow never ran to the end: %+v", runs)
 		}
 		if _, err := a.p.workflows.RunDue(t.Context(), 10); err != nil {
@@ -264,6 +271,7 @@ func TestWorkflowLoopsAndOwners(t *testing.T) {
 		<-done
 		<-done
 	}()
+	waitForCursors(t, a.p.pools.of("workflows"), "workflows", a.p.workflows.EventFollower().Subscriptions()...)
 	for _, title := range []string{"Mend the fence", "Paint the shed"} {
 		if rec := a.do(owner, http.MethodPost, ws+record+"/tasks", `{"title":"`+title+`"}`); rec.Code !=
 			http.StatusCreated {
@@ -288,6 +296,7 @@ func TestWorkflowLoopsAndOwners(t *testing.T) {
 	deadline := time.Now().Add(30 * time.Second)
 	for len(byWorkflow[loop]) < 2 || !finished(byWorkflow[loop]) || !goneSettled(byWorkflow[gone]) {
 		if time.Now().After(deadline) {
+			workflowDiagnosis(t, loop, gone)
 			t.Fatalf("the runs never finished: %+v", byWorkflow)
 		}
 		if _, err := a.p.workflows.RunDue(t.Context(), 10); err != nil {
@@ -336,4 +345,47 @@ func finished(runs []workflowsservice.Run) bool {
 		}
 	}
 	return true
+}
+
+// workflowDiagnosis logs, for runs that never finished, where workflows got to: its subscriptions to each producer,
+// then each of workflows, its triggers and its runs. It reads as a superuser, past every policy.
+func workflowDiagnosis(t *testing.T, workflows ...string) {
+	t.Helper()
+	ctx := context.WithoutCancel(t.Context())
+	db, err := pgx.Connect(ctx, databasetest.SuperuserURL())
+	if err != nil {
+		t.Logf("connecting as a superuser: %v", err)
+		return
+	}
+	defer func() { _ = db.Close(ctx) }()
+	show := func(what, query string, args ...any) {
+		rows, err := db.Query(ctx, query, args...)
+		if err == nil {
+			var found []map[string]any
+			if found, err = pgx.CollectRows(rows, pgx.RowToMap); err == nil {
+				t.Logf("%s: %v", what, found)
+				return
+			}
+		}
+		t.Logf("%s: %v", what, err)
+	}
+	show("tasks' log", `SELECT (SELECT position FROM tasks.event_head) AS head,
+		(SELECT count(*) FROM tasks.event_outbox) AS unrelayed`)
+	show("tenants' log", `SELECT (SELECT position FROM tenants.event_head) AS head,
+		(SELECT count(*) FROM tenants.event_outbox) AS unrelayed`)
+	show("subscriptions", `SELECT name, position, state, leased_by, leased_until - now() AS lease_left
+		FROM workflows.event_subscriptions WHERE name IN ('workflows.triggers.tasks', 'workflows.triggers.tenants')`)
+	show("dead letters", `SELECT subscription, error, parked_at FROM workflows.event_dead_letters`)
+	for _, w := range workflows {
+		id, err := typeid.Parse[typeid.WorkflowID](w)
+		if err != nil {
+			t.Logf("%s: %v", w, err)
+			continue
+		}
+		show(w, `SELECT status, paused_reason, deleted_at, version, updated_at FROM workflows.workflows WHERE id = $1`,
+			id.UUID())
+		show(w+"'s triggers", `SELECT event_type FROM workflows.triggers WHERE workflow_id = $1`, id.UUID())
+		show(w+"'s runs", `SELECT status, subject_id, error, created_at FROM workflows.runs WHERE workflow_id = $1`,
+			id.UUID())
+	}
 }
