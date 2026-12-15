@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
@@ -81,7 +82,9 @@ func (a *recordsAPI) do(ws uuid.UUID, method, path, body string, header ...strin
 	}
 	ctx := tenancy.WithTenant(auth.WithPrincipal(req.Context(), auth.Principal{User: a.user, Kind: credential.Session,
 		CredentialID: uuid.NewV7()}), ws)
-	ctx = auth.WithMembership(ctx, auth.Membership{Workspace: ws, Role: auth.RoleAdmin})
+	// Served without the edge: the context is as it would leave it, an admin's membership and what it may do.
+	ctx = access.WithAccess(auth.WithMembership(ctx, auth.Membership{Workspace: ws, Role: auth.RoleAdmin}),
+		access.Builtin(auth.RoleAdmin))
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req.WithContext(ctx))
 	return rec

@@ -11,6 +11,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/access"
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/events"
@@ -57,7 +59,9 @@ func (a *api) do(tenant uuid.UUID, method, path, body string, headers ...string)
 		h.Set(headers[i], headers[i+1])
 	}
 	maps.Copy(req.Header, h)
-	req = req.WithContext(tenancy.WithTenant(req.Context(), tenant))
+	// Served without the edge: the context is as it would leave it for an owner, the tenant and what they may do.
+	req = req.WithContext(access.WithAccess(tenancy.WithTenant(req.Context(), tenant),
+		access.Builtin(auth.RoleOwner)))
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req)
 	return rec
