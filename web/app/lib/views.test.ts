@@ -15,6 +15,7 @@ import {
   definitionOf,
   etagOf,
   listPathOf,
+  paramsOf,
   pageOf,
   mayChange,
   queryOf,
@@ -212,11 +213,18 @@ test("a record's value is read wherever its list puts it", () => {
   assert.equal(valueOf({ body: "hi", created_at: "t" }, "created_at"), "t");
 });
 
+test("a list's own parameters are the rest of its query string, those given, in order", () => {
+  assert.equal(paramsOf({}), "");
+  assert.equal(paramsOf({ technician: "", q: undefined }), "");
+  assert.equal(paramsOf({ technician: "resource_1", q: "tune up" }), "&q=tune+up&technician=resource_1");
+});
+
 test("a list's pages are followed only where the list is", () => {
   const path = listPathOf("ws_1", "custom.deal");
   assert.equal(path, "/workspaces/ws_1/objects/custom.deal/records");
   assert.equal(listPathOf("ws_1", "sales.deal"), undefined);
   assert.equal(listPathOf("ws_1", "customers.customer"), "/workspaces/ws_1/customers");
+  assert.equal(listPathOf("ws_1", "fieldservice.job"), "/workspaces/ws_1/jobs");
   assert.equal(listPathOf("ws_1", "toString"), undefined);
   const customers = "https://api.useharbinger.dev/workspaces/ws_1/customers?query_id=q&cursor=c";
   assert.equal(pageOf(customers, "/workspaces/ws_1/customers"), "/workspaces/ws_1/customers?query_id=q&cursor=c");

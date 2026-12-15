@@ -56,6 +56,7 @@ type FieldserviceJob struct {
 	Locked           bool
 	PinnedResourceID *uuid.UUID
 	RoutePosition    *int32
+	CustomFields     []byte
 }
 
 type FieldserviceJobLine struct {

@@ -216,6 +216,7 @@ test("a record's value reads as people read it", () => {
   assert.equal(displayValue(stage, "lost"), "lost");
   assert.equal(displayValue(field("seats", "number"), 12), "12");
   assert.equal(displayValue(field("owner", "reference"), { object: "custom.x", id: "rec_1" }), "rec_1");
+  assert.equal(displayValue(field("customer", "reference"), { id: "customer_1", name: "Avery" }), "Avery");
   assert.equal(displayValue(field("tags", "multi_select"), ["a", "b"]), "a, b");
   assert.equal(displayValue(undefined, null), "");
   assert.equal(displayValue(undefined, undefined), "");

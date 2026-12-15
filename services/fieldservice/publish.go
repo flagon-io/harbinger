@@ -10,6 +10,8 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/events"
+	"github.com/flagon-io/harbinger/internal/fields"
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	fieldserviceclient "github.com/flagon-io/harbinger/services/fieldservice/client"
@@ -27,8 +29,11 @@ func (s *Service) EventNamespaces() []string { return fieldserviceclient.EventNa
 // EventLog implements service.Producer.
 func (s *Service) EventLog() *events.Log { return s.events }
 
-// Components implements service.Components: its event log.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{events.Migrations(Name)} }
+// Components implements service.Components: its event log; internal/fields' index table and periods, for jobs'
+// custom values; and internal/filter's stored queries, for the jobs' list.
+func (s *Service) Components() []migrate.Source {
+	return []migrate.Source{events.Migrations(Name), fields.Migrations(Name), filter.Migrations(Name)}
+}
 
 // Background implements service.Background: its event log's relay.
 func (s *Service) Background(ctx context.Context) error { return s.events.Run(ctx) }

@@ -668,15 +668,16 @@ Each is one pull request, with its tests.
    and the index table as components), `internal/sequence`, the `objects` service with versioned configuration, the
    `records` service with custom objects, the directory of its own records and references checked against it, custom
    fields on the reference service's notes, [working offline](#working-offline), and the app's pages for objects,
-   fields and records. Done, with these left for the steps below: a reference's targets are custom objects until the
-   directory is fed by every owner's events; `on_delete: restrict` waits on the same; `unique` and `filterable` are
+   fields and records. Done, with these left for the steps below: a workspace's reference's targets are custom
+   objects until the directory is fed by every owner's events (an app's own reference may point at another app's
+   object, a job's customer, checked as its catalog is taken); `on_delete: restrict` waits on the same; `unique` and `filterable` are
    set when a field is made, until a job can backfill and drop index rows; a configured app's install waits on the
    marketplace.
 3. `feat(records)`: external IDs and upserts; associations and their types; link objects.
 4. With the event spine's producer side ([its plan](events.md#delivery-plan)): the `record.*` and definition events
    recorded, the directory fed by every owner's events, `on_delete`, the trash's purge and `record.period_started`.
 5. With [the filter language](open-work.md#the-foundations-designs): every list filtering and sorting by the index
-   table.
+   table. Notes', custom objects', customers' and jobs' lists do, jobs taking a workspace's fields too.
 6. With the expression language and files: `formula`, `rollup` and `file` definable.
 
 ## Decided, and when to revisit

@@ -91,9 +91,7 @@ func TestOpenAPIHouseRules(t *testing.T) {
 
 // listsWithoutFilters are the objects whose list doesn't go through internal/filter yet, and why. Every other
 // object's does.
-var listsWithoutFilters = map[string]string{
-	"fieldservice.job": "its list moves onto filter.List with its own filterable fields, in a change of its own",
-}
+var listsWithoutFilters = map[string]string{}
 
 // objectListProblems: every object a service declares has its list (internal/filter's filter.List): a GET naming
 // the object (httpapi.ObjectExtension) that takes the sort and pages, its path's QUERY taking filter's body, the

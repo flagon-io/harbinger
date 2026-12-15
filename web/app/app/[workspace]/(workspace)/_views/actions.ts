@@ -6,6 +6,7 @@ import type { FilterNode } from "@/lib/filters";
 import { idempotencyHeader } from "@/lib/forms";
 import { type ObjectDef, displayValue } from "@/lib/objects";
 import {
+  type ListParams,
   type OwnerKind,
   type View,
   type ViewDefinition,
@@ -14,6 +15,7 @@ import {
   etagOf,
   listPathOf,
   pageOf,
+  paramsOf,
   valueOf,
   viewChangeMessage,
   viewRecordsPath,
@@ -36,19 +38,25 @@ function settled(res: Awaited<ReturnType<typeof api<ListRecord[]>>>): ListPage {
 }
 
 /**
- * The first page of an object's records matching a filter, sorted: its list's QUERY, as the person asking. The answer
- * names the stored query's next page, so the filter never lands in a URL.
+ * The first page of an object's records matching a filter, sorted, and narrowed by the list's own parameters when
+ * it's given any: its list's QUERY, as the person asking. The answer names the stored query's next page, so the filter
+ * never lands in a URL.
  */
 export async function queryList(
   workspaceId: string,
   object: string,
   query: { filter: FilterNode; sort?: string; time_zone?: string },
+  params: ListParams = {},
 ): Promise<ListPage> {
   const path = listPathOf(workspaceId, object);
   if (!path) {
     return { ok: false, status: 404, message: "This object's list can't be filtered here yet." };
   }
-  return settled(await api<ListRecord[]>("POST", `${path}${FIRST_PAGE}`, query, { "X-HTTP-Method-Override": "QUERY" }));
+  return settled(
+    await api<ListRecord[]>("POST", `${path}${FIRST_PAGE}${paramsOf(params)}`, query, {
+      "X-HTTP-Method-Override": "QUERY",
+    }),
+  );
 }
 
 /** A view's first page: the view run as the person opening it (GET .../views/{viewId}/records). */

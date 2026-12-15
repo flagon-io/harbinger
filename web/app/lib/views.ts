@@ -261,7 +261,10 @@ export function valueOf(record: Record<string, unknown>, key: string): unknown {
  * The lists of an app's objects that take the filter language, by object key: each its resource under the workspace.
  * An object joins as its app's list comes onto it.
  */
-export const APP_LISTS: Readonly<Record<string, string>> = { "customers.customer": "customers" };
+export const APP_LISTS: Readonly<Record<string, string>> = {
+  "customers.customer": "customers",
+  "fieldservice.job": "jobs",
+};
 
 /**
  * Where an object's list is, in a workspace: a workspace's own object's records, or an app's list that takes the
@@ -274,6 +277,17 @@ export function listPathOf(workspaceId: string, object: string): string | undefi
   }
   const resource = Object.hasOwn(APP_LISTS, object) ? APP_LISTS[object] : undefined;
   return resource ? `${ws}/${resource}` : undefined;
+}
+
+/** A list's own parameters, beside its filter, by name (a job's technician): each a value, or empty for none. */
+export type ListParams = Readonly<Record<string, string | undefined>>;
+
+/** A list's own parameters given a value, in a stable order, as the rest of a query string: "&a=1&b=2", or "". */
+export function paramsOf(params: ListParams): string {
+  const given = Object.entries(params)
+    .filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== "")
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return given.length === 0 ? "" : `&${new URLSearchParams(given).toString()}`;
 }
 
 /** A list's first page as a QUERY's address asks for it: a page of 25, with its count. */

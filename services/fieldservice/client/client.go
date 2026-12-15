@@ -14,7 +14,9 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/filter"
 	"github.com/flagon-io/harbinger/internal/localtime"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/rpc"
@@ -208,6 +210,12 @@ type Client struct{ rpc *rpc.Client }
 // New returns the client, calling through c: rpc.InProcess with the service's internal handler, or rpc.Remote with
 // FIELDSERVICE_URL.
 func New(c *rpc.Client) *Client { return &Client{rpc: c} }
+
+// IDs answers another service's list about jobs, for a related condition (filter.IDsQuery), as the caller in ctx:
+// what a list reaching jobs from another service is given (filter.Related's IDs).
+func (c *Client) IDs(ctx context.Context, q filter.IDsQuery) ([]uuid.UUID, error) {
+	return filter.RemoteIDs(c.rpc)(ctx, q)
+}
 
 // Jobs are the request's workspace's jobs among ids, by ID: those that don't exist, or are another workspace's, or
 // deleted, aren't in it.

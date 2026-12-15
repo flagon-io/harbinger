@@ -290,7 +290,11 @@ export function displayValue(field: Pick<ObjectField, "type" | "settings"> | und
     return value.map((v) => displayValue(field, v)).join(", ");
   }
   if (typeof value === "object") {
-    const { id } = value as { id?: unknown };
+    // A record an app's list shows by its name beside its ID (a job's customer), or by its ID alone.
+    const { id, name } = value as { id?: unknown; name?: unknown };
+    if (typeof name === "string" && name !== "") {
+      return name;
+    }
     return typeof id === "string" ? id : JSON.stringify(value);
   }
   return String(value);

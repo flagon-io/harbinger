@@ -33,7 +33,7 @@
     "/[workspace]/dashboards": 305,
     "/[workspace]/reports": 295,
     "/[workspace]/reports/[reportKey]": 300,
-    "/[workspace]/jobs": 315,
+    "/[workspace]/jobs": 345,
     "/[workspace]/jobs/[jobId]": 355,
     "/[workspace]/invoices": 315,
     "/[workspace]/invoices/[invoiceId]": 320,
