@@ -33,7 +33,7 @@ const (
 func (s *Service) registerSync(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-object-record-changes", Method: http.MethodGet, Path: changesPath, Tags: tags,
-		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Extensions: httpapi.Permission("records.record:read", httpapi.NotTool(httpapi.ChangesFeed)),
 		Security:   auth.Workspace(scope.RecordsRead),
 		Summary:    "List changed records",
 		Description: "A custom object's records changed after `since`, in the order their changes became visible, " +
@@ -43,7 +43,7 @@ func (s *Service) registerSync(api huma.API, tags []string) {
 	}, s.listChanges)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-record-batch", Method: http.MethodPost, Path: batchesPath, Tags: tags,
-		Extensions: httpapi.Tool(),
+		Extensions: httpapi.Permission("records.record:edit", httpapi.Tool()),
 		Security:   auth.Workspace(scope.RecordsWrite),
 		Summary:    "Write records in a batch",
 		Description: "Runs up to 100 writes in order, each as its own operation would (`create`, `update`, " +
