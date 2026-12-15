@@ -1,0 +1,243 @@
+// Package access is who may do what in a workspace (docs/engineering/permissions.md): the permissions each service
+// declares, in one catalog, and the set a membership compiles to, which code asks with Can.
+//
+// A permission is "<resource>:<action>", the same shape as a scope, so a role, a token, a consent screen and a log
+// line read one vocabulary. Each service declares its own in its client package, beside its events, and the
+// composition registers every hosted service's at start: Register refuses a malformed name, one declared twice, or a
+// scope that isn't in the catalog (internal/scope); Check, once everything is registered, a conflict naming a
+// permission nobody declared.
+//
+// Grants only add: a member holds what their role grants, at the widest reach any grant gives. Nothing denies.
+package access
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"sync"
+
+	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/scope"
+)
+
+// Reach is how much of an object's records a permission covers: none, the holder's own, their teams', or all. A
+// permission without an object is held at All or not at all.
+type Reach int
+
+// The reaches, narrowest first, so the wider of two is the greater.
+const (
+	None Reach = iota
+	Own
+	Team
+	All
+)
+
+// String is the reach as the API writes it.
+func (r Reach) String() string {
+	switch r {
+	case Own:
+		return "own"
+	case Team:
+		return "team"
+	case All:
+		return "all"
+	case None:
+	}
+	return "none"
+}
+
+// Action is what a permission does to its object: one of the standard actions every object gets, or an app's own.
+type Action string
+
+// The standard actions. An app's own actions (approving a discount) are Custom.
+const (
+	Read   Action = "read"
+	Create Action = "create"
+	Edit   Action = "edit"
+	Delete Action = "delete"
+	Export Action = "export"
+	Assign Action = "assign"
+	Share  Action = "share"
+	Custom Action = "custom"
+)
+
+// Permission is something a member may do in a workspace, as its service declares it.
+type Permission struct {
+	// Name is "<resource>:<action>": "crm.deal:approve-discount", "members:manage".
+	Name string
+	// Description is for a person choosing a role's permissions.
+	Description string
+	// Scope is the scope a token needs for it (internal/scope): a scope covers permissions, never the reverse.
+	Scope string
+	// Object is the object it acts on, when it's an object's ("crm.deal"); empty otherwise.
+	Object string
+	// Action is what it does.
+	Action Action
+	// Members is what the built-in member role holds; Admins what the built-in admin role holds. Owners hold
+	// everything, at All.
+	Members Reach
+	Admins  Reach
+	// Conflicts are permissions it shouldn't be held with, for segregation of duties: today a warning.
+	Conflicts []string
+}
+
+// name is a permission's name: a resource (dotted words) and an action (a kebab-case word).
+var name = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*)*:[a-z][a-z0-9-]*$`)
+
+var (
+	mu      sync.RWMutex
+	catalog = map[string]Permission{}
+)
+
+// Register adds permissions to the catalog, at start. It panics, so the process doesn't start, on a malformed name,
+// a name declared twice, a scope that isn't the catalog's, or a reach an unscoped permission can't have.
+func Register(ps ...Permission) {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range ps {
+		if err := valid(p); err != nil {
+			panic("access: " + err.Error())
+		}
+		if _, dup := catalog[p.Name]; dup {
+			panic("access: " + p.Name + " is declared twice")
+		}
+		catalog[p.Name] = p
+	}
+}
+
+func valid(p Permission) error {
+	switch {
+	case !name.MatchString(p.Name):
+		return fmt.Errorf("%q isn't <resource>:<action>", p.Name)
+	case p.Description == "":
+		return fmt.Errorf("%s needs a description", p.Name)
+	case p.Action == "":
+		return fmt.Errorf("%s needs an action", p.Name)
+	}
+	if _, ok := scope.Lookup(p.Scope); !ok {
+		return fmt.Errorf("%s's scope %q isn't in the catalog (internal/scope)", p.Name, p.Scope)
+	}
+	for _, r := range []Reach{p.Members, p.Admins} {
+		if r < None || r > All {
+			return fmt.Errorf("%s has a reach that isn't one", p.Name)
+		}
+		if p.Object == "" && r != None && r != All {
+			return fmt.Errorf("%s acts on no object: it's held at all or not at all", p.Name)
+		}
+	}
+	return nil
+}
+
+// Check reports a conflict naming a permission nobody declared: call it once everything is registered.
+func Check() error {
+	mu.RLock()
+	defer mu.RUnlock()
+	for _, p := range sortedLocked() {
+		for _, c := range p.Conflicts {
+			if _, ok := catalog[c]; !ok {
+				return fmt.Errorf("access: %s conflicts with %s, which isn't declared", p.Name, c)
+			}
+		}
+	}
+	return nil
+}
+
+// Lookup is the permission named, if it's declared.
+func Lookup(n string) (Permission, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	p, ok := catalog[n]
+	return p, ok
+}
+
+// Declared is every permission declared, by name.
+func Declared() []Permission {
+	mu.RLock()
+	defer mu.RUnlock()
+	return sortedLocked()
+}
+
+func sortedLocked() []Permission {
+	out := make([]Permission, 0, len(catalog))
+	for _, n := range slices.Sorted(maps.Keys(catalog)) {
+		out = append(out, catalog[n])
+	}
+	return out
+}
+
+// Access is what a membership may do: every permission held, at the widest reach any grant gives it.
+type Access struct {
+	// User is the member, or the zero UUID for a principal with no person (a workspace's token).
+	User uuid.UUID
+	// Teams are the teams whose records they reach at team level.
+	Teams []uuid.UUID
+	// Grants is every permission held, by name, at its reach. One that isn't here isn't held.
+	Grants map[string]Reach
+}
+
+// Reach is how much of p's object the access covers: None when p isn't held.
+func (a Access) Reach(p string) Reach { return a.Grants[p] }
+
+// Holds reports whether the access holds p at any reach.
+func (a Access) Holds(p string) bool { return a.Grants[p] > None }
+
+// Conflicts are the pairs of conflicting permissions the access holds, each once, by name.
+func (a Access) Conflicts() [][2]string {
+	var out [][2]string
+	for _, p := range Declared() {
+		if !a.Holds(p.Name) {
+			continue
+		}
+		for _, c := range p.Conflicts {
+			pair := [2]string{min(p.Name, c), max(p.Name, c)}
+			if a.Holds(c) && !slices.Contains(out, pair) {
+				out = append(out, pair)
+			}
+		}
+	}
+	return out
+}
+
+// Builtin is what a built-in role holds: an owner every permission at All; an admin and a member each permission's
+// Admins and Members reach. A role that isn't built in holds nothing.
+func Builtin(role auth.Role) Access {
+	a := Access{Grants: map[string]Reach{}}
+	for _, p := range Declared() {
+		r := None
+		switch role {
+		case auth.RoleOwner:
+			r = All
+		case auth.RoleAdmin:
+			r = p.Admins
+		case auth.RoleMember:
+			r = p.Members
+		}
+		if r > None {
+			a.Grants[p.Name] = r
+		}
+	}
+	return a
+}
+
+type accessKey struct{}
+
+// WithAccess carries a in ctx: the edge puts the request's there, once it knows the membership.
+func WithAccess(ctx context.Context, a Access) context.Context {
+	return context.WithValue(ctx, accessKey{}, a)
+}
+
+// FromContext is the access ctx carries, if any.
+func FromContext(ctx context.Context) (Access, bool) {
+	a, ok := ctx.Value(accessKey{}).(Access)
+	return a, ok
+}
+
+// Can reports whether the request's access holds p. With no access in ctx it's false: it fails closed.
+func Can(ctx context.Context, p string) bool {
+	a, ok := FromContext(ctx)
+	return ok && a.Holds(p)
+}
