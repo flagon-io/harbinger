@@ -806,3 +806,60 @@ UPDATE apps.listings l
 SET featured_at = CASE WHEN @featured::boolean THEN coalesce(l.featured_at, now()) END, updated_at = now()
 FROM apps.apps a
 WHERE a.id = l.app_id AND a.slug = @slug AND l.state = 'published';
+
+-- Installation tokens (installtokens.go): minted by the app, as itself (app.app_id) to find its installation, then in
+-- the installation's tenant; found by the edge holding the token (HoldToken), then in its tenant.
+
+-- name: AppInstallation :one
+-- As its app (app.app_id): its installation with this ID, in whichever workspace, while it's on: active, of an active
+-- app.
+SELECT i.tenant_id, i.id, i.scopes
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+WHERE i.id = @id AND i.status = 'active' AND a.status = 'active';
+
+-- name: ActAsNoApp :exec
+-- The transaction no longer acts as an app: what follows is in a tenant alone.
+SELECT set_config('app.app_id', '', true);
+
+-- name: ActInTenant :exec
+-- The workspace the transaction acts in from here on: what a write to a tenant's row needs.
+SELECT set_config('app.tenant_id', sqlc.arg(tenant_id)::uuid::text, true);
+
+-- name: SweepInstallationTokens :exec
+-- In its tenant: the installation's tokens that have expired, which nothing finds again.
+DELETE FROM apps.installation_tokens WHERE installation_id = @installation_id AND expires_at <= now();
+
+-- name: CreateInstallationToken :one
+INSERT INTO apps.installation_tokens (installation_id, token_hash, scopes)
+VALUES (@installation_id, @token_hash, @scopes)
+RETURNING id, expires_at;
+
+-- name: HoldToken :exec
+-- The token the transaction holds, by its hash: what lets it see that token's row alone, whatever its workspace, before
+-- anyone knows whose it is (the table's policy).
+SELECT set_config('app.token_hash', encode(sqlc.arg(token_hash)::bytea, 'hex'), true);
+
+-- name: LiveInstallationToken :one
+-- An installation token by its hash, while it works: unexpired. Run holding it (HoldToken).
+SELECT id, tenant_id, installation_id, scopes, created_at, expires_at FROM apps.installation_tokens
+WHERE token_hash = @token_hash AND expires_at > now();
+
+-- name: LiveInstallation :one
+-- In its tenant: the installation, while it's on (active, of an active app), with its app's slug, the scopes it holds
+-- now and its accepted version's manifest.
+SELECT i.app_id, a.slug, i.scopes, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.id = @id AND i.status = 'active' AND a.status = 'active';
+
+-- name: InstalledPermissions :many
+-- The workspace's installations that are on and whose accepted version declares permissions of its own, with that
+-- version's manifest: what the workspace's roles and teams may grant, by app slug.
+SELECT a.slug, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.status = 'active' AND a.status = 'active' AND jsonb_array_length(COALESCE(v.manifest -> 'permissions', '[]')) > 0
+ORDER BY a.slug;

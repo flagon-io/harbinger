@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flagon-io/harbinger/internal/access"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/scope"
 )
@@ -49,6 +50,12 @@ const full = `{
     "events": ["crm.deal.created", "crm.deal.closed"],
     "webhook_url": "https://scheduler.example.com/harbinger/webhooks"
   },
+  "permissions": [
+    { "name": "field-scheduler.visit:plan", "description": "Plan visits for the workspace's crews.",
+      "scope": "crm.deals:write", "admins": true },
+    { "name": "field-scheduler:see-schedule", "description": "See every crew's schedule.", "scope": "crm.deals:read",
+      "admins": true, "members": true }
+  ],
   "tools": [{
     "name": "plan-visit",
     "description": "Plans a visit for a deal and returns the proposed time.",
@@ -87,6 +94,11 @@ func TestValidManifests(t *testing.T) {
 	if m.OAuth.Scopes[0].Name != "user:read" || len(m.Tools) != 1 || len(m.Extensions) != 2 ||
 		m.Installation.WebhookURL == "" || m.ConnectOrigins[0] != "https://api.scheduler.example.com" {
 		t.Errorf("parsed: %+v", m)
+	}
+	if ps := m.AccessPermissions(); len(ps) != 2 || ps[0].Name != "field-scheduler.visit:plan" ||
+		ps[0].Admins != access.All || ps[0].Members != access.None || ps[1].Members != access.All ||
+		ps[0].Action != access.Custom || ps[0].Object != "" {
+		t.Errorf("its own permissions: %+v", ps)
 	}
 	// The platform has no events or extension points yet: the full manifest names some, and is refused for them.
 	err := m.Validate(Default())
@@ -160,6 +172,16 @@ func TestValidateRefuses(t *testing.T) {
 			`"bundle": "dist/schedule/index.html", "url": "https://x.example",`, "extensions.0"},
 		{"an origin with a path", `"https://api.scheduler.example.com"`, `"https://api.scheduler.example.com/v1"`,
 			"connect_origins.0"},
+		{"a permission under another app's key", `"field-scheduler.visit:plan"`, `"routing.visit:plan"`,
+			"permissions.0.name"},
+		{"a permission that isn't one", `"field-scheduler.visit:plan"`, `"field-scheduler.visit"`,
+			"permissions.0.name"},
+		{"a permission twice", `"field-scheduler:see-schedule"`, `"field-scheduler.visit:plan"`,
+			"permissions.1.name"},
+		{"a permission's scope beyond the installation's", `"scope": "crm.deals:write"`, `"scope": "members:read"`,
+			"permissions.0.scope"},
+		{"a permission with no description", `"Plan visits for the workspace's crews."`, `""`,
+			"permissions.0.description"},
 	} {
 		doc := strings.Replace(full, tc.from, tc.to, 1)
 		if doc == full {
@@ -187,6 +209,9 @@ func TestValidateNeedsSections(t *testing.T) {
 		  "tools": [{"name": "t", "description": "d", "url": "https://a.example/t",
 		             "input_schema": {"type": "object"}, "scopes": []}]}`: "installation",
 		`{"manifest_version": 1, "slug": "noredirect", "name": "No redirect", "version": "1", "oauth": {}}`: "oauth.redirect_uris",
+		`{"manifest_version": 1, "slug": "permitted", "name": "Permitted", "version": "1",
+		  "oauth": {"redirect_uris": ["https://a.example/cb"]},
+		  "permissions": [{"name": "permitted:do", "description": "Do.", "scope": "members:read"}]}`: "installation",
 	} {
 		m, err := Parse([]byte(doc))
 		if err != nil {

@@ -25,6 +25,7 @@ import type { SetupPlan } from "./setup-plan";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
 import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
+import type { Grant, MemberAccess, Permission } from "./roles";
 import type { Protocol } from "./sso";
 import type { Scope } from "./tokens";
 import { cursorOf } from "./when";
@@ -295,9 +296,15 @@ export type Team = {
   slug: string;
   name: string;
   description: string | null;
+  /** the team it's in, or null: at the top. Its members hold what that team, and every team above it, grants. */
+  parent_id: string | null;
+  /** what it grants its members, and those of every team in it, by permission */
+  grants: Grant[];
   member_count: number;
   role: TeamRole | null;
   created_at: string;
+  /** for If-Match */
+  version: number;
 };
 
 /** A role in a team: a maintainer changes it and chooses who's in it. */
@@ -611,6 +618,82 @@ export const availableApps = cache(async (workspaceId: string): Promise<Result<I
   }
   return { ok: true, status: 200, data: all };
 });
+
+/** Every page of a list, from its first path, a hundred at a time, in the API's order. The first that fails is the answer. */
+async function everyPage<T>(path: string): Promise<Result<T[]>> {
+  const all: T[] = [];
+  const page = (cursor?: string) =>
+    `${path}${path.includes("?") ? "&" : "?"}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  let next: string | undefined = page();
+  while (next) {
+    const res: Result<T[]> = await api<T[]>("GET", next);
+    if (!res.ok) {
+      return res;
+    }
+    all.push(...res.data);
+    const cursor = cursorOf(res.next);
+    next = cursor ? page(cursor) : undefined;
+  }
+  return { ok: true, status: 200, data: all };
+}
+
+/**
+ * Every permission a workspace's roles and teams may grant (GET /workspaces/{id}/permissions, every page): the
+ * install's, and its installed apps' own. A restricted field's permissions aren't among them: they're granted by name.
+ */
+export const permissionCatalog = cache((workspaceId: string) =>
+  everyPage<Permission>(`/workspaces/${workspaceId}/permissions`),
+);
+
+/** Every one of a workspace's teams (GET /workspaces/{id}/teams, every page): for their tree. */
+export const allTeams = cache((workspaceId: string) => everyPage<Team>(`/workspaces/${workspaceId}/teams`));
+
+/**
+ * What a member may do, and from where (GET /workspaces/{id}/members/{memberId}/access): for the member themselves,
+ * and anyone who may manage roles; anyone else is 403.
+ */
+export const memberAccess = cache((workspaceId: string, memberId: string) =>
+  api<MemberAccess>(
+    "GET",
+    `/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(memberId)}/access`,
+  ),
+);
+
+/**
+ * One of a workspace's members, by their ID, from its list of members (GET /workspaces/{id}/members), a hundred at a
+ * time until they're found: the API has no operation for one member. 404 when they aren't in it.
+ */
+export const workspaceMember = cache(async (workspaceId: string, memberId: string): Promise<Result<Member>> => {
+  const page = (cursor?: string) =>
+    `/workspaces/${workspaceId}/members?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  let path: string | undefined = page();
+  while (path) {
+    const res: Result<Member[]> = await api<Member[]>("GET", path);
+    if (!res.ok) {
+      return res;
+    }
+    const found = res.data.find((m) => m.id === memberId);
+    if (found) {
+      return { ok: true, status: 200, data: found };
+    }
+    const cursor = cursorOf(res.next);
+    path = cursor ? page(cursor) : undefined;
+  }
+  return { ok: false, status: 404, error: { message: "There's no such member." } };
+});
+
+/**
+ * Whether whoever's signed in holds a permission in a workspace, as the API compiles what they may do (their role's,
+ * and their teams'): false when it can't say. For what a page offers; the API is the one that refuses.
+ */
+export async function signedInHolds(workspaceId: string, permission: string): Promise<boolean> {
+  const user = await currentUser();
+  if (!user) {
+    return false;
+  }
+  const res = await memberAccess(workspaceId, user.id);
+  return res.ok && res.data.grants.some((g) => g.permission === permission);
+}
 
 /** The install's categories (GET /listing-categories), each with how many published listings are in it. */
 export const listingCategories = cache(() => api<ListingCategory[]>("GET", "/listing-categories"));

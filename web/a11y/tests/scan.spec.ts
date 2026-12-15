@@ -116,7 +116,9 @@ async function open(tab: Tab, page: Page) {
     const [, record, rest] = /^(.*\])(.*)$/.exec(path)!;
     const pattern = new RegExp(`^${record.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
     const link = async () => {
-      const hrefs = await tab.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+      const hrefs = await tab
+        .locator(`${page.within ?? "body"} a[href]`)
+        .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
       return hrefs.map((h) => h.replace(/^https?:\/\/[^/]+/, "")).find((h) => pattern.test(h) && !h.endsWith("/new"));
     };
     // Asked for until it's there: the list streams in behind its skeleton.

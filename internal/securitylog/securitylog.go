@@ -255,8 +255,9 @@ type Event struct {
 	Details map[string]any
 }
 
-// By returns e with who acted from p: the person, for a workflow acting the workflow, its run and its owner, for any
-// other principal with no user the workspace access token it is, and for an operator session the operator.
+// By returns e with who acted from p: the person, for a workflow acting the workflow, its run and its owner, for an
+// installation token its app, for any other principal with no user the workspace access token it is, and for an
+// operator session the operator.
 func (e Event) By(p auth.Principal) Event {
 	e.Via = p.Via
 	switch {
@@ -264,6 +265,8 @@ func (e Event) By(p auth.Principal) Event {
 		e.Operator = p.User
 	case p.AsWorkflow():
 		e.Workflow, e.WorkflowRun, e.WorkflowOwner = p.Workflow.ID, p.Workflow.Run, p.Workflow.Owner
+	case p.AsInstallation():
+		e.App = p.App
 	case p.AsWorkspace():
 		e.User = p.User
 		e.WorkspaceAccessToken = p.CredentialID

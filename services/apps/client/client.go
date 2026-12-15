@@ -17,8 +17,8 @@ import (
 
 // The endpoints.
 const (
-	// AuthenticatePath proves an OAuth access token: AuthenticateRequest in; Principal out, 200, or 401 when the token
-	// proves no one.
+	// AuthenticatePath proves an OAuth access token or an installation token: AuthenticateRequest in; Principal out,
+	// 200, or 401 when the token proves no one.
 	AuthenticatePath = "/authenticate"
 	// DeparturesPath says a person is no longer in a workspace, removed or gone of their own accord: Departure in;
 	// 204. Every grant of theirs stops reaching it for good, so joining again revives none, and a grant that reached
@@ -64,16 +64,24 @@ type AuthenticateRequest struct {
 	Token string `json:"token"`
 }
 
-// Principal is who an OAuth access token acts for, as auth.Principal says, on the wire.
+// Principal is who an OAuth access token acts for, or what an installation token acts as, as auth.Principal says, on
+// the wire. An installation token's has no user, grant or resource: its kind, its own ID (InstallationToken), its
+// workspace, its installation and the app's own permissions it holds.
 type Principal struct {
-	User          typeid.UserID             `json:"user_id"`
-	CredentialID  typeid.OAuthAccessTokenID `json:"credential_id"`
-	Scopes        []string                  `json:"scopes"`
-	App           typeid.AppID              `json:"app_id"`
-	Authorization typeid.AuthorizationID    `json:"authorization_id"`
-	Resource      string                    `json:"resource"`
-	AllWorkspaces bool                      `json:"all_workspaces"`
-	Workspaces    []typeid.WorkspaceID      `json:"workspaces"`
+	Kind         credential.Kind           `json:"kind"`
+	User         typeid.UserID             `json:"user_id"`
+	CredentialID typeid.OAuthAccessTokenID `json:"credential_id"`
+	// InstallationToken is an installation token's own ID, in CredentialID's place.
+	InstallationToken typeid.InstallationTokenID `json:"installation_token_id"`
+	Workspace         typeid.WorkspaceID         `json:"workspace_id"`
+	Installation      typeid.InstallationID      `json:"installation_id"`
+	Permissions       []string                   `json:"permissions"`
+	Scopes            []string                   `json:"scopes"`
+	App               typeid.AppID               `json:"app_id"`
+	Authorization     typeid.AuthorizationID     `json:"authorization_id"`
+	Resource          string                     `json:"resource"`
+	AllWorkspaces     bool                       `json:"all_workspaces"`
+	Workspaces        []typeid.WorkspaceID       `json:"workspaces"`
 	// CreatedAt is when the token's family began, and ExpiresAt when the token stops working (auth.Principal).
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -81,9 +89,16 @@ type Principal struct {
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
-	return Principal{User: typeid.UserID(p.User), CredentialID: typeid.OAuthAccessTokenID(p.CredentialID), Scopes: p.Scopes, App: typeid.AppID(p.App),
+	if p.Kind == credential.InstallationToken {
+		return Principal{Kind: p.Kind, InstallationToken: typeid.InstallationTokenID(p.CredentialID), Scopes: p.Scopes,
+			App: typeid.AppID(p.App), Workspace: typeid.WorkspaceID(p.Workspace),
+			Installation: typeid.InstallationID(p.Installation), Permissions: p.Permissions,
+			Workspaces: []typeid.WorkspaceID{}, CreatedAt: p.CredentialCreatedAt, ExpiresAt: p.CredentialExpiresAt}
+	}
+	return Principal{Kind: credential.OAuthAccessToken, User: typeid.UserID(p.User),
+		CredentialID: typeid.OAuthAccessTokenID(p.CredentialID), Scopes: p.Scopes, App: typeid.AppID(p.App),
 		Authorization: typeid.AuthorizationID(p.Authorization), Resource: string(p.Resource), AllWorkspaces: p.AllWorkspaces,
-		Workspaces: typeid.IDs[typeid.WorkspaceID](p.Workspaces), CreatedAt: p.CredentialCreatedAt,
+		Workspaces: typeid.IDs[typeid.WorkspaceID](p.Workspaces), Permissions: []string{}, CreatedAt: p.CredentialCreatedAt,
 		ExpiresAt: p.CredentialExpiresAt}
 }
 
@@ -94,7 +109,7 @@ type Client struct{ rpc *rpc.Client }
 // APPS_URL.
 func New(c *rpc.Client) *Client { return &Client{rpc: c} }
 
-// Authenticate implements auth.Credentials for OAuth access tokens (hba_).
+// Authenticate implements auth.Credentials for OAuth access tokens (hba_) and installation tokens (hbi_).
 func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
 	var p Principal
 	status, err := c.rpc.Post(ctx, AuthenticatePath, AuthenticateRequest{Token: secret}, &p)
@@ -105,6 +120,11 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 		return auth.Principal{}, auth.ErrNoCredential
 	case status != http.StatusOK:
 		return auth.Principal{}, fmt.Errorf("apps: authenticating: %d", status)
+	}
+	if p.Kind == credential.InstallationToken {
+		return auth.Principal{Kind: credential.InstallationToken, CredentialID: p.InstallationToken.UUID(),
+			Scopes: p.Scopes, App: p.App.UUID(), Workspace: p.Workspace.UUID(), Installation: p.Installation.UUID(),
+			Permissions: p.Permissions, CredentialCreatedAt: p.CreatedAt, CredentialExpiresAt: p.ExpiresAt}, nil
 	}
 	return auth.Principal{User: p.User.UUID(), Kind: credential.OAuthAccessToken, CredentialID: p.CredentialID.UUID(),
 		Scopes: p.Scopes, App: p.App.UUID(), Authorization: p.Authorization.UUID(), Resource: auth.Resource(p.Resource),

@@ -63,12 +63,16 @@ func (s *Service) setTeamGrants(ctx context.Context, in *setTeamGrantsInput) (*t
 	if err != nil {
 		return nil, err
 	}
-	grants, err := grantsOf("body.grants", in.Body.Grants)
+	apps, err := s.appPermissions(ctx)
 	if err != nil {
 		return nil, err
 	}
-	self := access.Compile(m)
-	if name, beyond := teamAccess(grants).Beyond(self); beyond {
+	grants, err := grantsOf("body.grants", in.Body.Grants, apps...)
+	if err != nil {
+		return nil, err
+	}
+	self := access.Compile(m, apps...)
+	if name, beyond := teamAccess(grants, apps...).Beyond(self); beyond {
 		return nil, huma.Error403Forbidden("This would grant " + name + " wider than you hold it: nobody grants " +
 			"what they don't hold.")
 	}
@@ -83,7 +87,7 @@ func (s *Service) setTeamGrants(ctx context.Context, in *setTeamGrantsInput) (*t
 		if err != nil {
 			return err
 		}
-		if name, beyond := teamAccess(before).Beyond(self); beyond {
+		if name, beyond := teamAccess(before, apps...).Beyond(self); beyond {
 			return huma.Error403Forbidden("This team grants " + name + " wider than you hold it: only someone who " +
 				"holds everything a team grants changes it.")
 		}
@@ -172,7 +176,11 @@ func (s *Service) moveTeam(ctx context.Context, tx pgx.Tx, q *store.Queries, use
 		if err != nil {
 			return err
 		}
-		if name, beyond := teamAccess(gains).Beyond(access.Compile(m)); beyond {
+		apps, err := s.appPermissions(ctx)
+		if err != nil {
+			return err
+		}
+		if name, beyond := teamAccess(gains, apps...).Beyond(access.Compile(m, apps...)); beyond {
 			return huma.Error403Forbidden("That team grants " + name + " wider than you hold it, which this team's " +
 				"members would hold: nobody grants what they don't hold.")
 		}
@@ -224,12 +232,13 @@ func sameTeam(a, b *uuid.UUID) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-// teamAccess is what grants give, as access compares it: Compile, from grants alone.
-func teamAccess(grants map[string]string) access.Access {
+// teamAccess is what grants give, as access compares it: Compile, from grants alone, with apps, the permissions the
+// workspace's installed apps declare.
+func teamAccess(grants map[string]string, apps ...access.Permission) access.Access {
 	if grants == nil {
 		grants = map[string]string{}
 	}
-	return access.Compile(auth.Membership{Grants: grants})
+	return access.Compile(auth.Membership{Grants: grants}, apps...)
 }
 
 // teamGrants is what the team with this ID grants, as a membership carries it.

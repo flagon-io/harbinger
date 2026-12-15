@@ -66,7 +66,8 @@ type Principal struct {
 	// theirs, by their own credential, and the security log says how it came.
 	Via Via
 
-	// What follows is an OAuth access token's alone, zero for any other kind.
+	// What follows is an OAuth access token's alone, zero for any other kind, but App, which an installation token
+	// has too.
 
 	// App is the app the token was issued to, and Authorization the person's grant to it.
 	App, Authorization uuid.UUID
@@ -77,14 +78,20 @@ type Principal struct {
 	AllWorkspaces bool
 	Workspaces    []uuid.UUID
 
-	// What follows is a principal's with no user alone: a workspace access token's, or a workflow's (Workflow; later
-	// an installation token's), zero for any other kind.
+	// What follows is a principal's with no user alone: a workspace access token's, an installation token's
+	// (Installation), or a workflow's (Workflow), zero for any other kind.
 
 	// Workspace is the one workspace it acts in, as that workspace itself, not as any person.
 	Workspace uuid.UUID
 	// Role is the role whose permissions it acts with there, at most: what an operation's own checks of a member's
 	// role ask of it (a workspace access token acts with an admin's, never an owner's). With none, it reaches nothing.
+	// An installation token has none: what it may do is its scopes' permissions (Installation).
 	Role Role
+	// Installation is the installation an installation token acts as, its app's (App): the app itself, in its one
+	// Workspace, with no person and no role. What it may do there is the permissions its scopes cover, and Permissions,
+	// its app's own that its scopes cover, each at all (docs/engineering/permissions.md#tokens-apps-and-agents).
+	Installation uuid.UUID
+	Permissions  []string
 	// MaxTokenLifetime is its workspace's maximum token lifetime, zero for none, as its issuer (tenants, which keeps
 	// the setting) read it with the token: what the edge holds it to, as a person's membership carries it for theirs.
 	MaxTokenLifetime time.Duration
@@ -169,7 +176,7 @@ func (p Principal) Reach() ([]uuid.UUID, bool) {
 			return nil, true
 		}
 		return append([]uuid.UUID{}, p.Workspaces...), false
-	case credential.WorkspaceAccessToken:
+	case credential.WorkspaceAccessToken, credential.InstallationToken:
 		if p.AsWorkspace() {
 			return []uuid.UUID{p.Workspace}, false
 		}
@@ -183,11 +190,25 @@ func (p Principal) Reach() ([]uuid.UUID, bool) {
 	return []uuid.UUID{}, false
 }
 
-// AsWorkspace reports whether the principal acts as a workspace itself, with no user: a workspace access token's, for
-// its one workspace, with a role to act with. Any other kind, or one missing either, is no such principal.
+// AsWorkspace reports whether the principal acts in its one workspace with no user: a workspace access token's, as the
+// workspace itself, with a role to act with; or an installation token's (AsInstallation), as its app. Any other kind,
+// or one missing what it needs, is no such principal.
 func (p Principal) AsWorkspace() bool {
-	return p.Kind == credential.WorkspaceAccessToken && p.User == uuid.Nil() && p.Workspace != uuid.Nil() &&
-		p.Role != ""
+	if p.User != uuid.Nil() || p.Workspace == uuid.Nil() {
+		return false
+	}
+	if p.Kind == credential.WorkspaceAccessToken {
+		return p.Role != ""
+	}
+	return p.AsInstallation()
+}
+
+// AsInstallation reports whether the principal is an installed app acting as itself, by its installation token: in
+// its one workspace, as its installation and its app, with no user and no role. Any other kind, or one missing any of
+// them, is no such principal.
+func (p Principal) AsInstallation() bool {
+	return p.Kind == credential.InstallationToken && p.User == uuid.Nil() && p.Workspace != uuid.Nil() &&
+		p.Installation != uuid.Nil() && p.App != uuid.Nil() && p.Role == ""
 }
 
 // WorkflowActor is a workflow acting in its workspace (services/workflows): a principal of its own, with a member who

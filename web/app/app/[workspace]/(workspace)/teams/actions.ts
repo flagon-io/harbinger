@@ -6,10 +6,11 @@ import { redirect } from "next/navigation";
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, currentUser, type Team, type TeamMember, toSignIn } from "@/lib/api";
 import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
+import type { Grant } from "@/lib/roles";
 
-// A workspace's teams' changes: making one, changing and deleting it, and choosing who's in it. The API decides who
-// may (owners and admins, and a team's maintainers for its details and its people); the page is drawn again from it
-// once something changes.
+// A workspace's teams' changes: making one, changing and deleting it, choosing who's in it, the team it's in, and what
+// it grants. The API decides who may (owners and admins, or anyone with teams:manage, and a team's maintainers for its
+// details and its people); the page is drawn again from it once something changes.
 
 const teams = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/teams`;
 const team = (workspaceId: string, teamId: string) => `${teams(workspaceId)}/${encodeURIComponent(teamId)}`;
@@ -114,4 +115,55 @@ export async function leaveTeam(workspaceId: string, teamId: string): Promise<Ac
     return toSignIn();
   }
   return removeTeamMember(workspaceId, teamId, user.id);
+}
+
+/** What a team change answers: the team's version after it, or what went wrong. */
+export type TeamResult = (ActionResult & { ok: false }) | { ok: true; version: number };
+
+/** What a change to a team someone else changed first answers (412): theirs isn't lost unseen. */
+const STALE = "This team changed since you opened it: reload to see the latest, then make your change again.";
+
+function teamRefused(res: Parameters<typeof failure>[0]): ActionResult & { ok: false } {
+  return res.status === 412 ? { ok: false, message: STALE, requestId: res.requestId } : failure(res);
+}
+
+/**
+ * Puts a team in another (parentId), or at the top (null), as it was at this version. The API refuses a cycle, or a
+ * tree more than 8 teams deep, on parent_id (422), and a parent granting more than the caller holds (403).
+ */
+export async function moveTeam(
+  workspaceId: string,
+  teamId: string,
+  version: number,
+  parentId: string | null,
+): Promise<TeamResult> {
+  const res = await api<Team>(
+    "PATCH",
+    team(workspaceId, teamId),
+    { parent_id: parentId },
+    { "Content-Type": "application/merge-patch+json", "If-Match": `"${version}"` },
+  );
+  if (!res.ok) {
+    return teamRefused(res);
+  }
+  refresh();
+  return { ok: true, version: res.data.version };
+}
+
+/**
+ * Sets what a team grants, whole, as it was at this version: its members, and those of the teams in it, hold it from
+ * their next request. Asks for a recent sign-in, which the page asks for and tries again (useStepUp).
+ */
+export async function setTeamGrants(
+  workspaceId: string,
+  teamId: string,
+  version: number,
+  grants: Grant[],
+): Promise<TeamResult> {
+  const res = await api<Team>("PUT", `${team(workspaceId, teamId)}/grants`, { grants }, { "If-Match": `"${version}"` });
+  if (!res.ok) {
+    return teamRefused(res);
+  }
+  refresh();
+  return { ok: true, version: res.data.version };
 }

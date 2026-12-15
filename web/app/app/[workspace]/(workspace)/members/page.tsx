@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
@@ -9,7 +10,7 @@ import { ListRow, Pager, SettingsList } from "@harbinger/ui/components/list-row"
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { PageHeader } from "@harbinger/ui/components/page-header";
 import { displayName } from "@/lib/account";
-import { api, currentUser, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
+import { api, currentUser, type Member, signedInHolds, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { roleLabel } from "@/lib/workspaces";
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Members" };
 
 // Everyone in the workspace (GET /workspaces/{id}/members), longest-standing first, a page at a time: who they are,
 // their role and when they joined, for every member to see. What the caller may change, each row offers: a role, and
-// removing someone. Leaving is the settings' General page's. The layout has already turned away anyone who isn't in
+// removing someone. A name leads to what that member may do, and from where, for them and whoever manages roles. Leaving is the settings' General page's. The layout has already turned away anyone who isn't in
 // the workspace.
 export default async function MembersPage({ params, searchParams }: PageProps<"/[workspace]/members">) {
   const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
@@ -28,7 +29,10 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   if (!workspace.ok || !user) {
     return null;
   }
-  const res = await api<Member[]>("GET", listPath(`/workspaces/${workspace.data.id}/members`, cursor));
+  const [res, managesRoles] = await Promise.all([
+    api<Member[]>("GET", listPath(`/workspaces/${workspace.data.id}/members`, cursor)),
+    signedInHolds(workspace.data.id, "roles:manage"),
+  ]);
   if (signedOut(res)) {
     return toSignIn();
   }
@@ -52,9 +56,20 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
                   icon={<AccountAvatar account={m} className="size-8" />}
                   title={
                     <>
-                      <span id={titleId} className="min-w-0 wrap-break-word">
-                        {displayName(m.name, m.email)}
-                      </span>
+                      {managesRoles || m.id === user.id ? (
+                        // What they may do, and where it comes from: for themselves, and whoever manages roles.
+                        <Link
+                          id={titleId}
+                          href={`/${slug}/members/${m.id}`}
+                          className="min-w-0 wrap-break-word text-foreground underline-offset-4 hover:underline"
+                        >
+                          {displayName(m.name, m.email)}
+                        </Link>
+                      ) : (
+                        <span id={titleId} className="min-w-0 wrap-break-word">
+                          {displayName(m.name, m.email)}
+                        </span>
+                      )}
                       <Badge variant="secondary">{roleLabel(m.role)}</Badge>
                       {m.id === user.id && <Badge variant="outline">You</Badge>}
                     </>

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
+	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
 
@@ -34,6 +36,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+appsclient.SetupPlanLookupsPath, s.setupPlanLookupsEndpoint)
 	mux.HandleFunc("POST "+appsclient.SetupPlansPath, s.setupPlansEndpoint)
 	mux.HandleFunc("POST "+appsclient.InstalledAppsPath, s.installedAppsEndpoint)
+	mux.HandleFunc("POST "+appsclient.InstalledPermissionsPath, s.installedPermissionsEndpoint)
 	mux.HandleFunc("POST "+appsclient.ToolReachPath, s.toolReachEndpoint)
 	// Its part of a workspace's export, by the contract every part keeps (export.go).
 	export.Mount(mux, s.exportKinds()...)
@@ -54,6 +57,51 @@ func (s *Service) installedAppsEndpoint(w http.ResponseWriter, r *http.Request) 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, appsclient.InstalledAppsList{Apps: apps})
+}
+
+func (s *Service) installedPermissionsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in appsclient.InstalledAppsLookup
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil || in.Workspace.IsZero() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ps, err := s.InstalledPermissions(r.Context(), in.Workspace.UUID())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "listing a workspace's installed apps' permissions", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, appsclient.InstalledPermissionsList{Permissions: ps})
+}
+
+// InstalledPermissions is the permissions the apps workspace has on declare of their own, by name, as the version each
+// installation accepted declares them: what its roles and teams may grant there. A suspended installation, or an app
+// its owner deleted or the operator suspended, declares none. A manifest that can't be read declares none: it fails
+// closed.
+func (s *Service) InstalledPermissions(ctx context.Context, workspace uuid.UUID) ([]appsclient.AppPermission, error) {
+	var rows []store.InstalledPermissionsRow
+	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+		rows, err = store.New(tx).InstalledPermissions(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []appsclient.AppPermission{}
+	for _, row := range rows {
+		m, err := manifest.Parse(row.Manifest)
+		if err != nil {
+			slog.ErrorContext(ctx, "reading an installed version's manifest", "app", row.Slug, "error", err.Error())
+			continue
+		}
+		for _, p := range m.Permissions {
+			out = append(out, appsclient.AppPermission{App: row.Slug, Name: p.Name, Description: p.Description,
+				Scope: p.Scope, Admins: p.Admins, Members: p.Members})
+		}
+	}
+	slices.SortFunc(out, func(a, b appsclient.AppPermission) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
 }
 
 // InstalledApps is the apps workspace has on, by slug, sorted: every foundation app past planned (FoundationAppsOn),
@@ -180,8 +228,12 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 }
 
 // authenticate proves an OAuth access token: live, its family and grant too. It acts with the scopes it was issued
-// that its grant still holds, in the workspaces the grant reaches now, for the one resource it was issued for.
+// that its grant still holds, in the workspaces the grant reaches now, for the one resource it was issued for. An
+// installation token is proved by authenticateInstallation.
 func (s *Service) authenticate(ctx context.Context, token string) (auth.Principal, error) {
+	if strings.HasPrefix(token, credential.InstallationTokenPrefix) {
+		return s.authenticateInstallation(ctx, token)
+	}
 	if !credential.Valid(credential.AccessTokenPrefix, token) {
 		return auth.Principal{}, auth.ErrNoCredential
 	}

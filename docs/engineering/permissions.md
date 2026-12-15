@@ -5,7 +5,7 @@ description: >-
   object, record and field levels, and how the edge, the services and Postgres check them, for people, apps and agents.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-10
+reviewed: 2026-12-15
 ---
 
 This is a design, built as far as its [delivery plan](#delivery-plan) says: the catalog and every operation's
@@ -111,7 +111,19 @@ the one its operations' tokens need, so a read and a write of one thing are two 
   a description. The OpenAPI document lists each operation's permission (`x-permission`), and the reference shows it.
 
 `GET /permissions` serves the core's catalog; `GET /workspaces/{workspaceId}/permissions` adds the permissions of the
-workspace's custom objects and installed apps, so the role editor shows exactly what can be granted there.
+apps installed and on there, each naming its app (`app`), so the role editor shows what can be granted there. Still to
+come: a custom object's standard actions and its restricted fields' permissions, which live in objects and would cost
+the listing a call to it.
+
+An installable app's manifest declares its permissions in `permissions`: each a name under the app's own slug
+(`<slug>:<action>` or `<slug>.<resource>:<action>`), a description, the scope that bounds it, one of the app's
+installation scopes, and whether the built-in admin and member roles hold it (`admins`, `members`; owners hold all).
+Publishing a version refuses a name that's malformed, outside the app's slug, or in the core's catalog, a duplicate, a
+scope the installation doesn't hold, and more than 50 (`access.CheckAppPermission`). They're registered per
+workspace, not at start: where the app is installed and on, roles and teams may grant them, a member's access holds
+them, and its installation's token holds those whose scope it holds; anywhere else, granting one is 422 as for any
+unknown name. Uninstalled, they're gone from the listing, and a grant of one left on a role no longer compiles into
+anyone's access.
 
 ## Who holds what
 
@@ -357,7 +369,7 @@ whoever it acts as.
 | A personal access token (`hbp_`) | The member's, bounded by its scopes.                                                                                                                                                                                           |
 | An OAuth token (`hba_`)          | The member's, bounded by the token's scopes and its grant's ([what a token may do](apps.md#what-a-token-may-do)); with an installation, by the installation's too.                                                             |
 | A workspace token (`hbw_`)       | The admin role's, bounded by its scopes, never an owner's ([access tokens](workspaces.md#access-tokens)); at `All` reach, since it has no person or team; the record level's `app.user_id` is empty, so `Own` reaches nothing. |
-| An installation token (`hbi_`)   | The permissions its scopes cover, each at `All`: an installed app sees what its scopes allow, all of it, as the product decided. Its app's own declared permissions are held by its installation.                              |
+| An installation token (`hbi_`)   | The permissions its scopes cover, each at `All`, never above the admin role (no owner-only permission); and its app's own declared permissions whose scope it holds. No restricted field: its field level is none.             |
 | An agent                         | Whatever credential it holds: through MCP, an OAuth token's; in the product's assistant, the person's session, further bounded by the workspace's AI policy (the tools it may call without asking).                            |
 | A workflow                       | Its own principal, with the role its publisher gave it, never more than the publisher's own ([who a workflow is](workflows.md#who-a-workflow-is)); at that role's reach, with no person, so `Own` reaches nothing.             |
 
@@ -486,7 +498,8 @@ Each is one pull request, with its tests.
    membership cache, so there's nothing to evict: a version published takes effect on each member's next request.
    Roles' paths name a role by its ID, or a built-in role by its key. Done. Left for later: invitations and directory
    sync give built-in roles alone; roles aren't yet exported and imported with the workspace's definitions;
-   and `GET /workspaces/{workspaceId}/permissions` waits for apps' own permissions (step 8). Reporting's default
+   and `GET /workspaces/{workspaceId}/permissions` lists installed apps' permissions but not yet custom objects'
+   (step 8). Reporting's default
    dashboard is changed with `reports.dashboard:manage-default`, which owners and admins hold.
 5. `feat(tenants)`: team grants and teams within teams: `parent_id`, the closure, its checks, and the events. A team's
    grants are set whole (`PUT .../teams/{teamId}/grants`, asking for a recent sign-in) by someone who holds what it
@@ -498,7 +511,7 @@ Each is one pull request, with its tests.
    membership: `auth.Membership.TeamGrants` and `Teams` carry them, the service token too, and `access.Compile` widens
    the role's grants by them. A member's access names each grant's team. `workspace.team.grants_changed` and
    `.parent_changed` are in the security log and the events. Done. Left for later: teams are exported and imported
-   without their grants and parent; and the settings pages show neither (step 9).
+   without their grants and parent.
 6. `feat(database)`: the record level: `InTenant` setting the access, `AsSystem`, the migration source with its
    functions, `protect_records` and `record_shares`, share operations, and the `harbinger migrate` check; the example
    service's notes turning it on as the reference. The platform's half is done: `access.ProtectRecords` and
@@ -522,7 +535,29 @@ Each is one pull request, with its tests.
    catalog the role editor reads (`GET .../permissions`); and a configuration revision's definitions, which still
    name a restricted field to any member, though never its value.
 8. `feat(apps)`: installation tokens' permissions from their scopes, and apps' declared permissions in the manifest.
-9. `feat(app)`: the settings pages: roles and their editor, a team's grants and parent, a member's access.
+   Done: installation tokens (`hbi_`, [installable apps](apps.md#installable-apps)), whose access is
+   `access.Installation`: the permissions their scopes cover at `All`, capped at the admin role's as a workspace
+   token is, with no restricted field (the design is silent on an installation's field level, so it fails closed); a
+   manifest's `permissions`, checked on publishing; `GET /workspaces/{workspaceId}/permissions` with them; and roles,
+   team grants and a member's access taking them in the workspaces where their app is installed. Left for later: a
+   person's own requests at the edge compile without apps' permissions, since nothing at the edge checks one yet and
+   fetching them would cost every request a call to apps (a service checking an app's permission compiles them
+   itself); the listing's custom objects' and restricted fields' permissions; an upgrade adding permissions isn't
+   asked about as an upgrade adding scopes is; and minting by the app's signed key, which waits for app keys.
+9. `feat(app)`: the settings pages: roles and their editor, a team's grants and parent, a member's access. A
+   workspace's settings list Roles under Access (`/<slug>/settings/roles`): the built-in roles, shown as they are, and
+   the workspace's own, each made from nothing or from another role, its draft edited a permission at a time and saved,
+   then published, with a recent sign-in, and deleted once nobody holds it. A team's page says which teams are above
+   and in it, and moves it (`parent_id`, the API's 422 on the field); its permissions page sets what it grants, whole,
+   with a recent sign-in, and lists the teams above it, whose grants reach its members too. A member's page
+   (`/<slug>/members/<memberId>`) lists every permission they hold, at its widest reach, with each grant's source: their
+   role, or a team. One editor serves roles and teams: the catalog grouped by object, each permission's reach a select,
+   and the API's refusals on the rows they're about. What a page offers is what the caller holds, as their own access
+   says (`roles:manage`, `teams:manage`); the API refuses the rest. Done. The editor reads
+   `GET /workspaces/{workspaceId}/permissions`, so an installed app's own permissions are granted there too. Left for
+   later: a custom object's permissions and restricted fields' can't be granted from it yet (one already granted is
+   shown and kept); conflicting permissions aren't warned of; there's no operation for one member, so
+   a member's page finds them in the list; and invitations still offer the built-in roles alone.
 
 ## Decided, and when to revisit
 

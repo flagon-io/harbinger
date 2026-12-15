@@ -1,10 +1,11 @@
 // Package credential is what proves who's calling the API, and the shape of the secrets that do it.
 //
-// Four kinds are sent as `Authorization: Bearer <secret>`: a session, which signing in starts (hbs_), a personal
+// Five kinds are sent as `Authorization: Bearer <secret>`: a session, which signing in starts (hbs_), a personal
 // access token, which a signed-in person makes for a script or a tool (hbp_), an OAuth access token, which an app gets
-// when a person authorizes it (hba_), and a workspace access token, which a workspace's owners and admins make for it
-// (hbw_), acting as the workspace itself rather than as any person. identity issues and checks the first two, apps the
-// third, tenants the fourth; the platform knows only their kinds and their shapes. apps also issues two secrets that are never bearers, which only its token
+// when a person authorizes it (hba_), a workspace access token, which a workspace's owners and admins make for it
+// (hbw_), acting as the workspace itself rather than as any person, and an installation token, which an installed app
+// mints for itself (hbi_), acting as the app in the one workspace it's installed on. identity issues and checks the
+// first two, apps the third and the fifth, tenants the fourth; the platform knows only their kinds and their shapes. apps also issues two secrets that are never bearers, which only its token
 // endpoint takes: refresh tokens (hbr_) and authorization codes (hbc_).
 //
 // Every secret but a session's is checksummed: its prefix, Length random base62 characters (crypto/rand), and a base62
@@ -34,13 +35,17 @@ const (
 	// WorkspaceAccessToken is a workspace's own token, acting as the workspace itself, not as any person: within the
 	// scopes it was made with, in its workspace alone. It has no user, so it never does what only a person may.
 	WorkspaceAccessToken Kind = "workspace_access_token"
+	// InstallationToken is an installed app's token, acting as the app itself in the one workspace it's installed on,
+	// with no person: within the installation's scopes it was minted with, for an hour.
+	InstallationToken Kind = "installation_token"
 	// OperatorSession is an install's operator signed in to its console, by a passkey alone
 	// (docs/engineering/operators.md): the only credential an operator operation takes, and taken by nothing else.
 	OperatorSession Kind = "operator_session"
 )
 
 // Kinds is every kind, in the order the API documents them.
-var Kinds = []Kind{Session, PersonalAccessToken, OAuthAccessToken, WorkspaceAccessToken, OperatorSession}
+var Kinds = []Kind{Session, PersonalAccessToken, OAuthAccessToken, WorkspaceAccessToken, InstallationToken,
+	OperatorSession}
 
 // The prefixes of checksummed secrets, each saying what it is, so a secret scanner recognizes one that leaks and
 // whoever finds one knows what they have.
@@ -51,6 +56,8 @@ const (
 	AccessTokenPrefix = "hba_"
 	// WorkspaceTokenPrefix begins every workspace access token (hbw: Harbinger workspace).
 	WorkspaceTokenPrefix = "hbw_"
+	// InstallationTokenPrefix begins every installation token (hbi: Harbinger installation).
+	InstallationTokenPrefix = "hbi_"
 	// RefreshTokenPrefix begins every OAuth refresh token (hbr: Harbinger refresh): never a bearer.
 	RefreshTokenPrefix = "hbr_"
 	// CodePrefix begins every OAuth authorization code (hbc: Harbinger code): never a bearer.
@@ -65,7 +72,7 @@ const (
 // Bearers are the prefixes of the checksummed secrets sent as bearers, by their kinds: one with such a prefix that
 // proves no one is a caller's bug, always refused (internal/server's edge), never taken as no one.
 var Bearers = map[string]Kind{TokenPrefix: PersonalAccessToken, AccessTokenPrefix: OAuthAccessToken,
-	WorkspaceTokenPrefix: WorkspaceAccessToken}
+	WorkspaceTokenPrefix: WorkspaceAccessToken, InstallationTokenPrefix: InstallationToken}
 
 // The parts of a checksummed secret, after its prefix: Length random characters, then ChecksumLength of checksum.
 // 30 base62 characters are 178 random bits.

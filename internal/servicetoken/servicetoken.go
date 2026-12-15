@@ -117,6 +117,11 @@ func (a Assertion) validate() error {
 	}
 	builtin := slices.Contains([]auth.Role{auth.RoleOwner, auth.RoleAdmin, auth.RoleMember}, a.Membership.Role)
 	switch {
+	case p.AsInstallation():
+		// An installed app has no role: its membership is its scopes' permissions alone (access.Installation).
+		if a.Membership.Role != "" {
+			return fmt.Errorf("servicetoken: an installation with the role %q", a.Membership.Role)
+		}
 	case builtin && a.Membership.Grants != nil:
 		return fmt.Errorf("servicetoken: the built-in role %q with grants of its own", a.Membership.Role)
 	case !builtin && (a.Membership.Role == "" || a.Membership.Grants == nil):
@@ -132,7 +137,8 @@ func isZero(p auth.Principal) bool {
 		p.SignInMethod == "" && p.SignInWorkspace == uuid.Nil() && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
 		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == "" &&
 		len(p.OperatorRoles) == 0 && p.Via == "" && p.Workflow.ID == uuid.Nil() && p.Workflow.Owner == uuid.Nil() &&
-		p.Workflow.Run == uuid.Nil() && len(p.Workflow.Chain) == 0
+		p.Workflow.Run == uuid.Nil() && len(p.Workflow.Chain) == 0 && p.Installation == uuid.Nil() &&
+		len(p.Permissions) == 0
 }
 
 // claims are a token's: the registered claims (the subject is the principal's user), and the rest of the assertion.
@@ -160,6 +166,9 @@ type claims struct {
 	// A principal's with no user: the one workspace it acts in as itself, and the role it acts with there.
 	ActsIn     string `json:"acts_in,omitempty"`
 	ActsAsRole string `json:"acts_as_role,omitempty"`
+	// An installation token's: the installation it acts as, and its app's own permissions it holds.
+	Installation string   `json:"installation,omitempty"`
+	Permissions  []string `json:"permissions,omitempty"`
 	// MaxTokenLifetime is its workspace's maximum token lifetime, in seconds.
 	MaxTokenLifetime int64 `json:"max_token_lifetime,omitzero"`
 	// A workflow's acting: the workflow, its owner, the run, and the chain of workflows that led to it.
@@ -193,11 +202,12 @@ func toClaims(a Assertion) claims {
 		SignInWorkspace: idString(p.SignInWorkspace),
 		App:             idString(p.App),
 		Authorization:   idString(p.Authorization),
+		Installation:    idString(p.Installation),
 		Workflow:        idString(p.Workflow.ID),
 		WorkflowOwner:   idString(p.Workflow.Owner),
 		WorkflowRun:     idString(p.Workflow.Run),
 		Workspace:       idString(a.Membership.Workspace), Grants: a.Membership.Grants,
-		TeamGrants: a.Membership.TeamGrants}
+		TeamGrants: a.Membership.TeamGrants, Permissions: p.Permissions}
 	for _, t := range a.Membership.Teams {
 		c.Teams = append(c.Teams, t.String())
 	}
@@ -230,14 +240,15 @@ func (c claims) assertion() (Assertion, error) {
 	var a Assertion
 	var err error
 	p := &a.Principal
-	p.Kind, p.Scopes, p.SignInMethod = c.Kind, c.Scopes, c.SignInMethod
+	p.Kind, p.Scopes, p.SignInMethod, p.Permissions = c.Kind, c.Scopes, c.SignInMethod, c.Permissions
 	p.Resource, p.AllWorkspaces, p.Via = auth.Resource(c.Resource), c.AllWorkspaces, auth.Via(c.Via)
 	for _, f := range []struct {
 		s  string
 		to *uuid.UUID
 	}{{c.Subject, &p.User}, {c.Credential, &p.CredentialID}, {c.App, &p.App}, {c.Authorization, &p.Authorization},
 		{c.ActsIn, &p.Workspace}, {c.SignInWorkspace, &p.SignInWorkspace}, {c.Workspace, &a.Membership.Workspace},
-		{c.Workflow, &p.Workflow.ID}, {c.WorkflowOwner, &p.Workflow.Owner}, {c.WorkflowRun, &p.Workflow.Run}} {
+		{c.Workflow, &p.Workflow.ID}, {c.WorkflowOwner, &p.Workflow.Owner}, {c.WorkflowRun, &p.Workflow.Run},
+		{c.Installation, &p.Installation}} {
 		if *f.to, err = parseID(f.s); err != nil {
 			return Assertion{}, err
 		}
