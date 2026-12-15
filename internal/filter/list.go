@@ -108,6 +108,10 @@ type Listing[T any] struct {
 	ID func(T) uuid.UUID
 	// Budget is how long a page's query may take: Budget when zero.
 	Budget time.Duration
+	// Related is where another object's records are, for a has or a path through a reference: its definition in
+	// the request's workspace, and its table when it's this service's, or how to ask its owner when it's another's.
+	// ErrUnreachable for an object the list can't reach; nil when it reaches none.
+	Related func(ctx context.Context, object string) (Related, error)
 }
 
 // List registers an object's list: its GET at the operation's path, taking the query string's shorthand; its QUERY
@@ -416,15 +420,34 @@ func (x *lister[T]) definition(ctx context.Context) (Definition, error) {
 	if err != nil {
 		return d, err
 	}
+	return withSystem(d, x.Table), nil
+}
+
+// withSystem is d with the System fields its table t names the columns of.
+func withSystem(d Definition, t fields.Table) Definition {
 	for _, f := range System {
-		if _, ok := x.Table.Columns[f.Key]; !ok {
+		if _, ok := t.Columns[f.Key]; !ok {
 			continue
 		}
 		if _, ok := d.Object.Field(f.Key); !ok {
 			d.Object.Fields = append(slices.Clone(d.Object.Fields), f)
 		}
 	}
-	return d, nil
+	return d
+}
+
+// related is where the list's related conditions reach, for Check: nil when it reaches none.
+func (x *lister[T]) related(ctx context.Context) func(object string) (Related, error) {
+	if x.Related == nil {
+		return nil
+	}
+	return func(object string) (Related, error) {
+		r, err := x.Related(ctx, object)
+		if err == nil && r.IDs == nil {
+			r.Definition = withSystem(r.Definition, r.Table)
+		}
+		return r, err
+	}
 }
 
 // stored is a stored query: the query normalized, with its defaults, as its ID is the hash of.
@@ -633,8 +656,11 @@ func (x *lister[T]) run(ctx context.Context, d Definition, rq request) (*output[
 	if zone == "" {
 		zone = "UTC"
 	}
-	c, err := Check(n, d.Object, a, Context{TimeZone: zone, AsOf: rq.on, Prefix: d.Prefix})
+	c, err := Check(n, d.Object, a, Context{TimeZone: zone, AsOf: rq.on, Prefix: d.Prefix, Related: x.related(ctx)})
 	if err != nil {
+		return nil, invalid(err, rq.at)
+	}
+	if err := c.Resolve(ctx); err != nil {
 		return nil, invalid(err, rq.at)
 	}
 	sort := rq.sort

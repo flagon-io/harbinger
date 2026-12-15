@@ -29,10 +29,13 @@ const (
 	MaxValues     = 500
 	MaxText       = 1000
 	MaxBytes      = 64 << 10
+	// MaxRelated is the most related-record (has) and reference-path (customer.tier) conditions in one filter.
+	MaxRelated = 3
 )
 
-// Node is a filter: a group, And, Or or Not, or a condition on a field, Field, Op and Value. Parse makes sure it's
-// exactly one of them. An empty And is the filter that matches everything.
+// Node is a filter: a group, And, Or or Not; a condition on a field, Field, Op and Value, the field one of the
+// object's own or a path through one of its references to the record it points at (customer.tier); or a condition on
+// related records, Has. Parse makes sure it's exactly one of them. An empty And is the filter that matches everything.
 type Node struct {
 	And   []Node          `json:"and,omitzero"`
 	Or    []Node          `json:"or,omitzero"`
@@ -40,6 +43,22 @@ type Node struct {
 	Field string          `json:"field,omitzero"`
 	Op    fields.Operator `json:"op,omitzero"`
 	Value jsontext.Value  `json:"value,omitzero"`
+	Has   *Has            `json:"has,omitzero"`
+}
+
+// Has matches a record that records of another object reference through their field Via, at least one of them, or
+// Count's at least, matching Where (every one of them when it's nil): "has an unpaid invoice". It reaches one hop:
+// Where names the related object's own fields, never another Has or a path.
+type Has struct {
+	Object string `json:"object"`
+	Via    string `json:"via"`
+	Where  *Node  `json:"where,omitzero"`
+	Count  *Count `json:"count,omitzero"`
+}
+
+// Count is how many related records a Has asks for: at least Gte.
+type Count struct {
+	Gte int `json:"gte"`
 }
 
 // All is the filter that matches everything: {"and": []}.
@@ -57,6 +76,10 @@ func Parse(raw jsontext.Value) (Node, error) {
 	if p.conditions > MaxConditions {
 		ps = append(ps, fields.Problem{Message: fmt.Sprintf("must have at most %d conditions", MaxConditions)})
 	}
+	if p.related > MaxRelated {
+		ps = append(ps, fields.Problem{Message: fmt.Sprintf("must have at most %d related-record or reference-path "+
+			"conditions", MaxRelated)})
+	}
 	if len(ps) > 0 {
 		return Node{}, ps
 	}
@@ -66,6 +89,9 @@ func Parse(raw jsontext.Value) (Node, error) {
 type parser struct {
 	ps         *fields.Problems
 	conditions int
+	// related counts has and paths; inHas is reading a has's where, which reaches no further.
+	related int
+	inHas   bool
 }
 
 func (p *parser) add(path, format string, args ...any) {
@@ -82,12 +108,10 @@ func (p *parser) node(raw jsontext.Value, path string, depth int) Node {
 	var group, condition []string
 	for _, key := range slices.Sorted(maps.Keys(members)) {
 		switch key {
-		case "and", "or", "not":
+		case "and", "or", "not", "has":
 			group = append(group, key)
 		case "field", "op", "value":
 			condition = append(condition, key)
-		case "has":
-			p.add(pointer(path, key), "can't be used yet: related records' conditions aren't supported")
 		case "did":
 			p.add(pointer(path, key), "is reserved for conditions on tracked events")
 		default:
@@ -102,8 +126,10 @@ func (p *parser) node(raw jsontext.Value, path string, depth int) Node {
 		}
 		return Node{}
 	case len(group) > 0 && len(condition) > 0, len(group) > 1:
-		p.add(path, "must be one group (and, or, not) or one condition (field, op, value), not both")
+		p.add(path, "must be one group (and, or, not) or one condition (field, op, value, or has), not both")
 		return Node{}
+	case len(group) == 1 && group[0] == "has":
+		return p.has(members["has"], pointer(path, "has"), depth+1)
 	case len(group) == 1:
 		return p.group(group[0], members[group[0]], path, depth+1)
 	}
@@ -150,11 +176,67 @@ func (p *parser) condition(members map[string]jsontext.Value, path string) Node 
 		p.add(pointer(path, "op"), "is required: one of the field type's operators")
 	}
 	n.Op = fields.Operator(op)
+	if strings.Contains(n.Field, ".") {
+		if p.inHas {
+			p.add(pointer(path, "field"), "reaches one hop: a related record's condition names its own fields")
+		}
+		p.related++
+	}
 	if v, ok := members["value"]; ok {
 		n.Value = v.Clone()
 		p.limits(v, pointer(path, "value"), true)
 	}
 	return n
+}
+
+// has reads a related records' condition at path, depth groups deep: its object, its via, its where (every related
+// record when it's left out) and its count.
+func (p *parser) has(raw jsontext.Value, path string, depth int) Node {
+	p.conditions++
+	p.related++
+	if p.inHas {
+		p.add(path, "reaches one hop: a related record's condition can't hold another")
+		return Node{}
+	}
+	var in struct {
+		Object string         `json:"object"`
+		Via    string         `json:"via"`
+		Where  jsontext.Value `json:"where"`
+		Count  jsontext.Value `json:"count"`
+	}
+	if raw.Kind() != '{' || json.Unmarshal(raw, &in, json.RejectUnknownMembers(true)) != nil {
+		p.add(path, `must be {"object", "via", "where"}, with "count" for at least so many`)
+		return Node{}
+	}
+	h := &Has{Object: in.Object, Via: in.Via}
+	if !fields.ValidObjectKey(in.Object) {
+		p.add(pointer(path, "object"), "is required: the related object's key")
+	}
+	if !fields.ValidName(in.Via) {
+		p.add(pointer(path, "via"), "is required: the related object's reference field to this one")
+	}
+	if len(in.Where) > 0 {
+		if depth > MaxDepth {
+			p.add(pointer(path, "where"), "nests too deep: at most %d groups", MaxDepth)
+			return Node{}
+		}
+		p.inHas = true
+		w := p.node(in.Where, pointer(path, "where"), depth)
+		p.inHas = false
+		h.Where = &w
+	}
+	if len(in.Count) > 0 {
+		var c struct {
+			Gte *int `json:"gte"`
+		}
+		if json.Unmarshal(in.Count, &c, json.RejectUnknownMembers(true)) != nil || c.Gte == nil || *c.Gte < 1 ||
+			*c.Gte > MaxRelatedIDs {
+			p.add(pointer(path, "count"), `must be {"gte": n}, n from 1 to %d`, MaxRelatedIDs)
+		} else {
+			h.Count = &Count{Gte: *c.Gte}
+		}
+	}
+	return Node{Has: h}
 }
 
 // limits checks a value's lists and texts against the limits: top says it's the value itself, whose list may hold
@@ -197,12 +279,15 @@ func pointer(path, token string) string {
 
 // Context is what a filter is evaluated in, beside its node: a request's or a view's time_zone (an IANA name) and
 // as_of (a date; today when empty). Now is the time it's evaluated at, now when zero; Prefix names each object's
-// records' ID prefix, for a reference's value, rec for every object when nil.
+// records' ID prefix, for a reference's value, rec for every object when nil. Related says where another object's
+// records are, for a has or a path through a reference: nil where nothing else can be read, as in Match's places,
+// which refuse both.
 type Context struct {
-	TimeZone string                     `json:"time_zone"`
-	AsOf     string                     `json:"as_of,omitzero"`
-	Now      time.Time                  `json:"-"`
-	Prefix   func(object string) string `json:"-"`
+	TimeZone string                               `json:"time_zone"`
+	AsOf     string                               `json:"as_of,omitzero"`
+	Now      time.Time                            `json:"-"`
+	Prefix   func(object string) string           `json:"-"`
+	Related  func(object string) (Related, error) `json:"-"`
 }
 
 // Document is what Match reads: a record's values by field key, each in its stored form.
@@ -217,6 +302,8 @@ type Checked struct {
 type checked struct {
 	and, or []checked
 	not     *checked
+	// rel is a has, or a condition on a path through a reference.
+	rel *relation
 	// group: and, or, not, or "" for a condition.
 	group  string
 	field  string
@@ -246,9 +333,13 @@ func Check(n Node, def fields.Object, a access.Access, ctx Context) (Checked, er
 			ps = append(ps, fields.Problem{Path: "as_of", Message: "must be a date, such as 2027-01-04"})
 		}
 	}
+	var hard error
 	b := binder{def: def, access: a, ps: &ps, who: fields.Asking{User: a.User, Teams: a.Teams, Now: ctx.Now,
-		Zone: zone, Prefix: ctx.Prefix}}
+		Zone: zone, Prefix: ctx.Prefix}, related: ctx.Related, ctx: ctx, err: &hard, relations: new(int)}
 	root := b.bind(n, "")
+	if hard != nil {
+		return Checked{}, hard
+	}
 	if len(ps) > 0 {
 		return Checked{}, ps
 	}
@@ -260,6 +351,13 @@ type binder struct {
 	access access.Access
 	who    fields.Asking
 	ps     *fields.Problems
+	// related is where other objects' records are: nil where none may be read, and in a related condition's own,
+	// which reaches no further. ctx is the filter's; err is a failure to learn where one is, not a problem with it.
+	related func(object string) (Related, error)
+	ctx     Context
+	err     *error
+	// relations counts the related conditions bound, naming each one's alias.
+	relations *int
 }
 
 func (b binder) add(path, msg string) {
@@ -271,17 +369,18 @@ func (b binder) bind(n Node, path string) checked {
 	case n.Not != nil:
 		inner := b.bind(*n.Not, pointer(path, "not"))
 		return checked{group: "not", not: &inner}
-	case n.And != nil, n.Or == nil && n.Field == "" && n.Op == "" && n.Value == nil: // the zero Node is All
+	case n.And != nil, n.Or == nil && n.Has == nil && n.Field == "" && n.Op == "" && n.Value == nil: // the zero Node is All
 		return checked{group: "and", and: b.list(n.And, pointer(path, "and"))}
 	case n.Or != nil:
 		return checked{group: "or", or: b.list(n.Or, pointer(path, "or"))}
+	case n.Has != nil:
+		return checked{rel: b.has(*n.Has, pointer(path, "has")), path: pointer(path, "has")}
+	case strings.Contains(n.Field, "."):
+		return checked{rel: b.path(n, path), path: path, field: n.Field, op: n.Op}
 	}
 	c := checked{field: n.Field, op: n.Op, path: path}
 	f, ok := b.def.Field(n.Field)
 	switch {
-	case strings.Contains(n.Field, "."):
-		b.add(pointer(path, "field"), "can't reach through a reference yet: name one of this object's own fields")
-		return c
 	case !ok || f.Archived:
 		b.add(pointer(path, "field"), "isn't a field of this object")
 		return c
@@ -350,10 +449,15 @@ func (c checked) sql(t fields.Table, arg func(any) string) string {
 	case "not":
 		return "(NOT " + c.not.sql(t, arg) + ")"
 	}
+	if c.rel != nil {
+		return c.rel.sql(t, arg)
+	}
 	return c.cond.SQL(t, c.custom, arg)
 }
 
-// Match reports whether d, a record's stored values, meets the filter, as its SQL would select the record's row.
+// Match reports whether d, a record's stored values, meets the filter, as its SQL would select the record's row. A
+// has or a path through a reference needs a read, which a document can't answer: Check refuses both where its
+// Context has no Related, as Match's places don't, and one that's there anyway matches nothing.
 func (c Checked) Match(d Document) bool { return c.root.match(d) }
 
 func (c checked) match(d Document) bool {
@@ -365,13 +469,19 @@ func (c checked) match(d Document) bool {
 	case "not":
 		return !c.not.match(d)
 	}
+	if c.rel != nil {
+		return false
+	}
 	return c.cond.Match(d[c.field])
 }
 
 // suspect is the condition most likely at fault when the filter takes too long, as a JSON Pointer in the node ("" for
-// the whole of it): a pattern first, which no index serves, then a negation, which matches most rows, then the first
-// condition.
+// the whole of it): a related condition first, which reads another table, then a pattern, which no index serves, then
+// a negation, which matches most rows, then the first condition.
 func (c Checked) suspect() string {
+	if rels := c.relations(); len(rels) > 0 {
+		return rels[0].path
+	}
 	var all []checked
 	var walk func(n checked)
 	walk = func(n checked) {
