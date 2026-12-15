@@ -37,7 +37,7 @@ func (s *Service) registerSending(api huma.API) {
 	app := httpapi.Extensions(httpapi.App(App), httpapi.Tool())
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "send-quote", Method: http.MethodPost, Path: quotePath + "/deliveries", Tags: tags,
-		Security: write, Extensions: app,
+		Security: write, Extensions: httpapi.Permission("quotes.quote:send", app),
 		Summary: "Send a quote",
 		Description: "Sends a draft, or a sent quote again: it's numbered on its first send (Q-0001, gapless in " +
 			"the workspace; a revision keeps its number), and given a new link, which the customer opens without " +
@@ -51,7 +51,7 @@ func (s *Service) registerSending(api huma.API) {
 	}, idempotency.WithoutField("link")), s.sendQuote)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "revise-quote", Method: http.MethodPost, Path: quotePath + "/revisions", Tags: tags,
-		Security: write, Extensions: app, DefaultStatus: http.StatusCreated,
+		Security: write, Extensions: httpapi.Permission("quotes.quote:edit", app), DefaultStatus: http.StatusCreated,
 		Summary: "Revise a quote",
 		Description: "Makes the next revision of a quote that's been sent, declined or has expired: a draft under " +
 			"the same number, a copy of it to change and send. The quote it's made from stays as it is, its link " +
@@ -62,7 +62,7 @@ func (s *Service) registerSending(api huma.API) {
 	}), s.reviseQuote)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "change-quote-status", Method: http.MethodPost, Path: quotePath + "/status-changes",
-		Tags: tags, Security: write, Extensions: app,
+		Tags: tags, Security: write, Extensions: httpapi.Permission("quotes.quote:void", app),
 		Summary: "Void a quote",
 		Description: "Withdraws a quote that's been sent, declined or has expired: `status` `void`, with the " +
 			"`reason`. Its link stops working, and it keeps its number. A draft is deleted instead, and an " +

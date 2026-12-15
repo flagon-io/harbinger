@@ -75,13 +75,13 @@ func (s *Service) registerSettings(api huma.API) {
 	read, write := auth.Workspace(scope.InvoicesRead), auth.Workspace(scope.InvoicesWrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-invoicing-settings", Method: http.MethodGet, Path: settingsPath, Tags: tags, Security: read,
-		Extensions:  httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions:  httpapi.Permission("invoicing.settings:see", httpapi.App(App), httpapi.Tool()),
 		Summary:     "Get the invoicing settings",
 		Description: "The workspace's invoicing settings: numbering, terms, autopay's retries, the late fee rule, and whether agreements bill themselves. Reads only.",
 	}, s.getSettings)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-invoicing-settings", Method: http.MethodPatch, Path: settingsPath, Tags: tags,
-		Security: write, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Security: write, Extensions: httpapi.Permission("invoicing.settings:manage", httpapi.App(App), httpapi.Tool()),
 		Summary: "Change the invoicing settings",
 		Description: "Changes the settings sent, as a JSON merge patch. Owners and admins only. Turning " +
 			"`bill_agreements` on starts a daily run billing agreements; off stops it. Send `If-Match` with the " +
@@ -89,7 +89,7 @@ func (s *Service) registerSettings(api huma.API) {
 	}), s.updateSettings)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-tax-rates", Method: http.MethodGet, Path: ratesPath, Tags: tags, Security: read,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions: httpapi.Permission("invoicing.settings:see", httpapi.App(App), httpapi.Tool()),
 		Summary:    "List tax rates",
 		Description: "The workspace's tax rates, by place and tax code: a line is taxed at the most particular " +
 			"one for where its work was done (the region's before the country's, its tax code's before any " +
@@ -97,8 +97,9 @@ func (s *Service) registerSettings(api huma.API) {
 	}, s.listRates)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-tax-rate", Method: http.MethodPost, Path: ratesPath, Tags: tags, Security: write,
-		DefaultStatus: http.StatusCreated, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
-		Summary: "Add a tax rate",
+		DefaultStatus: http.StatusCreated,
+		Extensions:    httpapi.Permission("invoicing.tax-rates:manage", httpapi.App(App), httpapi.Tool()),
+		Summary:       "Add a tax rate",
 		Description: "Adds a rate for a country, a region of it, and a tax code. A rate of 0 is zero rated (as " +
 			"in Delaware, which has no sales tax). One rate for each place and code: another is 409. Drafts are " +
 			"taxed again when they change or are issued; issued invoices keep theirs. Send `id` to give it the ID " +
@@ -107,7 +108,7 @@ func (s *Service) registerSettings(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-tax-rate", Method: http.MethodDelete, Path: ratesPath + "/{taxRateId}", Tags: tags,
 		Security: write, DefaultStatus: http.StatusNoContent,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Extensions: httpapi.Permission("invoicing.tax-rates:manage", httpapi.App(App), httpapi.Tool()),
 		Summary:    "Remove a tax rate",
 		Description: "Removes a rate: issued invoices keep the rates they were issued with. Idempotent: one " +
 			"already gone is 204.",

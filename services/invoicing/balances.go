@@ -122,20 +122,21 @@ func (s *Service) registerBalances(api huma.API) {
 	read, write := auth.Workspace(scope.InvoicesRead), auth.Workspace(scope.InvoicesWrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-customer-balances", Method: http.MethodGet, Path: balancesPath, Tags: tags, Security: read,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool(), httpapi.Briefing()),
+		Extensions: httpapi.Permission("invoicing.invoice:read", httpapi.App(App), httpapi.Tool(), httpapi.Briefing()),
 		Summary:    "List what customers owe",
 		Description: "Each customer with an open invoice, and what they owe in each currency, how many invoices " +
 			"are open and the oldest's due date. Filter by `customer_id`, which may repeat. Reads only.",
 	}, s.listBalances)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-customer-balance", Method: http.MethodGet, Path: balancesPath + "/{customerId}", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
+		Security: read, Extensions: httpapi.Permission("invoicing.invoice:read", httpapi.App(App), httpapi.Tool()),
 		Summary:     "Get what a customer owes",
 		Description: "What a customer owes, and whether autopay charges them, owing or not. Another workspace's customer is 404. Reads only.",
 	}, s.getBalance)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-customer-balance", Method: http.MethodPatch, Path: balancesPath + "/{customerId}",
-		Tags: tags, Security: write, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.NotTool("turns "+
+		Tags: tags, Security: write,
+		Extensions: httpapi.Permission("invoicing.autopay:manage", httpapi.App(App), httpapi.NotTool("turns "+
 			"autopay on, which charges a customer's money: the customer agrees to it, and a person records that")),
 		Summary: "Turn autopay on or off",
 		Description: "Turns autopay on or off for a customer, as a JSON merge patch: on, their default payment " +
@@ -145,7 +146,7 @@ func (s *Service) registerBalances(api huma.API) {
 	}), s.updateBalance)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-receivables", Method: http.MethodGet, Path: receivablesPath, Tags: tags, Security: read,
-		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool(), httpapi.Briefing()),
+		Extensions: httpapi.Permission("invoicing.invoice:read", httpapi.App(App), httpapi.Tool(), httpapi.Briefing()),
 		Summary:    "Get receivables by age",
 		Description: "What's owed to the workspace as of a date (`as_of`, today when not given), each currency " +
 			"apart, by how long it's been due: current, 1 to 30, 31 to 60, 61 to 90, and over 90 days past due. " +

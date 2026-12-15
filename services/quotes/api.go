@@ -29,7 +29,7 @@ func (s *Service) registerQuotes(api huma.API) {
 	app := httpapi.Extensions(httpapi.App(App), httpapi.Tool())
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-quote", Method: http.MethodPost, Path: quotesPath, Tags: tags, Security: write,
-		Extensions: app, DefaultStatus: http.StatusCreated,
+		Extensions: httpapi.Permission("quotes.quote:create", app), DefaultStatus: http.StatusCreated,
 		Summary: "Create a quote",
 		Description: "Makes a draft quote: who it's for (`customer_id`, with one of its places as `place_id`, or " +
 			"`contact_id` for someone who isn't a customer yet), and what it offers as `lines`, each a catalog item " +
@@ -45,7 +45,7 @@ func (s *Service) registerQuotes(api huma.API) {
 	}), s.createQuote)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-quotes", Method: http.MethodGet, Path: quotesPath, Tags: tags, Security: read,
-		Extensions: app,
+		Extensions: httpapi.Permission("quotes.quote:read", app),
 		Summary:    "List quotes",
 		Description: "The workspace's quotes, newest first, a page at a time, each with its lines and totals. " +
 			"`status` keeps those in one status (`expired` for sent ones past their expiry), `customer_id` one " +
@@ -54,7 +54,7 @@ func (s *Service) registerQuotes(api huma.API) {
 	}, s.listQuotes)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-quote", Method: http.MethodGet, Path: quotePath, Tags: tags, Security: read,
-		Extensions: app,
+		Extensions: httpapi.Permission("quotes.quote:read", app),
 		Summary:    "Get a quote",
 		Description: "One of the workspace's quotes, with its lines and totals, its acceptance and signature once " +
 			"accepted, what accepting made, and the `version` to send in `If-Match`. Any other, another " +
@@ -62,7 +62,7 @@ func (s *Service) registerQuotes(api huma.API) {
 	}, s.getQuote)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-quote", Method: http.MethodPatch, Path: quotePath, Tags: tags, Security: write,
-		Extensions: app,
+		Extensions: httpapi.Permission("quotes.quote:edit", app),
 		Summary:    "Change a draft quote",
 		Description: "Changes only the fields sent, as a JSON merge patch, of a draft: its title, message, zone, " +
 			"expiry, who it's for, or its `lines`, which replace every line (send a line's `id` to keep it). A " +
@@ -72,7 +72,7 @@ func (s *Service) registerQuotes(api huma.API) {
 	}), s.updateQuote)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-quote", Method: http.MethodDelete, Path: quotePath, Tags: tags, Security: write,
-		Extensions: app, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.Permission("quotes.quote:delete", app), DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a draft quote",
 		Description: "Deletes a draft. A quote that's been sent keeps its number and its record: void it " +
 			"instead (`POST /quotes/{quoteId}/status-changes`), which is 409 here. Idempotent: one already gone is " +
@@ -80,8 +80,9 @@ func (s *Service) registerQuotes(api huma.API) {
 	}), s.deleteQuote)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-quote-changes", Method: http.MethodGet, Path: quotesPath + "/changes", Tags: tags,
-		Security: read, Extensions: httpapi.Extensions(httpapi.App(App), httpapi.NotTool(httpapi.ChangesFeed)),
-		Summary: "List what changed in the quotes",
+		Security:   read,
+		Extensions: httpapi.Permission("quotes.quote:read", httpapi.App(App), httpapi.NotTool(httpapi.ChangesFeed)),
+		Summary:    "List what changed in the quotes",
 		Description: "Every quote made, changed or deleted since the cursor, in the order the changes happened, " +
 			"each once, as it is now: one deleted is its tombstone, with `deleted_at` set. For keeping a copy: " +
 			"start with no cursor, then follow `Link`, on every page: an empty page means you're caught up. A " +

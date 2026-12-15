@@ -41,6 +41,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
+	salesclient "github.com/flagon-io/harbinger/services/sales/client"
 	"github.com/flagon-io/harbinger/services/sales/internal/store"
 )
 
@@ -129,21 +130,24 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags,
 		&huma.Tag{Name: "Pipelines", Description: "Sales pipelines: the stages the workspace's deals move through."},
 		&huma.Tag{Name: "Deals", Description: "Deals in the workspace's sales pipelines: what each is worth, where it stands, and who it's with."})
-	// Reads take deals:read and writes deals:write; each is an MCP tool, but for the changes feeds, and the app's
-	// own, so it answers only where the app is installed.
-	reg := func(tag string, op huma.Operation) huma.Operation {
-		op.Tags, op.Security, op.Extensions = []string{tag}, auth.User(scope.DealsWrite), httpapi.App(App, httpapi.Tool())
+	// Reads take deals:read and writes deals:write; each needs the permission named, is an MCP tool, but for the
+	// changes feeds, and the app's own, so it answers only where the app is installed.
+	reg := func(tag, permission string, op huma.Operation) huma.Operation {
+		op.Tags, op.Security = []string{tag}, auth.User(scope.DealsWrite)
+		op.Extensions = httpapi.Permission(permission, httpapi.App(App, httpapi.Tool()))
 		if op.Method == http.MethodGet {
 			op.Security = auth.User(scope.DealsRead)
 		}
 		if strings.HasSuffix(op.Path, "/changes") {
-			op.Extensions = httpapi.App(App, httpapi.NotTool(httpapi.ChangesFeed))
+			op.Extensions = httpapi.Permission(permission, httpapi.App(App, httpapi.NotTool(httpapi.ChangesFeed)))
 		}
 		return op
 	}
-	writes := func(tag string, op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(tag, op)) }
+	writes := func(tag, permission string, op huma.Operation) huma.Operation {
+		return s.keys.Accept(api, reg(tag, permission, op))
+	}
 
-	huma.Register(api, writes("Pipelines", huma.Operation{
+	huma.Register(api, writes("Pipelines", salesclient.CreatePipelines, huma.Operation{
 		OperationID: "create-pipeline", Method: http.MethodPost, Path: pipelines, DefaultStatus: http.StatusCreated,
 		Summary: "Create a pipeline",
 		Description: "Makes a sales pipeline named `name`, with `stages` in order: each a `key` (lowercase letters, " +
@@ -152,38 +156,38 @@ func (s *Service) Register(api huma.API) {
 			"one open stage at least. Send `id` (a pipeline TypeID, UUIDv7) to create it offline, and an " +
 			"`Idempotency-Key` to retry safely.",
 	}), s.createPipeline)
-	huma.Register(api, reg("Pipelines", huma.Operation{
+	huma.Register(api, reg("Pipelines", salesclient.ReadPipelines, huma.Operation{
 		OperationID: "list-pipelines", Method: http.MethodGet, Path: pipelines,
 		Summary:     "List pipelines",
 		Description: "The workspace's pipelines with their stages, oldest first, a page at a time. Changes nothing.",
 	}), s.listPipelines)
-	huma.Register(api, reg("Pipelines", huma.Operation{
+	huma.Register(api, reg("Pipelines", salesclient.ReadPipelines, huma.Operation{
 		OperationID: "list-pipeline-changes", Method: http.MethodGet, Path: pipelines + "/changes",
 		Summary: "List changes to pipelines",
 		Description: "The changes feed: every pipeline created, changed or deleted since `cursor`, in the order " +
 			"written, a deleted one with `deleted_at` set. An empty page means you're caught up; its `Link` is " +
 			"where to ask again. Changes nothing.",
 	}), s.pipelineChanges)
-	huma.Register(api, reg("Pipelines", huma.Operation{
+	huma.Register(api, reg("Pipelines", salesclient.ReadPipelines, huma.Operation{
 		OperationID: "get-pipeline", Method: http.MethodGet, Path: pipeline,
 		Summary:     "Get a pipeline",
 		Description: "One of the workspace's pipelines and its stages, its version in `ETag`. Changes nothing.",
 	}), s.getPipeline)
-	huma.Register(api, writes("Pipelines", huma.Operation{
+	huma.Register(api, writes("Pipelines", salesclient.EditPipelines, huma.Operation{
 		OperationID: "update-pipeline", Method: http.MethodPatch, Path: pipeline,
 		Summary: "Update a pipeline",
 		Description: "Renames the pipeline, or replaces its `stages` (in their new order). Removing a stage that " +
 			"deals are in is 409: move them first. A stage's key never changes; a new key is a new stage. Send " +
 			"`If-Match` to refuse (412) if it changed since you saw it, and an `Idempotency-Key` to retry safely.",
 	}), s.updatePipeline)
-	huma.Register(api, writes("Pipelines", huma.Operation{
+	huma.Register(api, writes("Pipelines", salesclient.DeletePipelines, huma.Operation{
 		OperationID: "delete-pipeline", Method: http.MethodDelete, Path: pipeline, DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a pipeline",
 		Description: "Moves the pipeline to the trash. A pipeline with deals in it is 409: move or delete them " +
 			"first. Deleting one already gone is 204 too. Send an `Idempotency-Key` to retry safely.",
 	}), s.deletePipeline)
 
-	huma.Register(api, writes("Deals", huma.Operation{
+	huma.Register(api, writes("Deals", salesclient.CreateDeals, huma.Operation{
 		OperationID: "create-deal", Method: http.MethodPost, Path: deals, DefaultStatus: http.StatusCreated,
 		Summary: "Create a deal",
 		Description: "Adds a deal to `pipeline_id`, in `stage` (a key of the pipeline's stages; its first stage " +
@@ -192,26 +196,26 @@ func (s *Service) Register(api huma.API) {
 			"(a deal TypeID, UUIDv7) to create it offline: the same create again answers the deal as it is (200), " +
 			"another with that ID is 409. Send an `Idempotency-Key` to retry safely.",
 	}), s.createDeal)
-	huma.Register(api, reg("Deals", huma.Operation{
+	huma.Register(api, reg("Deals", salesclient.ReadDeals, huma.Operation{
 		OperationID: "list-deals", Method: http.MethodGet, Path: deals,
 		Summary: "List deals",
 		Description: "The workspace's deals, newest first, a page at a time, the next page's URL in `Link`. Filter " +
 			"by `pipeline_id`, `stage` (a stage's key), `customer_id`, `contact_id`, or `q` (a name containing it); " +
 			"`id`, repeated, fetches up to 100 by ID. Changes nothing.",
 	}), s.listDeals)
-	huma.Register(api, reg("Deals", huma.Operation{
+	huma.Register(api, reg("Deals", salesclient.ReadDeals, huma.Operation{
 		OperationID: "list-deal-changes", Method: http.MethodGet, Path: deals + "/changes",
 		Summary: "List changes to deals",
 		Description: "The changes feed: every deal created, changed or deleted since `cursor`, in the order " +
 			"written, a deleted one with `deleted_at` set. An empty page means you're caught up; its `Link` is " +
 			"where to ask again. Changes nothing.",
 	}), s.dealChanges)
-	huma.Register(api, reg("Deals", huma.Operation{
+	huma.Register(api, reg("Deals", salesclient.ReadDeals, huma.Operation{
 		OperationID: "get-deal", Method: http.MethodGet, Path: deal,
 		Summary:     "Get a deal",
 		Description: "One of the workspace's deals, its version in `ETag`. Changes nothing.",
 	}), s.getDeal)
-	huma.Register(api, writes("Deals", huma.Operation{
+	huma.Register(api, writes("Deals", salesclient.EditDeals, huma.Operation{
 		OperationID: "update-deal", Method: http.MethodPatch, Path: deal,
 		Summary: "Update a deal",
 		Description: "Changes the deal's fields given, as a merge patch: one left out stays, one sent as `null` is " +
@@ -220,7 +224,7 @@ func (s *Service) Register(api huma.API) {
 			"`contact_ids`, when sent, replaces the list. Send `If-Match` to refuse (412) if it changed since you " +
 			"saw it, and an `Idempotency-Key` to retry safely.",
 	}), s.updateDeal)
-	huma.Register(api, writes("Deals", huma.Operation{
+	huma.Register(api, writes("Deals", salesclient.DeleteDeals, huma.Operation{
 		OperationID: "delete-deal", Method: http.MethodDelete, Path: deal, DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a deal",
 		Description: "Moves the deal to the trash: it leaves the board and lists, and the changes feed reports it " +

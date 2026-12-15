@@ -79,7 +79,7 @@ func (s *Service) registerAccounts(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-payment-account", Method: http.MethodPost, Path: accountsPath, Tags: tags,
 		Security: write, DefaultStatus: http.StatusCreated,
-		Extensions: httpapi.Extensions(httpapi.NotTool(notTool)),
+		Extensions: httpapi.Permission("payments.provider:manage", httpapi.NotTool(notTool)),
 		Summary:    "Connect a payment provider",
 		Description: "Connects the workspace's own account at a payment provider, in test mode, so its customers' " +
 			"cards and bank accounts can go on file and be charged. `stripe` takes the account's test keys (a " +
@@ -92,21 +92,22 @@ func (s *Service) registerAccounts(api huma.API) {
 	}), s.createAccount)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-payment-accounts", Method: http.MethodGet, Path: accountsPath, Tags: tags, Security: read,
-		Extensions: httpapi.Extensions(httpapi.Tool(), httpapi.AppPage("settings/payments")),
+		Extensions: httpapi.Permission("payments.provider:see", httpapi.Tool(), httpapi.AppPage("settings/payments")),
 		Summary:    "List the payment provider accounts",
 		Description: "The workspace's payment provider account, the one connected, as a list of one or none: its " +
 			"provider, its mode, where its events go, and its last Test. Never its secrets. Reads only.",
 	}, s.listAccounts)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-payment-account", Method: http.MethodGet, Path: accountsPath + "/{paymentAccountId}",
-		Tags: tags, Security: read, Extensions: httpapi.Extensions(httpapi.Tool()),
+		Tags: tags, Security: read, Extensions: httpapi.Permission("payments.provider:see", httpapi.Tool()),
 		Summary:     "Get the payment provider account",
 		Description: "The workspace's payment provider account. Any other, another workspace's included, is 404. Reads only.",
 	}, s.getAccount)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-payment-account", Method: http.MethodPatch, Path: accountsPath + "/{paymentAccountId}",
-		Tags: tags, Security: write, Extensions: httpapi.Extensions(httpapi.NotTool(notTool)),
-		Summary: "Change the payment provider account's keys",
+		Tags: tags, Security: write,
+		Extensions: httpapi.Permission("payments.provider:manage", httpapi.NotTool(notTool)),
+		Summary:    "Change the payment provider account's keys",
 		Description: "Replaces the keys sent, as a JSON merge patch: the secret key (checked with the provider first), " +
 			"the publishable key, or the webhook's signing secret. Owners and admins only. Send `If-Match` with the " +
 			"version you saw to be refused (412) if it changed since.",
@@ -114,7 +115,7 @@ func (s *Service) registerAccounts(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-payment-account", Method: http.MethodDelete, Path: accountsPath + "/{paymentAccountId}",
 		Tags: tags, Security: write, DefaultStatus: http.StatusNoContent,
-		Extensions: httpapi.Extensions(httpapi.NotTool(notTool)),
+		Extensions: httpapi.Permission("payments.provider:manage", httpapi.NotTool(notTool)),
 		Summary:    "Disconnect the payment provider",
 		Description: "Disconnects the account: its secret key is forgotten, and nothing more is charged through it. " +
 			"Payments taken stay, with their history. Owners and admins only. Idempotent: one already gone is 204.",
@@ -122,7 +123,7 @@ func (s *Service) registerAccounts(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "create-payment-account-test", Method: http.MethodPost,
 		Path: accountsPath + "/{paymentAccountId}/tests", Tags: tags, Security: write,
-		Extensions: httpapi.Extensions(httpapi.Tool()),
+		Extensions: httpapi.Permission("payments.provider:manage", httpapi.Tool()),
 		Summary:    "Test the payment provider account",
 		Description: "Tests the account, step by step: it's a provider this server offers, its keys unseal, the " +
 			"provider takes them, and its webhook's signing secret is set. Each step passes, fails with why and what " +

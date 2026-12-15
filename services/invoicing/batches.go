@@ -68,8 +68,9 @@ type Batch struct {
 func (s *Service) registerBatches(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-invoice-batch", Method: http.MethodPost, Path: batchesPath, Tags: tags,
-		Security: auth.Workspace(scope.InvoicesWrite), Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
-		Summary: "Invoice everything billable in a span",
+		Security:   auth.Workspace(scope.InvoicesWrite),
+		Extensions: httpapi.Permission("invoicing.invoice:create", httpapi.App(App), httpapi.Tool()),
+		Summary:    "Invoice everything billable in a span",
 		Description: "Makes an invoice for each thing billable in [from, until) not invoiced yet: `jobs`, every " +
 			"done job; `visits`, every completed visit on an agreement billed by the visit; `agreements`, each " +
 			"period of an agreement billed by the period that starts in the span; `late_fees`, a late fee on " +
