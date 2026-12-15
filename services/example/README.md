@@ -3,15 +3,16 @@
 The reference service: the one every other is copied from. It keeps notes, a tenant's short texts, and does each thing
 a service does once, the way every service does it. Start with [`example.go`](example.go).
 
-| What                                                       | Where                                                                |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| Its schema, built by its own migrations                    | [`migrations/`](migrations/), applied by `harbinger migrate`         |
-| Tenant-owned rows under forced row-level security          | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql)     |
-| Queries in SQL, compiled by sqlc                           | [`queries.sql`](queries.sql) into `internal/store` (`make generate`) |
-| Documented Huma operations acting for the request's tenant | [`example.go`](example.go)                                           |
-| The permission each operation needs                        | [`client/permissions.go`](client/permissions.go)                     |
-| Tests against real Postgres, each with two tenants         | [`example_test.go`](example_test.go)                                 |
-| A test through the edge, as the API serves it              | [`example_test.go`](example_test.go)'s `TestThroughTheEdge`          |
+| What                                                        | Where                                                                |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| Its schema, built by its own migrations                     | [`migrations/`](migrations/), applied by `harbinger migrate`         |
+| Tenant-owned rows under forced row-level security           | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql)     |
+| Queries in SQL, compiled by sqlc                            | [`queries.sql`](queries.sql) into `internal/store` (`make generate`) |
+| Documented Huma operations acting for the request's tenant  | [`example.go`](example.go)                                           |
+| The permission each operation needs                         | [`client/permissions.go`](client/permissions.go)                     |
+| Tests against real Postgres, each with two tenants          | [`example_test.go`](example_test.go)                                 |
+| A test through the edge, as the API serves it               | [`example_test.go`](example_test.go)'s `TestThroughTheEdge`          |
+| A list reaching related records, within and across services | [`related_test.go`](related_test.go)                                 |
 
 It's never hosted or deployed: the API doesn't wire it, and no environment has its schema. Its tests run locally
 (`make up`, then `make test`) and in CI.
