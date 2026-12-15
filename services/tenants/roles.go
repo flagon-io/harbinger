@@ -151,9 +151,9 @@ type RoleGrant struct {
 
 // RoleDraft is a role's draft: what publishing it would grant.
 type RoleDraft struct {
-	Version   int32     `json:"version" doc:"The version publishing it makes." example:"2"`
-	Grants    []RoleGrant   `json:"grants" nullable:"false" doc:"What it grants, by permission."`
-	CreatedAt time.Time `json:"created_at" doc:"When the draft was begun, in UTC." example:"2026-12-15T09:30:00Z"`
+	Version   int32       `json:"version" doc:"The version publishing it makes." example:"2"`
+	Grants    []RoleGrant `json:"grants" nullable:"false" doc:"What it grants, by permission."`
+	CreatedAt time.Time   `json:"created_at" doc:"When the draft was begun, in UTC." example:"2026-12-15T09:30:00Z"`
 }
 
 // Role is one of a workspace's roles, as the API shows it.
@@ -164,7 +164,7 @@ type Role struct {
 	Description      *string        `json:"description" nullable:"true" doc:"What it's for, or null." example:"Plans and changes the day's routes."`
 	BuiltIn          bool           `json:"built_in" doc:"Whether it's one of the built-in roles, which never change." example:"false"`
 	PublishedVersion *int32         `json:"published_version" nullable:"true" doc:"The version its members hold; null for a built-in role, and until it's first published." example:"1"`
-	Grants           []RoleGrant        `json:"grants" nullable:"false" doc:"What its members hold, by permission: a built-in role's, or its published version's; empty until it's published."`
+	Grants           []RoleGrant    `json:"grants" nullable:"false" doc:"What its members hold, by permission: a built-in role's, or its published version's; empty until it's published."`
 	Draft            *RoleDraft     `json:"draft" doc:"Its draft, or null: none, or a built-in role."`
 	MemberCount      int64          `json:"member_count" doc:"How many members hold it." example:"3"`
 	Version          int32          `json:"version" doc:"Its version, for If-Match: 1 as it's made, one more with each change; 0 for a built-in role." example:"2"`
@@ -229,7 +229,7 @@ type createRoleInput struct {
 		Name        string         `json:"name" minLength:"1" maxLength:"100" doc:"Its name, 1 to 100 characters." example:"Dispatcher"`
 		Description string         `json:"description,omitempty" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters." example:"Plans and changes the day's routes."`
 		From        string         `json:"from,omitempty" required:"false" maxLength:"40" doc:"A role to start from: its draft grants what that role's members hold. A built-in role's key, or one of the workspace's own, published. Not with grants." example:"member"`
-		Grants      []RoleGrant        `json:"grants,omitempty" required:"false" maxItems:"2000" doc:"What its draft grants, by permission. Not with from."`
+		Grants      []RoleGrant    `json:"grants,omitempty" required:"false" maxItems:"2000" doc:"What its draft grants, by permission. Not with from."`
 	}
 }
 
@@ -237,8 +237,8 @@ type updateRoleInput struct {
 	RolePath
 	httpapi.Precondition
 	Body struct {
-		Name        httpapi.Patch[string]  `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Dispatch lead"`
-		Description httpapi.Patch[string]  `json:"description" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters; null, or empty, removes it." example:"Plans the day's routes."`
+		Name        httpapi.Patch[string]      `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Dispatch lead"`
+		Description httpapi.Patch[string]      `json:"description" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters; null, or empty, removes it." example:"Plans the day's routes."`
 		Grants      httpapi.Patch[[]RoleGrant] `json:"grants" required:"false" maxItems:"2000" doc:"What its draft grants, whole, by permission."`
 	} `contentType:"application/merge-patch+json"`
 }

@@ -175,8 +175,8 @@ type claims struct {
 	Workspace string `json:"workspace,omitempty"`
 	Role      string `json:"role,omitempty"`
 	// Grants are a workspace's own role's, each permission's reach by its name: absent for a built-in role.
-	Grants map[string]string `json:"grants,omitempty"`
-	ClientIP  string `json:"ip,omitempty"`
+	Grants   map[string]string `json:"grants,omitempty"`
+	ClientIP string            `json:"ip,omitempty"`
 }
 
 func toClaims(a Assertion) claims {
