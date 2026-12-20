@@ -13,7 +13,7 @@
   "dependencies": {
     "@harbinger/config": "workspace:*",
     "@harbinger/ui": "workspace:*",
-    "fumadocs-core": "16.20.2",
+    "fumadocs-core": "17.0.1",
     "fumadocs-mdx": "16.1.0",
     "hast-util-from-html": "^2.1.0",
     "lucide-react": "^1.89.0",
