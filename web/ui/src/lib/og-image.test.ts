@@ -61,8 +61,16 @@ test("the name is written out in full, all nine letters of HARBINGER, the mark n
 
 test("the mark sits the lockup's gap before the name, at the lockup's height", async () => {
   const { mark, name, image } = await lockupPixels();
-  const height = Math.max(...mark.map(([, y]) => y)) - Math.min(...mark.map(([, y]) => y)) + 1;
-  assert.ok(Math.abs(height - lockup.markHeight * cap) <= 2, `the mark ${height} pixels tall`);
+  // Its height by how much of each pixel it covers, down its tallest column (a stem, which runs the mark's full
+  // height): counting whole pixels alone loses up to one at each end, by where the edges happen to fall.
+  const [markLeft, markRight] = [Math.min(...mark.map(([x]) => x)), Math.max(...mark.map(([x]) => x))];
+  let height = 0;
+  for (let x = markLeft; x <= markRight; x++) {
+    let column = 0;
+    for (let y = 0; y < 140; y++) column += acidCover(image.at(x, y));
+    height = Math.max(height, column);
+  }
+  assert.ok(Math.abs(height - lockup.markHeight * cap) <= 1, `the mark ${height.toFixed(2)} pixels tall`);
   // From the blade's tip to the H's stem, each edge placed by how much of its pixel it covers: the lockup's gap, plus
   // the H's own side bearing, a little under a tenth of a cap height.
   const nameLeft = Math.min(...name.map(([x]) => x));
