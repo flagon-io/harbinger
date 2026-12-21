@@ -48,7 +48,7 @@ services:
   # Mailpit catches every email the API sends locally (internal/mail): read them at http://localhost:8025. Nothing
   # leaves the machine.
   mailpit:
-    image: axllent/mailpit:v1.34
+    image: axllent/mailpit:v1.35
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
@@ -83,7 +83,7 @@ services:
   # tests call (services/billing), never Stripe itself and never a live key. It keeps no state, so it checks requests'
   # shapes and answers with fixtures.
   stripe-mock:
-    image: stripe/stripe-mock:v0.207.0
+    image: stripe/stripe-mock:v0.208.0
     ports:
       - "127.0.0.1:${HARBINGER_STRIPE_MOCK_PORT:-12111}:12111"
 
